@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.turbo/
+.next/
+.expo/
+*.log
+.env
+.env.local
+coverage/
+*.tsbuildinfo
+.DS_Store
+.eslintcache
+
+# This repo uses pnpm (see packageManager in package.json).
+# An npm/yarn lockfile slipping in here would skew the dependency tree.
+package-lock.json
+yarn.lock
