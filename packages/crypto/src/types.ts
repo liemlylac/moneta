@@ -31,6 +31,11 @@ export interface EncryptRecordInput {
   schemaVersion: number;
   /** Object already validated with Zod in packages/schema. */
   payload: unknown;
+  /**
+   * Overrides the random nonce. Test-vector determinism only — production callers must omit
+   * this and get a fresh `randomBytes(24)` on every write, per the spec.
+   */
+  nonce?: Bytes;
 }
 
 export interface EncryptedRecord {

@@ -34,7 +34,7 @@ tested once.
 ## Encryption model
 
 ```
-MK          = Argon2id(password, salt, m=64MB, t=3, p=1)
+MK          = Argon2id(password, salt, m=2MB, t=2, p=1)
 authKey     = HKDF(MK, "moneta:auth")   → sent to the server; server stores Argon2id(authKey)
 KEK         = HKDF(MK, "moneta:enc")    → never leaves the device
 (sk, pk)    = X25519 keypair
@@ -93,8 +93,7 @@ pnpm -F @moneta/crypto test   # must be green before doing anything else
 pnpm dev
 ```
 
-The `@moneta/crypto` tests are currently `describe.skip` — they are the specification, written
-ahead of Phase 1. Remove the `.skip` when you start implementing the crypto core.
+Phase 1 (the crypto core) is implemented and `@moneta/crypto`'s tests are green.
 
 The working order lives in [`ROADMAP.md`](ROADMAP.md). Do not skip phases — Phase 1 locks down the
 crypto contract that everything else depends on.

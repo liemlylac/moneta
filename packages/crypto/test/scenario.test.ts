@@ -27,8 +27,7 @@ async function registerUser(password: string) {
   return { salt, authKey, kek, sk, pk, encPrivKey };
 }
 
-// TODO(phase-1): remove .skip once the crypto core is implemented — ROADMAP Phase 1
-describe.skip('full scenario: sharing a wallet and revoking access', () => {
+describe('full scenario: sharing a wallet and revoking access', () => {
   it('A creates a wallet, shares it with B, B can read, revoking B removes B access', async () => {
     const alice = await registerUser('mật-khẩu-của-alice');
     const bob = await registerUser('mật-khẩu-của-bob');
@@ -78,8 +77,7 @@ describe.skip('full scenario: sharing a wallet and revoking access', () => {
   });
 });
 
-// TODO(phase-1): remove .skip once the crypto core is implemented — ROADMAP Phase 1
-describe.skip('password change', () => {
+describe('password change', () => {
   it('only re-wraps the private key, record ciphertext is unchanged', async () => {
     const salt = generateSalt();
     const { kek } = await deriveKeys('mật-khẩu-cũ', salt);
@@ -95,8 +93,7 @@ describe.skip('password change', () => {
   });
 });
 
-// TODO(phase-1): remove .skip once the crypto core is implemented — ROADMAP Phase 1
-describe.skip('recovery via recovery code', () => {
+describe('recovery via recovery code', () => {
   it('unwraps the private key after the password has been forgotten', async () => {
     const { sk } = generateUserKeypair();
     const code = generateRecoveryCode();
@@ -109,8 +106,7 @@ describe.skip('recovery via recovery code', () => {
   });
 });
 
-// TODO(phase-1): remove .skip once the crypto core is implemented — ROADMAP Phase 1
-describe.skip('AAD binding', () => {
+describe('AAD binding', () => {
   it('swapping a ciphertext onto another record must throw AadMismatchError', () => {
     const walletKey = generateWalletKey();
     const walletId = '01927000-0000-7000-8000-000000000001';
@@ -124,8 +120,7 @@ describe.skip('AAD binding', () => {
   });
 });
 
-// TODO(phase-1): remove .skip once the crypto core is implemented — ROADMAP Phase 1
-describe.skip('padding', () => {
+describe('padding', () => {
   it('a short and a long note produce ciphertext of the same length under 256 bytes', () => {
     const walletKey = generateWalletKey();
     const base = {

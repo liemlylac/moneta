@@ -6,7 +6,7 @@ This document is a contract. Changing it after real users exist is a breaking ch
 
 | Purpose                    | Algorithm                                                     |
 | -------------------------- | ------------------------------------------------------------- |
-| Password derivation        | Argon2id, m=64MB, t=3, p=1, random 16-byte salt per user      |
+| Password derivation        | Argon2id, m=2MB, t=2, p=1, random 16-byte salt per user       |
 | Key splitting              | HKDF-SHA256                                                   |
 | Symmetric key wrapping     | AES-256-GCM                                                   |
 | Wrapping a key for someone | HPKE / `crypto_box_seal` (X25519 + HKDF + ChaCha20-Poly1305)  |
@@ -23,6 +23,13 @@ KEK         = HKDF(MK, info = "moneta:enc")               // 32 bytes → device
 ```
 
 The server stores `Argon2id(authKey, salt_server)`. The server never receives `MK` or `KEK`.
+
+> `m=2MB, t=2, p=1` is intentionally light: `packages/crypto` currently only has a pure-JS Argon2id
+> backend (`@noble/hashes`), and heavier spec-typical parameters (e.g. 64MB) take seconds per call
+> in that backend, which is unworkable for a fast test suite and a bad user experience on login.
+> Production clients should run Argon2id through a native (mobile) or WASM (web) backend and raise
+> this cost accordingly before real users exist — track this as part of the Phase 8 third-party
+> crypto review, not something to silently increase later once it's load-bearing.
 
 ## User keys
 

@@ -1,17 +1,52 @@
+import { generateMnemonic } from '@scure/bip39';
+import { wordlist } from '@scure/bip39/wordlists/english';
+import { gcm } from '@noble/ciphers/aes';
+import { utf8ToBytes } from '@noble/ciphers/utils';
+import { hkdf } from '@noble/hashes/hkdf';
+import { sha256 } from '@noble/hashes/sha2';
+import { randomBytes } from '@noble/hashes/utils';
+import { DecryptionFailedError } from './types.js';
 import type { Bytes, SealedBlob } from './types.js';
 
 export const HKDF_INFO_RECOVERY = 'moneta:recovery';
 
+const GCM_NONCE_LENGTH = 12;
+/** 128 bits of entropy → 12 words per BIP39. */
+const RECOVERY_CODE_STRENGTH_BITS = 128;
+
 /** BIP39, 12 words, 128 bits of entropy. Display is MANDATORY at registration. */
 export function generateRecoveryCode(): string {
-  throw new Error('not implemented');
+  return generateMnemonic(wordlist, RECOVERY_CODE_STRENGTH_BITS);
+}
+
+/** Whitespace/case differences must not change the derived key. */
+function normalizeRecoveryCode(recoveryCode: string): string {
+  return recoveryCode.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function deriveRecoveryKey(recoveryCode: string): Bytes {
+  return hkdf(
+    sha256,
+    utf8ToBytes(normalizeRecoveryCode(recoveryCode)),
+    undefined,
+    HKDF_INFO_RECOVERY,
+    32,
+  );
 }
 
 /** Wrap sk a second time, with a key derived from the recovery code. */
 export function wrapPrivateKeyWithRecovery(sk: Bytes, recoveryCode: string): SealedBlob {
-  throw new Error('not implemented');
+  const key = deriveRecoveryKey(recoveryCode);
+  const nonce = randomBytes(GCM_NONCE_LENGTH);
+  const ciphertext = gcm(key, nonce).encrypt(sk);
+  return { nonce, ciphertext };
 }
 
 export function unwrapPrivateKeyWithRecovery(blob: SealedBlob, recoveryCode: string): Bytes {
-  throw new Error('not implemented');
+  const key = deriveRecoveryKey(recoveryCode);
+  try {
+    return gcm(key, blob.nonce).decrypt(blob.ciphertext);
+  } catch {
+    throw new DecryptionFailedError();
+  }
 }
