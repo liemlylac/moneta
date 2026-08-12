@@ -44,10 +44,20 @@ export const WalletMetaPayload = z.object({
   baseCurrency: z.string().length(3),
 });
 
+export const BudgetPayload = z.object({
+  kind: z.literal('budget'),
+  /** Omitted = applies to the whole wallet, not just one category. */
+  categoryId: z.string().uuid().optional(),
+  amount: Money,
+  currency: z.string().length(3),
+  period: z.enum(['weekly', 'monthly']),
+});
+
 export const RecordPayload = z.discriminatedUnion('kind', [
   TransactionPayload,
   CategoryPayload,
   WalletMetaPayload,
+  BudgetPayload,
 ]);
 
 export type RecordPayload = z.infer<typeof RecordPayload>;

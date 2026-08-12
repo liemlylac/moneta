@@ -70,12 +70,12 @@ real Argon2id in the loop; see `docs/crypto-spec.md` for why the spec's cost par
 
 ## Phase 2 — Data contract `packages/schema`
 
-- [ ] Zod schemas for transaction, wallet, category and budget payloads
-- [ ] Money as an integer in the smallest unit + `currency` + an `fxRate` snapshot
-- [ ] `SCHEMA_VERSION = 1` exported publicly
-- [ ] `migrate(payload, from, to)` — only a `case 1` branch for now, but it must exist from v1
-- [ ] Define the plaintext envelope, matching the Postgres schema 1-to-1
-- [ ] A `uuidv7()` helper
+- [x] Zod schemas for transaction, wallet, category and budget payloads
+- [x] Money as an integer in the smallest unit + `currency` + an `fxRate` snapshot
+- [x] `SCHEMA_VERSION = 1` exported publicly
+- [x] `migrate(payload, from, to)` — only a `case 1` branch for now, but it must exist from v1
+- [x] Define the plaintext envelope, matching the Postgres schema 1-to-1
+- [x] A `uuidv7()` helper
 
 **Done when:** the envelope is frozen and written into `docs/crypto-spec.md`.
 
