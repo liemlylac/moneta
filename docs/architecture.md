@@ -79,9 +79,15 @@ Each one is a deliberate deferral, not an oversight.
 | From-join member                                       | read any transaction written before they joined (D18)                                   |
 | Attacker holding the user's iCloud/Google account      | open the escrowed recovery key without the escrow PIN and the server's `pepper` (D1)    |
 | Malicious server replaying an SSO ID token             | log in as the user on another Moneta server (D2)                                        |
+| Server withholding records (proposed, pending review)  | hide a revocation or a newer version without clients noticing (crypto-spec § Integrity) |
+| Thief of an unlocked device (proposed, pending review) | read data written after the user revokes it as `compromised` (UMK/UEK rotation)         |
 
 Out of scope: malware on an unlocked device; data a revoked member already downloaded; the server
-withholding data (availability — detectable, not preventable).
+withholding data (availability — detectable, not preventable) — but withholding that would make
+clients write under a revoked epoch is a confidentiality issue and must be detected
+([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server)). Accepted: the
+server can learn a weak escrow PIN by testing it against its own OPAQUE record
+([crypto-spec § Escrow](crypto-spec.md#recovery-key-escrow-on-by-default)).
 
 ## Accepted metadata leakage
 

@@ -57,6 +57,42 @@ cert_sig    = UMK.sign("moneta:device-cert:v2" || lp(device_cert))
 user in the device list. A record, ephemeral event sender or DPoP key without a valid cert chaining
 to the author's UMK is rejected by clients.
 
+### Device revocation
+
+_Proposed 2026-12-13, pending review._ Revocation must be cryptographic, not only a server-side
+`jkt` block: a malicious server could keep serving a revoked device's certificate and records.
+
+```
+device_revocation = { user_id, server_name, device_id, reason: retired | compromised,
+                      revoked_at, cutoffs: [{ space_id, dev_seq }] }
+revocation_sig    = UMK.sign("moneta:device-revoke:v2" || lp(device_revocation))
+```
+
+- Written to the user's `personal` space and published in the key directory next to the device
+  certs. Clients that see it stop accepting the device: a record from it is valid only if its
+  `devSeq` (see [Integrity against a withholding server](#integrity-against-a-withholding-server))
+  is at or below the cutoff for that space, as the revoking device saw it. `revoked_at` is
+  informational only — never trusted for ordering.
+- Contacts and co-members learn revocations when they fetch the user's keys; a key directory
+  response without a revocation that a client already holds is a server fault (blocking warning).
+- **`retired`** (device sold, wiped, replaced): the above is enough. The device never held keys in
+  exportable form beyond `UMK`/`UEK` wrapped by its own `HWK`.
+- **`compromised`** (lost or stolen unlocked, malware suspected): `UMK` and `UEK` are shared by every
+  device, so the thief may hold them. The user's client:
+  1. generates `UMK'` and `UEK'`; signs `umk_rotation = UMK.sign("moneta:umk-rotate:v2" ||
+lp(user_id, server_name, UMK'_pub))` and `UMK'.sign(same)` (both directions);
+  2. re-signs device certs for the remaining devices with `UMK'`, publishes `UEK'` signed by `UMK'`;
+  3. generates a new recovery key (shown and confirmed again), rewrites `backup_blob` and the escrow;
+  4. for every space where the user is admin, starts a new epoch sealed to the members' current
+     UEKs (including `UEK'`); for other spaces, co-members' clients that see the rotation start a new
+     epoch when they next write a membership-affecting record, or immediately if they are admins.
+- Contacts that pinned `UMK` see the rotation. Because the thief could also sign a rotation, two
+  conflicting rotations, or a rotation the contact cannot chain to a verified `UMK`, is a blocking
+  warning that asks for re-verification (SAS / QR). A single, consistently signed rotation is shown
+  as a non-blocking "keys changed" notice.
+- Open _(1b)_: whether a single rotation from a verified contact can stay non-blocking, or must
+  always require re-verification; and the exact encoding.
+
 ### Cross-signing other users
 
 Verifying a contact (SAS or QR, below) produces `UMK_A.sign("moneta:cross-sign:v2" || lp(user_id_B,
@@ -130,6 +166,13 @@ cloud record key = "<user_id>:<server_name>"
   deletes `pepper`: escrow is dead, the paper key still works.
 - Only the cloud blob **and** the server's `pepper` together allow brute-forcing the PIN — never the
   iCloud/Google account alone, never the server alone.
+- **The server can learn a weak PIN.** It holds the PIN's OPAQUE registration record, so it can run
+  the OPAQUE login against itself offline; the 10-attempt lockout does not bind the server. A 6-digit
+  PIN falls in at most 10⁶ tries. The server still lacks the cloud blob, so the recovery key stays
+  safe, but a PIN reused elsewhere (phone unlock, bank card) leaks. _Proposed 2026-12-13, pending
+  review:_ the OPAQUE key-stretching function for the escrow PIN uses Argon2id with the same
+  parameters as `salt_e`; the PIN screen defaults to a passphrase, allows digits only at ≥ 8, and
+  says "do not reuse your phone or card PIN".
 - Restore: log in (email/SSO) → enter PIN → `pepper` → decrypt `escrow_blob` → decrypt `backup_blob`.
 - Changing the PIN rotates `pepper` and rewrites the escrow blob. The user may turn escrow off.
 - Each server, self-hosted included, holds its own users' `pepper`.
@@ -153,7 +196,8 @@ signature  = DSK.sign("moneta:record:v2" || AAD || nonce || SHA-256(ciphertext))
 - Clients verify, in order: signature → device cert → author's UMK (pinned or verified) → author is
   a member with write rights at that epoch → AEAD with AAD. Any failure is a clear error, never a
   silent `null`.
-- Clients keep the highest `version` per record and reject a lower one (no silent rollback).
+- Clients keep the highest `version` per record and reject a lower one (no silent rollback). This
+  covers only records already seen — see [below](#integrity-against-a-withholding-server).
 - **Deletion** is an encrypted, signed update with `deleted: true`. The server's `deleted_at` is only
   a purge hint; clients never trust it.
 - An update is always encrypted with a key of the **current** epoch, so a revoked member cannot read
@@ -161,6 +205,47 @@ signature  = DSK.sign("moneta:record:v2" || AAD || nonce || SHA-256(ciphertext))
 - Open _(1b)_: how a reader learns a record's key class (`EK` or `HK`): a plaintext `key_class` in the
   AAD (lets the server tell hidden edits apart) or trial decryption (needs a signed hint so a
   from-join member can tell "not for me" from tampering).
+
+### Integrity against a withholding server
+
+_Proposed 2026-12-13, pending review; must be settled before `vectors-v2.json`._
+
+The rollback guard above protects only records a client has already seen. Without more, a server
+can: serve a fresh or restored device an older version of a record; drop a record entirely; and —
+worst — hide an `epoch` or `membership remove` record from some members, so they keep writing under
+the old epoch, which the revoked member can still read. That is a confidentiality failure, not just
+availability. The proposal:
+
+1. **`version` and `dev_seq` become plaintext, signed fields** (envelope columns, both in the AAD).
+   `dev_seq` counts every record a device writes in a space (1, 2, 3, …, any record, any version).
+   Neither leaks anything new: the server already sees every write per `author_device_id` and every
+   replacement of a `record_id`.
+2. **Superseded versions leave a stub.** When a new version replaces a row, the server keeps
+   `(space_id, record_id, version, author_device_id, dev_seq, epoch, schema_version, nonce,
+SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext. A stub verifies with the same
+   signature as the full record. Stubs are purged with tombstones (90 days).
+3. **Accounting rules for readers:**
+   - every `(author_device_id, dev_seq)` from 1 to the highest seen must be present as a record or a
+     stub (or fall before the purge horizon);
+   - a `version` _n_ > 1 is valid only if some version _n − 1_ of the same record is present. This
+     also stops a member from writing `version = 2^53` to freeze a record: they would have to push
+     every intermediate stub;
+   - `version` ≤ 2³¹ − 1.
+4. **Inside `inner`**, every record carries `seen: { deviceId: highest dev_seq held }` for the space
+   (capped to the 64 most recently active devices) and `keyringHead` (record id + version of the
+   newest keyring record the author has applied). A held record that references something the
+   reader lacks marks the space **incomplete**: the client re-pulls; if it is still missing after a
+   full resync, it shows "the server is withholding data" and treats balances as unconfirmed.
+5. **Writers**: never write under an epoch older than the newest one seen, and never write while a
+   held record references a `keyringHead` the client lacks.
+6. **Checkpoints** close the tail gap (the newest writes, which no later record references yet): a
+   client writes a small `checkpoint` record (`seen` + `keyringHead` only) right after applying a
+   keyring change and at most once a day per space it opened.
+
+Residual risk, accepted for v1: a server that isolates a member completely (that member never
+receives any record written after the revocation) can keep them writing under the old epoch until
+they next receive one. Open _(1b)_: the purge-horizon rule for stubs (a compaction checkpoint signed
+by an admin?), and the `seen` cap.
 
 ### Envelope — exactly this much is visible to the server
 
@@ -186,6 +271,10 @@ This is the Postgres adapter's form; other adapters store the same fields (see
 [`server.md`](server.md#storage-ports)). **Banned columns**: `amount`, `currency`, `occurred_at`,
 `category_id`, `type`, `note`, `merchant`, `balance`, `body`, `sender_name`, or anything from which
 financial information or message content can be inferred (INVARIANT #1).
+
+_Pending review:_ the [withholding proposal](#integrity-against-a-withholding-server) would add
+`version integer` and `dev_seq bigint` to this table (both in the AAD) and a `record_stubs` table.
+Neither is adopted until the proposal is accepted.
 
 ## Keyring and epochs
 

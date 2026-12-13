@@ -91,6 +91,10 @@ clients from inside the ciphertext:
   used.
 - A client never accepts a version lower than the highest it has seen for that record (rollback
   guard).
+- _Proposed 2026-12-13, pending review:_ `version` and `dev_seq` become signed envelope fields, the
+  server keeps a stub for each superseded version, and a version _n_ is valid only if a version
+  _n − 1_ is present, so versions cannot be inflated and withheld records are detected
+  ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server)).
 - If a client pulls a version that loses to a version it holds, it re-pushes the winner unchanged, so
   the server converges.
 - Transactions are nearly append-only, so conflicts are rare; the "A is editing this transaction"
