@@ -2,7 +2,7 @@
 id: P3-13
 title: Sync group — WebSocket gateway pushing { walletId, newSeq } with Redis fan-out
 phase: 3
-status: todo
+status: done
 size: M
 risk: medium
 tier: B
@@ -65,3 +65,8 @@ _None._
 ### 2026-12-09 — Claude — Planner
 
 Created.
+
+### 2026-12-13 — Claude — Planner
+
+Superseded by ROADMAP v2 (design adopted 2026-12-09). Not started; re-planned as new
+Phase 3 tickets once Phase 1b and 2b are done. Do not execute this ticket.

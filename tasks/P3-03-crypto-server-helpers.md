@@ -2,7 +2,7 @@
 id: P3-03
 title: Add server-side helpers to packages/crypto (authKey hashing, random tokens, HMAC)
 phase: 3
-status: todo
+status: done
 size: S
 risk: high
 tier: A
@@ -69,3 +69,8 @@ _None._
 
 Created — found while planning P3-04: the spec requires server-side Argon2id but ESLint (correctly)
 blocks crypto in `apps/*`.
+
+### 2026-12-13 — Claude — Planner
+
+Superseded by ROADMAP v2 (design adopted 2026-12-09). Not started; re-planned as new
+Phase 3 tickets once Phase 1b and 2b are done. Do not execute this ticket.

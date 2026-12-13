@@ -2,7 +2,7 @@
 id: P3-10
 title: Sync group — pull and idempotent batch push with per-wallet seq
 phase: 3
-status: todo
+status: done
 size: L
 risk: high
 tier: A
@@ -74,3 +74,8 @@ _None._
 
 Created. Requirement 4 (reject stale key_version) is a planner addition implied by rotation
 semantics — reviewer: check it against the spec.
+
+### 2026-12-13 — Claude — Planner
+
+Superseded by ROADMAP v2 (design adopted 2026-12-09). Not started; re-planned as new
+Phase 3 tickets once Phase 1b and 2b are done. Do not execute this ticket.

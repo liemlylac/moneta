@@ -2,7 +2,7 @@
 id: P3-01
 title: Scaffold apps/api (NestJS + Fastify) with health check, env config and scrubbed telemetry
 phase: 3
-status: todo
+status: done
 size: M
 risk: low
 tier: B
@@ -73,3 +73,8 @@ _None._
 ### 2026-12-09 — Claude — Planner
 
 Created from ROADMAP Phase 3.
+
+### 2026-12-13 — Claude — Planner
+
+Superseded by ROADMAP v2 (design adopted 2026-12-09). Not started; re-planned as new
+Phase 3 tickets once Phase 1b and 2b are done. Do not execute this ticket.

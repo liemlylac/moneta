@@ -2,7 +2,7 @@
 id: P3-04
 title: Auth — prelogin, register, login, access tokens and the auth guard
 phase: 3
-status: todo
+status: done
 size: L
 risk: high
 tier: A
@@ -79,3 +79,8 @@ _None (depends on the email decision in P3-02)._
 ### 2026-12-09 — Claude — Planner
 
 Created. Added `/auth/prelogin`, not listed in ROADMAP but required by the key-derivation flow.
+
+### 2026-12-13 — Claude — Planner
+
+Superseded by ROADMAP v2 (design adopted 2026-12-09). Not started; re-planned as new
+Phase 3 tickets once Phase 1b and 2b are done. Do not execute this ticket.

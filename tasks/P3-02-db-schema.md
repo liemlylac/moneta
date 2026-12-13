@@ -2,7 +2,7 @@
 id: P3-02
 title: Drizzle schema and first migration for the server database
 phase: 3
-status: blocked
+status: done
 size: M
 risk: high
 tier: A
@@ -85,3 +85,8 @@ applies migrations to `DATABASE_URL`.
 ### 2026-12-09 — Claude — Planner
 
 Created. `role` values and the email identifier are planner defaults, not in the spec yet.
+
+### 2026-12-13 — Claude — Planner
+
+Superseded by ROADMAP v2 (design adopted 2026-12-09). Not started; re-planned as new
+Phase 3 tickets once Phase 1b and 2b are done. Do not execute this ticket.

@@ -2,7 +2,7 @@
 id: P3-09
 title: Sync group — wallets and wallet members
 phase: 3
-status: blocked
+status: done
 size: M
 risk: high
 tier: A
@@ -70,3 +70,8 @@ remove members — the server only stores opaque `wrappedKey` blobs.
 ### 2026-12-09 — Claude — Planner
 
 Created.
+
+### 2026-12-13 — Claude — Planner
+
+Superseded by ROADMAP v2 (design adopted 2026-12-09). Not started; re-planned as new
+Phase 3 tickets once Phase 1b and 2b are done. Do not execute this ticket.

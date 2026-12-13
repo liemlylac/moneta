@@ -38,10 +38,10 @@ parallel once 1b is done.
 
 - [x] Adopt the v2 design: `docs/architecture.md`, `crypto-spec.md` v2, `identity-and-auth.md`,
       `spaces.md`, `sync-protocol.md` v2, `server.md`; AGENTS.md invariants; v1 docs archived
-- [ ] Commit the pending AGENTS.md / ai-workflow / tasks / docs work
+- [x] Commit the pending AGENTS.md / ai-workflow / tasks / docs work
 - [ ] Upgrade `@noble/*` 1 → 2, `@scure/bip39`, `uuid`, vitest; CI Node 20 → 22 LTS
 - [ ] Replace `.env.example` with `moneta.example.yaml` (D19)
-- [ ] Mark `tasks/P3-*` superseded (status `done`, log "superseded by ROADMAP v2")
+- [x] Mark `tasks/P3-*` superseded (status `done`, log "superseded by ROADMAP v2")
 
 ### Phase 1a — Hardware key spike (S, timeboxed 3 days)
 
