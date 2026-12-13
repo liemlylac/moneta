@@ -20,26 +20,36 @@ to its decision index. The v1 roadmap
 
 ## What exists today and what happens to it
 
-| Today                                                                  | v2                                                                                              |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `packages/crypto` (Argon2/HKDF/GCM/seal/records/rotate/files/recovery) | Records, padding, file encryption, recovery code kept; key derivation, seal, rotation rewritten |
-| `packages/schema`                                                      | Kept; envelope and inner record extended (D4, D5)                                               |
-| `packages/observability`                                               | Kept as is; allow-list gains `epoch`, `author_device_id`                                        |
-| `packages/sync-core` (stubs)                                           | Interfaces revised for signatures/versions                                                      |
-| `tasks/P3-*` (15 tickets, none started)                                | Superseded — re-planned as P3 tickets below; P3-01 and P3-08 carry over almost unchanged        |
-| `scripts/ai/gate.sh`, `docs/ai-workflow.md`                            | Kept                                                                                            |
+| Today                                                                  | v2                                                                                               |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `packages/crypto` (Argon2/HKDF/GCM/seal/records/rotate/files/recovery) | Records, padding, file encryption, recovery code kept; key derivation, seal, rotation rewritten  |
+| `packages/schema`                                                      | Kept; envelope and inner record extended (D4, D5)                                                |
+| `packages/observability`                                               | Kept as is; allow-list gains `epoch`, `author_device_id`                                         |
+| `packages/sync-core` (stubs)                                           | Interfaces revised for signatures/versions                                                       |
+| `tasks/P3-*` (15 tickets, none started)                                | Superseded (marked `done` 2026-12-13); re-planned after 2b. P3-01 used env config: rewrite (#25) |
+| `scripts/ai/gate.sh`, `docs/ai-workflow.md`                            | Kept                                                                                             |
 
 ## Phases
 
-Work in order; the vertical slice (Phase 6) stays the real milestone. Phases 3 and 4 may run in
-parallel once 1b is done.
+Work in order; the vertical slice (Phase 6) stays the real milestone.
+
+```
+0′ → 1a → 1b → 2b → { 3 ∥ 4 } → 5 → 5′ → 6 → 7 → 8 → 9 → 10 → 11
+```
+
+- 3a and 3b may start once 1b is done; 3c onward needs `packages/protocol` from 2b, because no
+  endpoint may exist outside `spec/` (INVARIANT #24).
+- Phase 3 holds only what the Phase 6 slice needs, in `all` mode on plain Postgres. Scale-out work
+  (Citus, split roles, per-role grants, abuse controls) waits in Phase 10, behind a working product.
+  The shard rules (D20) still apply from the first migration, because retrofitting them is expensive.
 
 ### Phase 0′ — Restart housekeeping (S)
 
 - [x] Adopt the v2 design: `docs/architecture.md`, `crypto-spec.md` v2, `identity-and-auth.md`,
       `spaces.md`, `sync-protocol.md` v2, `server.md`; AGENTS.md invariants; v1 docs archived
 - [x] Commit the pending AGENTS.md / ai-workflow / tasks / docs work
-- [ ] Upgrade `@noble/*` 1 → 2, `@scure/bip39`, `uuid`, vitest; CI Node 20 → 22 LTS
+- [ ] Upgrade `uuid`, vitest; CI Node 20 → 22 LTS (`@noble/*` 2 moves to 1b: upgrading it now would
+      mean changing v1 code that is about to be deleted, under immutable `vectors.json`)
 - [ ] Replace `.env.example` with `moneta.example.yaml` (D19)
 - [x] Mark `tasks/P3-*` superseded (status `done`, log "superseded by ROADMAP v2")
 
@@ -52,10 +62,19 @@ public key, wrap/unwrap 32 bytes; same in a browser with WebCrypto. Confirm SQLC
 
 ### Phase 1b — Crypto v2 `packages/crypto` (pure, no I/O)
 
+Before code: settle every _(1b)_ open point in `docs/crypto-spec.md` as a spec ticket
+(`risk: high`, human review) — `key_class`, byte encodings, the device-revocation and
+withholding proposals, escrow PIN stretching. `vectors-v2.json` freezes all of them.
+
+- [ ] Spec decisions above accepted or amended in `docs/crypto-spec.md`
+- [ ] Upgrade `@noble/*` 1 → 2 and `@scure/bip39`; retire the v1 code and `vectors.json` together
 - [ ] `DeviceKeyStore` interface + an in-memory software implementation for tests
 - [ ] UMK / UEK generation, device certificates, cross-signing of another user's UMK
 - [ ] HPKE (RFC 9180) seal/open for epoch keys
 - [ ] Signed, versioned records (D4) + verification chain record → device cert → UMK
+- [ ] Device revocation records; `compromised` path rotates UMK/UEK (if the proposal is accepted)
+- [ ] Withholding detection: `dev_seq` / `version` accounting, stubs, `seen`, checkpoints (if
+      accepted)
 - [ ] Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
 - [ ] History visibility (D18): `EK`/`HK` per epoch, opening snapshot, balance adjustments,
       upgrade from-join → all; test that a from-join member cannot decrypt any pre-join version
@@ -71,7 +90,8 @@ public key, wrap/unwrap 32 bytes; same in a browser with WebCrypto. Confirm SQLC
 - [ ] `vectors-v2.json`
 - [ ] Scenario tests: register → link 2nd device → wallet → share with B → B verifies A →
       revoke B → B cannot read new epoch → recover on blank device; forged-author record rejected;
-      rolled-back version rejected; server-added member ignored
+      rolled-back version rejected; server-added member ignored; hidden revocation detected;
+      inflated `version` rejected; revoked device's later records rejected
 
 **Done when:** tests green, and `docs/crypto-spec.md` v2 is sent for an external **design** review
 (cheap now, expensive after launch).
@@ -86,44 +106,35 @@ public key, wrap/unwrap 32 bytes; same in a browser with WebCrypto. Confirm SQLC
 - [ ] `spec/` v1 draft: client–server API (OpenAPI generated from `packages/protocol`), crypto,
       sync, push gateway API (D19)
 
-### Phase 3 — Server `apps/api`, self-hostable
+### Phase 3 — Server `apps/api`, self-hostable (slice scope)
 
 - [ ] 3a Scaffold (NestJS/Fastify), `moneta.yaml` config + Zod validation of every key in
-      `docs/configuration.md`, `_path` secrets, `SIGHUP` reload (D19), `server_name`
-      lock, health, scrubbed telemetry, discovery endpoint, server key; stateless by design (D20);
-      role-based bootstrap (`instance.roles`, `tasks`) with one NestJS module group per role (D21);
-      outbound HTTP client with per-purpose domain allow-lists (`outbound.*`), IP-range checks at
-      connect time, no redirects
-- [ ] 3a′ Citus spike (timeboxed): run the draft schema distributed by `space_id` / `user_id`,
-      confirm co-location, uniqueness, FK and RLS behaviour; amend D20 if needed
+      `docs/configuration.md`, `_path` secrets, `server_name` lock, health, scrubbed telemetry,
+      discovery endpoint, server key; stateless (D20); role-based bootstrap with one NestJS module
+      group per role (D21), run and tested in `all` mode only; outbound HTTP client with per-purpose
+      allow-lists (`outbound.*`), IP-range checks at connect time, no redirects
 - [ ] 3b Storage ports + `in-memory` adapter + conformance suite (D23); `postgres` adapter with
       schema + migrations (random `user_id`, `server_name`, `spaces`, `user_spaces`, `outbox`,
-      envelope v2) following the D20 shard rules; CI runs the suite against Postgres and Citus
-- [ ] 3c Email + OPAQUE register/login, email verification (optional), devices, DPoP-bound
-      access/refresh tokens, nonce + replay cache
+      envelope v2) following the D20 shard rules; CI runs the suite against plain Postgres
+- [ ] 3c Email + OPAQUE register/login, devices, DPoP-bound access/refresh tokens, nonce + replay
+      cache; email verification optional (off in the slice)
 - [ ] 3c′ SSO Google + Apple: native ID-token login (nonce bound to server + DPoP key) and the
       browser OIDC path with PKCE one-time code
 - [ ] 3c″ Escrow endpoints: PIN OPAQUE registration/check, `pepper` release, 10-attempt lockout
-- [ ] 3d Key directory: upload UMK/UEK pub, device certs, cross-signatures; query another user's keys
+- [ ] 3d Key directory: UMK/UEK pub, device certs, cross-signatures, device revocations; query
+      another user's keys
 - [ ] 3d′ Usernames (claim, change, cooldown, exact lookup, discoverability), contact requests, block
 - [ ] 3e Spaces (`personal` / `ledger` / `chat`), membership index, keyring records
-- [ ] 3f Sync pull/push (idempotent by `(space_id, record_id)`, per-space `seq`; server checks device
-      signature as defence in depth — clients remain the real verifier)
-- [ ] 3f′ `background` role and `tasks` assignment (D21): outbox, tombstone purge, email, push
-      delivery stub; instance registry + "task has no live instance" warning
-- [ ] 3f″ Push targets: `pushers` register/delete per device; `push_delivery` calls the
-      registered pusher URL through the outbound client (`outbound.pusher` allow-list checked at
-      registration and at call time), rejected-token cleanup
+- [ ] 3f Sync pull/push (idempotent by `(space_id, record_id)`, per-space `seq`, stubs for
+      superseded versions if accepted; server checks device signature as defence in depth)
+- [ ] 3f′ `background` tasks in-process: outbox, tombstone/stub purge, email
 - [ ] 3g Attachments with storage drivers `s3` / `local`
 - [ ] 3h `realtime` role: one WS per device with DPoP-issued tickets, new-`seq` fan-out across
-      instances, ephemeral events (typing/composing) and presence with subscriptions (D22)
-- [ ] 3h′ Per-role Postgres roles and grants (D21 least privilege); Redis-locked periodic jobs
-- [ ] 3i Rate limits (global + per action, Redis token buckets, exemptions), request limits, monthly
-      active user cap, maintenance switch, RLS, metadata-only audit, registration on/off + tokens +
-      CAPTCHA + terms, admin CLI
-- [ ] 3j Docker image + compose for self-hosters (`all` mode) and a split compose (one instance per
-      role behind Caddy); integration test in both modes: 2 users, share, sync, revoke,
-      stolen-token replay rejected, against real Postgres
+      instances (ephemeral events and presence wait for Phase 7, where the UI uses them)
+- [ ] 3i Rate limits (global + per action, Redis token buckets), request limits, registration
+      on/off + tokens, RLS, metadata-only audit
+- [ ] 3j Docker image + compose for self-hosters (`all` mode); integration test: 2 users, share,
+      sync, revoke, stolen-token replay rejected, against real Postgres
 
 ### Phase 4 — Platform key stores (parallel with 3)
 
@@ -141,7 +152,19 @@ public key, wrap/unwrap 32 bytes; same in a browser with WebCrypto. Confirm SQLC
       `records_enc` at session start (D13); `rebuildDerived`; offline queue; tombstone purge
 - [ ] First-sync progress screen
 
+### Phase 5′ — Clients that can run the slice
+
+Phase 6 needs screens and a scripted driver before the real UI of Phase 7 exists.
+
+- [ ] `apps/cli` headless client: every slice step (register, link, wallet, invite `from-join`,
+      SAS, revoke, replay, recover) through `packages/*` with the software `DeviceKeyStore`;
+      runs as a CI integration test against the compose stack
+- [ ] Skeleton mobile screens (unstyled, behind a dev flag): server entry, register/login, SSO,
+      recovery key + PIN, QR device link, SAS, wallet list, add transaction, invite, devices/revoke
+
 ### Phase 6 — The vertical slice (milestone)
+
+Run first with `apps/cli` in CI, then by hand on real devices with the skeleton screens.
 
 - [ ] Enter a server domain → discovery → register by email (recovery key shown, confirmed,
       escrowed with a PIN); a second account registers with Sign in with Apple / Google
@@ -158,6 +181,7 @@ public key, wrap/unwrap 32 bytes; same in a browser with WebCrypto. Confirm SQLC
 
 ### Phase 7 — UI
 
+- [ ] Ephemeral events and presence on the `realtime` role (D22), moved from Phase 3
 - [ ] Design tokens shared between web, desktop and mobile
 - [ ] Onboarding: choose server (public instance by default) → register by email or SSO → recovery
       key screen, confirmed by retyping 2 random words → escrow PIN
@@ -174,6 +198,10 @@ public key, wrap/unwrap 32 bytes; same in a browser with WebCrypto. Confirm SQLC
       local DB
 
 ### Phase 8 — Chat
+
+- [ ] Push targets (moved from Phase 3): `pushers` register/delete per device; `push_delivery`
+      calls the registered pusher URL through the outbound client (`outbound.pusher` allow-list at
+      registration and at call time), rejected-token cleanup
 
 The data model, keys and sync for chat exist since Phases 1b–5 (spaces); this phase is the product.
 
@@ -197,6 +225,18 @@ The data model, keys and sync for chat exist since Phases 1b–5 (spaces); this 
 - [ ] CSV / bank statement import, deduplicated on the client
 
 ### Phase 10 — Hardening & release
+
+Moved from Phase 3 (scale-out and public-instance controls):
+
+- [ ] Citus spike (timeboxed): schema distributed by `space_id` / `user_id`; co-location,
+      uniqueness, FK and RLS behaviour; amend D20 if needed; CI runs the conformance suite on Citus
+- [ ] Separate `background` role and `tasks` assignment (D21), instance registry, "task has no live
+      instance" warning; Redis-locked periodic jobs
+- [ ] Per-role Postgres roles and grants (D21 least privilege)
+- [ ] Monthly active user cap, maintenance switch, CAPTCHA + terms at registration, admin CLI
+- [ ] Split compose (one instance per role behind Caddy) + integration test in split mode
+
+Release:
 
 - [ ] Third-party crypto **code** audit
 - [ ] Client-generated diagnostic bundle (anonymised, previewed by the user before sending)
@@ -249,3 +289,5 @@ review questions.
 | Escrow PIN brute-forced                                   | Needs both the cloud blob and the server `pepper`; 10-attempt lockout      |
 | SSO token replay between servers (shared client ID)       | Nonce bound to `server_name` + DPoP key, checked by every server           |
 | `server_name` changed after users exist                   | Stored on first start; server refuses to boot on mismatch; delegation      |
+| Server hides a revocation or a newer version              | Withholding detection in 1b (proposal); hidden-revocation scenario test    |
+| Lost unlocked device keeps the shared UMK/UEK             | `compromised` revocation rotates UMK/UEK and starts new epochs (proposal)  |
