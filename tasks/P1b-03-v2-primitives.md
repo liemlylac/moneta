@@ -1,0 +1,69 @@
+---
+id: P1b-03
+title: v2 primitives: lp(), HKDF labels, XChaCha20-Poly1305 AEAD
+phase: 1b
+status: todo
+size: S
+risk: high
+tier: A
+human_review: required
+depends_on: [P1b-01, P1b-02]
+allowed_paths:
+  - packages/crypto/src/v2/encoding.ts
+  - packages/crypto/src/v2/aead.ts
+  - packages/crypto/src/v2/kdf.ts
+  - packages/crypto/test/v2/primitives.test.ts
+allow_protected: []
+verify:
+  - pnpm -F @moneta/crypto exec vitest run test/v2/primitives.test.ts
+  - pnpm -F @moneta/crypto typecheck
+max_diff_lines: 300
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+The small building blocks every other v2 module uses: length-prefixed encoding, labelled HKDF,
+and AEAD with a fresh random 24-byte nonce.
+
+## Context
+
+Read before starting:
+
+- `AGENTS.md` — INVARIANTS (always)
+- `docs/crypto-spec.md` § Primitives (length-prefix rule, HKDF labels)
+- `docs/crypto-spec.md` § Primitives and the encodings fixed by P1b-01
+
+## Requirements
+
+1. `lp(...fields: Uint8Array[]): Uint8Array` — 4-byte big-endian length + bytes per field.
+2. `hkdf(ikm, label, length)` where `label` is a typed union of the `moneta:<purpose>:v2` strings.
+3. `seal(key, plaintext, aad)` / `open(key, nonce, ciphertext, aad)` with XChaCha20-Poly1305;
+   `open` throws a typed error on failure, never returns `null`.
+4. Randomness only from the CSPRNG of `@noble/hashes` (no `Math.random`).
+
+## Acceptance criteria
+
+- [ ] `lp()` of different tuples never collides (property test over random splits)
+- [ ] AEAD round-trips; a flipped bit in ciphertext, nonce or AAD throws
+- [ ] Two encryptions of the same plaintext use different nonces
+- [ ] `scripts/ai/gate.sh tasks/P1b-03-v2-primitives.md` passes
+
+## Out of scope
+
+- Changing `docs/` — a spec gap is a question for P1b-01 or a new spec ticket, never a guess
+- Exporting v2 from `packages/crypto/src/index.ts` (P1b-21 does that)
+- Touching v1 code under `packages/crypto/src/*.ts` or `vectors.json`
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-13 — Claude — Planner
+
+Created from ROADMAP v2 (Phase 1b).

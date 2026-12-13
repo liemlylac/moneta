@@ -1,0 +1,83 @@
+---
+id: P1b-01
+title: Settle every open (1b) point in the crypto spec
+phase: 1b
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: []
+allowed_paths:
+  - docs/*
+allow_protected:
+  - docs/crypto-spec.md
+  - docs/sync-protocol.md
+  - docs/identity-and-auth.md
+  - docs/architecture.md
+  - docs/spaces.md
+  - docs/server.md
+verify:
+  - pnpm format:check
+max_diff_lines: 600
+roadmap:
+  - Spec decisions above accepted or amended in `docs/crypto-spec.md`
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+Every _(1b)_ open point and every _pending review_ proposal in the specs is decided and written
+down, so the code tickets that follow never guess and `vectors-v2.json` freezes a complete contract.
+
+## Context
+
+Read before starting:
+
+- `AGENTS.md` — INVARIANTS (always)
+- `docs/crypto-spec.md` (all of it; search for `(1b)` and `pending review`)
+- `docs/sync-protocol.md` § Conflicts
+- `docs/identity-and-auth.md` § Devices
+- `docs/architecture.md` § Threat model
+- `spikes/1a-hardware-keys/REPORT.md` if P1a-01 is done
+
+## Requirements
+
+Decide and write into the specs, each as a short normative paragraph:
+
+1. Record key class: plaintext `key_class` in the AAD vs trial decryption with a signed hint.
+2. Device revocation proposal: accept / amend; whether one rotation from a verified contact
+   is non-blocking; encoding.
+3. Withholding proposal: accept / amend; `version` + `dev_seq` columns, stubs, `seen` cap,
+   checkpoint cadence, purge-horizon rule.
+4. Escrow PIN: OPAQUE key-stretching function, Argon2id parameters, PIN/passphrase policy.
+5. Byte encodings: `lp()`, device cert, handle claim, cross-signature, keyring records,
+   HPKE `info`, SAS derivation and emoji/digit encoding, QR payloads, pickle format.
+6. HPKE implementation: an audited library or a composition of `@noble/*` checked against the
+   RFC 9180 test vectors.
+7. Signature encoding for ES256 from hardware (DER vs raw), per the 1a report.
+   Remove each _(1b)_ / _pending review_ marker it resolves.
+
+## Acceptance criteria
+
+- [ ] No `(1b)` or `pending review` marker remains in `docs/`, or each remaining one names the
+      ticket that resolves it
+- [ ] The human approved the diff (this ticket is `human_review: required`)
+- [ ] `scripts/ai/gate.sh tasks/P1b-01-crypto-spec-decisions.md` passes
+
+## Out of scope
+
+- Writing code
+- Changing INVARIANTS in `AGENTS.md` (separate ticket if needed)
+
+## Open questions
+
+Each decision needs the human's approval; a Tier A model drafts options with trade-offs.
+
+## Log
+
+### 2026-12-13 — Claude — Planner
+
+Created from ROADMAP v2 (Phase 1b).
