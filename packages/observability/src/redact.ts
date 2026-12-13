@@ -1,7 +1,7 @@
 /**
  * Leak barrier for logs and crash reports.
  *
- * INVARIANT #3 in CLAUDE.md: logs may only contain `record_id`, `wallet_id`, `seq`,
+ * INVARIANT #3 in AGENTS.md: logs may only contain `record_id`, `wallet_id`, `seq`,
  * `key_version`, `device_id`, `timestamp`. No keys, no ciphertext, no plaintext.
  *
  * There are TWO modes, for two different jobs — do not mix them up:

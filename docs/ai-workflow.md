@@ -1,0 +1,227 @@
+# AI workflow
+
+How work on Moneta is planned, executed, verified and handed off — by **any** AI agent (Claude,
+Codex, Gemini, a local model) or a human, interchangeably.
+
+The goal: an agent with zero memory of earlier sessions can open this repo, find the next ticket,
+do it correctly, prove it is done, and leave enough notes for whoever comes next. No step depends
+on a specific vendor, CLI or subscription.
+
+---
+
+## Principles
+
+1. **The repo is the only memory.** Everything an agent needs is in `AGENTS.md`, `ROADMAP.md`,
+   `docs/`, and the ticket file. Nothing lives only in a chat history. If a decision was made in a
+   chat, it must be written into a ticket log or a spec before it counts.
+2. **Roles, not vendors.** We talk about Planner / Executor / Reviewer and capability tiers. Which
+   model fills a role is a config detail that changes every few months (see
+   [Current model mapping](#current-model-mapping)).
+3. **Done is machine-verifiable.** Every ticket lists the commands that prove it is done.
+   `scripts/ai/gate.sh` is the referee — not the agent's own opinion of its work.
+4. **Small tickets.** One ticket = one branch = one reviewable diff (target < ~400 changed lines,
+   hard limit in the ticket's `max_diff_lines`). Small tickets are what make weaker models useful.
+5. **Escalate, never degrade.** If the right tier is unavailable, the ticket waits. A weaker model
+   is never given a ticket above its tier just because the stronger one is out of quota.
+6. **Humans own `main` and the crypto contract.** Automation may merge into the integration
+   branch; only a human merges into `main`, and a human reads every `risk: high` diff.
+
+---
+
+## Roles
+
+| Role         | Does                                                                                              | Who can fill it                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| **Planner**  | Turns a ROADMAP phase into tickets; re-splits blocked tickets; keeps the queue healthy            | Tier A only                                                                    |
+| **Executor** | Implements exactly one ticket on its own branch, runs the gate, updates the ticket                | Any agent whose tier ≥ the ticket's `tier`                                     |
+| **Reviewer** | Reviews a `review` ticket's diff against the ticket and the INVARIANTS in `AGENTS.md`             | Tier ≥ ticket tier. For `risk: high`: a **different vendor** than the executor |
+| **Human**    | Answers `blocked` questions, approves `risk: high` merges, merges the integration branch → `main` | Liem                                                                           |
+
+Using a different vendor as reviewer for high-risk work is deliberate: two models from the same
+family tend to share blind spots.
+
+---
+
+## Capability tiers
+
+| Tier  | Meaning                                     | Good for                                                                                        |
+| ----- | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| **A** | Frontier model                              | Planning, anything touching crypto/auth/sync semantics, `risk: high`, reviewing high risk       |
+| **B** | Strong coding model                         | Multi-file features with clear specs, `risk: low/medium`                                        |
+| **C** | Local model (~24–35B, runs on 16–28GB VRAM) | Single-area, fully specified work: UI components, Zod schemas, new tests, lint/type fixes, docs |
+
+### Routing — the minimum tier for a ticket
+
+|            | risk: low | risk: medium | risk: high |
+| ---------- | --------- | ------------ | ---------- |
+| **size S** | C         | B            | A          |
+| **size M** | B         | B            | A          |
+| **size L** | B         | A            | A          |
+
+The Planner writes the result into the ticket's `tier` field. A higher tier may always take a
+lower-tier ticket.
+
+### Size and risk
+
+- **S** — one module or component, < ~150 lines. **M** — a few files in one package/app,
+  < ~400 lines. **L** — crosses packages or needs careful sequencing; consider splitting first.
+- **risk: high** — touches `packages/crypto`, auth, key rotation, the server schema (INVARIANT #1),
+  sync ordering/idempotency, or anything where a bug silently leaks or loses data.
+  **medium** — server endpoints and data paths outside the above. **low** — UI, docs, tooling,
+  isolated pure functions with full tests.
+
+---
+
+## When a tier is unavailable (quota, outage, cost)
+
+| Situation                         | What happens                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Tier A unavailable                | No new planning. Executors keep working through already-ready tickets. `risk: high` tickets wait. |
+| Tier B unavailable                | Tier A may take B tickets if it has budget; otherwise they wait. Tier C keeps doing C tickets.    |
+| Only tier C available             | C works through C tickets and chores (tests, docs, lint). Everything else waits.                  |
+| Reviewer for a ticket unavailable | Ticket stays in `review`. Never merge an unreviewed `risk: high` ticket.                          |
+
+The Planner's standing job is to keep **at least 5 `todo` tickets at tier C** whose dependencies
+are done, so local models always have useful work when the paid tiers are exhausted.
+
+---
+
+## Ticket lifecycle
+
+```
+todo ──▶ in-progress ──▶ review ──▶ done
+  ▲           │             │
+  │           ▼             ▼
+  └──────── blocked ◀───────┘   (question for the Planner or the human)
+```
+
+- Format and fields: [`tasks/README.md`](../tasks/README.md). Template: `tasks/_TEMPLATE.md`.
+- Branch: `task/<ID>-<slug>`, created from the integration branch. One worktree per ticket when
+  running in parallel: `git worktree add ../moneta-wt/<ID> -b task/<ID>-<slug> <integration>`.
+- **Integration branch:** `develop`. Sync it with `main` before starting Phase 3
+  (it is currently behind). Until then, use `main` and set nothing.
+- An executor gets **3 attempts** at passing the gate. After the third failure it sets the ticket
+  to `blocked`, writes what it tried in the Log, and stops. The Planner then re-splits the ticket or
+  raises its tier.
+- `review` → `done` only after (a) the gate passes on the final commit, (b) the reviewer approves,
+  and (c) for `human_review: required`, the human approves.
+
+---
+
+## Gates
+
+```bash
+scripts/ai/gate.sh tasks/P3-01-api-scaffold.md          # base = $GATE_BASE, else main
+GATE_BASE=develop scripts/ai/gate.sh tasks/P3-01-...md   # once develop is the integration branch
+GATE_SKIP_CHECKS=1 scripts/ai/gate.sh tasks/...md        # scope checks only (fast)
+```
+
+The gate fails if any of these is true:
+
+1. A dependency in `depends_on` is not `done`.
+2. A changed file is outside the ticket's `allowed_paths` (the ticket file itself and `ROADMAP.md`
+   are always allowed).
+3. A protected file changed: `AGENTS.md`, `CLAUDE.md`, `docs/**`, `packages/crypto/test/vectors.json`,
+   `eslint.config.js`, `tsconfig.base.json`, `.github/**`, `scripts/ai/**`, `tasks/README.md`,
+   `tasks/_TEMPLATE.md` — unless the ticket lists it in `allow_protected`.
+4. An **existing** test file was modified or deleted (new test files are fine) — unless listed in
+   `allow_protected`. Agents fix code to satisfy tests, not the other way round.
+5. The diff adds `.skip(`, `.only(` or `eslint-disable` (no ticket can allow these — fix the code
+   or block the ticket).
+6. The diff exceeds `max_diff_lines` (lockfile and generated migration snapshots excluded).
+7. `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test`, or any of the ticket's own
+   `verify` commands fails.
+
+Do not edit the gate to make a ticket pass. A gate that is wrong is a separate ticket.
+
+---
+
+## Session protocol — for any executor
+
+Give any agent this prompt (fill in the ticket, or leave it out to let the agent pick):
+
+```text
+You are working in the Moneta repo. Read AGENTS.md, docs/ai-workflow.md and tasks/README.md.
+Execute ticket tasks/<ID>-*.md following the "Session protocol" in docs/ai-workflow.md.
+Only change files inside the ticket's allowed_paths. Run scripts/ai/gate.sh on the ticket
+until it passes (max 3 attempts). Update the ticket, commit, and stop.
+```
+
+Steps:
+
+1. Read `AGENTS.md`, this file, `tasks/README.md`, then the ticket and every file in its
+   **Context** section.
+2. **Pick** (if no ticket was given): `status: todo`, all `depends_on` are `done`, `tier` is at or
+   below your own, lowest ID first. List candidates with
+   `grep -H -E '^(status|tier|depends_on):' tasks/P*.md`.
+3. **Claim:** create the branch, set `status: in-progress`, `claimed_by: <model name>`,
+   `branch: <branch>`, commit `<ID>: claim`.
+4. **Implement** within `allowed_paths`. Follow every INVARIANT in `AGENTS.md`.
+5. **Gate:** run `scripts/ai/gate.sh <ticket>`. Fix and re-run. Increment `attempts` each run that
+   fails. After 3 failures: `status: blocked`, log, commit, stop.
+6. **Hand off:** tick the acceptance boxes you satisfied, set `status: review`, and append a Log
+   entry: what you did, decisions you made and why, anything surprising, what the reviewer
+   should look at. Tick the matching `ROADMAP.md` checkbox in the same commit (AGENTS.md rule).
+7. Commit as `<ID>: <summary>`. **Stop.** Do not start another ticket unless told to.
+
+If the spec is ambiguous or the ticket seems to require breaking an INVARIANT: set
+`status: blocked`, write the question under **Open questions**, commit, stop. Never guess on
+crypto, auth or the server schema — a wrong guess there cannot be fixed once users exist.
+
+## Review protocol — for any reviewer
+
+```text
+Review ticket tasks/<ID>-*.md in the Moneta repo. Read AGENTS.md and the ticket.
+Diff: git diff <integration>...task/<ID>-<slug>. Check every acceptance criterion and every
+INVARIANT in AGENTS.md. Re-run scripts/ai/gate.sh. Append a "Review" entry to the ticket's Log:
+APPROVE or CHANGES REQUESTED with concrete, numbered findings. Do not fix the code yourself.
+```
+
+On CHANGES REQUESTED the ticket goes back to `in-progress` (same branch, `attempts` reset to 0).
+
+## Planner protocol
+
+Input: the next ROADMAP phase, `docs/`, and the Logs of finished tickets.
+
+Each ticket the Planner writes must meet the **Definition of Ready**:
+
+- [ ] `allowed_paths` is explicit and as narrow as possible
+- [ ] `verify` lists concrete commands that fail today and pass when done
+- [ ] Acceptance criteria are testable, not "works well"
+- [ ] `depends_on` is complete; the ticket can be done without guessing what another ticket will do
+- [ ] Context lists the exact spec sections to read
+- [ ] `size`, `risk`, `tier`, `human_review` set using the tables above
+- [ ] No open questions left (or the ticket is `blocked`, not `todo`)
+
+The Planner never changes `docs/*.md` or INVARIANTS inside an executor ticket. A spec change is its
+own `risk: high`, `human_review: required` ticket.
+
+---
+
+## Automation (optional)
+
+Everything above works by hand: open any AI tool in the repo and paste the session prompt. To run
+unattended, use a **deterministic orchestrator script — not an LLM** — that loops:
+
+```
+pick ready ticket → create worktree → run executor CLI with the session prompt
+  → gate.sh → run reviewer CLI with the review prompt → merge to integration (if allowed) → next
+```
+
+Executors are adapters: a command template per tool (`<cli> <flags> "<prompt>"`) plus the tier it
+counts as. When a CLI reports a usage/rate limit, the orchestrator marks that tool as cooling down
+until its reset time and routes per the [unavailable table](#when-a-tier-is-unavailable-quota-outage-cost).
+Swapping or adding a vendor is a config change, never a workflow change.
+
+---
+
+## Current model mapping
+
+_Update this table when models or subscriptions change. Nothing else in this file should need to
+change._
+
+| Tier | Current options (2026-12)                                                              | Notes                                                                                                                        |
+| ---- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| A    | Claude (Pro subscription), top GPT/Codex model                                         | Claude Pro: plan in interactive sessions; headless `claude -p` draws on a small separate monthly credit, keep it for reviews |
+| B    | Codex (ChatGPT Plus), Gemini, Claude Sonnet-class                                      |                                                                                                                              |
+| C    | Local: Qwen3-Coder-30B-A3B, Qwen3.6/3.8-27B, Devstral 24B on RTX 5070 Ti + 4070 (28GB) | Use with Aider / opencode / any OpenAI-compatible agent                                                                      |

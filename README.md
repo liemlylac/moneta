@@ -1,12 +1,15 @@
 # Moneta
 
-A personal finance app with **full end-to-end encryption** and **wallet sharing** between users.
+A personal finance app with **full end-to-end encryption**, **wallet sharing** and **E2EE chat**
+between users.
 
-The server never sees your amounts, transaction dates, categories or notes. It only stores blocks
-of ciphertext and helps sync them between your devices.
+The server never sees your amounts, transaction dates, categories, notes or messages, and cannot
+forge, reorder or roll back what it stores. It keeps signed ciphertext and helps sync it between
+devices.
 
-> Rename `moneta` to your own project name in each package's `package.json` and in the `@moneta/*`
-> scope before you start.
+Moneta is a published protocol (`spec/`), a reference server (`apps/api`), official clients
+(`apps/mobile`, `apps/web`, `apps/desktop`), a public instance and a push gateway on its own domain.
+Use the public instance, or self-host and point any client at your server.
 
 ## Contents
 
@@ -14,47 +17,53 @@ of ciphertext and helps sync them between your devices.
 - [Encryption model](#encryption-model)
 - [Repo layout](#repo-layout)
 - [Getting started](#getting-started)
-- [What E2EE costs you](#what-e2ee-costs-you)
 
 ## Architecture
 
-| Layer          | Technology                                                               |
-| -------------- | ------------------------------------------------------------------------ |
-| Backend        | NestJS (Fastify adapter), PostgreSQL 16, Redis, BullMQ                   |
-| Object storage | S3 / Cloudflare R2 (client-side encrypted files, presigned URLs)         |
-| Mobile         | React Native + Expo, op-sqlite + Drizzle                                 |
-| Web            | Next.js App Router running as an SPA, SQLite WASM + OPFS                 |
-| Crypto         | `@noble/ciphers`, `@noble/curves`, `@noble/hashes`, Argon2id native/WASM |
-| Shared         | Turborepo + pnpm workspace                                               |
+| Layer          | Technology                                                                       |
+| -------------- | -------------------------------------------------------------------------------- |
+| Server         | NestJS (Fastify), PostgreSQL 16 (Citus when large), Redis, BullMQ; YAML config   |
+| Object storage | S3-compatible or local disk (client-side encrypted files, presigned URLs)        |
+| Mobile         | React Native + Expo, op-sqlite + SQLCipher, Secure Enclave / StrongBox key store |
+| Web / desktop  | Static SPA with SQLite WASM; Electron wrapper for desktop with the OS keychain   |
+| Crypto         | `@noble/*`, `@scure/bip39`, OPAQUE, RFC 9180 HPKE, Argon2id native/WASM          |
+| Shared         | Turborepo + pnpm workspace                                                       |
 
-The key point: `packages/crypto`, `packages/schema` and `packages/sync-core` are **shared
-verbatim** between web and mobile. The most sensitive logic exists in exactly one copy, and is
-tested once.
+- `packages/crypto`, `packages/schema`, `packages/protocol` and `packages/sync-core` are **shared
+  verbatim** by every client; the most sensitive logic exists once and is tested once.
+- The server is one image with **worker roles** (`generic`, `sync`, `messages`, `realtime`, `media`,
+  `keys`, `background`, later `federation_*`). Run everything in one process, or each role as many
+  instances; the YAML config declares which instance runs which background task.
+- The database is sharded by `space_id` / `user_id` from the first migration and is reached only
+  through storage ports, so it runs on one Postgres, on Citus, or later on a NoSQL store.
+- One WebSocket per device carries new-data notifications, typing / "composing a transaction"
+  indicators and presence.
+
+Full design: [`docs/architecture.md`](docs/architecture.md).
 
 ## Encryption model
 
 ```
-MK          = Argon2id(password, salt, m=2MB, t=2, p=1)
-authKey     = HKDF(MK, "moneta:auth")   → sent to the server; server stores Argon2id(authKey)
-KEK         = HKDF(MK, "moneta:enc")    → never leaves the device
-(sk, pk)    = X25519 keypair
-encPrivKey  = AES-256-GCM(KEK, sk)      → blob stored on the server, for multi-device sync
-walletKey   = random 32 bytes           → one key per wallet
-wrappedKey  = crypto_box_seal(walletKey, member_pk)   → HPKE, one row per member
-ciphertext  = XChaCha20-Poly1305(walletKey, nonce, payload, AAD)
-AAD         = wallet_id || record_id || key_version || schema_version
-fileKey     = random 32 bytes           → a separate key for each attachment
+login        email + password via OPAQUE, or SSO (Google, Apple) — never used for keys
+UMK          Ed25519 user master key   signs device certs, username claims, verified contacts
+UEK          X25519 user encryption key receives space keys (HPKE, RFC 9180)
+DSK          P-256 device key in Secure Enclave / StrongBox — signs records and DPoP proofs
+EK_e / HK_e  per-space epoch keys       encrypt records (HK: hidden from from-join members)
+record       XChaCha20-Poly1305(EK_e, pad(inner), AAD) + DSK signature, versioned
+recovery     new device via QR device link, escrow (iCloud/Google E2EE store + PIN + server pepper),
+             or the 12-word recovery key
 ```
 
-Three important design consequences:
+Consequences:
 
-- **Changing the password is an O(1) operation** — only `encPrivKey` gets re-wrapped, transactions
-  are not re-encrypted.
-- **Revoking a share = rotating `walletKey`** to `key_version + 1`, re-encrypting every record in
-  the wallet and re-wrapping for the remaining members. Note: this does not claw back data the
-  other person already downloaded.
-- **Lose the password, lose the data.** A recovery code (12 BIP39 words) wrapping `sk` a second
-  time is mandatory, and shown at registration.
+- **The password protects no key.** Forgetting it is a reset, not data loss; the server cannot crack
+  it offline to read your data.
+- **Revoking a member starts a new epoch**: O(members), not a re-encryption of the whole wallet. It
+  does not claw back what the person already downloaded.
+- **New wallet members see history from the join point by default**: an opening balance, then new
+  transactions.
+- **A stolen token is useless** without the device's hardware key (DPoP).
+- **Lose every device, the escrow and the recovery key, lose the data.**
 
 Full details: [`docs/crypto-spec.md`](docs/crypto-spec.md).
 
@@ -62,24 +71,39 @@ Full details: [`docs/crypto-spec.md`](docs/crypto-spec.md).
 
 ```
 moneta/
-├── CLAUDE.md               ← architectural invariants, read before writing code
-├── ROADMAP.md              ← implementation phases, work in order
+├── AGENTS.md                 ← invariants, read before writing code (any AI or human)
+├── CLAUDE.md                 ← pointer to AGENTS.md
+├── ROADMAP.md                ← implementation phases, work in order
+├── tasks/                    ← one file per ticket: scope, status, hand-off log
+├── scripts/ai/gate.sh        ← the quality gate every ticket must pass
 ├── docs/
-│   ├── crypto-spec.md      ← crypto contract, envelope, test vectors
-│   └── sync-protocol.md    ← pull/push, cursor, conflict, tombstone
+│   ├── architecture.md       ← goals, threat model, components, decisions D1–D23
+│   ├── crypto-spec.md        ← keys, record format, envelope, recovery, test vectors
+│   ├── identity-and-auth.md  ← discovery, OPAQUE/SSO, DPoP, user ids, usernames, contacts
+│   ├── spaces.md             ← wallets, history visibility, chat, presence/typing
+│   ├── sync-protocol.md      ← pull/push, conflicts, realtime socket, client storage
+│   ├── configuration.md      ← every moneta.yaml key with its default
+│   ├── server.md             ← YAML config, worker roles, scaling, storage ports, push, federation
+│   ├── ai-workflow.md        ← how AI agents plan, execute, review and hand off work
+│   └── archive/              ← v1 documents
+├── spec/                     ← published protocol (from Phase 2b)
 ├── packages/
-│   ├── crypto/             ← keygen, wrap/unwrap, encrypt/decrypt, rotate
-│   ├── schema/             ← Zod payload types + schema_version + migrate()
-│   ├── sync-core/          ← cursor, queue, conflict resolution
-│   └── observability/      ← log + crash report scrubbing, shared by all 3 apps
+│   ├── crypto/               ← every cryptographic operation
+│   ├── schema/               ← Zod payload types + schema_version + migrate()
+│   ├── protocol/             ← client↔server DTOs (from Phase 2b)
+│   ├── sync-core/            ← cursor, queue, verification, conflict resolution
+│   ├── keystore-*/           ← hardware / OS key stores (from Phase 4)
+│   └── observability/        ← log + crash report scrubbing
 └── apps/
-    ├── api/                ← NestJS: auth + sync, nothing else
-    ├── web/                ← Next.js SPA
-    └── mobile/             ← Expo
+    ├── api/                  ← reference server, worker roles
+    ├── pusher/               ← push gateway, own service and domain (Phase 8)
+    ├── web/                  ← SPA
+    ├── desktop/              ← Electron wrapper (Phase 7)
+    └── mobile/               ← Expo
 ```
 
-`apps/api` has a surprisingly small number of endpoints. If you find yourself writing
-`GET /transactions?category=food`, you have drifted away from the architecture.
+`apps/api` never grows endpoints like `GET /transactions?category=food`: the server cannot read
+records, so every query runs on the client.
 
 ## Getting started
 
@@ -93,9 +117,11 @@ pnpm -F @moneta/crypto test   # must be green before doing anything else
 pnpm dev
 ```
 
-Phase 1 (the crypto core) is implemented and `@moneta/crypto`'s tests are green.
+The v1 crypto core (Phase 1) and data contract (Phase 2) are implemented and green; the v2 design
+replaces them starting with Phase 1b. `.env.example` is replaced by `moneta.example.yaml` in
+Phase 0′.
 
-The working order lives in [`ROADMAP.md`](ROADMAP.md). Do not skip phases — Phase 1 locks down the
+The working order lives in [`ROADMAP.md`](ROADMAP.md). Do not skip phases — Phase 1b locks down the
 crypto contract that everything else depends on.
 
 ## License

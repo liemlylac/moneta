@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * The plaintext part the server can see. Maps 1-to-1 onto the `records` table.
- * Adding any financial field here violates INVARIANT #1 in CLAUDE.md.
+ * Adding any financial field here violates INVARIANT #1 in AGENTS.md.
  */
 export const Envelope = z.object({
   recordId: z.string().uuid(),

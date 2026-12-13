@@ -4,7 +4,7 @@ import prettier from 'eslint-config-prettier';
 
 /**
  * This config is not just about style — it is the layer that enforces the INVARIANTS of
- * CLAUDE.md mechanically. Violating an invariant must turn CI red, never rely on review alone.
+ * AGENTS.md mechanically. Violating an invariant must turn CI red, never rely on review alone.
  *
  * Every rule below maps to exactly one invariant. Relaxing a rule relaxes an invariant,
  * so do not disable one to make code pass — fix the code.

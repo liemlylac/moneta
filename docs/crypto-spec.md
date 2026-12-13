@@ -1,123 +1,311 @@
-# Crypto spec
+# Crypto spec (v2)
 
 This document is a contract. Changing it after real users exist is a breaking change.
 
+Status: **v2 target**, adopted 2026-12-09. `packages/crypto` still implements v1
+([`archive/crypto-spec-v1.md`](archive/crypto-spec-v1.md)) until ROADMAP Phase 1b replaces it. Exact
+byte encodings marked _(1b)_ are fixed in Phase 1b, together with `vectors-v2.json`, and then frozen.
+Context and rationale: [`architecture.md`](architecture.md).
+
 ## Primitives
 
-| Purpose                    | Algorithm                                                     |
-| -------------------------- | ------------------------------------------------------------- |
-| Password derivation        | Argon2id, m=2MB, t=2, p=1, random 16-byte salt per user       |
-| Key splitting              | HKDF-SHA256                                                   |
-| Symmetric key wrapping     | AES-256-GCM                                                   |
-| Wrapping a key for someone | HPKE / `crypto_box_seal` (X25519 + HKDF + ChaCha20-Poly1305)  |
-| Record encryption          | XChaCha20-Poly1305, fresh random 24-byte nonce on every write |
-| File encryption            | XChaCha20-Poly1305 with a dedicated `fileKey`                 |
-| Recovery code              | BIP39, 12 words (128 bits of entropy)                         |
+| Purpose                                   | Algorithm                                                                           |
+| ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| User identity signatures (UMK)            | Ed25519                                                                             |
+| Device signatures, DPoP proofs (DSK)      | ECDSA P-256 / SHA-256 (ES256) — the curve Secure Enclave and StrongBox support      |
+| User key agreement (UEK), device link     | X25519                                                                              |
+| Sealing a key to a user (D6)              | HPKE RFC 9180 base mode: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305 |
+| Records, files, ephemeral events, pickles | XChaCha20-Poly1305, fresh random 24-byte nonce on every encryption                  |
+| Key derivation                            | HKDF-SHA256 with a distinct `info` label per use (`moneta:<purpose>:v2`)            |
+| Escrow PIN / passphrase stretching        | Argon2id, native (mobile) or WASM (web) backend; parameters _(1b)_                  |
+| Password login (never key derivation)     | OPAQUE, RFC 9807 (`@serenity-kit/opaque`, wrapped in `packages/crypto`)             |
+| Recovery key                              | BIP39, 12 words (128 bits of entropy)                                               |
+| Hash                                      | SHA-256                                                                             |
 
-## Key derivation
+All of them are called only through `packages/crypto` (INVARIANT #2). Platform key stores
+(`packages/keystore-*`) may call platform crypto APIs only to implement `DeviceKeyStore`.
 
-```
-MK          = Argon2id(password, salt)                    // 32 bytes
-authKey     = HKDF(MK, info = "moneta:auth")              // 32 bytes → sent to the server
-KEK         = HKDF(MK, info = "moneta:enc")               // 32 bytes → device only
-```
+Every multi-field input to a MAC, signature or AAD is **length-prefixed** (each field as a 4-byte
+big-endian length followed by its bytes), so no two different tuples share an encoding.
 
-The server stores `Argon2id(authKey, salt_server)`. The server never receives `MK` or `KEK`.
-
-> `m=2MB, t=2, p=1` is intentionally light: `packages/crypto` currently only has a pure-JS Argon2id
-> backend (`@noble/hashes`), and heavier spec-typical parameters (e.g. 64MB) take seconds per call
-> in that backend, which is unworkable for a fast test suite and a bad user experience on login.
-> Production clients should run Argon2id through a native (mobile) or WASM (web) backend and raise
-> this cost accordingly before real users exist — track this as part of the Phase 8 third-party
-> crypto review, not something to silently increase later once it's load-bearing.
-
-## User keys
+## Key hierarchy
 
 ```
-(sk, pk)            = X25519 keypair
-encPrivKey          = AES-256-GCM(KEK, sk)
-encPrivKeyRecovery  = AES-256-GCM(HKDF(recoveryCode, "moneta:recovery"), sk)
+UMK  User Master Key       Ed25519, software   signs device certs, handle claims, other users' UMKs
+UEK  User Encryption Key   X25519, software    receives space keys (HPKE)
+DSK  Device Signing Key    P-256, HARDWARE     DPoP proofs + record signatures; never exportable
+HWK  Device wrap key       HARDWARE            wraps UMK/UEK/local-DB key/pickle key at rest
+EK_e Space epoch key       32 random bytes     records of epoch e readable by all current members
+HK_e History key           32 random bytes     hidden edits for full-history members only (D18)
 ```
 
-Both blobs live on the server. `pk` is stored in plaintext (others need it to wrap a wallet key for
-you).
+- `UMK` and `UEK` are per user and shared by all the user's devices (through device link or the
+  recovery key). Sealing space keys to the user, not to each device, means a new device can read
+  everything as soon as it has the user keys.
+- `DSK` and `HWK` are per device and live in the secure chip where one exists.
+- Splitting UMK into separate master / self-signing / user-signing keys is possible later; not needed
+  for v1.
 
-**Password change:** derive `MK'`, `authKey'` and `KEK'` from the new password; re-wrap `sk` with
-`KEK'`; send `authKey'` + `encPrivKey'` to the server. Record ciphertext **does not change**.
-
-## Wallet keys
-
-```
-walletKey    = 32 random bytes
-wrappedKey   = crypto_box_seal(walletKey, member_pk)
-```
-
-Table `wallet_members(wallet_id, user_id, wrapped_key, key_version, role)` — one row per member.
-
-**Key rotation (revoking access):** generate `walletKey_v2`; the wallet owner decrypts every record
-in the wallet with `v1` and re-encrypts it with `v2`, wraps `v2` for the remaining members, and sends
-all of it to the server in a **single transaction**. Delete the revoked member's `wallet_members` row.
-
-> Rotating the key does not claw back data the other person already downloaded. Say this plainly on
-> the confirmation screen.
-
-## Record encryption
+### Device certificate
 
 ```
-AAD        = wallet_id || record_id || key_version || schema_version
-plaintext  = pad(JSON.stringify(payload), 256)
-ciphertext = XChaCha20-Poly1305(walletKey, nonce, plaintext, AAD)
+device_cert = { user_id, server_name, device_id, dsk_pub, security_level, created_at }
+cert_sig    = UMK.sign("moneta:device-cert:v2" || lp(device_cert))
 ```
 
-Padding to a multiple of 256 bytes hides note length. When decrypting, verify the AAD first; a
-mismatch must throw a clear error, never silently return `null`.
+`security_level` ∈ `strongbox` · `secure-enclave` · `tee` · `os-keychain` · `software`, shown to the
+user in the device list. A record, ephemeral event sender or DPoP key without a valid cert chaining
+to the author's UMK is rejected by clients.
 
-## Envelope — exactly this much is visible to the server
+### Cross-signing other users
+
+Verifying a contact (SAS or QR, below) produces `UMK_A.sign("moneta:cross-sign:v2" || lp(user_id_B,
+server_name_B, UMK_B_pub))`, stored in A's personal space. Clients **never seal a space key to a UEK
+that is not signed by a UMK they know** (pinned or verified).
+
+### Short authentication string (SAS)
+
+Two users (or two devices of one user) run an ephemeral X25519 exchange over the to-device inbox,
+commit to their keys first, then derive a SAS with HKDF over both ephemeral keys and both UMKs. The
+SAS is shown as 7 emoji or 3 × 4 digits; a match marks the other UMK verified. QR verification
+carries the UMK fingerprint and a one-time secret instead. Encoding _(1b)_.
+
+## Password
+
+The password is used **only** to log in, through OPAQUE. It never derives, wraps or unlocks any
+encryption key. OPAQUE's `export_key` is not used. Losing the password is a reset, not data loss.
+
+SSO accounts have no password at all. Both work only because keys never came from a password.
+
+## Recovery
+
+A new device gets `{UMK, UEK}` in exactly one of three ways.
+
+### Device link (preferred)
+
+1. The new device shows a QR: `{ server_name, user_id?, eph_pub_new, secret (16 bytes) }`.
+2. A logged-in device scans it, runs X25519 with `eph_pub_new`, and derives the channel key with
+   HKDF over the shared secret and the QR `secret` (the QR authenticates the channel).
+3. Over that channel the old device sends `{UMK, UEK}` and receives the new device's `dsk_pub`,
+   which it signs into a device certificate.
+
+The server only relays opaque messages through the `keys` role's to-device inbox.
+
+### Recovery key
+
+```
+recovery_key  = BIP39, 12 words (128 bits)
+backup_key    = HKDF(recovery_key, "moneta:backup:v2")
+backup_blob   = XChaCha20-Poly1305(backup_key, nonce, lp(UMK, UEK), AAD = lp(user_id, server_name))
+```
+
+`backup_blob` is stored by the server. Epoch keys need no backup: they are sealed to the UEK inside
+keyring records. HKDF suffices because the recovery key is not guessable. Losing every device
+**and** the recovery key (and the escrow) is data loss.
+
+### Recovery-key escrow (on by default)
+
+At registration the recovery key is shown, confirmed by retyping two random words, and escrowed.
+The user sets an escrow PIN (≥ 6 digits) or passphrase. The escrowed copy goes only into
+end-to-end encrypted platform stores:
+
+| Platform | Store                                                                                | Condition                                                           |
+| -------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| iOS      | CloudKit **private** database, field written through `encryptedValues` (never plain) | Keys live in the user's iCloud Keychain; Apple cannot read them     |
+| Android  | Block Store with `shouldBackupToCloud`                                               | Only if `isEndToEndEncryptionAvailable()` (Android 9+, screen lock) |
+| Web      | none — download / print                                                              |                                                                     |
+
+A PIN alone is weak (10⁶ guesses offline is cheap even with Argon2id), so it is combined with a
+secret the server releases only after a rate-limited PIN check:
+
+```
+pepper      = 32 random bytes, stored by the Moneta server per user (keys role)
+escrow_key  = HKDF( Argon2id(PIN, salt_e) || pepper, "moneta:escrow:v2" )
+escrow_blob = XChaCha20-Poly1305(escrow_key, nonce, recovery_key, AAD = lp(user_id, server_name))
+cloud record key = "<user_id>:<server_name>"
+```
+
+- The server checks the PIN with a **second OPAQUE registration** (PIN as password), so it never sees
+  the PIN. On success it returns `pepper` inside the OPAQUE session. After **10** wrong attempts it
+  deletes `pepper`: escrow is dead, the paper key still works.
+- Only the cloud blob **and** the server's `pepper` together allow brute-forcing the PIN — never the
+  iCloud/Google account alone, never the server alone.
+- Restore: log in (email/SSO) → enter PIN → `pepper` → decrypt `escrow_blob` → decrypt `backup_blob`.
+- Changing the PIN rotates `pepper` and rewrites the escrow blob. The user may turn escrow off.
+- Each server, self-hosted included, holds its own users' `pepper`.
+
+## Records
+
+Every piece of space data — transactions, categories, budgets, messages, membership, keyring,
+snapshots — is a record.
+
+```
+inner      = { payload, version, deleted, authorDeviceId }     // version: per-record counter
+AAD        = lp(space_id, record_id, epoch, schema_version, author_device_id)
+plaintext  = pad(JSON(inner), 256)
+ciphertext = XChaCha20-Poly1305(K, nonce, plaintext, AAD)       // K = EK_epoch or HK_epoch
+signature  = DSK.sign("moneta:record:v2" || AAD || nonce || SHA-256(ciphertext))
+```
+
+- `record_id` is a client-generated UUIDv7 (INVARIANT #7). `schema_version` is in the AAD and also a
+  plaintext column (INVARIANT #5).
+- Padding to a multiple of 256 bytes hides payload length.
+- Clients verify, in order: signature → device cert → author's UMK (pinned or verified) → author is
+  a member with write rights at that epoch → AEAD with AAD. Any failure is a clear error, never a
+  silent `null`.
+- Clients keep the highest `version` per record and reject a lower one (no silent rollback).
+- **Deletion** is an encrypted, signed update with `deleted: true`. The server's `deleted_at` is only
+  a purge hint; clients never trust it.
+- An update is always encrypted with a key of the **current** epoch, so a revoked member cannot read
+  edits to old records. Whether `EK` or `HK` is used follows [D18](spaces.md#history-visibility).
+- Open _(1b)_: how a reader learns a record's key class (`EK` or `HK`): a plaintext `key_class` in the
+  AAD (lets the server tell hidden edits apart) or trial decryption (needs a signed hint so a
+  from-join member can tell "not for me" from tampering).
+
+### Envelope — exactly this much is visible to the server
 
 ```sql
 create table records (
-  record_id      uuid primary key,          -- uuidv7, generated by the client
-  wallet_id      uuid not null references wallets(id),
-  seq            bigint not null,           -- monotonically increasing per wallet
-  key_version    smallint not null,
-  schema_version smallint not null,
-  nonce          bytea not null,
-  ciphertext     bytea not null,
-  updated_at     timestamptz not null,
-  deleted_at     timestamptz,
-  device_id      uuid not null
+  space_id         uuid     not null,     -- shard key
+  record_id        uuid     not null,     -- uuidv7, generated by the client
+  seq              bigint   not null,     -- per space, assigned by the server
+  epoch            integer  not null,
+  schema_version   smallint not null,
+  author_device_id text     not null,
+  nonce            bytea    not null,
+  ciphertext       bytea    not null,
+  signature        bytea    not null,
+  updated_at       timestamptz not null,  -- server write time
+  deleted_at       timestamptz,           -- purge hint only
+  primary key (space_id, record_id)
 );
-create unique index records_wallet_seq_idx on records (wallet_id, seq);
-create index records_wallet_updated_idx on records (wallet_id, updated_at);
+create unique index records_space_seq on records (space_id, seq);
 ```
 
-**Columns that are banned:** `amount`, `currency`, `occurred_at`, `category_id`, `type`, `note`,
-`merchant`, `balance`, or any column from which financial information can be inferred. Including
-`occurred_at` — the sync cursor is `seq`, not a date, and leaking transaction dates leaks a spending
-rhythm.
+This is the Postgres adapter's form; other adapters store the same fields (see
+[`server.md`](server.md#storage-ports)). **Banned columns**: `amount`, `currency`, `occurred_at`,
+`category_id`, `type`, `note`, `merchant`, `balance`, `body`, `sender_name`, or anything from which
+financial information or message content can be inferred (INVARIANT #1).
 
-## File attachments
+## Keyring and epochs
+
+Membership and keys are records in the space itself, signed by an admin's device. The server's
+`space_members` table is only an access-control index; clients rebuild the member list from the
+records.
+
+| Record kind  | Content                                                                     |
+| ------------ | --------------------------------------------------------------------------- |
+| `membership` | `{ userId, serverName, action: add \| remove \| role, role, historyFrom? }` |
+| `epoch`      | `{ epoch, sealed: [{ userId, keyClass: EK \| HK, hpke_enc, hpke_ct }] }`    |
+| `key_share`  | Older `EK`/`HK` sealed to a member who is upgraded to `all` history         |
+
+```
+sealed_key = HPKE.Seal(pk = UEK_pub(recipient),
+                       info = lp("moneta:space-key:v2", space_id, epoch, key_class, recipient user_id),
+                       pt = key)
+```
+
+- Keyring records are signed like any record. The `sealed` entries of an `epoch` record are HPKE
+  ciphertexts already, so a joiner can read the record that admits them without any earlier key;
+  `membership` records are encrypted under the `EK` of the epoch they start. Encoding _(1b)_.
+- **Revoke = new epoch** for future writes: new `EK`/`HK` sealed to the remaining members. Old records
+  keep their epoch; remaining members keep old keys. Cost O(members), not O(records), and no large
+  transaction. Re-encrypting history is optional and lazy.
+- A new member receives the epoch keys their history setting allows ([D18](spaces.md#history-visibility)).
+- Chat spaces also rotate periodically (e.g. weekly) to bound the damage of one leaked epoch key.
+- A linked chat space (a wallet's chat) receives the same membership change in the same client
+  operation.
+- The keyring is an abstraction: a chat space may later take its epoch keys from an MLS group
+  (RFC 9420 exporter) without changing records or sync.
+
+## Files
 
 ```
 fileKey        = 32 random bytes
-encFile        = XChaCha20-Poly1305(fileKey, fileBytes)   → S3 via presigned URL
-wrappedFileKey = AES-256-GCM(walletKey, fileKey)          → lives inside the record payload
+encFile        = XChaCha20-Poly1305(fileKey, nonce, fileBytes)     → object storage
+wrappedFileKey = XChaCha20-Poly1305(K, nonce, fileKey, AAD = lp(space_id, record_id, epoch))
 ```
 
-Separating the file key from `walletKey` means (a) images can load lazily one at a time without
-opening the whole wallet, and (b) rotating `walletKey` only needs the `fileKey` re-wrapped, not
-gigabytes re-encrypted.
+`K` is the key (epoch and class) of the record that references the file; `wrappedFileKey` lives in
+that record's payload. A new epoch re-wraps only file keys of records that are updated, not files.
 
-## Accepted metadata leakage
+## Ephemeral events
 
-- The number of transactions per wallet
-- Write timestamps (`updated_at`) — i.e. the rhythm of _app usage_, not of spending
-- Ciphertext size after padding
-- The sharing graph: who shares a wallet with whom
-- `device_id` — how many devices each user has
+Typing and composing indicators ([D22](spaces.md#presence-typing-and-composing)):
+
+```
+AAD        = lp("moneta:ephemeral:v2", space_id, epoch, from_device_id)
+ciphertext = XChaCha20-Poly1305(K, nonce, JSON(event), AAD)        // K = EK or HK, current epoch
+```
+
+`from_device_id` is stamped by the server from the authenticated socket; a receiver that gets a
+different stamp fails the AEAD. Ephemeral events are not signed (cost versus value for an indicator
+that lives seconds).
+
+## Handle claims and pinning
+
+```
+handle_claim = UMK.sign("moneta:handle:v2" || lp(user_id, username, server_name, issued_at))
+```
+
+A server that maps `@johndoe` to another account must present another UMK. Contacts pin
+`(user_id, server_name, UMK_pub)` on first use; a changed UMK for a pinned `user_id` is a blocking
+warning. Changing a username does not touch pins. Rules: [`identity-and-auth.md`](identity-and-auth.md#identity).
+
+## SSO nonce binding
+
+```
+nonce = SHA-256( lp(server_name, dpop_jkt, random_32) )
+```
+
+The client sends `random_32` with the ID token; the server recomputes the nonce from its own
+`server_name` and the request's DPoP key thumbprint. Flow: [`identity-and-auth.md`](identity-and-auth.md#sso).
+
+## Device key store
+
+`packages/crypto` defines the interface; platform packages implement it.
+
+```ts
+interface DeviceKeyStore {
+  generateSigningKey(): Promise<PublicKeyJwk>; // DSK, P-256, non-exportable
+  sign(data: Uint8Array): Promise<Uint8Array>; // ES256
+  publicKey(): Promise<PublicKeyJwk>;
+  wrap(plain: Uint8Array): Promise<Uint8Array>; // HWK
+  unwrap(wrapped: Uint8Array): Promise<Uint8Array>;
+  securityLevel(): SecurityLevel;
+}
+```
+
+| Package            | Implementation                                                                                                                                              |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keystore-expo`    | iOS Secure Enclave (`kSecAttrTokenIDSecureEnclave`); Android StrongBox when present, else TEE Keystore                                                      |
+| `keystore-web`     | WebCrypto non-extractable P-256 + AES-GCM wrap key in IndexedDB — `software`                                                                                |
+| `keystore-desktop` | Pickle key in the OS keychain (macOS Keychain, Windows DPAPI / Credential Manager, libsecret); Secure Enclave signing on Apple-silicon Macs where available |
+| in-memory (tests)  | Software implementation inside `packages/crypto`, test-only                                                                                                 |
+
+## Keys at rest on the client
+
+- **Mobile**: `UMK`, `UEK`, epoch keys and the SQLCipher DB key are wrapped by `HWK`; optional
+  biometric unlock.
+- **Web / desktop — pickled store**:
+
+  ```
+  pickle_key = 32 random bytes
+  pickle     = XChaCha20-Poly1305(pickle_key, nonce, lp(UMK, UEK, epoch keys…), AAD = lp(user_id, device_id))
+  ```
+
+  Web: `pickle_key` is wrapped by a non-extractable WebCrypto AES-GCM key in IndexedDB, so no key is
+  ever readable as raw bytes from storage. Desktop: `pickle_key` lives in the OS keychain. The web
+  client never persists decrypted data (see [`sync-protocol.md`](sync-protocol.md#client-storage)).
 
 ## Test vectors
 
-`packages/crypto/test/vectors.json` holds fixed inputs (password, salt, nonce, plaintext) and the
-expected outputs. **Immutable.** A failing test vector means a breaking change for existing user
-data.
+- `packages/crypto/test/vectors.json` (v1) stays **immutable** while the v1 code exists. Phase 1b
+  retires it together with the v1 code — no user data exists.
+- `packages/crypto/test/vectors-v2.json` is created in Phase 1b and is **immutable from the end of
+  Phase 1b**. A failing vector means a breaking change for existing user data — stop and report.
+
+## Review
+
+At the end of Phase 1b this document goes to an external **design** review; the crypto code gets a
+third-party audit in Phase 10.

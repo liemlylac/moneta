@@ -1,201 +1,251 @@
-# Roadmap
+# Roadmap (v2)
 
-Principle: **build one vertical slice, not one horizontal layer at a time.**
+Principle: **build one vertical slice, not one horizontal layer at a time.** The real milestone is
+Phase 6: register, restore, link a device, share a wallet with `from-join` history, revoke, replay a
+stolen token — with real encrypted data, against both the public build and a self-hosted stack.
 
-The goal of Phase 0–5 is not "the backend is done" but proving exactly one path works:
-_create 1 transaction on device A → sync it to device B → share the wallet with user C → revoke C_,
-with real encrypted data. Once that path runs, everything else is repetition.
+Work in order; never skip a phase. Tick a checkbox in the same commit that completes the work.
+Design: [`docs/architecture.md`](docs/architecture.md) and the documents it links; `D1`–`D23` refer
+to its decision index. The v1 roadmap
+(Phases 0–2 done) is archived in [`docs/archive/ROADMAP-v1.md`](docs/archive/ROADMAP-v1.md).
 
-Work in order. Tick the checkbox in the same commit that completes the work.
+## Done under v1
 
----
+- Phase 0 — workspace, ESLint enforcement of INVARIANTS #2/#3/#6, Vitest, compose, CI.
+  `packages/observability` scrubbing is done; `Sentry.init()` waits for the apps (Phase 3 / 5).
+- Phase 1 — `packages/crypto` v1 (Argon2id/HKDF, X25519 seal, records with AAD and padding, rotation,
+  recovery code, files), green with immutable `vectors.json`.
+- Phase 2 — `packages/schema` (payloads, integer money, `SCHEMA_VERSION`, `migrate`, envelope,
+  `uuidv7`).
 
-## Phase 0 — Foundation
+## What exists today and what happens to it
 
-- [x] pnpm workspace + Turborepo, `tsconfig.base.json` with `strict: true`
-- [x] ESLint + Prettier + working `pnpm typecheck` and `pnpm lint`
-- [x] Vitest configured across the whole workspace
-- [x] `docker-compose.yml`: Postgres 16 + Redis 7
-- [x] GitHub Actions: typecheck + lint + test on every PR
-- [ ] Sentry (or equivalent) initialised in all 3 apps, with scrubbing so it never swallows a payload
-      → the scrubbing layer is done and tested in `packages/observability` (28 tests).
-      `Sentry.init()` cannot be wired yet because `apps/*` are not scaffolded — do it in
-      Phase 3 (api) and Phase 5 (web, mobile).
+| Today                                                                  | v2                                                                                              |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `packages/crypto` (Argon2/HKDF/GCM/seal/records/rotate/files/recovery) | Records, padding, file encryption, recovery code kept; key derivation, seal, rotation rewritten |
+| `packages/schema`                                                      | Kept; envelope and inner record extended (D4, D5)                                               |
+| `packages/observability`                                               | Kept as is; allow-list gains `epoch`, `author_device_id`                                        |
+| `packages/sync-core` (stubs)                                           | Interfaces revised for signatures/versions                                                      |
+| `tasks/P3-*` (15 tickets, none started)                                | Superseded — re-planned as P3 tickets below; P3-01 and P3-08 carry over almost unchanged        |
+| `scripts/ai/gate.sh`, `docs/ai-workflow.md`                            | Kept                                                                                            |
 
-**Done when:** `pnpm install && pnpm test` runs clean on a blank machine.
+## Phases
 
-ESLint enforces the INVARIANTS of `CLAUDE.md` mechanically, not just by review:
-`@noble/*` and `node:crypto` are blocked outside `packages/crypto` (#2), `console.*` is blocked
-so every log goes through `safeLog()` (#3), `Math.random` is blocked inside `packages/crypto`,
-and `@ts-ignore`/`any` are blocked.
+Work in order; the vertical slice (Phase 6) stays the real milestone. Phases 3 and 4 may run in
+parallel once 1b is done.
 
-The Phase 1 specification tests (`packages/crypto/test/scenario.test.ts`) are currently
-`describe.skip` — remove the `.skip` when you implement the crypto core, do not write new
-tests to replace them.
+### Phase 0′ — Restart housekeeping (S)
 
----
+- [x] Adopt the v2 design: `docs/architecture.md`, `crypto-spec.md` v2, `identity-and-auth.md`,
+      `spaces.md`, `sync-protocol.md` v2, `server.md`; AGENTS.md invariants; v1 docs archived
+- [ ] Commit the pending AGENTS.md / ai-workflow / tasks / docs work
+- [ ] Upgrade `@noble/*` 1 → 2, `@scure/bip39`, `uuid`, vitest; CI Node 20 → 22 LTS
+- [ ] Replace `.env.example` with `moneta.example.yaml` (D19)
+- [ ] Mark `tasks/P3-*` superseded (status `done`, log "superseded by ROADMAP v2")
 
-## Phase 1 — Crypto core `packages/crypto`
+### Phase 1a — Hardware key spike (S, timeboxed 3 days)
 
-This is the most important phase. Pure functions: **no UI, no server, no network, no I/O.**
+Throwaway Expo app on a real iPhone + Android: generate a non-exportable P-256 key, sign, export
+public key, wrap/unwrap 32 bytes; same in a browser with WebCrypto. Confirm SQLCipher with op-sqlite.
 
-- [x] `deriveKeys(password, salt)` → `{ authKey, kek }` via Argon2id + HKDF
-- [x] `generateUserKeypair()` → X25519 `{ sk, pk }`
-- [x] `wrapPrivateKey(sk, kek)` / `unwrapPrivateKey(blob, kek)` — AES-256-GCM
-- [x] `generateWalletKey()` → 32 bytes
-- [x] `sealWalletKey(walletKey, recipientPk)` / `openWalletKey(wrapped, sk, pk)` — HPKE
-- [x] `encryptRecord({ walletKey, walletId, recordId, keyVersion, schemaVersion, payload })`
-- [x] `decryptRecord(...)` — verify the AAD, throw a clear error when it does not match
-- [x] Pad ciphertext to a multiple of 256 bytes
-- [x] `rotateWalletKey(oldKey, records)` → `{ newKey, reencryptedRecords }`
-- [x] `generateRecoveryCode()` (BIP39, 12 words) + `wrapPrivateKeyWithRecovery` / `unwrap...`
-- [x] `deriveFileKey()` + `encryptFile` / `decryptFile` + wrap `fileKey` with `walletKey`
+**Done when:** the algorithm choices in D3/D7/D13 are confirmed on real devices, or amended.
 
-Required tests:
+### Phase 1b — Crypto v2 `packages/crypto` (pure, no I/O)
 
-- [x] Full scenario: register → log in → create wallet → add transaction → share with B →
-      B can decrypt → revoke B → B cannot decrypt new records
-- [x] Password change: old data still decrypts, `encPrivKey` changes, record ciphertext does **not**
-- [x] Recovery via recovery code after forgetting the password
-- [x] AAD tampering: swap `record_id` between two ciphertexts → must throw
-- [x] `test/vectors.json` — fixed input produces fixed ciphertext
+- [ ] `DeviceKeyStore` interface + an in-memory software implementation for tests
+- [ ] UMK / UEK generation, device certificates, cross-signing of another user's UMK
+- [ ] HPKE (RFC 9180) seal/open for epoch keys
+- [ ] Signed, versioned records (D4) + verification chain record → device cert → UMK
+- [ ] Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
+- [ ] History visibility (D18): `EK`/`HK` per epoch, opening snapshot, balance adjustments,
+      upgrade from-join → all; test that a from-join member cannot decrypt any pre-join version
+- [ ] Backup blob under recovery key; device-link channel (ephemeral X25519 + QR secret)
+- [ ] Escrow: PIN/passphrase + server `pepper` wrapping of the recovery key, PIN OPAQUE check (D1)
+- [ ] Pickled key store format (web/desktop at rest, D13)
+- [ ] SSO nonce binding `SHA-256(server_name || jkt || random)` + ID-token checks (D2)
+- [ ] Handle claim signing/verification; contact pinning rules (D14)
+- [ ] OPAQUE client/server wrappers
+- [ ] DPoP proof creation/verification (ES256 via `DeviceKeyStore`)
+- [ ] Short authentication string (emoji/number) for user-to-user verification
+- [ ] File keys wrapped per epoch
+- [ ] `vectors-v2.json`
+- [ ] Scenario tests: register → link 2nd device → wallet → share with B → B verifies A →
+      revoke B → B cannot read new epoch → recover on blank device; forged-author record rejected;
+      rolled-back version rejected; server-added member ignored
 
-**Done when:** `pnpm -F @moneta/crypto test` is green. Actual run: ~280ms of test time (~550ms
-wall clock including Vitest startup) on this machine. The original "under 200ms" bound assumed no
-real Argon2id in the loop; see `docs/crypto-spec.md` for why the spec's cost parameter was lowered
-(m=2MB/t=2, not the RFC-typical 64MB) to keep this fast with the pure-JS backend currently in use.
-**Do not touch `apps/api` before this phase is green.**
+**Done when:** tests green, and `docs/crypto-spec.md` v2 is sent for an external **design** review
+(cheap now, expensive after launch).
 
----
+### Phase 2b — Contracts `packages/schema` + new `packages/protocol`
 
-## Phase 2 — Data contract `packages/schema`
+- [ ] Inner record, membership/keyring record kinds, device cert, backup blob schemas
+- [ ] `message`, `contact`, `opening_snapshot`, `balance_adjustment` payloads; username rules
+- [ ] Envelope v2 matching the server table 1-to-1
+- [ ] `packages/protocol`: Zod DTOs for every client↔server endpoint + discovery document +
+      `capabilities`, shared by `apps/api` and clients, versioned `v1`
+- [ ] `spec/` v1 draft: client–server API (OpenAPI generated from `packages/protocol`), crypto,
+      sync, push gateway API (D19)
 
-- [x] Zod schemas for transaction, wallet, category and budget payloads
-- [x] Money as an integer in the smallest unit + `currency` + an `fxRate` snapshot
-- [x] `SCHEMA_VERSION = 1` exported publicly
-- [x] `migrate(payload, from, to)` — only a `case 1` branch for now, but it must exist from v1
-- [x] Define the plaintext envelope, matching the Postgres schema 1-to-1
-- [x] A `uuidv7()` helper
+### Phase 3 — Server `apps/api`, self-hostable
 
-**Done when:** the envelope is frozen and written into `docs/crypto-spec.md`.
+- [ ] 3a Scaffold (NestJS/Fastify), `moneta.yaml` config + Zod validation of every key in
+      `docs/configuration.md`, `_path` secrets, `SIGHUP` reload (D19), `server_name`
+      lock, health, scrubbed telemetry, discovery endpoint, server key; stateless by design (D20);
+      role-based bootstrap (`instance.roles`, `tasks`) with one NestJS module group per role (D21);
+      outbound HTTP client with per-purpose domain allow-lists (`outbound.*`), IP-range checks at
+      connect time, no redirects
+- [ ] 3a′ Citus spike (timeboxed): run the draft schema distributed by `space_id` / `user_id`,
+      confirm co-location, uniqueness, FK and RLS behaviour; amend D20 if needed
+- [ ] 3b Storage ports + `in-memory` adapter + conformance suite (D23); `postgres` adapter with
+      schema + migrations (random `user_id`, `server_name`, `spaces`, `user_spaces`, `outbox`,
+      envelope v2) following the D20 shard rules; CI runs the suite against Postgres and Citus
+- [ ] 3c Email + OPAQUE register/login, email verification (optional), devices, DPoP-bound
+      access/refresh tokens, nonce + replay cache
+- [ ] 3c′ SSO Google + Apple: native ID-token login (nonce bound to server + DPoP key) and the
+      browser OIDC path with PKCE one-time code
+- [ ] 3c″ Escrow endpoints: PIN OPAQUE registration/check, `pepper` release, 10-attempt lockout
+- [ ] 3d Key directory: upload UMK/UEK pub, device certs, cross-signatures; query another user's keys
+- [ ] 3d′ Usernames (claim, change, cooldown, exact lookup, discoverability), contact requests, block
+- [ ] 3e Spaces (`personal` / `ledger` / `chat`), membership index, keyring records
+- [ ] 3f Sync pull/push (idempotent by `(space_id, record_id)`, per-space `seq`; server checks device
+      signature as defence in depth — clients remain the real verifier)
+- [ ] 3f′ `background` role and `tasks` assignment (D21): outbox, tombstone purge, email, push
+      delivery stub; instance registry + "task has no live instance" warning
+- [ ] 3f″ Push targets: `pushers` register/delete per device; `push_delivery` calls the
+      registered pusher URL through the outbound client (`outbound.pusher` allow-list checked at
+      registration and at call time), rejected-token cleanup
+- [ ] 3g Attachments with storage drivers `s3` / `local`
+- [ ] 3h `realtime` role: one WS per device with DPoP-issued tickets, new-`seq` fan-out across
+      instances, ephemeral events (typing/composing) and presence with subscriptions (D22)
+- [ ] 3h′ Per-role Postgres roles and grants (D21 least privilege); Redis-locked periodic jobs
+- [ ] 3i Rate limits (global + per action, Redis token buckets, exemptions), request limits, monthly
+      active user cap, maintenance switch, RLS, metadata-only audit, registration on/off + tokens +
+      CAPTCHA + terms, admin CLI
+- [ ] 3j Docker image + compose for self-hosters (`all` mode) and a split compose (one instance per
+      role behind Caddy); integration test in both modes: 2 users, share, sync, revoke,
+      stolen-token replay rejected, against real Postgres
 
----
+### Phase 4 — Platform key stores (parallel with 3)
 
-## Phase 3 — API `apps/api`
+- [ ] `packages/keystore-expo` (Secure Enclave / StrongBox / TEE), `packages/keystore-web`
+      (non-extractable wrap key + pickle key), `packages/keystore-desktop` (OS keychain)
+- [ ] Recovery-key escrow on by default: CloudKit private DB `encryptedValues` (iOS), Block Store
+      with E2EE check (Android); PIN set at registration
+- [ ] Device-run tests on at least one iPhone and one Android with StrongBox
 
-Only two groups of endpoints. If a third group appears, stop and revisit the architecture.
+### Phase 5 — Sync engine + local DB
 
-**Auth**
+- [ ] `records_enc` / `tx` as v1, plus signature/version verification before writing `tx`
+- [ ] Highest-version-per-record table (rollback guard); keyring state
+- [ ] Encrypted local DB on mobile/desktop; web keeps `tx` in memory only and rebuilds it from
+      `records_enc` at session start (D13); `rebuildDerived`; offline queue; tombstone purge
+- [ ] First-sync progress screen
 
-- [ ] `POST /auth/register` — accepts `authKey`, `salt`, `pk`, `encPrivKey`, `encPrivKeyRecovery`
-- [ ] `POST /auth/login` → access token (15 minutes) + refresh token (rotation)
-- [ ] `POST /auth/refresh`, `POST /auth/logout`
-- [ ] `GET /auth/devices`, `DELETE /auth/devices/:id`
-- [ ] `POST /auth/password` — updates only `authKey` + `encPrivKey`
-- [ ] Rate limiting via `@nestjs/throttler` + Redis
+### Phase 6 — The vertical slice (milestone)
 
-**Sync**
+- [ ] Enter a server domain → discovery → register by email (recovery key shown, confirmed,
+      escrowed with a PIN); a second account registers with Sign in with Apple / Google
+- [ ] New phone, same Apple/Google account: log in + PIN → data restored without the paper key
+- [ ] Link a second device by QR → all data shows up
+- [ ] Set username; create wallet, add transaction; find B by `@b:server` and invite; B and A
+      verify via SAS
+- [ ] Invite C with the default (`from-join`) → C sees the opening balance and new transactions only; A edits a
+      pre-join transaction → C's balance updates, C cannot read the transaction
+- [ ] Revoke B → new epoch → B cannot read new records
+- [ ] Replay a captured token from another machine → rejected
+- [ ] Recover on a blank device with the recovery key
+- [ ] Repeat the whole slice against a self-hosted compose stack on another domain
 
-- [ ] `GET /sync/wallets` — wallet list + the current user's `wrappedKey`
-- [ ] `POST /wallets` / `POST /wallets/:id/members` / `DELETE /wallets/:id/members/:userId`
-- [ ] `POST /wallets/:id/rotate` — accepts the re-encrypted record batch + new wrappedKeys,
-      runs in a single transaction
-- [ ] `GET /sync?walletId=&since=&limit=` → records + `nextSeq`
-- [ ] `POST /sync/batch` — idempotent by `record_id`
-- [ ] `POST /attachments/presign` (upload) + `GET /attachments/:id/presign` (download)
-- [ ] WebSocket gateway: pushes only `{ walletId, newSeq }`, Redis adapter for fan-out
+### Phase 7 — UI
 
-**Infrastructure**
+- [ ] Design tokens shared between web, desktop and mobile
+- [ ] Onboarding: choose server (public instance by default) → register by email or SSO → recovery
+      key screen, confirmed by retyping 2 random words → escrow PIN
+- [ ] Wallet list and balances (opening snapshot + transactions + adjustments for from-join members)
+- [ ] Fast transaction entry (the main path, fewest taps)
+- [ ] List + filter + search on the local `tx` table; category management
+- [ ] Wallet members: invite by username / contact / link with `from-join` or `all`, roles, revoke
+- [ ] Contacts: username search, requests, invite link / QR, SAS / QR verification, key-change warning
+- [ ] Settings: devices with security level, revoke, escrow PIN change, username, presence visibility,
+      biometric lock
+- [ ] Presence on contacts and wallet members, with the visibility setting (D22)
+- [ ] "A is adding / editing a transaction" indicator in the wallet (D22)
+- [ ] `apps/desktop`: Electron wrapper of the web build with `keystore-desktop` and an encrypted
+      local DB
 
-- [ ] Drizzle migrations, schema exactly as in `docs/crypto-spec.md`
-- [ ] Per-wallet `seq` sequence, unique index on `(wallet_id, seq)`
-- [ ] Row-Level Security as a second line of defence
-- [ ] An audit table that records metadata only
+### Phase 8 — Chat
 
-**Done when:** an integration test spins up 2 users, shares a wallet, pulls/pushes and revokes —
-against a real Postgres.
+The data model, keys and sync for chat exist since Phases 1b–5 (spaces); this phase is the product.
 
----
+- [ ] DM from a contact; per-wallet chat created with the wallet, membership kept in step
+- [ ] Messages, replies, edits, deletes, reactions, attachments, `txRef` to a transaction
+- [ ] Newest-first sync with backward pagination; local FTS search; typing indicator (D22)
+- [ ] Periodic epoch rotation for chat spaces
+- [ ] `apps/pusher` as its own service on its own domain (one instance), spec'd notify API;
+      `pusher_url` in the mobile config; Notification Service Extension / FCM handler; UnifiedPush
+- [ ] E2EE profile (display name, avatar); block and report
+- [ ] Slice: A and B chat in a DM and in their shared wallet; revoke B → B cannot read new messages
 
-## Phase 4 — Sync engine `packages/sync-core` + local DB
+### Phase 9 — Features
 
-- [ ] SQLite layer 1 schema: `records_enc(record_id, wallet_id, seq, key_version, schema_version, nonce, ciphertext, dirty)`
-- [ ] SQLite layer 2 schema: derived `tx(...)` + index on `(wallet_id, occurred_at)` + `tx_fts` FTS5
-- [ ] `rebuildDerived(walletId)` — drop `tx` and rebuild it from `records_enc`
-- [ ] Pull loop on a `last_seq` cursor, writing into `records_enc` then decrypting into `tx`
-- [ ] Push queue: offline operations queue up, retry with backoff, idempotent
-- [ ] Record-level LWW conflict resolution, tie-broken by `device_id`
-- [ ] Tombstones + purge after 90 days
-- [ ] A progress screen for the first sync on a new device (50k records ≈ 15–20MB)
-
-**Done when:** turn on airplane mode, enter 5 transactions, turn the network back on → all 5
-reach the server exactly once.
-
----
-
-## Phase 5 — The vertical slice
-
-No polished UI, it just has to work.
-
-- [ ] Register + log in on mobile
-- [ ] Create a wallet, add a transaction
-- [ ] Log in with the same account on a second device → all data shows up
-- [ ] Invite user B to the wallet → B can decrypt
-- [ ] Revoke B → rotate the key → B loses access
-- [ ] Change the password → data survives
-- [ ] Recover with the recovery code on a blank device
-
-**This is the project's real milestone.** After this phase, the rest is ordinary work.
-
----
-
-## Phase 6 — UI per the design
-
-- [ ] Design tokens shared between web and mobile
-- [ ] Onboarding: register → **mandatory recovery code screen**, forcing the user to retype
-      2 random words to confirm
-- [ ] Wallet list, balances
-- [ ] Fast transaction entry (the main path, optimised for the fewest taps)
-- [ ] List + filter + search (running on the local `tx` table)
-- [ ] Category management
-- [ ] Wallet member management: invite, assign roles, revoke
-- [ ] Settings: devices, change password, biometric lock
-
----
-
-## Phase 7 — Features
-
+- [ ] **CSV/JSON export** — high priority (see parallel tracks)
 - [ ] Multi-currency + FX rate snapshots
 - [ ] Budgets + a local notification when a limit is exceeded
 - [ ] Reports and charts (SQL over `tx`)
 - [ ] Recurring transactions
 - [ ] Receipt images, lazily loaded
 - [ ] CSV / bank statement import, deduplicated on the client
-- [ ] **CSV/JSON export** — high priority, see the note below
 
----
+### Phase 10 — Hardening & release
 
-## Phase 8 — Hardening & release
+- [ ] Third-party crypto **code** audit
+- [ ] Client-generated diagnostic bundle (anonymised, previewed by the user before sending)
+- [ ] `spec/` v1 frozen; self-hosting guide, upgrade policy, client↔server compatibility table
+- [ ] Log audit, privacy policy, account deletion, backup/DR
+- [ ] Load test: linear scaling per role (`sync`, `messages`, `media`, `realtime` connections +
+      presence fan-out) and with Citus workers (D20, D21, D22)
+- [ ] Worker deployment guide (proxy routes, sizing per role)
+- [ ] Fill in production YAML config (D19) (`server_name`, bundle/application IDs, SSO and
+      push credentials)
+- [ ] Public instance: Citus cluster, Redis Cluster, S3, pusher, quotas, anti-abuse, status page,
+      Terms; clients default to it
+- [ ] Store accounts (register now — see parallel tracks)
 
-- [ ] Client-generated diagnostic bundle (anonymised, user previews it before sending)
-- [ ] Audit: no log contains a key, ciphertext or plaintext
-- [ ] Get the crypto reviewed by a third party
-- [ ] Privacy policy + account deletion flow
-- [ ] Apple Developer + Google Play accounts (**register from Phase 0** — review takes a long
-      time and finance apps often get extra questions)
-- [ ] Load testing on the sync endpoints
-- [ ] A backup + disaster recovery plan for Postgres
+### Phase 11 — Federation
 
----
+- [ ] `federation_reader` / `federation_sender` roles (D21); S2S API with HTTP Message Signatures
+      (RFC 9421) using server keys; sender sharded by destination
+- [ ] `outbound.federation` allow-list enforced in both directions (empty = off, `"*"` = open)
+- [ ] Remote username lookup and key directory queries; cross-server contact requests
+- [ ] Cross-server space membership (wallets and chats) via the home-server model
+- [ ] Slice: A on server X shares a wallet and chats with B on server Y, revoke, recover
 
-## Three things that run in parallel, starting at Phase 0
+## Parallel tracks, starting now
 
-**Recovery policy.** Write it out in words before writing code: what happens when a user forgets
-their password, when the recovery code screen appears, how confirmation is enforced. This is more
-of a product problem than a technical one, and getting it wrong means a high rate of permanent
-data loss.
+**Recovery policy.** Written out before code: escrow on by default with a PIN, mandatory recovery
+key confirmation, prompt to link a second device ([`docs/crypto-spec.md`](docs/crypto-spec.md#recovery)).
+Getting it wrong means permanent data loss.
 
-**Data export.** With E2EE, if the app dies the user's data dies with it. An export button from
-v1 is what makes people willing to trust it. Do not push this to v2.
+**Data export.** With E2EE, if the app dies the user's data dies with it. CSV/JSON export ships in
+v1 (Phase 9, high priority).
 
-**Store accounts.** Register today, not when release is close.
+**Store accounts.** Register Apple Developer and Google Play accounts now — finance apps get extra
+review questions.
+
+## Risks
+
+| Risk                                                      | Mitigation                                                                 |
+| --------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Scope grows faster than a solo project can ship           | Phase 1a timebox; Phase 6 slice before any UI polish; federation last      |
+| Native hardware-key modules are slow to get right in Expo | Spike first (1a); software `DeviceKeyStore` lets everything else proceed   |
+| Users lose all devices and the recovery key               | Mandatory recovery key confirmation; prompt to link a 2nd device; export   |
+| Version skew between app releases and self-hosted servers | Discovery version range; client supports current and previous API version  |
+| A self-hoster's server is hostile to its own users        | That is exactly the threat model — nothing in v2 trusts the server         |
+| Running a public instance is an ops + legal commitment    | Same build as self-host; launch only at Phase 10; quotas from day one      |
+| Sharding retrofitted later is painful                     | Shard rules (D20) apply from the first migration; CI runs against Citus    |
+| From-join balance drifts from full-history members' view  | Deterministic balance formula; scenario tests compare both views           |
+| Chat widens the product before the ledger works           | Chat model ships with spaces in 1b–5, chat UI only after the Phase 6 slice |
+| Push gateway is a central dependency for every server     | Content-free payloads; UnifiedPush and foreground WebSocket as fallbacks   |
+| Escrow PIN brute-forced                                   | Needs both the cloud blob and the server `pepper`; 10-attempt lockout      |
+| SSO token replay between servers (shared client ID)       | Nonce bound to `server_name` + DPoP key, checked by every server           |
+| `server_name` changed after users exist                   | Stored on first start; server refuses to boot on mismatch; delegation      |

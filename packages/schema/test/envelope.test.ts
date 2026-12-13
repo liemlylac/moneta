@@ -28,7 +28,7 @@ describe('Envelope', () => {
 
   /**
    * Matches the `records` table exactly (docs/crypto-spec.md). Every field here is a plaintext
-   * server column — CLAUDE.md invariant #1 bans adding anything with financial meaning to this
+   * server column — AGENTS.md invariant #1 bans adding anything with financial meaning to this
    * set, so a change here must be a deliberate, reviewed change to the server schema too.
    */
   it('has exactly the columns of the server `records` table, no more, no less', () => {

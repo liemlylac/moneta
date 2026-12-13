@@ -1,0 +1,141 @@
+# Spaces, wallets and chat (v2)
+
+Product-level rules for wallets, history visibility, chat and live indicators. Key formats live in
+[`crypto-spec.md`](crypto-spec.md), wire formats in [`sync-protocol.md`](sync-protocol.md).
+
+## Spaces
+
+D15. A **space** is one container for every kind of shared data:
+
+```
+space = { space_id (UUIDv7), kind, home_server, parent_space_id? }
+        + signed membership + keyring of epoch keys + records with a per-space seq
+```
+
+| kind       | Use                                                                     |
+| ---------- | ----------------------------------------------------------------------- |
+| `personal` | One member (the user's devices): contacts, settings, read markers, pins |
+| `ledger`   | A wallet: transactions, categories, budgets, snapshots, adjustments     |
+| `chat`     | A DM (2 members) or a group chat; a wallet's chat has `parent_space_id` |
+
+- A wallet's chat is a separate `chat` space linked to the wallet. The client applies every wallet
+  membership change to the linked chat in the same operation (revoke from the wallet = revoke from
+  its chat, new epoch in both).
+- Separate spaces let chat sync newest-first while the ledger syncs fully, without a plaintext
+  per-record type column. `kind` is visible to the server per space — accepted metadata.
+- Server-side the data is `spaces`, `space_members` (access-control index), `user_spaces` (per-user
+  index) and `records`; no column carries financial or message meaning.
+- Roles inside a space: `admin` (manage members, keys, history setting) and `member` (read/write
+  records). Membership changes are signed by an admin device.
+
+## Wallets
+
+- Money is an integer in the currency's smallest unit (INVARIANT #6).
+- Wallet payloads (Zod in `packages/schema`): transaction, category, budget, wallet meta,
+  `opening_snapshot`, `balance_adjustment`.
+- Balance per currency (and per account, if accounts exist) is computed on the client from records,
+  by the same formula for every member.
+- Revoking a member starts a new epoch; the confirmation screen says plainly that it does not claw
+  back data the person already downloaded.
+
+## History visibility
+
+D18. When inviting someone to a wallet the admin chooses:
+
+| Setting     | The new member sees                                                                                       |
+| ----------- | --------------------------------------------------------------------------------------------------------- |
+| `from-join` | **Default.** The opening balance at the join point, then every new transaction — never older transactions |
+| `all`       | The whole history                                                                                         |
+
+The wallet's default is configurable; the same choice applies to the wallet's linked chat. Because
+`from-join` is the default, the path below is the main path, not an edge case, and is tested as such.
+
+**Keys.** Each epoch has two keys:
+
+```
+EK_e   all current members          new records, opening snapshots, adjustments, config
+HK_e   members with full history    edits to records a from-join member must not see
+```
+
+When no from-join member exists nothing is written under `HK_e`; it costs nothing.
+
+**`all`** — the joiner receives every past `EK` and `HK`, sealed to their UEK.
+
+**`from-join`** — the inviting client, in one operation:
+
+1. starts epoch `e+1` (new `EK`, `HK`); the joiner receives only `EK_{e+1}`;
+2. writes an **opening snapshot** under `EK_{e+1}`, signed by the inviter: balance per currency (and
+   per account) at the join point, plus a copy of the config the joiner needs — wallet meta,
+   categories, budgets;
+3. records `historyFrom = e+1` for the joiner in the signed membership record.
+
+**Edits to pre-join records** while a from-join member exists: the editing client encrypts the new
+version under `HK_current` (unreadable to the joiner, still current for revocation) and writes a
+**balance adjustment** under `EK_current` containing only `{ currency, delta, at }`. Deleting a
+pre-join transaction works the same: hidden version + adjustment.
+
+- Balance = opening snapshot + transactions after the join + adjustments.
+- The joiner trusts the snapshot's author (signature verified; the author must be an admin). A wrong
+  snapshot is visible to full-history members, who see both.
+- Upgrading a member from `from-join` to `all` later = seal the older `EK`s and `HK`s to them
+  (`key_share` record).
+- Invariant: a from-join member never receives a key that decrypts pre-join transactions.
+
+## Chat
+
+D16.
+
+- A message is a record in a `chat` space: append-only, signed by the author device, encrypted with
+  the current epoch key, padded. Edits, deletes and reactions are new records that reference the
+  target `record_id`.
+- Payload `message`: `{ body, replyTo?, mentions?, attachments[], txRef? }`. `txRef` links a
+  transaction in the parent wallet; it resolves only for people who can read that wallet.
+- DMs only between accepted contacts ([identity-and-auth § Contacts](identity-and-auth.md#contacts)).
+- Sync: chat spaces pull newest-first with backward pagination; ledgers keep the full forward sync.
+  Search runs on a local FTS table, as for transactions.
+- **Forward secrecy**: none within an epoch in v1 — same model as the ledger, one sync engine, one key
+  mechanism. Epochs rotate on membership change and periodically (e.g. weekly). Compromise of a
+  user's UEK still reveals that user's history. Upgrade path: MLS-derived epoch keys
+  ([crypto-spec](crypto-spec.md#keyring-and-epochs)).
+- Read receipts: off in v1; later as read markers in the personal space.
+- Notifications: content-free push, decrypted on the device ([`server.md`](server.md#push-gateway)).
+- **Abuse**: block (server-enforced). "Report" = the reporter voluntarily sends the decrypted
+  messages to their server admin. No server-side scanning is possible, by design.
+
+## Presence, typing and composing
+
+D22. All three are **ephemeral**: delivered live through the single `realtime` socket, never written
+to the database, never sent as push, gone after their TTL.
+
+### Typing (chat) and composing (wallet)
+
+One mechanism, an ephemeral event in a space:
+
+```
+event = { kind: "typing" | "composing", action?: "create" | "edit", recordId?, until }
+wire  = { spaceId, fromUser, fromDevice, nonce, ciphertext }   // AEAD under the space key
+```
+
+- Encrypted with the space's current key ([crypto-spec](crypto-spec.md#ephemeral-events)), so the
+  server sees only "an ephemeral event from X in space S" — not typing versus composing, not which
+  transaction. `fromUser` / `fromDevice` are stamped by the server from the authenticated socket.
+- Key choice follows D18: an `edit` event about a pre-join record goes under `HK`, so from-join
+  members don't learn it exists; a `create` event goes under `EK`.
+- The client sends on start and every ~4 s while active, with `until` ≈ now + 6 s, and an explicit
+  stop. The server rate-limits per device and drops anything older than a few seconds.
+- Wallet UI: "A is adding a transaction…" and "A is editing this transaction" on the open record.
+  This also warns before two people edit the same record (fewer LWW conflicts).
+
+### Presence
+
+User-level, computed by the server from live connections:
+
+- States `online` (socket open, app in foreground), `idle` (backgrounded or no input for N minutes),
+  `offline`; plus `last_active`, rounded (e.g. to 5 minutes).
+- Stored only in Redis with a heartbeat TTL (sockets ping every ~30 s), sharded by `user_id`.
+- **Visibility setting** per user: contacts and co-members / contacts only / nobody, plus "hide last
+  seen". Default: contacts + co-members, last seen shown.
+- **Subscribe, don't broadcast**: a client subscribes only to users currently on screen (open chat,
+  wallet member list, contact page), up to a cap. The server pushes changes only to subscribers and
+  debounces flapping, so presence cost grows with what users look at, not with everyone they know.
+- A custom status text, if added later, belongs in the E2EE profile, not in presence.

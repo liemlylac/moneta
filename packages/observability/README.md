@@ -1,6 +1,6 @@
 # @moneta/observability
 
-The leak barrier for logs and crash reports. It exists because of INVARIANT #3 in `CLAUDE.md`:
+The leak barrier for logs and crash reports. It exists because of INVARIANT #3 in `AGENTS.md`:
 
 > Never log keys, never log ciphertext, never log plaintext payloads.
 > Logs may only contain: `record_id`, `wallet_id`, `seq`, `key_version`, `device_id`, `timestamp`.

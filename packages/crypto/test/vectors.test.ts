@@ -27,7 +27,7 @@ interface VectorsFile {
 const vectorsPath = fileURLToPath(new URL('./vectors.json', import.meta.url));
 const vectors = JSON.parse(readFileSync(vectorsPath, 'utf-8')) as VectorsFile;
 
-// Per CLAUDE.md invariant #8 and ROADMAP Phase 1: these vectors are immutable. A failing
+// Per AGENTS.md invariant #8 and ROADMAP Phase 1: these vectors are immutable. A failing
 // vector means a breaking change for existing user data — stop and report it, do not "fix"
 // the vector to match new output.
 describe('test vectors (immutable)', () => {
