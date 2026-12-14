@@ -1,0 +1,103 @@
+# Example server configuration. Copy to moneta.yaml and edit.
+# Every key, its default and whether it is reloadable: docs/configuration.md.
+# Secrets are never inline: each *_path key names a file read at start (Docker / Kubernetes secrets).
+
+server:
+  server_name: example.com
+  public_base_url: https://moneta.example.com
+  web_client_url: https://app.example.com
+  serve_discovery: true
+  admin_contact: mailto:admin@example.com
+  disabled: false
+  disabled_message: This server is temporarily unavailable.
+
+registration:
+  enabled: false
+  requires_token: false
+  requires_email_verification: true
+  allowed_emails: []
+  captcha: { provider: none }
+  shared_secret_path: /secrets/registration_shared_secret
+
+usernames:
+  enabled: true
+  release_cooldown: 30d
+
+password:
+  enabled: true
+  policy: { minimum_length: 10 }
+
+sessions:
+  access_token_lifetime: 10m
+  refresh_token_idle_lifetime: 90d
+  session_lifetime: infinity
+  delete_stale_devices_after: null
+
+sso:
+  native:
+    google: { enabled: true, client_ids: [] }
+    apple: { enabled: true, client_ids: [] }
+  browser_providers: []
+
+escrow:
+  enabled: true
+  max_pin_attempts: 10
+
+rate_limits:
+  global:
+    per_ip: { per_second: 20, burst_count: 100 }
+    per_user: { per_second: 20, burst_count: 100 }
+  exempt_ips: []
+  exempt_users: []
+
+limits:
+  max_request_body: 2M
+  max_monthly_active_users: null
+
+storage:
+  driver: postgres
+  postgres:
+    host: postgres
+    database: moneta
+    user: moneta
+    password_path: /secrets/db_password
+    pool: { min: 5, max: 20 }
+
+redis: { host: redis, port: 6379 }
+
+media:
+  driver: s3
+  s3: { endpoint: https://s3.example.com, bucket: moneta-media, region: auto }
+  max_upload_size: 50M
+  quota_per_user: 1G
+
+presence: { enabled: true }
+
+push: { enabled: true, jitter_delay: 0s }
+
+outbound:
+  pusher: { allow: [push.moneta.liemlylac.com] }
+  federation: { allow: [] }
+  sso: { allow: [] }
+
+email:
+  smtp_host: smtp.example.com
+  smtp_user: moneta
+  smtp_password_path: /secrets/smtp_password
+  from: Moneta <noreply@example.com>
+
+retention:
+  tombstone_purge_after: 90d
+  client_ip_max_age: 28d
+
+terms:
+  require_at_registration: false
+
+observability:
+  logging: { level: info, format: json }
+  metrics: { enabled: false }
+
+tasks: {}
+
+cors:
+  allowed_origins: [https://app.example.com]
