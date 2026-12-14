@@ -1,10 +1,10 @@
 import { generateMnemonic } from '@scure/bip39';
-import { wordlist } from '@scure/bip39/wordlists/english';
-import { gcm } from '@noble/ciphers/aes';
-import { utf8ToBytes } from '@noble/ciphers/utils';
-import { hkdf } from '@noble/hashes/hkdf';
-import { sha256 } from '@noble/hashes/sha2';
-import { randomBytes } from '@noble/hashes/utils';
+import { wordlist } from '@scure/bip39/wordlists/english.js';
+import { gcm } from '@noble/ciphers/aes.js';
+import { utf8ToBytes } from '@noble/ciphers/utils.js';
+import { hkdf } from '@noble/hashes/hkdf.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { randomBytes } from '@noble/hashes/utils.js';
 import { DecryptionFailedError } from './types.js';
 import type { Bytes, SealedBlob } from './types.js';
 
@@ -29,7 +29,7 @@ function deriveRecoveryKey(recoveryCode: string): Bytes {
     sha256,
     utf8ToBytes(normalizeRecoveryCode(recoveryCode)),
     undefined,
-    HKDF_INFO_RECOVERY,
+    utf8ToBytes(HKDF_INFO_RECOVERY),
     32,
   );
 }

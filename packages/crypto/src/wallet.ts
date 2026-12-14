@@ -1,9 +1,9 @@
-import { x25519 } from '@noble/curves/ed25519';
-import { xchacha20poly1305 } from '@noble/ciphers/chacha';
-import { concatBytes } from '@noble/ciphers/utils';
-import { hkdf } from '@noble/hashes/hkdf';
-import { sha256 } from '@noble/hashes/sha2';
-import { randomBytes } from '@noble/hashes/utils';
+import { x25519 } from '@noble/curves/ed25519.js';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { concatBytes, utf8ToBytes } from '@noble/ciphers/utils.js';
+import { hkdf } from '@noble/hashes/hkdf.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { randomBytes } from '@noble/hashes/utils.js';
 import { decryptRecord, encryptRecord } from './records.js';
 import { DecryptionFailedError } from './types.js';
 import type { Bytes, EncryptedRecord, RotateResult } from './types.js';
@@ -26,7 +26,13 @@ export function sealWalletKey(walletKey: Bytes, recipientPk: Bytes): Bytes {
   const esk = x25519.utils.randomSecretKey();
   const epk = x25519.getPublicKey(esk);
   const shared = x25519.getSharedSecret(esk, recipientPk);
-  const key = hkdf(sha256, shared, concatBytes(epk, recipientPk), HKDF_INFO_WALLET_KEY_SEAL, 32);
+  const key = hkdf(
+    sha256,
+    shared,
+    concatBytes(epk, recipientPk),
+    utf8ToBytes(HKDF_INFO_WALLET_KEY_SEAL),
+    32,
+  );
   const ciphertext = xchacha20poly1305(key, ZERO_NONCE).encrypt(walletKey);
   return concatBytes(epk, ciphertext);
 }
@@ -36,7 +42,13 @@ export function openWalletKey(wrapped: Bytes, sk: Bytes, pk: Bytes): Bytes {
   const epk = wrapped.subarray(0, X25519_PK_LENGTH);
   const ciphertext = wrapped.subarray(X25519_PK_LENGTH);
   const shared = x25519.getSharedSecret(sk, epk);
-  const key = hkdf(sha256, shared, concatBytes(epk, pk), HKDF_INFO_WALLET_KEY_SEAL, 32);
+  const key = hkdf(
+    sha256,
+    shared,
+    concatBytes(epk, pk),
+    utf8ToBytes(HKDF_INFO_WALLET_KEY_SEAL),
+    32,
+  );
   try {
     return xchacha20poly1305(key, ZERO_NONCE).decrypt(ciphertext);
   } catch {

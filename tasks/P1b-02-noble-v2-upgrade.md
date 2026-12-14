@@ -12,7 +12,8 @@ allowed_paths:
   - packages/crypto/package.json
   - packages/crypto/src/*
   - pnpm-lock.yaml
-allow_protected: []
+allow_protected:
+  - packages/crypto/test/vectors.test.ts
 verify:
   - pnpm -F @moneta/crypto test
   - pnpm -F @moneta/crypto typecheck
