@@ -46,7 +46,7 @@ Traefik) routes by prefix. Roles never call each other over HTTP.
 | `messages`          | `messages/*` — newest-first pull / push for `chat` spaces; **same code module as `sync`**                                                                                    | message rate                      |
 | `realtime`          | `realtime` — the **one WebSocket per device**: new-`seq` notifications for all spaces, ephemeral events, presence (D22)                                                      | open connections                  |
 | `media`             | `media/*` — presign, `local` driver streaming, quotas                                                                                                                        | bandwidth                         |
-| `keys`              | `keys/*` — key directory, device-link relay, to-device inbox, escrow PIN check + `pepper` + lockout                                                                          | low volume; isolated for security |
+| `keys`              | `keys/*` — key directory, device-link relay, to-device inbox, escrow password check + `pepper` + lockout                                                                     | low volume; isolated for security |
 | `background`        | no HTTP — task queues (below)                                                                                                                                                | queue depth                       |
 | `federation_reader` | Phase 11 — inbound `/_moneta/federation/v1/*`: RFC 9421 signature check, remote key queries, membership and record exchange                                                  | inbound S2S traffic               |
 | `federation_sender` | Phase 11 — outbound S2S queues per destination, batching, retry with backoff                                                                                                 | number of remote servers          |
@@ -60,7 +60,7 @@ Why this split:
   Long-lived connections scale on memory and connection count, not DB work — hence `realtime`.
 - Push fan-out is not in `messages`: ledger writes notify too, and a slow push provider must not
   block a write. Writes enqueue; `background` delivers.
-- `keys` is separate for **isolation, not load**: escrow `pepper`, PIN lockout and the key directory
+- `keys` is separate for **isolation, not load**: escrow `pepper`, escrow lockout and the key directory
   get their own process and storage credentials.
 - Keyring and membership records stay in `sync` / `messages` because they need the space's `seq`
   order; `keys` owns per-user and per-device material only.
@@ -174,7 +174,7 @@ and on Citus (public instance):
   escrow. Lookup tables (`usernames`, `email_hashes`) are keyed by their own value; server config is
   a reference table.
 - Every primary key and unique constraint includes the shard key: `records (space_id, record_id)`,
-  `records (space_id, seq)`, `devices (user_id, device_id)`. Foreign keys only between tables with
+  `records (space_id, seq)`, `record_stubs (space_id, record_id, version)`, `devices (user_id, device_id)`. Foreign keys only between tables with
   the same shard key, or to reference tables. No FK from `records` to `users`.
 - Hot paths touch one shard: pull/push by `space_id`, auth by `user_id`, "list my spaces" by
   `user_id` through `user_spaces`.

@@ -212,11 +212,11 @@ Provider hosts are added to `outbound.sso` automatically.
 
 ## `escrow`
 
-| Key                | Default | Notes                                                                                  |
-| ------------------ | ------- | -------------------------------------------------------------------------------------- |
-| `enabled`          | `true`  | Offer recovery-key escrow (PIN + server `pepper`). _published_                         |
-| `max_pin_attempts` | `10`    | Wrong PIN checks before `pepper` is deleted. Lowering it later never revives attempts. |
-| `pin_min_length`   | `6`     | Digits; passphrases follow `password.policy.minimum_length`. _published_               |
+| Key                     | Default | Notes                                                                              |
+| ----------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `enabled`               | `true`  | Offer recovery-key escrow (escrow password + server `pepper`). _published_         |
+| `max_password_attempts` | `10`    | Wrong checks before `pepper` is deleted. Lowering it later never revives attempts. |
+| `password_min_length`   | `8`     | Characters; values below 8 are rejected at startup. _published_                    |
 
 ## `rate_limits`
 
@@ -235,7 +235,7 @@ with `Retry-After`.
 | `login.failed_attempts`                  | 0.17 / 3                     | target account, failures                          |
 | `email_validation`                       | 0.003 / 5                    | IP and address                                    |
 | `password_reset`                         | 0.003 / 3                    | address                                           |
-| `escrow_pin_check`                       | 0.003 / 3                    | user (on top of the hard attempt cap)             |
+| `escrow_password_check`                  | 0.003 / 3                    | user (on top of the hard attempt cap)             |
 | `sync_push`                              | 5 / 50                       | device                                            |
 | `sync_pull`                              | 10 / 100                     | device                                            |
 | `messages_send`                          | 1 / 20                       | user                                              |

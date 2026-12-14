@@ -131,9 +131,9 @@ build time, and a self-hosted domain cannot be listed. The web client may add We
 
 ### After login: getting the keys
 
-Login gives a session, not keys. Keys come from device link, the escrow PIN, or the recovery key
+Login gives a session, not keys. Keys come from device link, the escrow password, or the recovery key
 ([crypto-spec § Recovery](crypto-spec.md#recovery)). Registration order: account → recovery key
-shown and confirmed → escrow PIN set → keys uploaded (UMK/UEK public, device cert, backup blob).
+shown and confirmed → escrow password set → keys uploaded (UMK/UEK public, device cert, backup blob).
 
 ## DPoP
 
@@ -153,8 +153,10 @@ D8. Every authenticated call carries a DPoP proof (RFC 9449) signed by the devic
   `security_level` (`strongbox`, `secure-enclave`, `tee`, `os-keychain`, `software`).
 - The device list shows every device with its security level and last activity; any device can
   revoke another, which also removes its certificate from the key directory.
-- _Proposed 2026-12-13, pending review:_ revocation is also a UMK-signed `device_revocation`
-  record, so a server cannot keep a revoked device alive. The user picks **retired** (sold, wiped)
+- **At most 5 active devices per user.** A client refuses to sign a sixth device certificate until
+  one is revoked; the server rejects registering a sixth active device.
+- Revocation is also a UMK-signed `device_revocation` record, so a server cannot keep a revoked
+  device alive. The user picks **retired** (sold, wiped)
   or **compromised** (lost unlocked, stolen); compromised rotates `UMK`/`UEK`, issues a new recovery
   key and starts new epochs ([crypto-spec § Device revocation](crypto-spec.md#device-revocation)).
 

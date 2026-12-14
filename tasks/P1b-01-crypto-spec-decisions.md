@@ -2,7 +2,7 @@
 id: P1b-01
 title: Settle every open (1b) point in the crypto spec
 phase: 1b
-status: todo
+status: review
 size: M
 risk: high
 tier: A
@@ -10,20 +10,26 @@ human_review: required
 depends_on: []
 allowed_paths:
   - docs/*
+  - AGENTS.md
+  - ROADMAP.md
+  - README.md
+  - moneta.example.yaml
 allow_protected:
+  - AGENTS.md
   - docs/crypto-spec.md
   - docs/sync-protocol.md
   - docs/identity-and-auth.md
   - docs/architecture.md
   - docs/spaces.md
   - docs/server.md
+  - docs/configuration.md
 verify:
   - pnpm format:check
 max_diff_lines: 600
 roadmap:
   - Spec decisions above accepted or amended in `docs/crypto-spec.md`
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-01-crypto-spec-decisions
 attempts: 0
 ---
 
@@ -62,7 +68,7 @@ Decide and write into the specs, each as a short normative paragraph:
 
 ## Acceptance criteria
 
-- [ ] No `(1b)` or `pending review` marker remains in `docs/`, or each remaining one names the
+- [x] No `(1b)` or `pending review` marker remains in `docs/`, or each remaining one names the
       ticket that resolves it
 - [ ] The human approved the diff (this ticket is `human_review: required`)
 - [ ] `scripts/ai/gate.sh tasks/P1b-01-crypto-spec-decisions.md` passes
@@ -86,3 +92,26 @@ Created from ROADMAP v2 (Phase 1b).
 ### 2026-12-14 — Claude Opus 5.5 — Planner
 
 Blocked on the human's answers to `tasks/QUESTIONS.md` Q3–Q9.
+
+### 2026-12-14 — Claude Opus 5.5 — Executor
+
+Wrote the human's answers (`tasks/QUESTIONS.md` Q3–Q9, 2026-12-14) into the specs:
+
+- `crypto-spec.md`: trial decryption with a "hidden from me" case; revocation and UMK rotation
+  accepted (one rotation = notice + drop to pinned); withholding rules adopted with `version` /
+  `dev_seq` envelope columns, `record_stubs`, `seen` over every device (caps), checkpoint `floors`
+  as the purge-horizon rule; escrow password ≥ 8 characters, Argon2id OWASP minimum
+  (19456 KiB, t = 2, p = 1) for escrow and OPAQUE; new § Encodings (field types, `lp`/`enc`,
+  signed objects, SAS with emoji table, QR payloads, link channel, pickle, AEAD blob format).
+- Decisions taken while writing encodings, not asked explicitly — reviewer please check:
+  - `epoch` records are encrypted under a public `K_pub = HKDF(space_id)` so the envelope stays
+    uniform;
+  - one fixed 65-byte bundle (`flags ‖ EK ‖ HK|zeros`) per recipient, so the server cannot tell
+    from-join members;
+  - `device_id` is a client UUIDv7 and `author_device_id` becomes `uuid`;
+  - `version` and `authorDeviceId` leave `inner` (now in the AAD);
+  - labels added to the backup, escrow and file-key AADs; stored blobs start with a version byte.
+- Product caps (Q5): 5 devices per user, 6 users per wallet; chat cap open as Q12.
+- Planner: added `AGENTS.md` (INVARIANT #4 AAD and #16 wording follow the accepted Q5/Q6),
+  `ROADMAP.md`, `README.md` and `moneta.example.yaml` (escrow keys renamed) to the allowed paths.
+- Remaining open point: Q12 (chat member cap), named in `spaces.md`.

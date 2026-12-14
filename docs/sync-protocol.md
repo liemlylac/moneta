@@ -86,14 +86,14 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
 The server cannot decrypt, so it **cannot merge**. Last-write-wins per record, decided by the
 clients from inside the ciphertext:
 
-- Order: `(version, authorDeviceId)` — higher `version` wins; ties broken by string comparison of
-  `authorDeviceId`, so every device reaches the same result. The server's `updated_at` is never
+- Order: `(version, author_device_id)` (both in the signed envelope) — higher `version` wins; ties
+  broken by string comparison of `author_device_id`, so every device reaches the same result. The server's `updated_at` is never
   used.
 - A client never accepts a version lower than the highest it has seen for that record (rollback
   guard).
-- _Proposed 2026-12-13, pending review:_ `version` and `dev_seq` become signed envelope fields, the
-  server keeps a stub for each superseded version, and a version _n_ is valid only if a version
-  _n − 1_ is present, so versions cannot be inflated and withheld records are detected
+- `version` and `dev_seq` are signed envelope fields, the server keeps a stub for each superseded
+  version, and a version _n_ is valid only if a version _n − 1_ is present, so versions cannot be
+  inflated and withheld records are detected
   ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server)).
 - If a client pulls a version that loses to a version it holds, it re-pushes the winner unchanged, so
   the server converges.
@@ -143,6 +143,8 @@ create table records_enc (
   epoch integer not null,
   schema_version integer not null,
   author_device_id text not null,
+  version integer not null,
+  dev_seq integer not null,
   nonce blob not null,
   ciphertext blob not null,
   signature blob not null,

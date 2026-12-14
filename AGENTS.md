@@ -46,7 +46,7 @@ the v1 code — new work targets v2.
    `author_device_id`, timestamp (v1 code: `wallet_id`, `key_version`).
 
 4. **The AAD is mandatory.** Every record encryption uses the length-prefixed
-   `AAD = space_id, record_id, epoch, schema_version, author_device_id`
+   `AAD = space_id, record_id, epoch, schema_version, author_device_id, version, dev_seq`
    (v1 code: `wallet_id || record_id || key_version || schema_version`).
    Without the AAD, a malicious server could swap ciphertexts between records.
 
@@ -85,7 +85,7 @@ the v1 code — new work targets v2.
 15. **Keys, signatures and memberships reference `user_id`**, never a username or an email.
 
 16. **Recovery-key escrow goes only into an end-to-end encrypted platform store**, and only wrapped
-    with PIN + server `pepper`.
+    with the escrow password + server `pepper`.
 
 17. **The web client never persists decrypted data**; keys at rest only in pickled form.
 
