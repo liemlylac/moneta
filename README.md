@@ -111,15 +111,14 @@ Requirements: Node 20+, pnpm 9+, Docker.
 
 ```bash
 pnpm install
-cp .env.example .env
+cp moneta.example.yaml moneta.yaml   # server config (used from Phase 3)
 docker compose up -d          # postgres + redis
 pnpm -F @moneta/crypto test   # must be green before doing anything else
 pnpm dev
 ```
 
 The v1 crypto core (Phase 1) and data contract (Phase 2) are implemented and green; the v2 design
-replaces them starting with Phase 1b. `.env.example` is replaced by `moneta.example.yaml` in
-Phase 0′.
+replaces them starting with Phase 1b.
 
 The working order lives in [`ROADMAP.md`](ROADMAP.md). Do not skip phases — Phase 1b locks down the
 crypto contract that everything else depends on.

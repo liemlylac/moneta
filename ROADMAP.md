@@ -50,7 +50,7 @@ Work in order; the vertical slice (Phase 6) stays the real milestone.
 - [x] Commit the pending AGENTS.md / ai-workflow / tasks / docs work
 - [x] Upgrade `uuid`, vitest; CI Node 20 → 22 LTS (`@noble/*` 2 moves to 1b: upgrading it now would
       mean changing v1 code that is about to be deleted, under immutable `vectors.json`)
-- [ ] Replace `.env.example` with `moneta.example.yaml` (D19)
+- [x] Replace `.env.example` with `moneta.example.yaml` (D19)
 - [x] Mark `tasks/P3-*` superseded (status `done`, log "superseded by ROADMAP v2")
 
 ### Phase 1a — Hardware key spike (S, timeboxed 3 days)
