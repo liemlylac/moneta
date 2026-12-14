@@ -48,7 +48,7 @@ Work in order; the vertical slice (Phase 6) stays the real milestone.
 - [x] Adopt the v2 design: `docs/architecture.md`, `crypto-spec.md` v2, `identity-and-auth.md`,
       `spaces.md`, `sync-protocol.md` v2, `server.md`; AGENTS.md invariants; v1 docs archived
 - [x] Commit the pending AGENTS.md / ai-workflow / tasks / docs work
-- [ ] Upgrade `uuid`, vitest; CI Node 20 → 22 LTS (`@noble/*` 2 moves to 1b: upgrading it now would
+- [x] Upgrade `uuid`, vitest; CI Node 20 → 22 LTS (`@noble/*` 2 moves to 1b: upgrading it now would
       mean changing v1 code that is about to be deleted, under immutable `vectors.json`)
 - [ ] Replace `.env.example` with `moneta.example.yaml` (D19)
 - [x] Mark `tasks/P3-*` superseded (status `done`, log "superseded by ROADMAP v2")
