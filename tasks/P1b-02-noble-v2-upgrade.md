@@ -2,7 +2,7 @@
 id: P1b-02
 title: Upgrade @noble/* to v2 and @scure/bip39, v1 vectors still green
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -18,8 +18,8 @@ verify:
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 300
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-02-noble-v2-upgrade
 attempts: 0
 ---
 
