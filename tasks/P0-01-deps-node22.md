@@ -2,7 +2,7 @@
 id: P0-01
 title: Upgrade uuid and vitest; CI on Node 22 LTS
 phase: 0
-status: todo
+status: in-progress
 size: S
 risk: low
 tier: C
@@ -15,6 +15,7 @@ allowed_paths:
   - pnpm-lock.yaml
   - .github/workflows/ci.yml
   - vitest.workspace.ts
+  - vitest.config.ts
 allow_protected:
   - .github/workflows/ci.yml
 verify:
@@ -24,8 +25,8 @@ verify:
 max_diff_lines: 300
 roadmap:
   - Upgrade `uuid`, vitest; CI Node 20 → 22 LTS
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P0-01-deps-node22
 attempts: 0
 ---
 
