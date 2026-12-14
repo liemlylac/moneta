@@ -2,7 +2,7 @@
 id: P0-01
 title: Upgrade uuid and vitest; CI on Node 22 LTS
 phase: 0
-status: review
+status: done
 size: S
 risk: low
 tier: C
@@ -82,3 +82,7 @@ Created from ROADMAP v2 (Phase 0).
   `test.projects: ['packages/*']`. As Planner I added `vitest.config.ts` to `allowed_paths`.
 - All 59 tests unchanged and green; `vectors.json` untouched. Gate passes.
 - Reviewer: check `npx vitest run` at the root still runs all four packages.
+
+### 2026-12-14 — Claude Opus 5.5 — Planner
+
+Merged into `main` with the human's OK (`tasks/QUESTIONS.md` Q11).

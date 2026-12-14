@@ -2,7 +2,7 @@
 id: P0-02
 title: Replace .env.example with moneta.example.yaml
 phase: 0
-status: review
+status: done
 size: S
 risk: low
 tier: C
@@ -79,3 +79,7 @@ Created from ROADMAP v2 (Phase 0).
 - Not done (outside `allowed_paths`): `moneta.yaml` is not yet in `.gitignore`. Suggest adding it
   with the Phase 3a scaffold so a real config with hostnames is never committed.
 - Gate passes.
+
+### 2026-12-14 — Claude Opus 5.5 — Planner
+
+Merged into `main` with the human's OK (`tasks/QUESTIONS.md` Q11).

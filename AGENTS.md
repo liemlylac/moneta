@@ -16,6 +16,7 @@ categories, notes or message content, and it cannot forge, reorder or roll back 
   config in YAML; storage only through ports
 - Mobile: React Native (Expo); keys in Secure Enclave / StrongBox / TEE
 - Web: static SPA (never served by the API server); desktop: Electron wrapper of the web build
+- Headless client: `apps/cli` (Node, no UI), runs the full flow in CI
 - Local DB: SQLite (op-sqlite + SQLCipher on mobile, SQLite WASM on web)
 - Crypto: `@noble/*`, `@scure/bip39`, OPAQUE, RFC 9180 HPKE, Argon2id via native/WASM
 

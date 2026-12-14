@@ -114,6 +114,7 @@ message bodies, who is typing versus composing, or which record is being edited.
 | Reference server   | `apps/api`                                | One image, several worker roles ([`server.md`](server.md)); same build as the public instance            |
 | Push gateway       | `apps/pusher`                             | Own service on its own domain; the client registers its URL with its server, which calls it to notify    |
 | Clients            | `apps/mobile`, `apps/web`, `apps/desktop` | Point at any spec-compliant server; desktop = Electron wrapper of the web build                          |
+| Headless client    | `apps/cli`                                | Node client with no UI; runs the vertical slice end to end in CI and serves as a scripting tool          |
 | Shared client core | `packages/*`                              | `crypto`, `schema`, `protocol`, `sync-core`, `observability`, `keystore-*`                               |
 
 - **Spec first**: an endpoint or record kind exists only when it is in `spec/`. Third-party servers

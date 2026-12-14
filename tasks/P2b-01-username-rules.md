@@ -2,7 +2,7 @@
 id: P2b-01
 title: Username normalisation and validation (Zod)
 phase: 2b
-status: blocked
+status: todo
 size: S
 risk: low
 tier: C

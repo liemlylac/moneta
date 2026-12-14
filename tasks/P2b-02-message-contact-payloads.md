@@ -2,7 +2,7 @@
 id: P2b-02
 title: Zod payloads for message and contact records
 phase: 2b
-status: blocked
+status: todo
 size: S
 risk: low
 tier: C

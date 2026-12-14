@@ -107,7 +107,7 @@ records, so every query runs on the client.
 
 ## Getting started
 
-Requirements: Node 20+, pnpm 9+, Docker.
+Requirements: Node 22.12+, pnpm 9+, Docker.
 
 ```bash
 pnpm install

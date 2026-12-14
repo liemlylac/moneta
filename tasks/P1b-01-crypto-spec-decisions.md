@@ -2,7 +2,7 @@
 id: P1b-01
 title: Settle every open (1b) point in the crypto spec
 phase: 1b
-status: blocked
+status: todo
 size: M
 risk: high
 tier: A
