@@ -13,6 +13,7 @@ allowed_paths:
   - packages/crypto/test/v2/pickle.test.ts
 allow_protected: []
 verify:
+  - test -f packages/crypto/test/v2/pickle.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/pickle.test.ts
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 300

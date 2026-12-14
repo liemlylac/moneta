@@ -54,8 +54,7 @@ Read before starting:
 ## Open questions
 
 May this schema-only ticket run before Phase 1b is done? It touches no crypto and no
-server schema, but AGENTS.md says never skip a phase. Human: answer here, then set `todo` or
-leave `blocked` until 1b is done.
+server schema, but AGENTS.md says never skip a phase. Asked as `tasks/QUESTIONS.md` Q2.
 
 ## Log
 

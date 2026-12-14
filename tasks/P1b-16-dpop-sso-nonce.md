@@ -15,7 +15,9 @@ allowed_paths:
   - packages/crypto/test/v2/sso-nonce.test.ts
 allow_protected: []
 verify:
+  - test -f packages/crypto/test/v2/dpop.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/dpop.test.ts
+  - test -f packages/crypto/test/v2/sso-nonce.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/sso-nonce.test.ts
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 500

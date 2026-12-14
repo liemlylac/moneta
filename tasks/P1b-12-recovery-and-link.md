@@ -15,7 +15,9 @@ allowed_paths:
   - packages/crypto/test/v2/device-link.test.ts
 allow_protected: []
 verify:
+  - test -f packages/crypto/test/v2/recovery.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/recovery.test.ts
+  - test -f packages/crypto/test/v2/device-link.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/device-link.test.ts
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 500

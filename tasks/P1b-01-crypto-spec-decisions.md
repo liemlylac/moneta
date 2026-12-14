@@ -2,7 +2,7 @@
 id: P1b-01
 title: Settle every open (1b) point in the crypto spec
 phase: 1b
-status: todo
+status: blocked
 size: M
 risk: high
 tier: A
@@ -74,10 +74,15 @@ Decide and write into the specs, each as a short normative paragraph:
 
 ## Open questions
 
-Each decision needs the human's approval; a Tier A model drafts options with trade-offs.
+Each decision needs the human's approval. Drafted with options and recommendations in
+`tasks/QUESTIONS.md` Q3–Q9 (and Q1 for the 1a dependency). Once answered, set `todo`.
 
 ## Log
 
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-14 — Claude Opus 5.5 — Planner
+
+Blocked on the human's answers to `tasks/QUESTIONS.md` Q3–Q9.
