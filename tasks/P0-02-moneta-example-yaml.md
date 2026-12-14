@@ -2,7 +2,7 @@
 id: P0-02
 title: Replace .env.example with moneta.example.yaml
 phase: 0
-status: todo
+status: in-progress
 size: S
 risk: low
 tier: C
@@ -21,8 +21,8 @@ verify:
 max_diff_lines: 300
 roadmap:
   - Replace `.env.example` with `moneta.example.yaml` (D19)
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P0-02-moneta-example-yaml
 attempts: 0
 ---
 
