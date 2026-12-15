@@ -2,7 +2,7 @@
 id: P1b-16
 title: DPoP proofs (ES256 via DeviceKeyStore) and SSO nonce binding
 phase: 1b
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -24,9 +24,9 @@ max_diff_lines: 500
 roadmap:
   - SSO nonce binding `SHA-256(server_name || jkt || random)` + ID-token checks (D2)
   - DPoP proof creation/verification (ES256 via `DeviceKeyStore`)
-claimed_by:
-branch:
-attempts: 0
+claimed_by: claude
+branch: task/P1b-16-dpop-sso-nonce
+attempts: 1
 ---
 
 ## Goal
@@ -50,9 +50,9 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] A proof for another method/URL/key fails
-- [ ] A nonce computed for another `server_name` or `jkt` fails
-- [ ] `scripts/ai/gate.sh tasks/P1b-16-dpop-sso-nonce.md` passes
+- [x] A proof for another method/URL/key fails
+- [x] A nonce computed for another `server_name` or `jkt` fails
+- [x] `scripts/ai/gate.sh tasks/P1b-16-dpop-sso-nonce.md` passes
 
 ## Out of scope
 
@@ -70,3 +70,9 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-15 — Claude — Executor
+
+- `dpop.ts`: RFC 9449 proofs signed through `DeviceKeyStore` (`typ dpop+jwt`, ES256, public JWK); `verifyDpopProof` returns the JWK thumbprint or a reason (`htm`/`htu`/`stale`/`nonce`/`ath`/`key` mismatch, bad header or signature). `htu` drops query and fragment; `iat` window 300 s back, 60 s ahead (defaults; the server config can pass others). `jti` replay is the server's cache (identity-and-auth § DPoP).
+- `sso-nonce.ts`: `ssoNonce` = SHA-256(lp(server_name, jkt, random_32)); `ssoNonceString` = base64url, the text form compared with the ID token's `nonce` (the spec gives only bytes; flag for review); `checkSsoNonce`.
+- Merged into `develop`.
