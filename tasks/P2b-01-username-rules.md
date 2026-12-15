@@ -2,7 +2,7 @@
 id: P2b-01
 title: Username normalisation and validation (Zod)
 phase: 2b
-status: todo
+status: review
 size: S
 risk: low
 tier: C
@@ -17,8 +17,8 @@ verify:
   - pnpm -F @moneta/schema exec vitest run test/username.test.ts
 max_diff_lines: 250
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P2b-01-username-rules
 attempts: 0
 ---
 
@@ -44,8 +44,8 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Tests cover NFKC folding, case, length bounds, forbidden characters and reserved names
-- [ ] `scripts/ai/gate.sh tasks/P2b-01-username-rules.md` passes
+- [x] Tests cover NFKC folding, case, length bounds, forbidden characters and reserved names
+- [x] `scripts/ai/gate.sh tasks/P2b-01-username-rules.md` passes
 
 ## Out of scope
 
@@ -61,3 +61,12 @@ server schema, but AGENTS.md says never skip a phase. Asked as `tasks/QUESTIONS.
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 2b).
+
+### 2026-12-15 — Claude Opus 5.5 — Executor
+
+Added `packages/schema/src/username.ts`: `normalizeUsername` (NFKC → lowercase → NFKC, so
+characters such as U+212A fold fully), the `Username` schema (output is the normalised form,
+length checked after folding) with `RESERVED_USERNAMES`, and `formatHandle`. 10 tests.
+
+- Reviewer: the reserved list is a first cut (operator, role and system words); extend as needed.
+- `formatHandle` does not validate `serverName`; that schema belongs with the discovery work.
