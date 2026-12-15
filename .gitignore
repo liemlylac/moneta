@@ -16,3 +16,6 @@ coverage/
 # An npm/yarn lockfile slipping in here would skew the dependency tree.
 package-lock.json
 yarn.lock
+
+# Agent worktrees
+.claude/worktrees/

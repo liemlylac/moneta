@@ -4,6 +4,7 @@ dist/
 .next/
 .expo/
 coverage/
+.claude/worktrees/
 pnpm-lock.yaml
 
 # INVARIANT #8: the test vectors are immutable. Keep the formatter away —

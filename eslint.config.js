@@ -44,6 +44,7 @@ export default tseslint.config(
       '**/.next/**',
       '**/.expo/**',
       '**/coverage/**',
+      '.claude/worktrees/**',
     ],
   },
 
