@@ -10,8 +10,9 @@ export class OpaqueError extends Error {
   override readonly name = 'OpaqueError';
 }
 
-// Bound into the registration record: a record only verifies for this user on this server.
-export type OpaqueIdentity = { userId: string; serverName: string };
+// Bound into the registration record: a record only verifies for this user, purpose and server.
+export type OpaquePurpose = 'login' | 'escrow';
+export type OpaqueIdentity = { userId: string; serverName: string; purpose?: OpaquePurpose };
 export type OpaqueStep = { state: string; message: string };
 export interface ClientFinish {
   password: string;
@@ -20,9 +21,16 @@ export interface ClientFinish {
   identity: OpaqueIdentity;
 }
 
+// crypto-spec § Escrow: escrow uses its own credential identifier, so its own OPRF key.
+function credentialId(userId: string, purpose: OpaquePurpose = 'login'): string {
+  if (!userId) throw new OpaqueError('userId and serverName are required');
+  if (userId.includes(':')) throw new OpaqueError('userId must not contain ":"');
+  return purpose === 'login' ? userId : `escrow:${userId}`;
+}
+
 function identifiers(id: OpaqueIdentity): { client: string; server: string } {
-  if (!id.userId || !id.serverName) throw new OpaqueError('userId and serverName are required');
-  return { client: id.userId, server: id.serverName };
+  if (!id.serverName) throw new OpaqueError('userId and serverName are required');
+  return { client: credentialId(id.userId, id.purpose), server: id.serverName };
 }
 
 // The same password typed on two platforms may differ in Unicode composition.
@@ -61,12 +69,13 @@ export function clientStartRegistration(password: string): Promise<OpaqueStep> {
 export function serverRegistrationResponse(p: {
   setup: string;
   userId: string;
+  purpose?: OpaquePurpose;
   request: string;
 }): Promise<string> {
   return run('server registration response', () => {
     const r = opaque.server.createRegistrationResponse({
       serverSetup: p.setup,
-      userIdentifier: p.userId,
+      userIdentifier: credentialId(p.userId, p.purpose),
       registrationRequest: p.request,
     });
     return r.registrationResponse;
@@ -106,7 +115,7 @@ export function serverStartLogin(p: {
       serverSetup: p.setup,
       registrationRecord: p.record,
       startLoginRequest: p.request,
-      userIdentifier: p.identity.userId,
+      userIdentifier: credentialId(p.identity.userId, p.identity.purpose),
       identifiers: identifiers(p.identity),
     });
     return { state: r.serverLoginState, message: r.loginResponse };

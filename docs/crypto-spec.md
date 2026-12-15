@@ -169,7 +169,10 @@ cloud record key = "<user_id>:<server_name>", value { v: 2, salt_e, escrow_blob 
 ```
 
 - The server checks the password with a **second OPAQUE registration** (escrow password as the
-  OPAQUE password, key stretching Argon2id with the parameters above), so it never sees it. On
+  OPAQUE password, key stretching Argon2id with the parameters above), so it never sees it. Its
+  credential identifier and client identity are `escrow:<user_id>` (login uses `user_id`; the
+  server identity is `server_name` for both), so the two registrations have separate OPRF keys and
+  neither record verifies as the other. On
   success it returns `pepper` inside the OPAQUE session. After **10** wrong attempts it deletes
   `pepper`: escrow is dead, the paper key still works.
 - Only the cloud blob **and** the server's `pepper` together allow brute-forcing the password —
