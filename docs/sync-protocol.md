@@ -152,6 +152,7 @@ create table records_enc (
   author_device_id text not null,
   version integer not null,
   dev_seq integer not null,
+  prev_hash blob not null,
   nonce blob not null,
   ciphertext blob not null,
   signature blob not null,
