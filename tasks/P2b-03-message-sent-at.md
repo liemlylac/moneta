@@ -46,4 +46,5 @@ the server's `updated_at` as the message time (Q13).
 - [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-03-message-sent-at.md` passes
 
 ## Log
+
 - 2026-12-15: `sentAt` added (int, non-negative, safe); P2b-02 fixtures carry it; 4 rejection cases. Gate PASS vs `develop`. Merged into `develop`.
