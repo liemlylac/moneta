@@ -3,11 +3,13 @@ import { ContactPayload, MESSAGE_BODY_MAX_LENGTH, MessagePayload } from '../src/
 
 const recordId = '01890a5d-ac96-774b-bcce-b302099a8057';
 const umkPub = 'A'.repeat(43);
+const sentAt = 1_765_800_000_000;
 
 describe('MessagePayload', () => {
   it('accepts a minimal message and defaults attachments to []', () => {
-    expect(MessagePayload.parse({ kind: 'message', body: 'hello' })).toEqual({
+    expect(MessagePayload.parse({ kind: 'message', body: 'hello', sentAt })).toEqual({
       kind: 'message',
+      sentAt,
       body: 'hello',
       attachments: [],
     });
@@ -16,6 +18,7 @@ describe('MessagePayload', () => {
   it('accepts every optional field', () => {
     const full = {
       kind: 'message',
+      sentAt,
       body: 'see this',
       replyTo: recordId,
       mentions: [{ userId: 'u_abc234', serverName: 'example.com' }],
@@ -28,6 +31,7 @@ describe('MessagePayload', () => {
   it('accepts an attachment-only message', () => {
     const msg = {
       kind: 'message',
+      sentAt,
       body: '',
       attachments: [{ id: recordId, wrappedFileKey: 'k', nonce: 'n', mimeType: 'image/png' }],
     };
@@ -47,6 +51,7 @@ describe('MessagePayload', () => {
     expect(() =>
       MessagePayload.parse({
         kind: 'message',
+        sentAt,
         body: 'x',
         mentions: [{ userId: 'bob', serverName: 'example.com' }],
       }),
@@ -64,6 +69,7 @@ describe('MessagePayload', () => {
     expect(() =>
       MessagePayload.parse({
         kind: 'message',
+        sentAt,
         body: 'x',
         attachments: [
           { id: recordId, wrappedFileKey: 'k', nonce: 'n', mimeType: 'image/png', url: 'http://x' },
@@ -74,6 +80,14 @@ describe('MessagePayload', () => {
 
   it('rejects the wrong kind', () => {
     expect(() => MessagePayload.parse({ kind: 'transaction', body: 'x' })).toThrow();
+  });
+});
+
+describe('MessagePayload.sentAt', () => {
+  it.each([undefined, 1.5, -1, 2 ** 53])('rejects %s', (value) => {
+    expect(MessagePayload.safeParse({ kind: 'message', body: 'hi', sentAt: value }).success).toBe(
+      false,
+    );
   });
 });
 

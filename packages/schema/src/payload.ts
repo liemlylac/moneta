@@ -79,6 +79,7 @@ export const MessagePayload = z
   .object({
     kind: z.literal('message'),
     body: z.string().max(MESSAGE_BODY_MAX_LENGTH),
+    sentAt: z.number().int().nonnegative().safe(),
     replyTo: z.string().uuid().optional(),
     mentions: z.array(UserRef).max(50).optional(),
     attachments: z.array(Attachment.strict()).max(20).default([]),
