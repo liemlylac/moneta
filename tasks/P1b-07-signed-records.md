@@ -2,7 +2,7 @@
 id: P1b-07
 title: Signed, versioned records and the verification chain
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -109,3 +109,4 @@ For review:
   `hidden` / `pending_key` states and the `K_pub`-only-for-`epoch` rule belong to the pipeline
   caller. Equal versions pass `checkRollback` (re-delivery); revocation cutoffs, version chain,
   `dev_seq` accounting and equivocation are P1b-11 / pipeline work.
+- 2026-12-15: Reviewed and merged into `develop` by the coordinator.

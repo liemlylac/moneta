@@ -2,7 +2,7 @@
 id: P1b-17
 title: Short authentication string for user-to-user verification
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -90,3 +90,4 @@ For review:
 - Verify QR: the optional `other_umk_pub` is one `lp` field holding `0x00` or `0x01 ‖ key`, per
   § Composition; base64url decoding is a local helper (no shared exported decoder in v2 yet).
 - Digit form follows the spec mapping exactly (values 1000–9191); no choice needed.
+- 2026-12-15: Reviewed and merged into `develop` by the coordinator.

@@ -29,7 +29,7 @@ from `develop` on review). Ticket details: [`tasks/`](tasks/); open questions:
 | ----------------------- | -------------------------------------------------------- |
 | 0′ Restart housekeeping | Done (v2 docs, Node 22, vitest 5, `moneta.example.yaml`) |
 | 1a Hardware key spike   | Waiting for real devices (P1a-01)                        |
-| 1b Crypto v2            | In progress: 10 of 23 tickets done                       |
+| 1b Crypto v2            | In progress: 13 of 25 tickets done                       |
 | 2b Contracts            | Started: username rules, message / contact payloads      |
 | 3 onward                | Not started (server work waits for 1b to be green)       |
 
@@ -43,7 +43,7 @@ Phase 1b tickets:
 | P1b-04 | `DeviceKeyStore` + test-only memory store             | done  |
 | P1b-05 | Identity keys: UMK, UEK, device certificates          | done  |
 | P1b-06 | HPKE (RFC 9180 vectors pass)                          | done  |
-| P1b-07 | Signed records                                        | todo  |
+| P1b-07 | Signed records                                        | done  |
 | P1b-08 | Keyring and epochs                                    | todo  |
 | P1b-09 | History visibility (`from-join`)                      | todo  |
 | P1b-10 | Device revocation                                     | todo  |
@@ -53,13 +53,15 @@ Phase 1b tickets:
 | P1b-14 | Escrow                                                | todo  |
 | P1b-15 | Pickle                                                | done  |
 | P1b-16 | DPoP and SSO nonce                                    | done  |
-| P1b-17 | SAS                                                   | todo  |
+| P1b-17 | SAS                                                   | done  |
 | P1b-18 | File keys                                             | todo  |
 | P1b-19 | Scenario tests                                        | todo  |
 | P1b-20 | `vectors-v2.json`                                     | todo  |
 | P1b-21 | Retire v1 crypto                                      | todo  |
 | P1b-22 | Client verification model (docs)                      | done  |
 | P1b-23 | Test policy + first v2 e2e flow test                  | done  |
+| P1b-24 | Per-device hash chain `prev_hash` (spec)              | done  |
+| P1b-25 | `prev_hash` in signed records (code)                  | todo  |
 
 ## Architecture
 
