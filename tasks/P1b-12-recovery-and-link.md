@@ -2,7 +2,7 @@
 id: P1b-12
 title: Backup blob under recovery key; device-link channel
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -81,3 +81,5 @@ For review (spec gaps, narrowest choice taken):
 3. The old device refuses a QR whose `server_name` differs from its own or whose `user_id`, when present, is another user.
 4. Words are trimmed, lowercased and whitespace-collapsed before BIP39 decoding; only 12-word keys are accepted. `sealBackup`/`openBackup` take `backup_key`, so P1b-14 (escrow of the entropy) can reuse them.
 5. The strict `lp` decoder `decodeFields` sits in `recovery.ts` because `encoding.ts` is outside `allowed_paths`; P1b-21 may move it.
+
+- 2026-12-15: Reviewed and merged into `develop` by the coordinator.

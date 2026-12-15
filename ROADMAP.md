@@ -72,22 +72,22 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 - [x] `DeviceKeyStore` interface + an in-memory software implementation for tests
 - [x] UMK / UEK generation, device certificates, cross-signing of another user's UMK
 - [x] HPKE (RFC 9180) seal/open for epoch keys
-- [ ] Signed, versioned records (D4) + verification chain record → device cert → UMK
+- [x] Signed, versioned records (D4) + verification chain record → device cert → UMK
 - [ ] Device revocation records; `compromised` path rotates UMK/UEK (if the proposal is accepted)
 - [ ] Withholding detection: `dev_seq` / `version` accounting, stubs, `seen`, checkpoints (if
       accepted)
 - [ ] Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
 - [ ] History visibility (D18): `EK`/`HK` per epoch, opening snapshot, balance adjustments,
       upgrade from-join → all; test that a from-join member cannot decrypt any pre-join version
-- [ ] Backup blob under recovery key; device-link channel (ephemeral X25519 + QR secret)
+- [x] Backup blob under recovery key; device-link channel (ephemeral X25519 + QR secret)
 - [ ] Escrow: escrow password + server `pepper` wrapping of the recovery key, escrow-password OPAQUE check (D1)
 - [x] Pickled key store format (web/desktop at rest, D13)
 - [ ] SSO nonce binding `SHA-256(lp(server_name, jkt, random))` (done, P1b-16) + ID-token checks (D2,
       server side, Phase 3)
 - [x] Handle claim signing/verification; contact pinning rules (D14)
-- [ ] OPAQUE client/server wrappers
+- [x] OPAQUE client/server wrappers
 - [x] DPoP proof creation/verification (ES256 via `DeviceKeyStore`)
-- [ ] Short authentication string (emoji/number) for user-to-user verification
+- [x] Short authentication string (emoji/number) for user-to-user verification
 - [ ] File keys wrapped per epoch
 - [ ] `vectors-v2.json`
 - [ ] E2E flow tests in `packages/crypto/test/v2/e2e/`, extended by every ticket that adds a step

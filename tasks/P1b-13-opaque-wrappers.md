@@ -2,7 +2,7 @@
 id: P1b-13
 title: OPAQUE client/server wrappers
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -81,3 +81,5 @@ stored (INVARIANT #11); the 64-byte session key is returned (escrow pepper). For
 3. Login and escrow registrations share the OPRF key (same `user_id`); purpose separation would
    change `userIdentifier`: cheap now, a password reset later. 4. `record: null` = unknown
    account (library fake response). 5. No pinning of the server's OPAQUE key yet.
+
+- 2026-12-15: Reviewed and merged into `develop` by the coordinator.

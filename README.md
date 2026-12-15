@@ -29,7 +29,7 @@ from `develop` on review). Ticket details: [`tasks/`](tasks/); open questions:
 | ----------------------- | -------------------------------------------------------- |
 | 0′ Restart housekeeping | Done (v2 docs, Node 22, vitest 5, `moneta.example.yaml`) |
 | 1a Hardware key spike   | Waiting for real devices (P1a-01)                        |
-| 1b Crypto v2            | In progress: 14 of 25 tickets done                       |
+| 1b Crypto v2            | In progress: 16 of 25 tickets done                       |
 | 2b Contracts            | Started: username rules, message / contact payloads      |
 | 3 onward                | Not started (server work waits for 1b to be green)       |
 
@@ -48,8 +48,8 @@ Phase 1b tickets:
 | P1b-09 | History visibility (`from-join`)                      | todo  |
 | P1b-10 | Device revocation                                     | todo  |
 | P1b-11 | Withholding detection                                 | todo  |
-| P1b-12 | Recovery key and device link                          | todo  |
-| P1b-13 | OPAQUE wrappers                                       | todo  |
+| P1b-12 | Recovery key and device link                          | done  |
+| P1b-13 | OPAQUE wrappers                                       | done  |
 | P1b-14 | Escrow                                                | todo  |
 | P1b-15 | Pickle                                                | done  |
 | P1b-16 | DPoP and SSO nonce                                    | done  |
