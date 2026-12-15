@@ -74,7 +74,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 - [x] HPKE (RFC 9180) seal/open for epoch keys
 - [x] Signed, versioned records (D4) + verification chain record → device cert → UMK
 - [ ] Device revocation records; `compromised` path rotates UMK/UEK (if the proposal is accepted)
-- [ ] Withholding detection: `dev_seq` / `version` accounting, stubs, `seen`, checkpoints (if
+- [x] Withholding detection: `dev_seq` / `version` accounting, stubs, `seen`, checkpoints (if
       accepted)
 - [ ] Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
 - [ ] History visibility (D18): `EK`/`HK` per epoch, opening snapshot, balance adjustments,

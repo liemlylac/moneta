@@ -2,7 +2,7 @@
 id: P1b-11
 title: Withholding detection: dev_seq/version accounting, seen, checkpoints
 phase: 1b
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -43,10 +43,10 @@ stubs. If rejected, set this ticket to `done` with a Log line saying so.
 
 ## Acceptance criteria
 
-- [ ] A missing `(device, dev_seq)` marks the space incomplete
-- [ ] A version n without a version n − 1 present is rejected (inflation test)
-- [ ] A record referencing an unknown `keyringHead` blocks writing
-- [ ] `scripts/ai/gate.sh tasks/P1b-11-withholding-detection.md` passes
+- [x] A missing `(device, dev_seq)` marks the space incomplete
+- [x] A version n without a version n − 1 present is rejected (inflation test)
+- [x] A record referencing an unknown `keyringHead` blocks writing
+- [x] `scripts/ai/gate.sh tasks/P1b-11-withholding-detection.md` passes
 
 ## Out of scope
 
@@ -56,10 +56,22 @@ stubs. If rejected, set this ticket to `done` with a Log line saying so.
 
 ## Open questions
 
-_None._
+- Non-blocking, for the spec owner: rule 3 rejects version n without n − 1, but rule 2/7 purge
+  stubs after 90 days, so a fresh device would reject a live record whose older stub was purged.
+  Implemented strictly as written (fail-safe); the spec may need a floor rule for versions.
 
 ## Log
 
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-15 — Claude Opus 5.5 — Executor
+
+Added `src/v2/integrity.ts`: pure functions over a space's verified records and stubs —
+`assessSpace` (dev_seq gaps as ranges incl. `seen` refs, floors, equivocation, inflation,
+missing `keyringHead`, newest epoch), `writeAllowed` (rule 5), `purgeFloors`, and checkpoint
+helpers `seenFor`, `completeFloors`, `checkpointDue`. Decisions: a `keyringHead` counts as held
+only via a full record at that version or newer (a stub does not); records nobody can open still
+count for accounting; gaps are ranges so a hostile `seen` cannot exhaust memory. Gate passed
+first run. Reviewer: check the open question and the `keyringHead` "version or newer" reading.
