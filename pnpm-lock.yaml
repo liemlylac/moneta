@@ -53,6 +53,9 @@ importers:
       '@scure/bip39':
         specifier: ^2.5.0
         version: 2.5.0
+      '@serenity-kit/opaque':
+        specifier: ^1.1.0
+        version: 1.1.0
       uuid:
         specifier: ^14.0.3
         version: 14.0.3
@@ -305,6 +308,10 @@ packages:
 
   '@scure/bip39@2.5.0':
     resolution: {integrity: sha512-xkr8ksnPEvrofXL/xO/hPejbGKQgWY7+trEyCOdV7ZcY+mZFbTHCgZEcEaRg73gU8UXXl1NxAlNRKwalsksLnA==}
+
+  '@serenity-kit/opaque@1.1.0':
+    resolution: {integrity: sha512-Y6v/+hRMn0MdMEk5+/ArM0vPIiFfFEbdTZc7oAx+cWyvGODGezAQ/sMjXBVogf7NsS9z9EV0Ve5paZCVULuedw==}
+    hasBin: true
 
   '@turbo/darwin-64@2.10.9':
     resolution: {integrity: sha512-Jh+pTGXLNz8+1tkUU13TI/f+ZOI+OvC4YbHi1H+57iSpLt5DR3xgptd+4sA07RdjdRR/RX/01uQQu2OkbzIefA==}
@@ -1154,6 +1161,8 @@ snapshots:
   '@scure/bip39@2.5.0':
     dependencies:
       '@noble/hashes': 2.5.0
+
+  '@serenity-kit/opaque@1.1.0': {}
 
   '@turbo/darwin-64@2.10.9':
     optional: true

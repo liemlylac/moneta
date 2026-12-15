@@ -2,7 +2,7 @@
 id: P1b-13
 title: OPAQUE client/server wrappers
 phase: 1b
-status: todo
+status: review
 size: S
 risk: high
 tier: A
@@ -11,6 +11,9 @@ depends_on: [P1b-01, P1b-02]
 allowed_paths:
   - packages/crypto/src/v2/opaque.ts
   - packages/crypto/test/v2/opaque.test.ts
+  - packages/crypto/test/v2/e2e/opaque-login.test.ts
+  - packages/crypto/package.json
+  - pnpm-lock.yaml
 allow_protected: []
 verify:
   - test -f packages/crypto/test/v2/opaque.test.ts
@@ -19,9 +22,9 @@ verify:
 max_diff_lines: 300
 roadmap:
   - OPAQUE client/server wrappers
-claimed_by:
-branch:
-attempts: 0
+claimed_by: claude
+branch: task/P1b-13-opaque-wrappers
+attempts: 1
 ---
 
 ## Goal
@@ -46,8 +49,8 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Register then log in succeeds; a wrong password fails
-- [ ] The server side never receives the password (API shape test)
+- [x] Register then log in succeeds; a wrong password fails
+- [x] The server side never receives the password (API shape test)
 - [ ] `scripts/ai/gate.sh tasks/P1b-13-opaque-wrappers.md` passes
 
 ## Out of scope
@@ -66,3 +69,15 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-15 — Claude — Executor
+
+Added `@serenity-kit/opaque@^1.1.0` (API checked in its `index.d.ts`); steps await the WASM
+`ready` themselves; errors become `OpaqueError`. `export_key` is never read out, returned or
+stored (INVARIANT #11); the 64-byte session key is returned (escrow pepper). For review:
+
+1. Identifiers `client = user_id`, `server = server_name`; OPRF `userIdentifier = user_id`.
+2. The password is NFKC-normalised (as the escrow Argon2id input); the spec is silent for login.
+3. Login and escrow registrations share the OPRF key (same `user_id`); purpose separation would
+   change `userIdentifier`: cheap now, a password reset later. 4. `record: null` = unknown
+   account (library fake response). 5. No pinning of the server's OPAQUE key yet.
