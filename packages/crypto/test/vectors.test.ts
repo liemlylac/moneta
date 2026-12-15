@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { bytesToHex, hexToBytes } from '@noble/ciphers/utils';
+import { bytesToHex, hexToBytes } from '@noble/ciphers/utils.js';
 import { decryptRecord, deriveKeys, encryptRecord } from '../src/index.js';
 
 interface VectorsFile {

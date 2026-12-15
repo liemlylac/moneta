@@ -1,6 +1,6 @@
-import { xchacha20poly1305 } from '@noble/ciphers/chacha';
-import { bytesToUtf8, concatBytes, utf8ToBytes } from '@noble/ciphers/utils';
-import { randomBytes } from '@noble/hashes/utils';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { bytesToUtf8, concatBytes, utf8ToBytes } from '@noble/ciphers/utils.js';
+import { randomBytes } from '@noble/hashes/utils.js';
 import { AadMismatchError } from './types.js';
 import type { Bytes, DecryptRecordInput, EncryptRecordInput, EncryptedRecord } from './types.js';
 

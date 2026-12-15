@@ -1,10 +1,10 @@
-import { x25519 } from '@noble/curves/ed25519';
-import { gcm } from '@noble/ciphers/aes';
-import { utf8ToBytes } from '@noble/ciphers/utils';
-import { argon2idAsync } from '@noble/hashes/argon2';
-import { hkdf } from '@noble/hashes/hkdf';
-import { sha256 } from '@noble/hashes/sha2';
-import { randomBytes } from '@noble/hashes/utils';
+import { x25519 } from '@noble/curves/ed25519.js';
+import { gcm } from '@noble/ciphers/aes.js';
+import { utf8ToBytes } from '@noble/ciphers/utils.js';
+import { argon2idAsync } from '@noble/hashes/argon2.js';
+import { hkdf } from '@noble/hashes/hkdf.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { randomBytes } from '@noble/hashes/utils.js';
 import { DecryptionFailedError } from './types.js';
 import type { Bytes, DerivedKeys, SealedBlob, UserKeypair } from './types.js';
 
@@ -35,8 +35,8 @@ export async function deriveKeys(password: string, salt: Bytes): Promise<Derived
     p: ARGON2ID_PARAMS.parallelism,
     dkLen: 32,
   });
-  const authKey = hkdf(sha256, mk, undefined, HKDF_INFO_AUTH, 32);
-  const kek = hkdf(sha256, mk, undefined, HKDF_INFO_ENC, 32);
+  const authKey = hkdf(sha256, mk, undefined, utf8ToBytes(HKDF_INFO_AUTH), 32);
+  const kek = hkdf(sha256, mk, undefined, utf8ToBytes(HKDF_INFO_ENC), 32);
   return { authKey, kek };
 }
 
