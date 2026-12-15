@@ -29,7 +29,7 @@ from `develop` on review). Ticket details: [`tasks/`](tasks/); open questions:
 | ----------------------- | -------------------------------------------------------- |
 | 0′ Restart housekeeping | Done (v2 docs, Node 22, vitest 5, `moneta.example.yaml`) |
 | 1a Hardware key spike   | Waiting for real devices (P1a-01)                        |
-| 1b Crypto v2            | In progress: 16 of 26 tickets done                       |
+| 1b Crypto v2            | In progress: 17 of 26 tickets done                       |
 | 2b Contracts            | Started: username rules, message / contact payloads      |
 | 3 onward                | Not started (server work waits for 1b to be green)       |
 
@@ -62,7 +62,7 @@ Phase 1b tickets:
 | P1b-23 | Test policy + first v2 e2e flow test                  | done  |
 | P1b-24 | Per-device hash chain `prev_hash` (spec)              | done  |
 | P1b-25 | `prev_hash` in signed records (code)                  | done  |
-| P1b-26 | Separate OPAQUE identifiers for login and escrow      | todo  |
+| P1b-26 | Separate OPAQUE identifiers for login and escrow      | done  |
 
 ## Architecture
 
