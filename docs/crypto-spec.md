@@ -3,8 +3,8 @@
 This document is a contract. Changing it after real users exist is a breaking change.
 
 Status: **v2 target**, adopted 2026-12-09. `packages/crypto` still implements v1
-([`archive/crypto-spec-v1.md`](archive/crypto-spec-v1.md)) until ROADMAP Phase 1b replaces it. Exact
-byte encodings marked _(1b)_ are fixed in Phase 1b, together with `vectors-v2.json`, and then frozen.
+([`archive/crypto-spec-v1.md`](archive/crypto-spec-v1.md)) until ROADMAP Phase 1b replaces it. Byte
+encodings are in [§ Encodings](#encodings); they freeze with `vectors-v2.json` at the end of Phase 1b.
 Context and rationale: [`architecture.md`](architecture.md).
 
 ## Primitives
@@ -12,12 +12,13 @@ Context and rationale: [`architecture.md`](architecture.md).
 | Purpose                                   | Algorithm                                                                           |
 | ----------------------------------------- | ----------------------------------------------------------------------------------- |
 | User identity signatures (UMK)            | Ed25519                                                                             |
-| Device signatures, DPoP proofs (DSK)      | ECDSA P-256 / SHA-256 (ES256) — the curve Secure Enclave and StrongBox support      |
+| Device signatures, DPoP proofs (DSK)      | ECDSA P-256 / SHA-256 (ES256), raw `r ‖ s` (64 bytes); Secure Enclave and StrongBox |
 | User key agreement (UEK), device link     | X25519                                                                              |
 | Sealing a key to a user (D6)              | HPKE RFC 9180 base mode: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305 |
+| HPKE implementation                       | Composed from `@noble/*` in `packages/crypto`, checked against the RFC 9180 vectors |
 | Records, files, ephemeral events, pickles | XChaCha20-Poly1305, fresh random 24-byte nonce on every encryption                  |
 | Key derivation                            | HKDF-SHA256 with a distinct `info` label per use (`moneta:<purpose>:v2`)            |
-| Escrow PIN / passphrase stretching        | Argon2id, native (mobile) or WASM (web) backend; parameters _(1b)_                  |
+| Escrow password stretching, OPAQUE KSF    | Argon2id `m = 19456 KiB, t = 2, p = 1` (OWASP minimum); native or WASM              |
 | Password login (never key derivation)     | OPAQUE, RFC 9807 (`@serenity-kit/opaque`, wrapped in `packages/crypto`)             |
 | Recovery key                              | BIP39, 12 words (128 bits of entropy)                                               |
 | Hash                                      | SHA-256                                                                             |
@@ -26,7 +27,9 @@ All of them are called only through `packages/crypto` (INVARIANT #2). Platform k
 (`packages/keystore-*`) may call platform crypto APIs only to implement `DeviceKeyStore`.
 
 Every multi-field input to a MAC, signature or AAD is **length-prefixed** (each field as a 4-byte
-big-endian length followed by its bytes), so no two different tuples share an encoding.
+big-endian length followed by its bytes), so no two different tuples share an encoding. A formula
+written `UMK.sign("label" || lp(x))` means `UMK.sign(lp("label", enc(x)))`; field types and `enc()`
+are in [§ Encodings](#encodings).
 
 ## Key hierarchy
 
@@ -59,8 +62,7 @@ to the author's UMK is rejected by clients.
 
 ### Device revocation
 
-_Proposed 2026-12-13, pending review._ Revocation must be cryptographic, not only a server-side
-`jkt` block: a malicious server could keep serving a revoked device's certificate and records.
+Revocation is cryptographic, not only a server-side `jkt` block: a malicious server could keep serving a revoked device's certificate and records.
 
 ```
 device_revocation = { user_id, server_name, device_id, reason: retired | compromised,
@@ -79,19 +81,18 @@ revocation_sig    = UMK.sign("moneta:device-revoke:v2" || lp(device_revocation))
   exportable form beyond `UMK`/`UEK` wrapped by its own `HWK`.
 - **`compromised`** (lost or stolen unlocked, malware suspected): `UMK` and `UEK` are shared by every
   device, so the thief may hold them. The user's client:
-  1. generates `UMK'` and `UEK'`; signs `umk_rotation = UMK.sign("moneta:umk-rotate:v2" ||
-lp(user_id, server_name, UMK'_pub))` and `UMK'.sign(same)` (both directions);
+  1. generates `UMK'` and `UEK'`; signs `umk_rotation = { user_id, server_name, old_umk_pub,
+new_umk_pub, new_uek_pub }` with **both** `UMK` and `UMK'` (same input, two signatures);
   2. re-signs device certs for the remaining devices with `UMK'`, publishes `UEK'` signed by `UMK'`;
   3. generates a new recovery key (shown and confirmed again), rewrites `backup_blob` and the escrow;
   4. for every space where the user is admin, starts a new epoch sealed to the members' current
      UEKs (including `UEK'`); for other spaces, co-members' clients that see the rotation start a new
      epoch when they next write a membership-affecting record, or immediately if they are admins.
-- Contacts that pinned `UMK` see the rotation. Because the thief could also sign a rotation, two
-  conflicting rotations, or a rotation the contact cannot chain to a verified `UMK`, is a blocking
-  warning that asks for re-verification (SAS / QR). A single, consistently signed rotation is shown
-  as a non-blocking "keys changed" notice.
-- Open _(1b)_: whether a single rotation from a verified contact can stay non-blocking, or must
-  always require re-verification; and the exact encoding.
+- Contacts that pinned `UMK` see the rotation. The thief could also sign one, so:
+  - exactly one rotation, signed by the pinned `UMK` and by `UMK'`: a non-blocking "keys changed"
+    notice; the contact drops from _verified_ to _pinned_ until re-verified (SAS / QR);
+  - two conflicting rotations, or a rotation not signed by the pinned `UMK`: a blocking warning that
+    asks for re-verification before anything is sealed to `UEK'`.
 
 ### Cross-signing other users
 
@@ -104,7 +105,7 @@ that is not signed by a UMK they know** (pinned or verified).
 Two users (or two devices of one user) run an ephemeral X25519 exchange over the to-device inbox,
 commit to their keys first, then derive a SAS with HKDF over both ephemeral keys and both UMKs. The
 SAS is shown as 7 emoji or 3 × 4 digits; a match marks the other UMK verified. QR verification
-carries the UMK fingerprint and a one-time secret instead. Encoding _(1b)_.
+carries the UMK and a one-time secret instead. Encoding: [§ SAS and QR](#sas-and-qr).
 
 ## Password
 
@@ -119,7 +120,8 @@ A new device gets `{UMK, UEK}` in exactly one of three ways.
 
 ### Device link (preferred)
 
-1. The new device shows a QR: `{ server_name, user_id?, eph_pub_new, secret (16 bytes) }`.
+1. The new device shows a QR: `{ server_name, user_id?, eph_pub_new, secret (16 bytes) }`
+   ([§ SAS and QR](#sas-and-qr)).
 2. A logged-in device scans it, runs X25519 with `eph_pub_new`, and derives the channel key with
    HKDF over the shared secret and the QR `secret` (the QR authenticates the channel).
 3. Over that channel the old device sends `{UMK, UEK}` and receives the new device's `dsk_pub`,
@@ -131,8 +133,9 @@ The server only relays opaque messages through the `keys` role's to-device inbox
 
 ```
 recovery_key  = BIP39, 12 words (128 bits)
-backup_key    = HKDF(recovery_key, "moneta:backup:v2")
-backup_blob   = XChaCha20-Poly1305(backup_key, nonce, lp(UMK, UEK), AAD = lp(user_id, server_name))
+backup_key    = HKDF(entropy(recovery_key), "moneta:backup:v2")   // the 16 entropy bytes, not the BIP39 seed
+backup_blob   = XChaCha20-Poly1305(backup_key, nonce, lp(UMK, UEK),
+                                   AAD = lp("moneta:backup-blob:v2", user_id, server_name))
 ```
 
 `backup_blob` is stored by the server. Epoch keys need no backup: they are sealed to the UEK inside
@@ -142,8 +145,10 @@ keyring records. HKDF suffices because the recovery key is not guessable. Losing
 ### Recovery-key escrow (on by default)
 
 At registration the recovery key is shown, confirmed by retyping two random words, and escrowed.
-The user sets an escrow PIN (≥ 6 digits) or passphrase. The escrowed copy goes only into
-end-to-end encrypted platform stores:
+The user sets an **escrow password** of at least 8 characters (any characters; no digit-only PIN).
+It is not the login password (INVARIANT #11): the client refuses an escrow password equal to the
+login password it was just given, and says "do not reuse a password from elsewhere". The escrowed
+copy goes only into end-to-end encrypted platform stores:
 
 | Platform | Store                                                                                | Condition                                                           |
 | -------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
@@ -151,30 +156,32 @@ end-to-end encrypted platform stores:
 | Android  | Block Store with `shouldBackupToCloud`                                               | Only if `isEndToEndEncryptionAvailable()` (Android 9+, screen lock) |
 | Web      | none — download / print                                                              |                                                                     |
 
-A PIN alone is weak (10⁶ guesses offline is cheap even with Argon2id), so it is combined with a
-secret the server releases only after a rate-limited PIN check:
+A short password alone is weak offline, so it is combined with a secret the server releases only
+after a rate-limited password check:
 
 ```
 pepper      = 32 random bytes, stored by the Moneta server per user (keys role)
-escrow_key  = HKDF( Argon2id(PIN, salt_e) || pepper, "moneta:escrow:v2" )
-escrow_blob = XChaCha20-Poly1305(escrow_key, nonce, recovery_key, AAD = lp(user_id, server_name))
-cloud record key = "<user_id>:<server_name>"
+stretched   = Argon2id(NFKC(password), salt_e, m = 19456 KiB, t = 2, p = 1, 32 bytes)
+escrow_key  = HKDF( stretched || pepper, "moneta:escrow:v2" )
+escrow_blob = XChaCha20-Poly1305(escrow_key, nonce, recovery_key entropy,
+                                 AAD = lp("moneta:escrow-blob:v2", user_id, server_name))
+cloud record key = "<user_id>:<server_name>", value { v: 2, salt_e, escrow_blob }
 ```
 
-- The server checks the PIN with a **second OPAQUE registration** (PIN as password), so it never sees
-  the PIN. On success it returns `pepper` inside the OPAQUE session. After **10** wrong attempts it
-  deletes `pepper`: escrow is dead, the paper key still works.
-- Only the cloud blob **and** the server's `pepper` together allow brute-forcing the PIN — never the
-  iCloud/Google account alone, never the server alone.
-- **The server can learn a weak PIN.** It holds the PIN's OPAQUE registration record, so it can run
-  the OPAQUE login against itself offline; the 10-attempt lockout does not bind the server. A 6-digit
-  PIN falls in at most 10⁶ tries. The server still lacks the cloud blob, so the recovery key stays
-  safe, but a PIN reused elsewhere (phone unlock, bank card) leaks. _Proposed 2026-12-13, pending
-  review:_ the OPAQUE key-stretching function for the escrow PIN uses Argon2id with the same
-  parameters as `salt_e`; the PIN screen defaults to a passphrase, allows digits only at ≥ 8, and
-  says "do not reuse your phone or card PIN".
-- Restore: log in (email/SSO) → enter PIN → `pepper` → decrypt `escrow_blob` → decrypt `backup_blob`.
-- Changing the PIN rotates `pepper` and rewrites the escrow blob. The user may turn escrow off.
+- The server checks the password with a **second OPAQUE registration** (escrow password as the
+  OPAQUE password, key stretching Argon2id with the parameters above), so it never sees it. On
+  success it returns `pepper` inside the OPAQUE session. After **10** wrong attempts it deletes
+  `pepper`: escrow is dead, the paper key still works.
+- Only the cloud blob **and** the server's `pepper` together allow brute-forcing the password —
+  never the iCloud/Google account alone, never the server alone.
+- **The server can test guesses offline.** It holds the OPAQUE registration record, so the
+  10-attempt lockout does not bind the server itself. A weak escrow password can be learned by the
+  server; it still lacks the cloud blob, so the recovery key stays safe, but a password reused
+  elsewhere leaks. Hence the 8-character minimum and the reuse warning.
+- Restore: log in (email/SSO) → enter escrow password → `pepper` → decrypt `escrow_blob` → decrypt
+  `backup_blob`.
+- Changing the escrow password rotates `pepper` and `salt_e` and rewrites the escrow blob. The user
+  may turn escrow off.
 - Each server, self-hosted included, holds its own users' `pepper`.
 
 ## Records
@@ -183,38 +190,44 @@ Every piece of space data — transactions, categories, budgets, messages, membe
 snapshots — is a record.
 
 ```
-inner      = { payload, version, deleted, authorDeviceId }     // version: per-record counter
-AAD        = lp(space_id, record_id, epoch, schema_version, author_device_id)
+inner      = { payload, deleted, seen, keyringHead }
+AAD        = lp(space_id, record_id, epoch, schema_version, author_device_id, version, dev_seq)
 plaintext  = pad(JSON(inner), 256)
-ciphertext = XChaCha20-Poly1305(K, nonce, plaintext, AAD)       // K = EK_epoch or HK_epoch
-signature  = DSK.sign("moneta:record:v2" || AAD || nonce || SHA-256(ciphertext))
+ciphertext = XChaCha20-Poly1305(K, nonce, plaintext, AAD)       // K = EK_epoch, HK_epoch or K_pub
+signature  = DSK.sign(lp("moneta:record:v2", AAD, nonce, SHA-256(ciphertext)))
 ```
 
 - `record_id` is a client-generated UUIDv7 (INVARIANT #7). `schema_version` is in the AAD and also a
   plaintext column (INVARIANT #5).
 - Padding to a multiple of 256 bytes hides payload length.
+- `version` (per-record counter, 1 for a new record) and `dev_seq` (per device and space) are
+  plaintext envelope fields, bound by the AAD — see
+  [below](#integrity-against-a-withholding-server).
 - Clients verify, in order: signature → device cert → author's UMK (pinned or verified) → author is
   a member with write rights at that epoch → AEAD with AAD. Any failure is a clear error, never a
-  silent `null`.
+  silent `null` — except the "hidden from me" case below.
+- **Key class by trial decryption.** No marker says which key a record uses (a marker would tell
+  the server which records are hidden edits of pre-join history). The reader tries `EK_epoch`, then
+  `HK_epoch` if it holds it, then `K_pub` (`epoch` records only, [below](#keyring-and-epochs)). A
+  record whose signature chain verifies but which no held key opens is:
+  - **hidden from me** for a reader without `HK_epoch` (a from-join member). The record still counts
+    for integrity accounting; a client setting chooses between hiding it entirely (default) and
+    showing a "hidden from me" placeholder;
+  - **an error** for a reader that holds every key of that epoch (a member wrote garbage).
 - Clients keep the highest `version` per record and reject a lower one (no silent rollback). This
   covers only records already seen — see [below](#integrity-against-a-withholding-server).
 - **Deletion** is an encrypted, signed update with `deleted: true`. The server's `deleted_at` is only
   a purge hint; clients never trust it.
 - An update is always encrypted with a key of the **current** epoch, so a revoked member cannot read
   edits to old records. Whether `EK` or `HK` is used follows [D18](spaces.md#history-visibility).
-- Open _(1b)_: how a reader learns a record's key class (`EK` or `HK`): a plaintext `key_class` in the
-  AAD (lets the server tell hidden edits apart) or trial decryption (needs a signed hint so a
-  from-join member can tell "not for me" from tampering).
 
 ### Integrity against a withholding server
-
-_Proposed 2026-12-13, pending review; must be settled before `vectors-v2.json`._
 
 The rollback guard above protects only records a client has already seen. Without more, a server
 can: serve a fresh or restored device an older version of a record; drop a record entirely; and —
 worst — hide an `epoch` or `membership remove` record from some members, so they keep writing under
 the old epoch, which the revoked member can still read. That is a confidentiality failure, not just
-availability. The proposal:
+availability. The rules:
 
 1. **`version` and `dev_seq` become plaintext, signed fields** (envelope columns, both in the AAD).
    `dev_seq` counts every record a device writes in a space (1, 2, 3, …, any record, any version).
@@ -232,7 +245,8 @@ SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext. A stub veri
      every intermediate stub;
    - `version` ≤ 2³¹ − 1.
 4. **Inside `inner`**, every record carries `seen: { deviceId: highest dev_seq held }` for the space
-   (capped to the 64 most recently active devices) and `keyringHead` (record id + version of the
+   (every device that has written in the space and is not revoked: at most 30 with the caps in
+   [`spaces.md`](spaces.md#spaces)) and `keyringHead` (record id + version of the
    newest keyring record the author has applied). A held record that references something the
    reader lacks marks the space **incomplete**: the client re-pulls; if it is still missing after a
    full resync, it shows "the server is withholding data" and treats balances as unconfirmed.
@@ -240,12 +254,20 @@ SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext. A stub veri
    held record references a `keyringHead` the client lacks.
 6. **Checkpoints** close the tail gap (the newest writes, which no later record references yet): a
    client writes a small `checkpoint` record (`seen` + `keyringHead` only) right after applying a
-   keyring change and at most once a day per space it opened.
+   keyring change and at most once a day per space it opened. A device keeps one `checkpoint`
+   record per space and updates it in place.
+7. **Purge horizon.** A `checkpoint` also carries `floors: { deviceId: dev_seq }`: for each device,
+   the highest `dev_seq` up to which the writer has verified the space complete. Stubs and
+   tombstones are purged after 90 days; a reader accepts a gap in a device's `dev_seq` only below the
+   highest floor for that device among the valid checkpoints it holds (from non-revoked member
+   devices). A malicious member colluding with the server can thus hide old records — accepted, since
+   members can already write.
+8. **Counters persist.** A device stores its `dev_seq` per space with its keys; a device that loses
+   them (wiped, restored from backup) registers as a new device rather than reuse its `device_id`.
 
 Residual risk, accepted for v1: a server that isolates a member completely (that member never
 receives any record written after the revocation) can keep them writing under the old epoch until
-they next receive one. Open _(1b)_: the purge-horizon rule for stubs (a compaction checkpoint signed
-by an admin?), and the `seen` cap.
+they next receive one.
 
 ### Envelope — exactly this much is visible to the server
 
@@ -256,7 +278,9 @@ create table records (
   seq              bigint   not null,     -- per space, assigned by the server
   epoch            integer  not null,
   schema_version   smallint not null,
-  author_device_id text     not null,
+  author_device_id uuid     not null,
+  version          integer  not null,     -- per-record counter, signed (1 .. 2^31-1)
+  dev_seq          bigint   not null,     -- per author device and space, signed
   nonce            bytea    not null,
   ciphertext       bytea    not null,
   signature        bytea    not null,
@@ -265,6 +289,22 @@ create table records (
   primary key (space_id, record_id)
 );
 create unique index records_space_seq on records (space_id, seq);
+create unique index records_space_dev_seq on records (space_id, author_device_id, dev_seq);
+
+create table record_stubs (               -- superseded versions, no ciphertext
+  space_id         uuid     not null,     -- shard key
+  record_id        uuid     not null,
+  version          integer  not null,
+  epoch            integer  not null,
+  schema_version   smallint not null,
+  author_device_id uuid     not null,
+  dev_seq          bigint   not null,
+  nonce            bytea    not null,
+  ciphertext_hash  bytea    not null,     -- SHA-256(ciphertext), as signed
+  signature        bytea    not null,
+  superseded_at    timestamptz not null,  -- purge after 90 days
+  primary key (space_id, record_id, version)
+);
 ```
 
 This is the Postgres adapter's form; other adapters store the same fields (see
@@ -272,9 +312,8 @@ This is the Postgres adapter's form; other adapters store the same fields (see
 `category_id`, `type`, `note`, `merchant`, `balance`, `body`, `sender_name`, or anything from which
 financial information or message content can be inferred (INVARIANT #1).
 
-_Pending review:_ the [withholding proposal](#integrity-against-a-withholding-server) would add
-`version integer` and `dev_seq bigint` to this table (both in the AAD) and a `record_stubs` table.
-Neither is adopted until the proposal is accepted.
+`version` and `dev_seq` carry no financial meaning: the server already sees every write per device
+and every replacement of a `record_id`.
 
 ## Keyring and epochs
 
@@ -282,21 +321,32 @@ Membership and keys are records in the space itself, signed by an admin's device
 `space_members` table is only an access-control index; clients rebuild the member list from the
 records.
 
-| Record kind  | Content                                                                     |
-| ------------ | --------------------------------------------------------------------------- |
-| `membership` | `{ userId, serverName, action: add \| remove \| role, role, historyFrom? }` |
-| `epoch`      | `{ epoch, sealed: [{ userId, keyClass: EK \| HK, hpke_enc, hpke_ct }] }`    |
-| `key_share`  | Older `EK`/`HK` sealed to a member who is upgraded to `all` history         |
+| Record kind  | Content                                                                      |
+| ------------ | ---------------------------------------------------------------------------- |
+| `membership` | `{ userId, serverName, action: add \| remove \| role, role, historyFrom? }`  |
+| `epoch`      | `{ epoch, sealed: [{ userId, serverName, enc, ct }] }`                       |
+| `key_share`  | `{ userId, serverName, enc, ct }`: older keys for a member upgraded to `all` |
 
 ```
-sealed_key = HPKE.Seal(pk = UEK_pub(recipient),
-                       info = lp("moneta:space-key:v2", space_id, epoch, key_class, recipient user_id),
-                       pt = key)
+bundle     = flags (1 byte, 0x01 = HK present) || EK (32) || HK (32, zero bytes when absent)
+sealed     = HPKE.Seal(pk = UEK_pub(recipient),
+                       info = lp("moneta:space-key:v2", space_id, epoch, user_id, server_name),
+                       aad = empty, pt = bundle)                   // enc 32 bytes, ct 81 bytes
+K_pub      = HKDF(space_id, "moneta:keyring-public:v2")             // public by construction
 ```
 
-- Keyring records are signed like any record. The `sealed` entries of an `epoch` record are HPKE
-  ciphertexts already, so a joiner can read the record that admits them without any earlier key;
-  `membership` records are encrypted under the `EK` of the epoch they start. Encoding _(1b)_.
+- One fixed-size bundle per recipient, so the server cannot tell from-join members (no `HK`) from
+  full-history members.
+- An `epoch` record is encrypted under `K_pub`, which anyone (the server included) can derive: its
+  content is HPKE ciphertexts and member ids the server already knows. This keeps the envelope
+  uniform and lets a joiner read the record that admits them without any earlier key. Only `epoch`
+  records use `K_pub`; a reader rejects any other kind found under it.
+- A `key_share` seals `list({ epoch, bundle })` with
+  `info = lp("moneta:key-share:v2", space_id, record_id, user_id, server_name)` and is itself an
+  ordinary record under the current `EK`.
+
+- Keyring records are signed like any record; `membership` records are encrypted under the `EK` of
+  the epoch they start.
 - **Revoke = new epoch** for future writes: new `EK`/`HK` sealed to the remaining members. Old records
   keep their epoch; remaining members keep old keys. Cost O(members), not O(records), and no large
   transaction. Re-encrypting history is optional and lazy.
@@ -312,7 +362,7 @@ sealed_key = HPKE.Seal(pk = UEK_pub(recipient),
 ```
 fileKey        = 32 random bytes
 encFile        = XChaCha20-Poly1305(fileKey, nonce, fileBytes)     → object storage
-wrappedFileKey = XChaCha20-Poly1305(K, nonce, fileKey, AAD = lp(space_id, record_id, epoch))
+wrappedFileKey = XChaCha20-Poly1305(K, nonce, fileKey, AAD = lp("moneta:file-key:v2", space_id, record_id, epoch))
 ```
 
 `K` is the key (epoch and class) of the record that references the file; `wrappedFileKey` lives in
@@ -380,12 +430,114 @@ interface DeviceKeyStore {
 
   ```
   pickle_key = 32 random bytes
-  pickle     = XChaCha20-Poly1305(pickle_key, nonce, lp(UMK, UEK, epoch keys…), AAD = lp(user_id, device_id))
+  pickle     = 0x02 || nonce || XChaCha20-Poly1305(pickle_key, nonce, lp(UMK, UEK, list({ space_id, epoch, bundle })),
+                                               AAD = lp("moneta:pickle:v2", user_id, server_name, device_id))
   ```
 
   Web: `pickle_key` is wrapped by a non-extractable WebCrypto AES-GCM key in IndexedDB, so no key is
   ever readable as raw bytes from storage. Desktop: `pickle_key` lives in the OS keychain. The web
   client never persists decrypted data (see [`sync-protocol.md`](sync-protocol.md#client-storage)).
+
+## Encodings
+
+Normative. `vectors-v2.json` covers each object below and freezes it at the end of Phase 1b.
+
+### Field types
+
+| Type          | Bytes                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| `text`        | UTF-8. `lp()` never normalises: callers pass the canonical form, validators reject anything else       |
+| `label`       | ASCII `moneta:<purpose>:v2`                                                                            |
+| `uuid`        | Canonical lowercase hyphenated text, 36 bytes (`space_id`, `record_id`, `device_id`, `transaction_id`) |
+| `user_id`     | Canonical text `u_<base32>`, lowercase, no padding                                                     |
+| `server_name` | Lowercase ASCII host (IDNA A-labels), `:port` only when not 443, exactly as stored at setup            |
+| `uint`        | 8-byte big-endian unsigned (`epoch`, `version`, `dev_seq`, `schema_version`, counters)                 |
+| `time`        | `uint`, milliseconds since the Unix epoch (UTC); informational, never trusted for ordering             |
+| `enum`        | ASCII text of the value as written in this spec (`retired`, `secure-enclave`, …)                       |
+| `ed25519`     | Public key 32 bytes; secret key = the 32-byte seed; signature 64 bytes (RFC 8032)                      |
+| `x25519`      | Public and secret keys 32 bytes                                                                        |
+| `p256`        | Public key 65 bytes, uncompressed SEC1 (`0x04 ‖ x ‖ y`)                                                |
+| `es256`       | Signature 64 bytes, raw `r ‖ s` (32 bytes each, big-endian)                                            |
+| `key`, `hash` | 32 raw bytes                                                                                           |
+
+- `device_id` is a UUIDv7 generated by the device when its certificate is created.
+- ES256: key stores that return DER convert to raw. Verifiers accept both low and high `s` (hardware
+  does not normalise), so nothing may deduplicate, index or hash on signature bytes.
+
+### Composition
+
+- `lp(f1, …, fn) = u32be(len(f1)) ‖ f1 ‖ … ‖ u32be(len(fn)) ‖ fn`, each field in its type's bytes.
+- A struct: `enc(s) = lp(fields in the order this spec lists them)`; names are not encoded.
+- An optional field: `0x00` when absent, `0x01 ‖ value` when present.
+- A list: `u32be(n) ‖ lp(enc(item1), …, enc(itemn))`.
+- A signature over an object: `Key.sign(lp(label, enc(object)))`. ES256 hashes its input with SHA-256.
+- HKDF is HKDF-SHA256 with an empty salt and 32 output bytes unless stated; `HKDF(ikm, label)` uses
+  the label's bytes as `info`.
+- A stored AEAD blob (`backup_blob`, `escrow_blob`, pickle) is `0x02 ‖ nonce (24) ‖ ciphertext ‖ tag`;
+  the leading byte is the format version.
+- `pad(m, 256) = m ‖ 0x80 ‖ 0x00…` up to the next multiple of 256 (at least one byte is always
+  added); unpadding rejects anything malformed.
+- JSON payloads (inside ciphertexts): UTF-8; binary values base64url without padding; integers as
+  JSON numbers ≤ 2⁵³ − 1; unknown keys rejected by the Zod schema.
+
+### Signed objects
+
+| Object              | Label                     | Fields, in order                                                                                                         | Signed by           |
+| ------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| `device_cert`       | `moneta:device-cert:v2`   | `user_id`, `server_name`, `device_id`, `dsk_pub` (p256), `security_level` (enum), `created_at` (time)                    | UMK                 |
+| `uek_binding`       | `moneta:uek:v2`           | `user_id`, `server_name`, `uek_pub`                                                                                      | UMK                 |
+| `device_revocation` | `moneta:device-revoke:v2` | `user_id`, `server_name`, `device_id`, `reason` (enum), `revoked_at` (time), `cutoffs` (list of `{ space_id, dev_seq }`) | UMK                 |
+| `umk_rotation`      | `moneta:umk-rotate:v2`    | `user_id`, `server_name`, `old_umk_pub`, `new_umk_pub`, `new_uek_pub`                                                    | old UMK and new UMK |
+| `cross_sign`        | `moneta:cross-sign:v2`    | subject `user_id`, `server_name`, `umk_pub`                                                                              | the signer's UMK    |
+| `handle_claim`      | `moneta:handle:v2`        | `user_id`, `username` (normalised text), `server_name`, `issued_at` (time)                                               | UMK                 |
+
+Records, keyring bundles, files and ephemeral events use the formulas in their sections, with the
+types above (`epoch`, `version`, `dev_seq`, `schema_version` as `uint`).
+
+Other derived values:
+
+```
+umk_fingerprint = SHA-256(lp("moneta:umk-fp:v2", user_id, server_name, umk_pub))   // shown base64url
+sso nonce       = SHA-256(lp(server_name, dpop_jkt, random_32))   // jkt: 32-byte RFC 7638 thumbprint
+link_key        = HKDF(ikm = X25519(eph_new, eph_old), salt = qr_secret,
+                       info = lp("moneta:device-link:v2", server_name, eph_pub_new, eph_pub_old))
+link message    = XChaCha20-Poly1305(link_key, nonce, msg,
+                                     AAD = lp("moneta:device-link-msg:v2", direction, counter))
+                  // direction: enum old-to-new | new-to-old; counter: uint from 0 per direction
+```
+
+### SAS and QR
+
+**SAS**, over the to-device inbox; `A` starts and picks `transaction_id` (UUIDv7):
+
+1. `A → B`: `transaction_id`, `commitment = SHA-256(lp("moneta:sas-commit:v2", transaction_id, epk_A))`.
+2. `B → A`: `epk_B`.
+3. `A → B`: `epk_A`; `B` checks the commitment.
+4. Both compute
+   `sas = HKDF(ikm = X25519(…), info = lp("moneta:sas:v2", transaction_id, epk_A, epk_B, user_id_A,
+server_name_A, umk_A, user_id_B, server_name_B, umk_B), length = 6)`. Both UMKs are inside, so a
+   match proves both sides hold the same keys; no extra MAC round is needed.
+5. Shown as **7 emoji** (bits 0–41 of `sas`, big-endian, in groups of 6, indexing the table below)
+   or **3 × 4 digits** (bits 0–38 in groups of 13, each plus 1000). On a confirmed match each side
+   writes a `cross_sign` of the other's UMK (for two devices of one user: marks the device verified).
+
+| 0–15                                                                                                                                                   | 16–31                                                                                                                                                                   | 32–47                                                                                                                                                                       | 48–63                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🐶 dog, 🐱 cat, 🐭 mouse, 🐰 rabbit, 🦊 fox, 🐻 bear, 🐼 panda, 🐯 tiger, 🦁 lion, 🐮 cow, 🐷 pig, 🐸 frog, 🐵 monkey, 🐔 chicken, 🐧 penguin, 🦆 duck | 🦉 owl, 🐴 horse, 🐝 bee, 🦋 butterfly, 🐢 turtle, 🐍 snake, 🐙 octopus, 🐬 dolphin, 🐳 whale, 🦀 crab, 🌵 cactus, 🌲 tree, 🌻 sunflower, 🍁 leaf, 🍄 mushroom, 🌙 moon | ⭐ star, ☀️ sun, 🌈 rainbow, ❄️ snowflake, 🔥 fire, 💧 droplet, 🍎 apple, 🍌 banana, 🍇 grapes, 🍉 watermelon, 🥭 mango, 🍋 lemon, 🥕 carrot, 🌽 corn, 🍜 noodles, 🍕 pizza | 🎂 cake, ☕ coffee, ⚽ football, 🎸 guitar, 🥁 drum, 🎈 balloon, 🎁 gift, 🔑 key, 🔒 lock, ⏰ clock, 💡 light bulb, 📚 books, ✂️ scissors, 🚲 bicycle, 🛵 scooter, 🚀 rocket |
+
+Emoji with a variation selector (☀️ ❄️ ✂️) include `U+FE0F`. The names are localised in the UI.
+
+**QR payloads** are `0x02 (format) ‖ type ‖ enc(object)`, base64url without padding, in a URI:
+
+| Type   | URI                     | Object                                                                                           |
+| ------ | ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `0x01` | `moneta://link/<b64>`   | `{ server_name, user_id (optional), eph_pub_new, secret (16 bytes) }`                            |
+| `0x02` | `moneta://verify/<b64>` | `{ transaction_id, user_id, server_name, umk_pub, other_umk_pub (optional), secret (16 bytes) }` |
+
+Verify QR: the scanner checks `umk_pub` against what it holds for `user_id` and, when present,
+that `other_umk_pub` is its own UMK; it then returns `secret` over the to-device inbox under
+`transaction_id`. The displayer marks the scanner verified only if `other_umk_pub` was present and
+the secret matches; without it the verification is one-way (the scanner verifies the displayer).
 
 ## Test vectors
 

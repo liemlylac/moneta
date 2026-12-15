@@ -50,7 +50,7 @@ UEK          X25519 user encryption key receives space keys (HPKE, RFC 9180)
 DSK          P-256 device key in Secure Enclave / StrongBox — signs records and DPoP proofs
 EK_e / HK_e  per-space epoch keys       encrypt records (HK: hidden from from-join members)
 record       XChaCha20-Poly1305(EK_e, pad(inner), AAD) + DSK signature, versioned
-recovery     new device via QR device link, escrow (iCloud/Google E2EE store + PIN + server pepper),
+recovery     new device via QR device link, escrow (iCloud/Google E2EE store + escrow password + server pepper),
              or the 12-word recovery key
 ```
 

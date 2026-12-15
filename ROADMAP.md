@@ -62,11 +62,12 @@ public key, wrap/unwrap 32 bytes; same in a browser with WebCrypto. Confirm SQLC
 
 ### Phase 1b — Crypto v2 `packages/crypto` (pure, no I/O)
 
-Before code: settle every _(1b)_ open point in `docs/crypto-spec.md` as a spec ticket
-(`risk: high`, human review) — `key_class`, byte encodings, the device-revocation and
-withholding proposals, escrow PIN stretching. `vectors-v2.json` freezes all of them.
+Before code: settle every open point in `docs/crypto-spec.md` as a spec ticket (`risk: high`,
+human review) — key class, byte encodings, the device-revocation and withholding proposals,
+escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-01 (decisions in
+`tasks/QUESTIONS.md`).
 
-- [ ] Spec decisions above accepted or amended in `docs/crypto-spec.md`
+- [x] Spec decisions above accepted or amended in `docs/crypto-spec.md`
 - [ ] Upgrade `@noble/*` 1 → 2 and `@scure/bip39`; retire the v1 code and `vectors.json` together
 - [ ] `DeviceKeyStore` interface + an in-memory software implementation for tests
 - [ ] UMK / UEK generation, device certificates, cross-signing of another user's UMK
@@ -79,7 +80,7 @@ withholding proposals, escrow PIN stretching. `vectors-v2.json` freezes all of t
 - [ ] History visibility (D18): `EK`/`HK` per epoch, opening snapshot, balance adjustments,
       upgrade from-join → all; test that a from-join member cannot decrypt any pre-join version
 - [ ] Backup blob under recovery key; device-link channel (ephemeral X25519 + QR secret)
-- [ ] Escrow: PIN/passphrase + server `pepper` wrapping of the recovery key, PIN OPAQUE check (D1)
+- [ ] Escrow: escrow password + server `pepper` wrapping of the recovery key, escrow-password OPAQUE check (D1)
 - [ ] Pickled key store format (web/desktop at rest, D13)
 - [ ] SSO nonce binding `SHA-256(server_name || jkt || random)` + ID-token checks (D2)
 - [ ] Handle claim signing/verification; contact pinning rules (D14)
@@ -120,7 +121,7 @@ withholding proposals, escrow PIN stretching. `vectors-v2.json` freezes all of t
       cache; email verification optional (off in the slice)
 - [ ] 3c′ SSO Google + Apple: native ID-token login (nonce bound to server + DPoP key) and the
       browser OIDC path with PKCE one-time code
-- [ ] 3c″ Escrow endpoints: PIN OPAQUE registration/check, `pepper` release, 10-attempt lockout
+- [ ] 3c″ Escrow endpoints: escrow-password OPAQUE registration/check, `pepper` release, 10-attempt lockout
 - [ ] 3d Key directory: UMK/UEK pub, device certs, cross-signatures, device revocations; query
       another user's keys
 - [ ] 3d′ Usernames (claim, change, cooldown, exact lookup, discoverability), contact requests, block
@@ -141,7 +142,7 @@ withholding proposals, escrow PIN stretching. `vectors-v2.json` freezes all of t
 - [ ] `packages/keystore-expo` (Secure Enclave / StrongBox / TEE), `packages/keystore-web`
       (non-extractable wrap key + pickle key), `packages/keystore-desktop` (OS keychain)
 - [ ] Recovery-key escrow on by default: CloudKit private DB `encryptedValues` (iOS), Block Store
-      with E2EE check (Android); PIN set at registration
+      with E2EE check (Android); escrow password set at registration
 - [ ] Device-run tests on at least one iPhone and one Android with StrongBox
 
 ### Phase 5 — Sync engine + local DB
@@ -160,15 +161,15 @@ Phase 6 needs screens and a scripted driver before the real UI of Phase 7 exists
       SAS, revoke, replay, recover) through `packages/*` with the software `DeviceKeyStore`;
       runs as a CI integration test against the compose stack
 - [ ] Skeleton mobile screens (unstyled, behind a dev flag): server entry, register/login, SSO,
-      recovery key + PIN, QR device link, SAS, wallet list, add transaction, invite, devices/revoke
+      recovery key + escrow password, QR device link, SAS, wallet list, add transaction, invite, devices/revoke
 
 ### Phase 6 — The vertical slice (milestone)
 
 Run first with `apps/cli` in CI, then by hand on real devices with the skeleton screens.
 
 - [ ] Enter a server domain → discovery → register by email (recovery key shown, confirmed,
-      escrowed with a PIN); a second account registers with Sign in with Apple / Google
-- [ ] New phone, same Apple/Google account: log in + PIN → data restored without the paper key
+      escrowed with an escrow password); a second account registers with Sign in with Apple / Google
+- [ ] New phone, same Apple/Google account: log in + escrow password → data restored without the paper key
 - [ ] Link a second device by QR → all data shows up
 - [ ] Set username; create wallet, add transaction; find B by `@b:server` and invite; B and A
       verify via SAS
@@ -184,13 +185,13 @@ Run first with `apps/cli` in CI, then by hand on real devices with the skeleton 
 - [ ] Ephemeral events and presence on the `realtime` role (D22), moved from Phase 3
 - [ ] Design tokens shared between web, desktop and mobile
 - [ ] Onboarding: choose server (public instance by default) → register by email or SSO → recovery
-      key screen, confirmed by retyping 2 random words → escrow PIN
+      key screen, confirmed by retyping 2 random words → escrow password
 - [ ] Wallet list and balances (opening snapshot + transactions + adjustments for from-join members)
 - [ ] Fast transaction entry (the main path, fewest taps)
 - [ ] List + filter + search on the local `tx` table; category management
 - [ ] Wallet members: invite by username / contact / link with `from-join` or `all`, roles, revoke
 - [ ] Contacts: username search, requests, invite link / QR, SAS / QR verification, key-change warning
-- [ ] Settings: devices with security level, revoke, escrow PIN change, username, presence visibility,
+- [ ] Settings: devices with security level, revoke, escrow password change, username, presence visibility,
       biometric lock
 - [ ] Presence on contacts and wallet members, with the visibility setting (D22)
 - [ ] "A is adding / editing a transaction" indicator in the wallet (D22)
@@ -262,7 +263,7 @@ Release:
 
 ## Parallel tracks, starting now
 
-**Recovery policy.** Written out before code: escrow on by default with a PIN, mandatory recovery
+**Recovery policy.** Written out before code: escrow on by default with an escrow password, mandatory recovery
 key confirmation, prompt to link a second device ([`docs/crypto-spec.md`](docs/crypto-spec.md#recovery)).
 Getting it wrong means permanent data loss.
 
@@ -286,7 +287,7 @@ review questions.
 | From-join balance drifts from full-history members' view  | Deterministic balance formula; scenario tests compare both views           |
 | Chat widens the product before the ledger works           | Chat model ships with spaces in 1b–5, chat UI only after the Phase 6 slice |
 | Push gateway is a central dependency for every server     | Content-free payloads; UnifiedPush and foreground WebSocket as fallbacks   |
-| Escrow PIN brute-forced                                   | Needs both the cloud blob and the server `pepper`; 10-attempt lockout      |
+| Escrow password brute-forced                              | Needs both the cloud blob and the server `pepper`; 10-attempt lockout      |
 | SSO token replay between servers (shared client ID)       | Nonce bound to `server_name` + DPoP key, checked by every server           |
 | `server_name` changed after users exist                   | Stored on first start; server refuses to boot on mismatch; delegation      |
 | Server hides a revocation or a newer version              | Withholding detection in 1b (proposal); hidden-revocation scenario test    |

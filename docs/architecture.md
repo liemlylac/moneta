@@ -66,27 +66,27 @@ Each one is a deliberate deferral, not an oversight.
 
 ## Threat model
 
-| Adversary                                              | Must not be able to                                                                     |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| Malicious or compromised server (incl. someone else's) | read data; forge/alter/replay records; add members; swap a user's public keys unnoticed |
-| Network attacker                                       | anything beyond what the server can do (TLS + E2EE)                                     |
-| Thief of an access/refresh token                       | use it from another device (DPoP + hardware key)                                        |
-| Thief of a locked device                               | extract keys (hardware-wrapped, optional biometric)                                     |
-| Space member                                           | write records that appear to come from another member                                   |
-| Server lying about a username                          | point `@bob:server` at another key without the contact seeing a warning (D14)           |
-| Push gateway operator                                  | learn message content or which space a notification is about (D17)                      |
-| Revoked member                                         | read anything written after revocation                                                  |
-| From-join member                                       | read any transaction written before they joined (D18)                                   |
-| Attacker holding the user's iCloud/Google account      | open the escrowed recovery key without the escrow PIN and the server's `pepper` (D1)    |
-| Malicious server replaying an SSO ID token             | log in as the user on another Moneta server (D2)                                        |
-| Server withholding records (proposed, pending review)  | hide a revocation or a newer version without clients noticing (crypto-spec § Integrity) |
-| Thief of an unlocked device (proposed, pending review) | read data written after the user revokes it as `compromised` (UMK/UEK rotation)         |
+| Adversary                                              | Must not be able to                                                                       |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Malicious or compromised server (incl. someone else's) | read data; forge/alter/replay records; add members; swap a user's public keys unnoticed   |
+| Network attacker                                       | anything beyond what the server can do (TLS + E2EE)                                       |
+| Thief of an access/refresh token                       | use it from another device (DPoP + hardware key)                                          |
+| Thief of a locked device                               | extract keys (hardware-wrapped, optional biometric)                                       |
+| Space member                                           | write records that appear to come from another member                                     |
+| Server lying about a username                          | point `@bob:server` at another key without the contact seeing a warning (D14)             |
+| Push gateway operator                                  | learn message content or which space a notification is about (D17)                        |
+| Revoked member                                         | read anything written after revocation                                                    |
+| From-join member                                       | read any transaction written before they joined (D18)                                     |
+| Attacker holding the user's iCloud/Google account      | open the escrowed recovery key without the escrow password and the server's `pepper` (D1) |
+| Malicious server replaying an SSO ID token             | log in as the user on another Moneta server (D2)                                          |
+| Server withholding records                             | hide a revocation or a newer version without clients noticing (crypto-spec § Integrity)   |
+| Thief of an unlocked device                            | read data written after the user revokes it as `compromised` (UMK/UEK rotation)           |
 
 Out of scope: malware on an unlocked device; data a revoked member already downloaded; the server
 withholding data (availability — detectable, not preventable) — but withholding that would make
 clients write under a revoked epoch is a confidentiality issue and must be detected
 ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server)). Accepted: the
-server can learn a weak escrow PIN by testing it against its own OPAQUE record
+server can learn a weak escrow password by testing it against its own OPAQUE record
 ([crypto-spec § Escrow](crypto-spec.md#recovery-key-escrow-on-by-default)).
 
 ## Accepted metadata leakage
@@ -135,31 +135,31 @@ message bodies, who is typing versus composing, or which record is being edited.
 
 All decided on 2026-12-09.
 
-| #   | Decision                                                                                    | Detail                                                                           |
-| --- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| D1  | The password never protects E2EE keys; device link or recovery key; escrow with PIN+pepper  | [crypto-spec § Recovery](crypto-spec.md#recovery)                                |
-| D2  | Login: email + password (OPAQUE) or SSO Google + Apple                                      | [identity-and-auth § Login](identity-and-auth.md#login)                          |
-| D3  | Key hierarchy UMK / UEK / DSK / HWK / epoch keys, with cross-signing                        | [crypto-spec § Keys](crypto-spec.md#key-hierarchy)                               |
-| D4  | Records are signed, versioned and epoch-keyed                                               | [crypto-spec § Records](crypto-spec.md#records)                                  |
-| D5  | Membership and keyring are signed records; revoke = new epoch                               | [crypto-spec § Keyring](crypto-spec.md#keyring-and-epochs)                       |
-| D6  | Standard HPKE (RFC 9180)                                                                    | [crypto-spec § Primitives](crypto-spec.md#primitives)                            |
-| D7  | Hardware key store behind one `DeviceKeyStore` interface                                    | [crypto-spec § Device keys](crypto-spec.md#device-key-store)                     |
-| D8  | DPoP (RFC 9449) on every authenticated call; WebSocket tickets                              | [identity-and-auth § DPoP](identity-and-auth.md#dpop)                            |
-| D9  | Self-hosting first-class: discovery, versioned API, server key, no key-touching code served | [identity-and-auth § Discovery](identity-and-auth.md#discovery-and-self-hosting) |
-| D10 | Federation-ready now, federation later (home-server model)                                  | [server § Federation](server.md#federation)                                      |
-| D11 | Attestation is a display signal, never a gate (public-instance anti-spam excepted)          | [identity-and-auth § Attestation](identity-and-auth.md#attestation)              |
-| D12 | No passkeys in the native app (v1)                                                          | [identity-and-auth § Login](identity-and-auth.md#login)                          |
-| D13 | Local data at rest: encrypted DB on mobile/desktop; web never persists decrypted data       | [sync-protocol § Client storage](sync-protocol.md#client-storage)                |
-| D14 | Random `user_id`, optional `@username:server` alias, contacts, pinning                      | [identity-and-auth § Identity](identity-and-auth.md#identity)                    |
-| D15 | Spaces: one container for wallets, chats and personal data                                  | [spaces § Spaces](spaces.md#spaces)                                              |
-| D16 | E2EE chat as records in `chat` spaces                                                       | [spaces § Chat](spaces.md#chat)                                                  |
-| D17 | Pusher on its own domain; client registers its URL; server calls it, content-free           | [server § Push gateway](server.md#push-gateway)                                  |
-| D18 | Wallet history visibility `all` / `from-join` (default `from-join`)                         | [spaces § History](spaces.md#history-visibility)                                 |
-| D19 | Protocol + reference server + clients + public instance; MIT; YAML config                   | [server § Configuration](server.md#configuration)                                |
-| D20 | Horizontal scaling; schema sharded by `space_id` / `user_id`; Citus                         | [server § Scaling](server.md#scaling)                                            |
-| D21 | Worker roles, task assignment, N instances per role                                         | [server § Workers](server.md#worker-roles)                                       |
-| D22 | Presence, typing and "composing a transaction" as ephemeral events                          | [spaces § Ephemeral](spaces.md#presence-typing-and-composing)                    |
-| D23 | Storage behind ports, ready for NoSQL                                                       | [server § Storage](server.md#storage-ports)                                      |
+| #   | Decision                                                                                        | Detail                                                                           |
+| --- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| D1  | The password never protects E2EE keys; device link or recovery key; escrow with password+pepper | [crypto-spec § Recovery](crypto-spec.md#recovery)                                |
+| D2  | Login: email + password (OPAQUE) or SSO Google + Apple                                          | [identity-and-auth § Login](identity-and-auth.md#login)                          |
+| D3  | Key hierarchy UMK / UEK / DSK / HWK / epoch keys, with cross-signing                            | [crypto-spec § Keys](crypto-spec.md#key-hierarchy)                               |
+| D4  | Records are signed, versioned and epoch-keyed                                                   | [crypto-spec § Records](crypto-spec.md#records)                                  |
+| D5  | Membership and keyring are signed records; revoke = new epoch                                   | [crypto-spec § Keyring](crypto-spec.md#keyring-and-epochs)                       |
+| D6  | Standard HPKE (RFC 9180)                                                                        | [crypto-spec § Primitives](crypto-spec.md#primitives)                            |
+| D7  | Hardware key store behind one `DeviceKeyStore` interface                                        | [crypto-spec § Device keys](crypto-spec.md#device-key-store)                     |
+| D8  | DPoP (RFC 9449) on every authenticated call; WebSocket tickets                                  | [identity-and-auth § DPoP](identity-and-auth.md#dpop)                            |
+| D9  | Self-hosting first-class: discovery, versioned API, server key, no key-touching code served     | [identity-and-auth § Discovery](identity-and-auth.md#discovery-and-self-hosting) |
+| D10 | Federation-ready now, federation later (home-server model)                                      | [server § Federation](server.md#federation)                                      |
+| D11 | Attestation is a display signal, never a gate (public-instance anti-spam excepted)              | [identity-and-auth § Attestation](identity-and-auth.md#attestation)              |
+| D12 | No passkeys in the native app (v1)                                                              | [identity-and-auth § Login](identity-and-auth.md#login)                          |
+| D13 | Local data at rest: encrypted DB on mobile/desktop; web never persists decrypted data           | [sync-protocol § Client storage](sync-protocol.md#client-storage)                |
+| D14 | Random `user_id`, optional `@username:server` alias, contacts, pinning                          | [identity-and-auth § Identity](identity-and-auth.md#identity)                    |
+| D15 | Spaces: one container for wallets, chats and personal data                                      | [spaces § Spaces](spaces.md#spaces)                                              |
+| D16 | E2EE chat as records in `chat` spaces                                                           | [spaces § Chat](spaces.md#chat)                                                  |
+| D17 | Pusher on its own domain; client registers its URL; server calls it, content-free               | [server § Push gateway](server.md#push-gateway)                                  |
+| D18 | Wallet history visibility `all` / `from-join` (default `from-join`)                             | [spaces § History](spaces.md#history-visibility)                                 |
+| D19 | Protocol + reference server + clients + public instance; MIT; YAML config                       | [server § Configuration](server.md#configuration)                                |
+| D20 | Horizontal scaling; schema sharded by `space_id` / `user_id`; Citus                             | [server § Scaling](server.md#scaling)                                            |
+| D21 | Worker roles, task assignment, N instances per role                                             | [server § Workers](server.md#worker-roles)                                       |
+| D22 | Presence, typing and "composing a transaction" as ephemeral events                              | [spaces § Ephemeral](spaces.md#presence-typing-and-composing)                    |
+| D23 | Storage behind ports, ready for NoSQL                                                           | [server § Storage](server.md#storage-ports)                                      |
 
 ## Glossary
 

@@ -6,16 +6,14 @@ gives a recommendation; "OK" means accept it.
 
 ## Open
 
-### Q12 — Member cap for chat spaces
-
-Q5 set 5 devices per user and 6 users per shared wallet, so a ledger space has at most 30 devices
-and `seen` can list every device (no separate cap). Chat spaces (group chats) are not wallets.
-
-- **A (recommended):** the same 6-user cap for every shared space in v1 (ledger and chat), so one
-  rule covers `seen`, keyring size and HPKE fan-out; raise it later with a protocol version.
-- B: chat spaces up to N users (give N); `seen` in chat lists the 30 most recently active devices.
+_None._
 
 ## Answered
+
+### Q12 — 2026-12-15: A
+
+The 6-user cap applies to every shared space in v1 (`ledger` and `chat`); written into `spaces.md`
+under P1b-01.
 
 ### Q1 — 2026-12-14: A
 
