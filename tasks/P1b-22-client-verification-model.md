@@ -2,7 +2,7 @@
 id: P1b-22
 title: Client verification model and warning catalogue
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -74,3 +74,4 @@ Read before starting:
   hostile-server tests), `records_enc.state` + `records_rejected` in `sync-protocol.md`, a
   "What the server is trusted for" section in `server.md`, and ROADMAP items in Phases 5, 5′ and 7.
   Open: Q13 (chat `sentAt`), Q14 (INVARIANT #27), Q15 (severities).
+- 2026-12-15: Merged into `develop` with the human's OK.

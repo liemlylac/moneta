@@ -84,22 +84,23 @@ dropped.
 Severity: **blocking** stops the action until the user decides; **banner** sits on the space or
 contact until resolved; **badge** marks one item; **silent** is logged (ids only, INVARIANT #3).
 
-| Id  | Condition                                                                             | Severity                   | User sees / can do                                                                                      |
-| --- | ------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------- |
-| W1  | A pinned contact's UMK changed. One rotation signed by the pinned UMK                 | banner                     | "Bob's security key changed"; contact drops to _pinned_; re-verify with SAS / QR                        |
-| W1b | UMK changed with no valid rotation, or two conflicting rotations                      | blocking                   | Sharing keys with Bob is stopped until the user verifies the new key or blocks Bob                      |
-| W2  | The server's directory omits a revocation or device change the client already holds   | blocking                   | "Your server returned outdated keys for Bob"; no key is sealed until the directory matches              |
-| W3  | One or more records in a space failed verification                                    | banner                     | "N items in this wallet could not be verified and are not shown"; the count and reasons in details      |
-| W4  | The server's member list differs from the signed membership                           | banner                     | "Your server lists someone who is not a signed member" (or the reverse); the signed list is what counts |
-| W5  | Space stays `incomplete` after a full resync                                          | banner                     | "The server is withholding data"; balances marked unconfirmed; writes still allowed except rule W5b     |
-| W5b | A held record references a `keyringHead` the client lacks                             | blocking on write          | The client will not write until it has the newer keyring (would leak to a revoked member)               |
-| W6  | Records stay `pending_key` though later epochs are held                               | badge per item, banner     | "Some items could not be decrypted"; offer to request keys from another member                          |
-| W7  | Server key or discovery data changed for a known `server_name`                        | blocking                   | Shown before login; continue only after the user confirms                                               |
-| W8  | A new device appeared on the user's own account                                       | banner on every own device | "New device: Pixel 9 (TEE), 10:42"; one tap to revoke it as _compromised_                               |
-| W9  | A member wrote two different records with the same `(device, dev_seq)` (equivocation) | banner                     | "Bob's device sent conflicting data"; that device's later records are shown with a badge                |
-| W10 | A membership change, epoch or snapshot is signed by a device that is not an admin     | silent + W3 count          | Ignored; counted as invalid                                                                             |
-| W11 | Contact or member is pinned but not verified                                          | badge                      | Grey shield next to the name; verified contacts get a check. Never blocks.                              |
-| W12 | A push the server rejected, or a push that never gets a `seq`                         | badge on the item          | "Not sent"; retry or discard. The record stays local                                                    |
+| Id  | Condition                                                                                | Severity                   | User sees / can do                                                                                      |
+| --- | ---------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------- |
+| W1  | A pinned contact's UMK changed. One rotation signed by the pinned UMK                    | banner                     | "Bob's security key changed"; contact drops to _pinned_; re-verify with SAS / QR                        |
+| W1b | UMK changed with no valid rotation, or two conflicting rotations                         | blocking                   | Sharing keys with Bob is stopped until the user verifies the new key or blocks Bob                      |
+| W2  | The server's directory omits a revocation or device change the client already holds      | blocking                   | "Your server returned outdated keys for Bob"; no key is sealed until the directory matches              |
+| W3  | One or more records in a space failed verification                                       | banner                     | "N items in this wallet could not be verified and are not shown"; the count and reasons in details      |
+| W4  | The server's member list differs from the signed membership                              | banner                     | "Your server lists someone who is not a signed member" (or the reverse); the signed list is what counts |
+| W5  | Space stays `incomplete` after a full resync                                             | banner                     | "The server is withholding data"; balances marked unconfirmed; writes still allowed except rule W5b     |
+| W5b | A held record references a `keyringHead` the client lacks                                | blocking on write          | The client will not write until it has the newer keyring (would leak to a revoked member)               |
+| W6  | Records stay `pending_key` though later epochs are held                                  | badge per item, banner     | "Some items could not be decrypted"; offer to request keys from another member                          |
+| W7  | Server key or discovery data changed for a known `server_name`                           | blocking                   | Shown before login; continue only after the user confirms                                               |
+| W8  | A new device appeared on the user's own account                                          | banner on every own device | "New device: Pixel 9 (TEE), 10:42"; one tap to revoke it as _compromised_                               |
+| W9  | A member wrote two different records with the same `(device, dev_seq)` (equivocation)    | banner                     | "Bob's device sent conflicting data"; that device's later records are shown with a badge                |
+| W10 | A membership change, epoch or snapshot is signed by a device that is not an admin        | silent + W3 count          | Ignored; counted as invalid                                                                             |
+| W11 | Contact or member is pinned but not verified                                             | badge                      | Grey shield next to the name; verified contacts get a check. Never blocks.                              |
+| W12 | A push the server rejected, or a push that never gets a `seq`                            | badge on the item          | "Not sent"; retry or discard. The record stays local                                                    |
+| W13 | A chat message's `sentAt` differs from the server's receive time by more than 10 minutes | badge                      | Clock icon on the message; its time is the author's claim                                               |
 
 Rules for the UI:
 

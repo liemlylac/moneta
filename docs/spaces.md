@@ -98,7 +98,9 @@ D16.
 - A message is a record in a `chat` space: append-only, signed by the author device, encrypted with
   the current epoch key, padded. Edits, deletes and reactions are new records that reference the
   target `record_id`.
-- Payload `message`: `{ body, replyTo?, mentions?, attachments[], txRef? }`. `txRef` links a
+- Payload `message`: `{ body, sentAt, replyTo?, mentions?, attachments[], txRef? }`. `sentAt` (ms) is set
+  by the author and shown as the message time; display order stays by `seq`
+  ([client-verification](client-verification.md#what-the-client-takes-from-the-server)). `txRef` links a
   transaction in the parent wallet; it resolves only for people who can read that wallet.
 - DMs only between accepted contacts ([identity-and-auth § Contacts](identity-and-auth.md#contacts)).
 - Sync: chat spaces pull newest-first with backward pagination; ledgers keep the full forward sync.

@@ -117,6 +117,11 @@ the v1 code — new work targets v2.
     only unless the purpose allows a private range). No direct `fetch` or HTTP library call elsewhere
     in `apps/api`.
 
+27. **A client acts only on data it has verified.** A record that fails verification never reaches a
+    derived table, never replaces a verified record and never stalls sync. Server-asserted values
+    (member list, timestamps, presence) are hints, never decisions
+    ([`docs/client-verification.md`](docs/client-verification.md)).
+
 ## Code conventions
 
 - TypeScript strict. No `any`. No `@ts-ignore` (use `@ts-expect-error` with a reason if you must).

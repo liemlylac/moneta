@@ -98,8 +98,9 @@ todo ──▶ in-progress ──▶ review ──▶ done
 - Format and fields: [`tasks/README.md`](../tasks/README.md). Template: `tasks/_TEMPLATE.md`.
 - Branch: `task/<ID>-<slug>`, created from the integration branch. One worktree per ticket when
   running in parallel: `git worktree add ../moneta-wt/<ID> -b task/<ID>-<slug> <integration>`.
-- **Integration branch:** `develop`. Sync it with `main` before starting Phase 3
-  (it is currently behind). Until then, use `main` and set nothing.
+- **Integration branch:** `develop` (synced with `main` on 2026-12-15). Cut task branches from it,
+  merge finished tickets into it, and run the gate with `GATE_BASE=develop`. Only the human merges
+  `develop` → `main`.
 - An executor gets **3 attempts** at passing the gate. After the third failure it sets the ticket
   to `blocked`, writes what it tried in the Log, and stops. The Planner then re-splits the ticket or
   raises its tier.

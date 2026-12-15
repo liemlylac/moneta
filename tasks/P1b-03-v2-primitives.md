@@ -2,7 +2,7 @@
 id: P1b-03
 title: v2 primitives: lp(), HKDF labels, XChaCha20-Poly1305 AEAD
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -81,3 +81,4 @@ Done; gate PASS on the third attempt (the first two were over `max_diff_lines`).
 - `aead.ts`: `seal` → `{ nonce, ciphertext }`, `open` throws `AeadError`, size checks.
 - Left out to stay under 300 lines: the stored-blob helpers (`0x02 ‖ nonce ‖ ct`), for P1b-14 /
   P1b-15. No known-answer AEAD vector yet; `vectors-v2.json` (P1b-20) covers it.
+- 2026-12-15: Merged into `develop` with the human's OK.
