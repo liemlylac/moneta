@@ -28,9 +28,9 @@ space = { space_id (UUIDv7), kind, home_server, parent_space_id? }
 - Roles inside a space: `admin` (manage members, keys, history setting) and `member` (read/write
   records). Membership changes are signed by an admin device.
 - **Caps** (protocol constants, so integrity accounting stays bounded): at most 5 active devices per
-  user, at most **6 users** in a shared wallet (`ledger`), so at most 30 devices write in a space.
-  Clients reject a `membership add` beyond the cap as invalid; the server refuses it too. The cap for
-  group `chat` spaces is open (`tasks/QUESTIONS.md` Q12, resolved in P1b-01); until then it is 6.
+  user and at most **6 users in any shared space** (`ledger` and `chat`, group chats included), so
+  at most 30 devices write in a space. Clients reject a `membership add` beyond the cap as invalid;
+  the server refuses it too. Raising a cap is a protocol version change.
 
 ## Wallets
 

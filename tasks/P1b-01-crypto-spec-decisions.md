@@ -14,6 +14,7 @@ allowed_paths:
   - ROADMAP.md
   - README.md
   - moneta.example.yaml
+  - tasks/QUESTIONS.md
 allow_protected:
   - AGENTS.md
   - docs/crypto-spec.md
@@ -111,7 +112,7 @@ Wrote the human's answers (`tasks/QUESTIONS.md` Q3–Q9, 2026-12-14) into the sp
   - `device_id` is a client UUIDv7 and `author_device_id` becomes `uuid`;
   - `version` and `authorDeviceId` leave `inner` (now in the AAD);
   - labels added to the backup, escrow and file-key AADs; stored blobs start with a version byte.
-- Product caps (Q5): 5 devices per user, 6 users per wallet; chat cap open as Q12.
+- Product caps (Q5, Q12): 5 devices per user, 6 users per shared space.
 - Planner: added `AGENTS.md` (INVARIANT #4 AAD and #16 wording follow the accepted Q5/Q6),
   `ROADMAP.md`, `README.md` and `moneta.example.yaml` (escrow keys renamed) to the allowed paths.
-- Remaining open point: Q12 (chat member cap), named in `spaces.md`.
+- Q12 answered 2026-12-15 (A): the 6-user cap covers chat spaces too; no open point remains.
