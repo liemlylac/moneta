@@ -2,7 +2,7 @@
 id: P1b-04
 title: DeviceKeyStore interface and in-memory software implementation
 phase: 1b
-status: todo
+status: done
 size: S
 risk: high
 tier: A
@@ -19,9 +19,9 @@ verify:
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 300
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: claude
+branch: task/P1b-04-device-keystore
+attempts: 1
 ---
 
 ## Goal
@@ -47,10 +47,10 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Signatures verify with the exported public key (ES256)
-- [ ] `unwrap(wrap(x))` returns `x`; a tampered blob throws
-- [ ] The private key is not reachable through any property of the instance
-- [ ] `scripts/ai/gate.sh tasks/P1b-04-device-keystore.md` passes
+- [x] Signatures verify with the exported public key (ES256)
+- [x] `unwrap(wrap(x))` returns `x`; a tampered blob throws
+- [x] The private key is not reachable through any property of the instance
+- [x] `scripts/ai/gate.sh tasks/P1b-04-device-keystore.md` passes
 
 ## Out of scope
 
@@ -67,3 +67,11 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-15 — Claude — Executor
+
+- `device-keystore.ts`: `DeviceKeyStore`, `SecurityLevel`, `PublicKeyJwk`, JWK ⇄ 65-byte SEC1
+  conversion, `verifyEs256` (raw 64 bytes, accepts high `s` per crypto-spec § Field types).
+- `testing/memory-keystore.ts`: test-only `MemoryKeyStore` (noble P-256, XChaCha20 wrap key; keys in
+  `#private` fields, so no property, `Object.keys` or JSON exposes them).
+- Phase 1a is not done; the interface follows the spec (Q1). Merged into `develop`.
