@@ -2,7 +2,7 @@
 id: P2b-02
 title: Zod payloads for message and contact records
 phase: 2b
-status: review
+status: done
 size: S
 risk: low
 tier: C
@@ -78,3 +78,4 @@ Choices the spec leaves open — reviewer please check:
   `pinned` on a rotation, which `verified: boolean` already expresses.
 - Neither schema is added to the v1 `RecordPayload` union: chat and personal-space kinds belong to
   the v2 payload set (2b).
+- 2026-12-15: Merged into `main` with the human's OK.

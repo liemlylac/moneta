@@ -2,7 +2,7 @@
 id: P1b-01
 title: Settle every open (1b) point in the crypto spec
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -116,3 +116,4 @@ Wrote the human's answers (`tasks/QUESTIONS.md` Q3–Q9, 2026-12-14) into the sp
 - Planner: added `AGENTS.md` (INVARIANT #4 AAD and #16 wording follow the accepted Q5/Q6),
   `ROADMAP.md`, `README.md` and `moneta.example.yaml` (escrow keys renamed) to the allowed paths.
 - Q12 answered 2026-12-15 (A): the 6-user cap covers chat spaces too; no open point remains.
+- 2026-12-15: Merged into `main`. The human waived the different-vendor review for this ticket (no other vendor available yet).

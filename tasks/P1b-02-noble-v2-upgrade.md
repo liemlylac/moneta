@@ -2,7 +2,7 @@
 id: P1b-02
 title: Upgrade @noble/* to v2 and @scure/bip39, v1 vectors still green
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -77,3 +77,4 @@ Created from ROADMAP v2 (Phase 1b).
   `utf8ToBytes(...)` wraps, and that v1 noble's string handling was UTF-8 (it was:
   `kdfInputToBytes` → `utf8ToBytes`), so derived keys are identical — the vectors confirm it.
 - Started before Phase 1a is done; see `tasks/QUESTIONS.md` Q1.
+- 2026-12-15: Merged into `main`. The human waived the different-vendor review for this ticket (no other vendor available yet).

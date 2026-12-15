@@ -2,7 +2,7 @@
 id: P2b-01
 title: Username normalisation and validation (Zod)
 phase: 2b
-status: review
+status: done
 size: S
 risk: low
 tier: C
@@ -70,3 +70,4 @@ length checked after folding) with `RESERVED_USERNAMES`, and `formatHandle`. 10 
 
 - Reviewer: the reserved list is a first cut (operator, role and system words); extend as needed.
 - `formatHandle` does not validate `serverName`; that schema belongs with the discovery work.
+- 2026-12-15: Merged into `main` with the human's OK.
