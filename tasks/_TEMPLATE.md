@@ -39,6 +39,8 @@ Read before starting:
 ## Acceptance criteria
 
 - [ ] Testable statement — and the test that proves it
+- [ ] Unit tests for every new export, failure paths included
+- [ ] The e2e flow test covers the new step (or: no flow touched)
 - [ ] `scripts/ai/gate.sh tasks/<this file>` passes
 
 ## Out of scope
