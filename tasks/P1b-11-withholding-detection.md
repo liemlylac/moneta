@@ -2,7 +2,7 @@
 id: P1b-11
 title: Withholding detection: dev_seq/version accounting, seen, checkpoints
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
 max_diff_lines: 500
 roadmap:
   - Withholding detection: `dev_seq` / `version` accounting, stubs, `seen`, checkpoints (if accepted)
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-11-withholding-detection
 attempts: 0
 ---
 
