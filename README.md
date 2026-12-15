@@ -29,7 +29,7 @@ from `develop` on review). Ticket details: [`tasks/`](tasks/); open questions:
 | ----------------------- | -------------------------------------------------------- |
 | 0′ Restart housekeeping | Done (v2 docs, Node 22, vitest 5, `moneta.example.yaml`) |
 | 1a Hardware key spike   | Waiting for real devices (P1a-01)                        |
-| 1b Crypto v2            | In progress: 8 of 22 tickets done                        |
+| 1b Crypto v2            | In progress: 9 of 22 tickets done                        |
 | 2b Contracts            | Started: username rules, message / contact payloads      |
 | 3 onward                | Not started (server work waits for 1b to be green)       |
 
@@ -52,7 +52,7 @@ Phase 1b tickets:
 | P1b-13 | OPAQUE wrappers                                       | todo  |
 | P1b-14 | Escrow                                                | todo  |
 | P1b-15 | Pickle                                                | done  |
-| P1b-16 | DPoP and SSO nonce                                    | todo  |
+| P1b-16 | DPoP and SSO nonce                                    | done  |
 | P1b-17 | SAS                                                   | todo  |
 | P1b-18 | File keys                                             | todo  |
 | P1b-19 | Scenario tests                                        | todo  |
