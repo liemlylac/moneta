@@ -69,9 +69,9 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 
 - [x] Spec decisions above accepted or amended in `docs/crypto-spec.md`
 - [ ] Upgrade `@noble/*` 1 → 2 and `@scure/bip39`; retire the v1 code and `vectors.json` together
-- [ ] `DeviceKeyStore` interface + an in-memory software implementation for tests
-- [ ] UMK / UEK generation, device certificates, cross-signing of another user's UMK
-- [ ] HPKE (RFC 9180) seal/open for epoch keys
+- [x] `DeviceKeyStore` interface + an in-memory software implementation for tests
+- [x] UMK / UEK generation, device certificates, cross-signing of another user's UMK
+- [x] HPKE (RFC 9180) seal/open for epoch keys
 - [ ] Signed, versioned records (D4) + verification chain record → device cert → UMK
 - [ ] Device revocation records; `compromised` path rotates UMK/UEK (if the proposal is accepted)
 - [ ] Withholding detection: `dev_seq` / `version` accounting, stubs, `seen`, checkpoints (if
@@ -81,14 +81,17 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
       upgrade from-join → all; test that a from-join member cannot decrypt any pre-join version
 - [ ] Backup blob under recovery key; device-link channel (ephemeral X25519 + QR secret)
 - [ ] Escrow: escrow password + server `pepper` wrapping of the recovery key, escrow-password OPAQUE check (D1)
-- [ ] Pickled key store format (web/desktop at rest, D13)
-- [ ] SSO nonce binding `SHA-256(server_name || jkt || random)` + ID-token checks (D2)
-- [ ] Handle claim signing/verification; contact pinning rules (D14)
+- [x] Pickled key store format (web/desktop at rest, D13)
+- [ ] SSO nonce binding `SHA-256(lp(server_name, jkt, random))` (done, P1b-16) + ID-token checks (D2,
+      server side, Phase 3)
+- [x] Handle claim signing/verification; contact pinning rules (D14)
 - [ ] OPAQUE client/server wrappers
-- [ ] DPoP proof creation/verification (ES256 via `DeviceKeyStore`)
+- [x] DPoP proof creation/verification (ES256 via `DeviceKeyStore`)
 - [ ] Short authentication string (emoji/number) for user-to-user verification
 - [ ] File keys wrapped per epoch
 - [ ] `vectors-v2.json`
+- [ ] E2E flow tests in `packages/crypto/test/v2/e2e/`, extended by every ticket that adds a step
+      (started in P1b-23: identity, pinning, sealed space keys, pickle, DPoP, SSO nonce)
 - [ ] Scenario tests: register → link 2nd device → wallet → share with B → B verifies A →
       revoke B → B cannot read new epoch → recover on blank device; forged-author record rejected;
       rolled-back version rejected; server-added member ignored; hidden revocation detected;

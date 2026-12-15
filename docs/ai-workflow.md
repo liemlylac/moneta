@@ -189,6 +189,10 @@ Each ticket the Planner writes must meet the **Definition of Ready**:
 - [ ] `allowed_paths` is explicit and as narrow as possible
 - [ ] `verify` lists concrete commands that fail today and pass when done
 - [ ] Acceptance criteria are testable, not "works well"
+- [ ] Every function, type guard or schema the ticket exports gets unit tests, however small the
+      ticket, including the failure paths
+- [ ] A ticket that adds a step to a flow spanning modules or packages extends that flow's e2e test
+      (`packages/*/test/**/e2e/` now, `apps/cli` against a real server from Phase 5′)
 - [ ] `depends_on` is complete; the ticket can be done without guessing what another ticket will do
 - [ ] Context lists the exact spec sections to read
 - [ ] `size`, `risk`, `tier`, `human_review` set using the tables above
