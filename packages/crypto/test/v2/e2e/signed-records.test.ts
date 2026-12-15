@@ -54,7 +54,8 @@ const ek = randomBytes(32);
 
 function header(author: Member, recordId: string, version: number, devSeq: number): RecordHeader {
   const h = { spaceId: SPACE, epoch: 1, schemaVersion: 1, authorDeviceId: author.cert.deviceId };
-  return { ...h, recordId, version, devSeq };
+  const prevHash = new Uint8Array(32).fill(devSeq === 1 ? 0 : devSeq);
+  return { ...h, recordId, version, devSeq, prevHash };
 }
 
 const inner = (payload: unknown, deleted = false): RecordInner => ({
@@ -151,6 +152,7 @@ describe('signed records end to end', () => {
       { schemaVersion: 2 },
       { version: 5 },
       { devSeq: 9 },
+      { devSeq: 9, prevHash: new Uint8Array(32).fill(9) },
     ];
     for (const change of changes)
       expect(rejects(() => readAs({ ...r1v1, ...change }, alice))).toBe('bad_signature');

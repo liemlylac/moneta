@@ -45,6 +45,7 @@ const header: RecordHeader = {
   authorDeviceId: cert.deviceId,
   version: 1,
   devSeq: 7,
+  prevHash: new Uint8Array(32).fill(7),
 };
 const inner: RecordInner = {
   payload: { kind: 'tx', amount: 125_000, note: 'phở' },
@@ -85,6 +86,7 @@ describe('recordAad', () => {
       { authorDeviceId: '01890a5d-ac96-774b-bcce-b302099a0009' },
       { version: 2 },
       { devSeq: 8 },
+      { prevHash: new Uint8Array(32).fill(8) },
     ];
     for (const change of changes) expect(recordAad({ ...header, ...change })).not.toEqual(base);
   });
@@ -99,6 +101,8 @@ describe('recordAad', () => {
       { version: 0 },
       { version: MAX_VERSION + 1 },
       { devSeq: 0 },
+      { prevHash: new Uint8Array(31) },
+      { devSeq: 1, prevHash: new Uint8Array(32).fill(1) },
     ];
     for (const change of bad)
       expect(code(() => recordAad({ ...header, ...change }))).toBe('malformed');

@@ -7,6 +7,7 @@ import { label } from './kdf.js';
 
 export const MAX_VERSION = 2 ** 31 - 1;
 const MAX_SCHEMA_VERSION = 32_767;
+export const GENESIS_PREV_HASH = new Uint8Array(32);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface RecordHeader {
@@ -17,6 +18,7 @@ export interface RecordHeader {
   authorDeviceId: string;
   version: number;
   devSeq: number;
+  prevHash: Uint8Array;
 }
 
 export interface RecordEnvelope extends RecordHeader {
@@ -45,7 +47,8 @@ export type RecordErrorCode =
   | 'no_write_rights'
   | 'bad_ciphertext'
   | 'bad_payload'
-  | 'rollback';
+  | 'rollback'
+  | 'equivocation';
 
 export class RecordError extends Error {
   override readonly name = 'RecordError';
@@ -65,7 +68,9 @@ function validHeader(h: RecordHeader): boolean {
     inRange(h.epoch, 0) &&
     inRange(h.schemaVersion, 0, MAX_SCHEMA_VERSION) &&
     inRange(h.version, 1, MAX_VERSION) &&
-    inRange(h.devSeq, 1)
+    inRange(h.devSeq, 1) &&
+    h.prevHash.length === 32 &&
+    (h.devSeq !== 1 || h.prevHash.every((b) => b === 0))
   );
 }
 
@@ -79,6 +84,7 @@ export function recordAad(h: RecordHeader): Uint8Array {
     text(h.authorDeviceId),
     uint(h.version),
     uint(h.devSeq),
+    h.prevHash,
   );
 }
 
@@ -225,4 +231,35 @@ function parseInner(plaintext: Uint8Array): RecordInner {
 export function checkRollback(heldVersion: number | undefined, incoming: number): void {
   if (!inRange(incoming, 1, MAX_VERSION)) throw new RecordError('malformed');
   if (heldVersion !== undefined && incoming < heldVersion) throw new RecordError('rollback');
+}
+
+export function recordHash(
+  header: RecordHeader,
+  nonce: Uint8Array,
+  ciphertextHash: Uint8Array,
+): Uint8Array {
+  if (ciphertextHash.length !== 32) throw new RecordError('malformed');
+  return sha256(lp(label('moneta:record:v2'), recordAad(header), nonce, ciphertextHash));
+}
+
+export interface ChainLink extends RecordHeader {
+  nonce: Uint8Array;
+  ciphertextHash: Uint8Array;
+}
+
+export function chainLinkOf(record: RecordEnvelope): ChainLink {
+  return { ...record, ciphertextHash: sha256(record.ciphertext) };
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array) =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
+// crypto-spec § Integrity rule 3: next.prev_hash must be record_hash of the device's dev_seq - 1.
+export function checkChainLink(prev: ChainLink, next: RecordHeader): void {
+  const linked =
+    prev.spaceId === next.spaceId &&
+    prev.authorDeviceId === next.authorDeviceId &&
+    next.devSeq === prev.devSeq + 1 &&
+    sameBytes(next.prevHash, recordHash(prev, prev.nonce, prev.ciphertextHash));
+  if (!linked) throw new RecordError('equivocation');
 }
