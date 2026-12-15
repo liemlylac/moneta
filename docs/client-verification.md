@@ -56,7 +56,8 @@ sync.
    (`bad_signature`).
 4. **Ordering rules.** `version` passes the rollback guard and the version chain; `dev_seq` is not a
    duplicate with different content. Lower than held → dropped silently (an old copy, not an
-   attack). Same `(author_device_id, dev_seq)` with a different hash → `invalid` (`equivocation`),
+   attack). Same `(author_device_id, dev_seq)` with a different hash, or a `prev_hash` that is not the
+   `record_hash` of that device's held `dev_seq − 1` → `invalid` (`equivocation`),
    which also flags the author device.
 5. **Decrypt** with `EK_epoch`, then `HK_epoch`. No key for that epoch yet → `pending_key`, retried
    when a key arrives. `EK` fails and the reader holds no `HK` for that epoch → `hidden` (from-join,

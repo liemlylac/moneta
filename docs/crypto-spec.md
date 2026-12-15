@@ -191,11 +191,21 @@ snapshots — is a record.
 
 ```
 inner      = { payload, deleted, seen, keyringHead }
-AAD        = lp(space_id, record_id, epoch, schema_version, author_device_id, version, dev_seq)
-plaintext  = pad(JSON(inner), 256)
-ciphertext = XChaCha20-Poly1305(K, nonce, plaintext, AAD)       // K = EK_epoch, HK_epoch or K_pub
-signature  = DSK.sign(lp("moneta:record:v2", AAD, nonce, SHA-256(ciphertext)))
+AAD         = lp(space_id, record_id, epoch, schema_version, author_device_id, version, dev_seq,
+                 prev_hash)
+plaintext   = pad(JSON(inner), 256)
+ciphertext  = XChaCha20-Poly1305(K, nonce, plaintext, AAD)      // K = EK_epoch, HK_epoch or K_pub
+signed      = lp("moneta:record:v2", AAD, nonce, SHA-256(ciphertext))
+signature   = DSK.sign(signed)
+record_hash = SHA-256(signed)
+prev_hash   = record_hash of the same device's record with dev_seq − 1 in this space
+              (any record_id, any version); 32 zero bytes when dev_seq = 1
 ```
+
+- **Per-device hash chain.** Each device's writes in a space form a chain through `prev_hash`, so a
+  device (or a server colluding with one) cannot show different histories to different readers
+  without the fork being detected wherever two readers' records meet. Superseded versions keep
+  their link through their stub, which holds every field `record_hash` needs.
 
 - `record_id` is a client-generated UUIDv7 (INVARIANT #7). `schema_version` is in the AAD and also a
   plaintext column (INVARIANT #5).
@@ -229,13 +239,14 @@ worst — hide an `epoch` or `membership remove` record from some members, so th
 the old epoch, which the revoked member can still read. That is a confidentiality failure, not just
 availability. The rules:
 
-1. **`version` and `dev_seq` become plaintext, signed fields** (envelope columns, both in the AAD).
+1. **`version`, `dev_seq` and `prev_hash` are plaintext, signed fields** (envelope columns, all in
+   the AAD).
    `dev_seq` counts every record a device writes in a space (1, 2, 3, …, any record, any version).
    Neither leaks anything new: the server already sees every write per `author_device_id` and every
    replacement of a `record_id`.
 2. **Superseded versions leave a stub.** When a new version replaces a row, the server keeps
-   `(space_id, record_id, version, author_device_id, dev_seq, epoch, schema_version, nonce,
-SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext. A stub verifies with the same
+   `(space_id, record_id, version, author_device_id, dev_seq, prev_hash, epoch, schema_version,
+nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext. A stub verifies with the same
    signature as the full record. Stubs are purged with tombstones (90 days).
 3. **Accounting rules for readers:**
    - every `(author_device_id, dev_seq)` from 1 to the highest seen must be present as a record or a
@@ -243,7 +254,12 @@ SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext. A stub veri
    - a `version` _n_ > 1 is valid only if some version _n − 1_ of the same record is present. This
      also stops a member from writing `version = 2^53` to freeze a record: they would have to push
      every intermediate stub;
-   - `version` ≤ 2³¹ − 1.
+   - `version` ≤ 2³¹ − 1;
+   - for each device, the record or stub at `dev_seq` _n_ carries `prev_hash` = `record_hash` of the
+     one at _n − 1_ (32 zero bytes at 1). A mismatch, or two different records with the same
+     `(author_device_id, dev_seq)`, is **equivocation**: the client flags that device
+     ([client-verification W9](client-verification.md#warning-catalogue)). Below a purge floor
+     (rule 7) the chain is checked only from the oldest retained link.
 4. **Inside `inner`**, every record carries `seen: { deviceId: highest dev_seq held }` for the space
    (every device that has written in the space and is not revoked: at most 30 with the caps in
    [`spaces.md`](spaces.md#spaces)) and `keyringHead` (record id + version of the
@@ -263,7 +279,9 @@ SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext. A stub veri
    highest floor for that device among the valid checkpoints it holds (from non-revoked member
    devices). A malicious member colluding with the server can thus hide old records — accepted, since
    members can already write.
-8. **Counters persist.** A device stores its `dev_seq` per space with its keys; a device that loses
+8. **Counters persist.** A device stores its `dev_seq` and last `record_hash` per space with its
+   keys. A sealed record is never discarded: a refused push is retried (a later version may delete
+   it, but the sealed one is pushed first), so the chain has no holes; a device that loses
    them (wiped, restored from backup) registers as a new device rather than reuse its `device_id`.
 
 Residual risk, accepted for v1: a server that isolates a member completely (that member never
@@ -282,6 +300,7 @@ create table records (
   author_device_id uuid     not null,
   version          integer  not null,     -- per-record counter, signed (1 .. 2^31-1)
   dev_seq          bigint   not null,     -- per author device and space, signed
+  prev_hash        bytea    not null,     -- record_hash of the device's dev_seq - 1, signed
   nonce            bytea    not null,
   ciphertext       bytea    not null,
   signature        bytea    not null,
@@ -300,6 +319,7 @@ create table record_stubs (               -- superseded versions, no ciphertext
   schema_version   smallint not null,
   author_device_id uuid     not null,
   dev_seq          bigint   not null,
+  prev_hash        bytea    not null,
   nonce            bytea    not null,
   ciphertext_hash  bytea    not null,     -- SHA-256(ciphertext), as signed
   signature        bytea    not null,
@@ -313,8 +333,9 @@ This is the Postgres adapter's form; other adapters store the same fields (see
 `category_id`, `type`, `note`, `merchant`, `balance`, `body`, `sender_name`, or anything from which
 financial information or message content can be inferred (INVARIANT #1).
 
-`version` and `dev_seq` carry no financial meaning: the server already sees every write per device
-and every replacement of a `record_id`.
+`version`, `dev_seq` and `prev_hash` carry no financial meaning: the server already sees every write
+per device and every replacement of a `record_id`, and `prev_hash` is a hash of envelope fields it
+already stores.
 
 ## Keyring and epochs
 
@@ -459,7 +480,7 @@ Normative. `vectors-v2.json` covers each object below and freezes it at the end 
 | `x25519`      | Public and secret keys 32 bytes                                                                        |
 | `p256`        | Public key 65 bytes, uncompressed SEC1 (`0x04 ‖ x ‖ y`)                                                |
 | `es256`       | Signature 64 bytes, raw `r ‖ s` (32 bytes each, big-endian)                                            |
-| `key`, `hash` | 32 raw bytes                                                                                           |
+| `key`, `hash` | 32 raw bytes (`prev_hash`, `record_hash`, commitments)                                                 |
 
 - `device_id` is a UUIDv7 generated by the device when its certificate is created.
 - ES256: key stores that return DER convert to raw. Verifiers accept both low and high `s` (hardware
