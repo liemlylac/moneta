@@ -2,7 +2,7 @@
 id: P1b-14
 title: Recovery-key escrow: PIN + pepper wrapping
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -43,9 +43,9 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Wrong PIN or wrong pepper fails
-- [ ] The blob alone, or the pepper alone, cannot be opened in a test harness
-- [ ] `scripts/ai/gate.sh tasks/P1b-14-escrow.md` passes
+- [x] Wrong PIN or wrong pepper fails
+- [x] The blob alone, or the pepper alone, cannot be opened in a test harness
+- [x] `scripts/ai/gate.sh tasks/P1b-14-escrow.md` passes
 
 ## Out of scope
 
@@ -62,3 +62,15 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-15 — claude-opus-5-5 — Executor
+
+`v2/escrow.ts`: stretch (Argon2id 19456/2/1, NFKC), `escrow_key`, `escrow_blob`, create/restore,
+password change (fresh pepper + salt_e). The OPAQUE check is P1b-13/P1b-26 (`purpose: 'escrow'`).
+Gate passed on attempt 1. Reviewer, please check these readings of the spec:
+
+- `stretched || pepper` is plain concatenation (both fixed 32 bytes), not `lp`.
+- `salt_e` length is unspecified; chose 16 bytes (RFC 9106) and require exactly 16.
+- Argon2id is `@noble/hashes` (pure JS, ~100 ms in Node); output matches `node:crypto` argon2
+  (test KAT). The spec says "native or WASM": a native binding may need to replace it on mobile.
+- Policy: ≥ 8 code points after NFKC, ≠ login password; digit-only is not rejected.

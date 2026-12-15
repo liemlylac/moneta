@@ -80,7 +80,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 - [ ] History visibility (D18): `EK`/`HK` per epoch, opening snapshot, balance adjustments,
       upgrade from-join → all; test that a from-join member cannot decrypt any pre-join version
 - [x] Backup blob under recovery key; device-link channel (ephemeral X25519 + QR secret)
-- [ ] Escrow: escrow password + server `pepper` wrapping of the recovery key, escrow-password OPAQUE check (D1)
+- [x] Escrow: escrow password + server `pepper` wrapping of the recovery key, escrow-password OPAQUE check (D1)
 - [x] Pickled key store format (web/desktop at rest, D13)
 - [ ] SSO nonce binding `SHA-256(lp(server_name, jkt, random))` (done, P1b-16) + ID-token checks (D2,
       server side, Phase 3)
