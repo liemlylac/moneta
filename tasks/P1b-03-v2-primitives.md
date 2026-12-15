@@ -2,7 +2,7 @@
 id: P1b-03
 title: v2 primitives: lp(), HKDF labels, XChaCha20-Poly1305 AEAD
 phase: 1b
-status: todo
+status: review
 size: S
 risk: high
 tier: A
@@ -20,9 +20,9 @@ verify:
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 300
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: claude
+branch: task/P1b-03-v2-primitives
+attempts: 3
 ---
 
 ## Goal
@@ -48,10 +48,10 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] `lp()` of different tuples never collides (property test over random splits)
-- [ ] AEAD round-trips; a flipped bit in ciphertext, nonce or AAD throws
-- [ ] Two encryptions of the same plaintext use different nonces
-- [ ] `scripts/ai/gate.sh tasks/P1b-03-v2-primitives.md` passes
+- [x] `lp()` of different tuples never collides (property test over random splits)
+- [x] AEAD round-trips; a flipped bit in ciphertext, nonce or AAD throws
+- [x] Two encryptions of the same plaintext use different nonces
+- [x] `scripts/ai/gate.sh tasks/P1b-03-v2-primitives.md` passes
 
 ## Out of scope
 
@@ -68,3 +68,16 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-15 — Claude — Executor
+
+Done; gate PASS on the third attempt (the first two were over `max_diff_lines`).
+
+- `encoding.ts`: `lp`, `u32be`, `uint` (8-byte BE, number or bigint), `text` (UTF-8, no
+  normalisation), `optional`, `list`, `pad` / `unpad` (crypto-spec § Composition). `EncodingError`.
+- `kdf.ts`: `LABELS` (every `moneta:*:v2` label in the spec), `Label`, `HkdfLabel` (the five used as
+  HKDF info), `hkdf(ikm, label, { length = 32, salt?, context? })`. Differs from the ticket's
+  `hkdf(ikm, label, length)`: `link_key` needs a salt and SAS needs `info = lp(label, …)`.
+- `aead.ts`: `seal` → `{ nonce, ciphertext }`, `open` throws `AeadError`, size checks.
+- Left out to stay under 300 lines: the stored-blob helpers (`0x02 ‖ nonce ‖ ct`), for P1b-14 /
+  P1b-15. No known-answer AEAD vector yet; `vectors-v2.json` (P1b-20) covers it.
