@@ -1,0 +1,228 @@
+import { sha256 } from '@noble/hashes/sha2.js';
+import { NONCE_LENGTH, open, seal, TAG_LENGTH } from './aead.js';
+import { ES256_SIGNATURE_LENGTH, verifyEs256, type DeviceKeyStore } from './device-keystore.js';
+import { lp, pad, text, uint, unpad } from './encoding.js';
+import { deviceCertCodec, verifyObject, type DeviceCert, type UserRef } from './identity.js';
+import { label } from './kdf.js';
+
+export const MAX_VERSION = 2 ** 31 - 1;
+const MAX_SCHEMA_VERSION = 32_767;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export interface RecordHeader {
+  spaceId: string;
+  recordId: string;
+  epoch: number;
+  schemaVersion: number;
+  authorDeviceId: string;
+  version: number;
+  devSeq: number;
+}
+
+export interface RecordEnvelope extends RecordHeader {
+  nonce: Uint8Array;
+  ciphertext: Uint8Array;
+  signature: Uint8Array;
+}
+
+export interface KeyringHead {
+  recordId: string;
+  version: number;
+}
+
+export interface RecordInner {
+  payload: unknown;
+  deleted: boolean;
+  seen: Record<string, number>;
+  keyringHead: KeyringHead | null;
+}
+
+export type RecordErrorCode =
+  | 'malformed'
+  | 'bad_signature'
+  | 'bad_device_cert'
+  | 'untrusted_author'
+  | 'no_write_rights'
+  | 'bad_ciphertext'
+  | 'bad_payload'
+  | 'rollback';
+
+export class RecordError extends Error {
+  override readonly name = 'RecordError';
+  constructor(readonly code: RecordErrorCode) {
+    super(`record rejected: ${code}`);
+  }
+}
+
+const inRange = (n: number, min: number, max = Number.MAX_SAFE_INTEGER) =>
+  Number.isSafeInteger(n) && n >= min && n <= max;
+
+function validHeader(h: RecordHeader): boolean {
+  return (
+    UUID.test(h.spaceId) &&
+    UUID.test(h.recordId) &&
+    UUID.test(h.authorDeviceId) &&
+    inRange(h.epoch, 0) &&
+    inRange(h.schemaVersion, 0, MAX_SCHEMA_VERSION) &&
+    inRange(h.version, 1, MAX_VERSION) &&
+    inRange(h.devSeq, 1)
+  );
+}
+
+export function recordAad(h: RecordHeader): Uint8Array {
+  if (!validHeader(h)) throw new RecordError('malformed');
+  return lp(
+    text(h.spaceId),
+    text(h.recordId),
+    uint(h.epoch),
+    uint(h.schemaVersion),
+    text(h.authorDeviceId),
+    uint(h.version),
+    uint(h.devSeq),
+  );
+}
+
+export function recordSigningInput(
+  aad: Uint8Array,
+  nonce: Uint8Array,
+  ciphertext: Uint8Array,
+): Uint8Array {
+  return lp(label('moneta:record:v2'), aad, nonce, sha256(ciphertext));
+}
+
+function validJson(value: unknown): boolean {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number')
+    return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value));
+  if (Array.isArray(value)) return value.every(validJson);
+  if (typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype)
+    return Object.values(value).every(validJson);
+  return false;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const hasExactKeys = (o: Record<string, unknown>, keys: string[]) =>
+  Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
+
+function validInner(v: unknown): v is RecordInner {
+  if (!isObject(v) || !hasExactKeys(v, ['payload', 'deleted', 'seen', 'keyringHead'])) return false;
+  const { payload, deleted, seen, keyringHead } = v;
+  const validSeen =
+    isObject(seen) &&
+    Object.entries(seen).every(
+      ([id, n]) => UUID.test(id) && typeof n === 'number' && inRange(n, 1),
+    );
+  const validHead =
+    keyringHead === null ||
+    (isObject(keyringHead) &&
+      hasExactKeys(keyringHead, ['recordId', 'version']) &&
+      typeof keyringHead.recordId === 'string' &&
+      UUID.test(keyringHead.recordId) &&
+      typeof keyringHead.version === 'number' &&
+      inRange(keyringHead.version, 1, MAX_VERSION));
+  return (
+    payload !== undefined &&
+    validJson(payload) &&
+    typeof deleted === 'boolean' &&
+    validSeen &&
+    validHead
+  );
+}
+
+export async function encryptRecord(
+  header: RecordHeader,
+  inner: RecordInner,
+  key: Uint8Array,
+  store: DeviceKeyStore,
+): Promise<RecordEnvelope> {
+  const aad = recordAad(header);
+  const canonical = {
+    payload: inner.payload,
+    deleted: inner.deleted,
+    seen: inner.seen,
+    keyringHead: inner.keyringHead,
+  };
+  if (!validInner(canonical)) throw new RecordError('bad_payload');
+  const { nonce, ciphertext } = seal(key, pad(text(JSON.stringify(canonical))), aad);
+  const signature = await store.sign(recordSigningInput(aad, nonce, ciphertext));
+  if (signature.length !== ES256_SIGNATURE_LENGTH) throw new RecordError('bad_signature');
+  return { ...header, nonce, ciphertext, signature };
+}
+
+export type UmkTrust = 'verified' | 'pinned' | 'untrusted';
+
+export interface RecordAuthor extends UserRef {
+  umkPub: Uint8Array;
+  trust: UmkTrust;
+}
+
+export interface VerifyRecordContext {
+  cert: DeviceCert;
+  certSig: Uint8Array;
+  author: RecordAuthor;
+  canWrite(author: UserRef, epoch: number): boolean;
+  keys: readonly Uint8Array[];
+}
+
+export interface VerifiedRecord {
+  inner: RecordInner;
+  keyIndex: number;
+}
+
+// Order fixed by crypto-spec § Records: signature, device cert, author UMK, write rights, AEAD.
+export function verifyRecord(record: RecordEnvelope, ctx: VerifyRecordContext): VerifiedRecord {
+  if (
+    record.nonce.length !== NONCE_LENGTH ||
+    record.ciphertext.length < TAG_LENGTH ||
+    record.signature.length !== ES256_SIGNATURE_LENGTH
+  )
+    throw new RecordError('malformed');
+  const aad = recordAad(record);
+
+  const signingInput = recordSigningInput(aad, record.nonce, record.ciphertext);
+  if (!verifyEs256(ctx.cert.dskPub, signingInput, record.signature))
+    throw new RecordError('bad_signature');
+
+  const { cert, author } = ctx;
+  const certMatches =
+    cert.deviceId === record.authorDeviceId &&
+    cert.userId === author.userId &&
+    cert.serverName === author.serverName;
+  if (!certMatches || !verifyObject(deviceCertCodec, cert, ctx.certSig, author.umkPub).ok)
+    throw new RecordError('bad_device_cert');
+
+  if (author.trust !== 'verified' && author.trust !== 'pinned')
+    throw new RecordError('untrusted_author');
+
+  if (!ctx.canWrite({ userId: author.userId, serverName: author.serverName }, record.epoch))
+    throw new RecordError('no_write_rights');
+
+  for (const [keyIndex, key] of ctx.keys.entries()) {
+    let plaintext: Uint8Array;
+    try {
+      plaintext = open(key, record.nonce, record.ciphertext, aad);
+    } catch {
+      continue;
+    }
+    return { inner: parseInner(plaintext), keyIndex };
+  }
+  throw new RecordError('bad_ciphertext');
+}
+
+function parseInner(plaintext: Uint8Array): RecordInner {
+  let inner: unknown;
+  try {
+    inner = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(unpad(plaintext)));
+  } catch {
+    throw new RecordError('bad_payload');
+  }
+  if (!validInner(inner)) throw new RecordError('bad_payload');
+  return inner;
+}
+
+export function checkRollback(heldVersion: number | undefined, incoming: number): void {
+  if (!inRange(incoming, 1, MAX_VERSION)) throw new RecordError('malformed');
+  if (heldVersion !== undefined && incoming < heldVersion) throw new RecordError('rollback');
+}
