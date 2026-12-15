@@ -29,7 +29,7 @@ from `develop` on review). Ticket details: [`tasks/`](tasks/); open questions:
 | ----------------------- | -------------------------------------------------------- |
 | 0′ Restart housekeeping | Done (v2 docs, Node 22, vitest 5, `moneta.example.yaml`) |
 | 1a Hardware key spike   | Waiting for real devices (P1a-01)                        |
-| 1b Crypto v2            | In progress: 6 of 22 tickets done                        |
+| 1b Crypto v2            | In progress: 7 of 22 tickets done                        |
 | 2b Contracts            | Started: username rules, message / contact payloads      |
 | 3 onward                | Not started (server work waits for 1b to be green)       |
 
@@ -41,7 +41,7 @@ Phase 1b tickets:
 | P1b-02 | `@noble/*` v2 upgrade                                 | done  |
 | P1b-03 | Primitives: `lp()`, labelled HKDF, XChaCha20-Poly1305 | done  |
 | P1b-04 | `DeviceKeyStore` + test-only memory store             | done  |
-| P1b-05 | Identity keys: UMK, UEK, device certificates          | todo  |
+| P1b-05 | Identity keys: UMK, UEK, device certificates          | done  |
 | P1b-06 | HPKE (RFC 9180 vectors pass)                          | done  |
 | P1b-07 | Signed records                                        | todo  |
 | P1b-08 | Keyring and epochs                                    | todo  |
