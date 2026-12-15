@@ -2,7 +2,7 @@
 id: P1b-14
 title: Recovery-key escrow: PIN + pepper wrapping
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
 max_diff_lines: 300
 roadmap:
   - Escrow: PIN/passphrase + server `pepper` wrapping of the recovery key, PIN OPAQUE check (D1)
-claimed_by:
-branch:
+claimed_by: claude-opus-5-5
+branch: task/P1b-14-escrow
 attempts: 0
 ---
 
