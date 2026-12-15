@@ -4,6 +4,15 @@ The reference server `apps/api`: configuration, worker roles, scaling, storage, 
 It is one image that runs everything in one process for a small self-hoster, or
 as many specialised instances for a large deployment such as the public instance.
 
+## What the server is trusted for
+
+Availability only. It stores ciphertext, allocates `seq`, relays notifications and enforces access
+and abuse limits. Clients verify every record, key and membership themselves and warn when the
+server's answers do not hold up ([`client-verification.md`](client-verification.md)); the server's
+checks (DPoP, membership, signature, caps, current epoch) are abuse control, and no client decision
+depends on them. A server bug or a hostile operator can delay, drop or refuse data, which clients
+detect; it cannot make a client accept a forged, altered, rolled-back or hidden record unnoticed.
+
 ## Configuration
 
 D19. Deployment identifiers are **configuration, never code**, and configuration is **YAML files**

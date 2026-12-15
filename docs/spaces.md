@@ -27,6 +27,10 @@ space = { space_id (UUIDv7), kind, home_server, parent_space_id? }
   index) and `records`; no column carries financial or message meaning.
 - Roles inside a space: `admin` (manage members, keys, history setting) and `member` (read/write
   records). Membership changes are signed by an admin device.
+- **Who is a member** is what the client computes by replaying the signed `membership` records. The
+  server's `space_members` index and its member list API only decide routing and access; a client
+  never shows a member, nor seals a key to one, on the server's word, and warns when the two differ
+  ([client-verification W4](client-verification.md#warning-catalogue)).
 - **Caps** (protocol constants, so integrity accounting stays bounded): at most 5 active devices per
   user and at most **6 users in any shared space** (`ledger` and `chat`, group chats included), so
   at most 30 devices write in a space. Clients reject a `membership add` beyond the cap as invalid;

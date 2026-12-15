@@ -5,22 +5,27 @@ built as **a protocol, a reference server and clients**: a published spec, a ref
 official clients, a public instance and a push gateway. Anyone can use the public instance or
 self-host; one client build works against any compatible server.
 
+The server is a store and a relay, never a source of truth: clients verify everything they receive
+and warn when the server's data does not hold up
+([`client-verification.md`](client-verification.md)).
+
 Adopted 2026-12-09. It replaces the v1 design in [`archive/`](archive/). `packages/crypto` still
 implements v1 until ROADMAP Phase 1b.
 
 ## Document map
 
-| Document                                       | Covers                                                                         |
-| ---------------------------------------------- | ------------------------------------------------------------------------------ |
-| This file                                      | Goals, threat model, components, decision index (D1–D23), accepted metadata    |
-| [`crypto-spec.md`](crypto-spec.md)             | Every key, every encryption and signature format, envelope, test vectors       |
-| [`identity-and-auth.md`](identity-and-auth.md) | Login (OPAQUE, SSO), DPoP, discovery, `user_id` / usernames, contacts, devices |
-| [`spaces.md`](spaces.md)                       | Spaces, wallets, history visibility, chat, presence / typing / composing       |
-| [`sync-protocol.md`](sync-protocol.md)         | Pull / push, conflicts, deletion, realtime socket, client storage layers       |
-| [`configuration.md`](configuration.md)         | Every `moneta.yaml` key with its default: registration, rate limits, limits, … |
-| [`server.md`](server.md)                       | Config (YAML), worker roles, scaling, storage ports, push gateway, deployment  |
-| [`ai-workflow.md`](ai-workflow.md)             | How agents plan, execute and hand off tickets                                  |
-| [`../ROADMAP.md`](../ROADMAP.md)               | Phases, in order                                                               |
+| Document                                           | Covers                                                                         |
+| -------------------------------------------------- | ------------------------------------------------------------------------------ |
+| This file                                          | Goals, threat model, components, decision index (D1–D23), accepted metadata    |
+| [`crypto-spec.md`](crypto-spec.md)                 | Every key, every encryption and signature format, envelope, test vectors       |
+| [`identity-and-auth.md`](identity-and-auth.md)     | Login (OPAQUE, SSO), DPoP, discovery, `user_id` / usernames, contacts, devices |
+| [`spaces.md`](spaces.md)                           | Spaces, wallets, history visibility, chat, presence / typing / composing       |
+| [`sync-protocol.md`](sync-protocol.md)             | Pull / push, conflicts, deletion, realtime socket, client storage layers       |
+| [`client-verification.md`](client-verification.md) | What clients take from the server, how each item is verified, warnings         |
+| [`configuration.md`](configuration.md)             | Every `moneta.yaml` key with its default: registration, rate limits, limits, … |
+| [`server.md`](server.md)                           | Config (YAML), worker roles, scaling, storage ports, push gateway, deployment  |
+| [`ai-workflow.md`](ai-workflow.md)                 | How agents plan, execute and hand off tickets                                  |
+| [`../ROADMAP.md`](../ROADMAP.md)                   | Phases, in order                                                               |
 
 ## What changed from v1
 

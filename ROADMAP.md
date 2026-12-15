@@ -147,7 +147,8 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 
 ### Phase 5 — Sync engine + local DB
 
-- [ ] `records_enc` / `tx` as v1, plus signature/version verification before writing `tx`
+- [ ] `records_enc` / `tx` as v1, plus the record pipeline of `docs/client-verification.md`:
+      states, `records_rejected`, warnings W2–W6, W9, W12 as structured events
 - [ ] Highest-version-per-record table (rollback guard); keyring state
 - [ ] Encrypted local DB on mobile/desktop; web keeps `tx` in memory only and rebuilds it from
       `records_enc` at session start (D13); `rebuildDerived`; offline queue; tombstone purge
@@ -160,6 +161,9 @@ Phase 6 needs screens and a scripted driver before the real UI of Phase 7 exists
 - [ ] `apps/cli` headless client: every slice step (register, link, wallet, invite `from-join`,
       SAS, revoke, replay, recover) through `packages/*` with the software `DeviceKeyStore`;
       runs as a CI integration test against the compose stack
+- [ ] Hostile-server suite: a lying test double of the API, one CI test per attack in
+      [`client-verification.md`](docs/client-verification.md#hostile-server-tests), each asserting
+      the expected warning
 - [ ] Skeleton mobile screens (unstyled, behind a dev flag): server entry, register/login, SSO,
       recovery key + escrow password, QR device link, SAS, wallet list, add transaction, invite, devices/revoke
 
@@ -191,6 +195,8 @@ Run first with `apps/cli` in CI, then by hand on real devices with the skeleton 
 - [ ] List + filter + search on the local `tx` table; category management
 - [ ] Wallet members: invite by username / contact / link with `from-join` or `all`, roles, revoke
 - [ ] Contacts: username search, requests, invite link / QR, SAS / QR verification, key-change warning
+- [ ] Trust UI: every warning of `docs/client-verification.md` (banners, badges, shields, details
+      view), new-device banner (W8)
 - [ ] Settings: devices with security level, revoke, escrow password change, username, presence visibility,
       biometric lock
 - [ ] Presence on contacts and wallet members, with the visibility setting (D22)

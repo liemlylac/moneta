@@ -1,0 +1,135 @@
+# Client verification and warnings (v2)
+
+The server stores and relays. It is never a source of truth: every fact a client acts on is either
+signed by a key the client already trusts, or labelled as **server-asserted** and used only as a
+hint. This is the same split a Matrix client keeps with its homeserver, made stricter: Moneta has no
+server-side event graph, so the client also checks completeness itself
+([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server)).
+
+Three rules follow:
+
+1. **Verify before use.** Nothing reaches a derived table, a balance, a notification or the screen
+   until its chain verifies: signature → device certificate → UMK → membership → AEAD (INVARIANT
+   #12).
+2. **A failure is local to the item.** One bad record never stops sync, never replaces a verified
+   record and never blocks other spaces. It is kept aside, counted and shown.
+3. **Say what is wrong, in proportion.** A silent drop for noise, a badge for one item, a banner for
+   a space, a blocking dialog only when acting would leak data or trust the wrong key.
+
+The server's own checks (DPoP, membership, signature, caps, current epoch) are abuse control. A
+client gives them no weight: it reaches the same result whether the server checked or not.
+
+## What the client takes from the server
+
+| From the server                               | Trusted because                                                                  | If it does not hold                                                   |
+| --------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Record envelope + ciphertext                  | Device signature, AAD binds every envelope field, AEAD                           | Record is `invalid`; never applied (W3)                               |
+| `seq`, `updated_at`, `deleted_at`             | Not trusted: `seq` is a pull cursor and display order, the rest are purge hints  | Nothing to detect; never used to decide LWW or deletion               |
+| Missing or older records                      | `dev_seq` accounting, `seen`, `keyringHead`, version chain, checkpoints          | Space `incomplete`, then "server is withholding data" (W5)            |
+| A user's UMK / UEK (key directory)            | Pinned on first use or verified by SAS / QR; UEK signed by the UMK               | Changed UMK: key-change warning (W1); never seal to it (INVARIANT 13) |
+| Device certificates                           | Signed by the owner's UMK                                                        | Certificate rejected; records from that device `invalid`              |
+| Device revocations                            | UMK-signed `device_revocation`; a held one cannot be "un-revoked"                | Directory answer missing a held revocation: server fault (W2)         |
+| Space member list (`spaces/*/members`)        | Not trusted: members are the replay of signed `membership` records               | Mismatch with the signed state: W4                                    |
+| Epoch keys                                    | Sealed to this device's UEK by a member whose chain verifies, in a signed record | Key ignored; records under it stay `pending_key`                      |
+| Username → `user_id` lookup                   | UMK-signed `handle_claim`                                                        | Lookup rejected; existing pins untouched                              |
+| Presence, last active                         | Server-asserted                                                                  | Shown as approximate; never feeds a decision                          |
+| Ephemeral `from_device_id`                    | Server-stamped, bound by the AEAD; unsigned by design                            | AEAD fails → dropped silently                                         |
+| Push notification                             | Carries nothing; only a "go and pull" signal                                     | Nothing to verify; content always comes from a verified pull          |
+| Device-link relay, to-device inbox            | Payloads are HPKE-sealed and signed end to end                                   | Dropped; the link or share fails visibly to the user who started it   |
+| Escrow password check, lockout                | Trusted for availability only; the key still needs the escrow blob to open       | A lying server can lock out, not read                                 |
+| Discovery, server metadata, `server_name` key | TOFU per server, warning on change                                               | W7                                                                    |
+
+## Record pipeline
+
+Each record a client receives goes through these steps, in order. A record enters `records_enc`
+only once steps 1–4 pass, with the state from step 5; everything else goes to `records_rejected`
+with its reason. The pull cursor advances past both, so a server that injects garbage cannot stall
+sync.
+
+1. **Shape.** Envelope fields parse (Zod); sizes within limits. Fail → `invalid` (`malformed`).
+2. **Author.** `author_device_id` has a certificate chaining to a UMK the client holds for a member
+   of the space at that `epoch`. Unknown certificate → fetch it once, then `invalid`
+   (`unknown_device`). A revoked device's record is valid only at or below the revocation's `dev_seq`
+   cutoff for that space ([crypto-spec § Device revocation](crypto-spec.md#device-revocation));
+   above it → `invalid` (`revoked_device`).
+3. **Signature** over `lp("moneta:record:v2", AAD, nonce, SHA-256(ct))`. Fail → `invalid`
+   (`bad_signature`).
+4. **Ordering rules.** `version` passes the rollback guard and the version chain; `dev_seq` is not a
+   duplicate with different content. Lower than held → dropped silently (an old copy, not an
+   attack). Same `(author_device_id, dev_seq)` with a different hash → `invalid` (`equivocation`),
+   which also flags the author device.
+5. **Decrypt** with `EK_epoch`, then `HK_epoch`. No key for that epoch yet → `pending_key`, retried
+   when a key arrives. `EK` fails and the reader holds no `HK` for that epoch → `hidden` (from-join,
+   expected). Both held and both fail → `invalid` (`bad_ciphertext`).
+6. **Payload.** Inner JSON parses against its schema (decrypted data is still untrusted);
+   `seen` / `keyringHead` update the space accounting. Fail → `invalid` (`bad_payload`).
+7. **Apply** to the derived tables. Only `verified` records get here.
+
+A record that would replace a held, verified row is checked completely before the row changes; a
+failure leaves the verified row in place.
+
+| State         | Meaning                                      | In derived tables | Shown                                  |
+| ------------- | -------------------------------------------- | ----------------- | -------------------------------------- |
+| `verified`    | Steps 1–6 passed                             | yes               | normally                               |
+| `pending_key` | Signed and valid, epoch key not received yet | no                | "waiting for keys" placeholder (chat)  |
+| `hidden`      | Valid, under `HK`, reader is from-join       | no                | hidden, or "hidden from me" (setting)  |
+| `invalid`     | Failed a check; reason kept                  | no                | counted in W3; details in a debug view |
+
+`pending_key` older than 7 days in a space where the client holds a later epoch becomes a W6
+("some records could not be decrypted"). `invalid` records are kept 30 days for diagnostics, then
+dropped.
+
+## Warning catalogue
+
+Severity: **blocking** stops the action until the user decides; **banner** sits on the space or
+contact until resolved; **badge** marks one item; **silent** is logged (ids only, INVARIANT #3).
+
+| Id  | Condition                                                                             | Severity                   | User sees / can do                                                                                      |
+| --- | ------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------- |
+| W1  | A pinned contact's UMK changed. One rotation signed by the pinned UMK                 | banner                     | "Bob's security key changed"; contact drops to _pinned_; re-verify with SAS / QR                        |
+| W1b | UMK changed with no valid rotation, or two conflicting rotations                      | blocking                   | Sharing keys with Bob is stopped until the user verifies the new key or blocks Bob                      |
+| W2  | The server's directory omits a revocation or device change the client already holds   | blocking                   | "Your server returned outdated keys for Bob"; no key is sealed until the directory matches              |
+| W3  | One or more records in a space failed verification                                    | banner                     | "N items in this wallet could not be verified and are not shown"; the count and reasons in details      |
+| W4  | The server's member list differs from the signed membership                           | banner                     | "Your server lists someone who is not a signed member" (or the reverse); the signed list is what counts |
+| W5  | Space stays `incomplete` after a full resync                                          | banner                     | "The server is withholding data"; balances marked unconfirmed; writes still allowed except rule W5b     |
+| W5b | A held record references a `keyringHead` the client lacks                             | blocking on write          | The client will not write until it has the newer keyring (would leak to a revoked member)               |
+| W6  | Records stay `pending_key` though later epochs are held                               | badge per item, banner     | "Some items could not be decrypted"; offer to request keys from another member                          |
+| W7  | Server key or discovery data changed for a known `server_name`                        | blocking                   | Shown before login; continue only after the user confirms                                               |
+| W8  | A new device appeared on the user's own account                                       | banner on every own device | "New device: Pixel 9 (TEE), 10:42"; one tap to revoke it as _compromised_                               |
+| W9  | A member wrote two different records with the same `(device, dev_seq)` (equivocation) | banner                     | "Bob's device sent conflicting data"; that device's later records are shown with a badge                |
+| W10 | A membership change, epoch or snapshot is signed by a device that is not an admin     | silent + W3 count          | Ignored; counted as invalid                                                                             |
+| W11 | Contact or member is pinned but not verified                                          | badge                      | Grey shield next to the name; verified contacts get a check. Never blocks.                              |
+| W12 | A push the server rejected, or a push that never gets a `seq`                         | badge on the item          | "Not sent"; retry or discard. The record stays local                                                    |
+
+Rules for the UI:
+
+- Each banner names who or what is affected and offers one next action; no banner says only
+  "something went wrong".
+- Banners are per space or per contact and stay until the condition clears; dismissing hides it for
+  that session only.
+- A user can open a details view listing record ids, reasons and times (no plaintext, no keys), to
+  copy into a bug report.
+- Everything here also runs in `apps/cli`, which prints warnings as structured JSON so tests can
+  assert them.
+
+## Hostile-server tests
+
+The client is tested against a server that lies. `apps/cli` drives a test double of the server API
+that can, per request:
+
+| Attack                                     | Expected client result      |
+| ------------------------------------------ | --------------------------- |
+| Flip a byte in ciphertext, nonce or AAD    | W3, row not replaced        |
+| Swap two records' ciphertexts              | W3                          |
+| Replay an old version of a record          | dropped silently            |
+| Drop a record from the middle of a device  | W5 after resync             |
+| Hide an `epoch` / `membership remove`      | W5 / W5b, no write under it |
+| Serve a key directory without a revocation | W2                          |
+| Replace a contact's UMK                    | W1b                         |
+| Add a user to `spaces/*/members` only      | W4, user receives no key    |
+| Inject a record from an unknown device     | W3                          |
+| Reorder `seq`                              | same derived state          |
+| Return the same `dev_seq` twice, differing | W9                          |
+| Change the server key                      | W7                          |
+
+Each attack is a CI test (ROADMAP Phase 5′) and stays green from then on.

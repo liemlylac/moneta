@@ -6,7 +6,25 @@ gives a recommendation; "OK" means accept it.
 
 ## Open
 
-_None._
+### Q13 — Chat message time (blocks a follow-up to P2b-02)
+
+`MessagePayload` has no time field, so a chat client could only show the server's `updated_at`,
+which the server controls. Recommendation **A**: add `sentAt` (integer ms, set by the author, inside
+the signed ciphertext); show `sentAt`; keep display order by `seq`; badge a message whose `sentAt`
+differs from the server's receive time by more than 10 minutes. **B**: show the server time and
+label it as server time.
+
+### Q14 — An invariant for the trust model (AGENTS.md)
+
+Recommendation: add INVARIANT #27 — "A client acts only on data it has verified: a record that fails
+verification never reaches a derived table, never replaces a verified record and never stalls sync;
+server-asserted values (member list, timestamps, presence) are hints, never decisions." **OK** to
+add it, or keep the rule only in `docs/client-verification.md`?
+
+### Q15 — Severity choices in the warning catalogue
+
+`docs/client-verification.md` picks a severity for each warning W1–W12 (blocking only for W1b, W2,
+W5b on write and W7). Recommendation: **OK** as written; change any you want stricter or softer.
 
 ## Answered
 
