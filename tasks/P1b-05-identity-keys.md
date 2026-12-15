@@ -2,7 +2,7 @@
 id: P1b-05
 title: UMK/UEK generation, device certificates, cross-signing, handle claims
 phase: 1b
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -20,9 +20,9 @@ max_diff_lines: 500
 roadmap:
   - Generate UMK/UEK, device certificates, cross-signing of another user's UMK
   - Handle claim signing/verification; contact pinning rules (D14)
-claimed_by:
-branch:
-attempts: 0
+claimed_by: claude
+branch: task/P1b-05-identity-keys
+attempts: 1
 ---
 
 ## Goal
@@ -48,10 +48,10 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] A cert signed by another UMK fails verification
-- [ ] Changing any field of a cert, cross-signature or handle claim fails verification
-- [ ] A signature for one purpose never verifies as another (domain separation test)
-- [ ] `scripts/ai/gate.sh tasks/P1b-05-identity-keys.md` passes
+- [x] A cert signed by another UMK fails verification
+- [x] Changing any field of a cert, cross-signature or handle claim fails verification
+- [x] A signature for one purpose never verifies as another (domain separation test)
+- [x] `scripts/ai/gate.sh tasks/P1b-05-identity-keys.md` passes
 
 ## Out of scope
 
@@ -68,3 +68,8 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-15 — Claude — Executor
+
+- `identity.ts`: `generateUserKeys`; codecs for `device_cert`, `uek_binding`, `cross_sign`, `handle_claim` (fields and order from crypto-spec § Signed objects); `signObject` signs `lp(label, enc(object))` and refuses malformed input; `verifyObject` returns `{ ok }` or `malformed` / `bad_signature`; `umkFingerprint`; `checkPin` (first use / match / changed).
+- Revocation and rotation objects are left to P1b-10. Merged into `develop`.
