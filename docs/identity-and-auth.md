@@ -155,6 +155,9 @@ D8. Every authenticated call carries a DPoP proof (RFC 9449) signed by the devic
   revoke another, which also removes its certificate from the key directory.
 - **At most 5 active devices per user.** A client refuses to sign a sixth device certificate until
   one is revoked; the server rejects registering a sixth active device.
+- A new device certificate on the user's own account shows a banner on every other device of that
+  user, with one tap to revoke it as compromised
+  ([client-verification W8](client-verification.md#warning-catalogue)).
 - Revocation is also a UMK-signed `device_revocation` record, so a server cannot keep a revoked
   device alive. The user picks **retired** (sold, wiped)
   or **compromised** (lost unlocked, stolen); compromised rotates `UMK`/`UEK`, issues a new recovery

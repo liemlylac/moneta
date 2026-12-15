@@ -249,7 +249,8 @@ SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext. A stub veri
    [`spaces.md`](spaces.md#spaces)) and `keyringHead` (record id + version of the
    newest keyring record the author has applied). A held record that references something the
    reader lacks marks the space **incomplete**: the client re-pulls; if it is still missing after a
-   full resync, it shows "the server is withholding data" and treats balances as unconfirmed.
+   full resync, it shows "the server is withholding data" and treats balances as unconfirmed
+   ([client-verification W5](client-verification.md#warning-catalogue)).
 5. **Writers**: never write under an epoch older than the newest one seen, and never write while a
    held record references a `keyringHead` the client lacks.
 6. **Checkpoints** close the tail gap (the newest writes, which no later record references yet): a

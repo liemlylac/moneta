@@ -59,8 +59,13 @@ GET /_moneta/client/v1/messages/{spaceId}?since=<seq>&limit=500
 }
 ```
 
-The client writes into `records_enc` first, then verifies and decrypts into the derived tables. It
-advances `last_seq` only after both steps succeed.
+The client runs each record through the pipeline in
+[`client-verification.md`](client-verification.md#record-pipeline): a record whose author,
+signature and ordering check out enters `records_enc` (as `verified`, `pending_key` or `hidden`),
+any other goes to `records_rejected` with its reason, and only `verified` records reach the derived
+tables. A failure never replaces a verified row. `last_seq` advances past every record in the page,
+rejected ones included, so one bad record cannot stall sync; rejected records raise a warning
+instead.
 
 ## Push
 
@@ -75,7 +80,9 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
   nothing. A new version of a record replaces the stored row and gets a new `seq`.
 - The server checks: the caller's device is valid and not revoked (DPoP), the user is a member of the
   space with write rights, and — as defence in depth only — the record signature against the device
-  key. Clients remain the real verifier.
+  key. Clients remain the real verifier and give these checks no weight.
+- A push the server refuses stays in `records_enc` with `dirty = 1` and is shown as "not sent"
+  (W12); the client never assumes a refused write reached other members.
 - The server allocates a `seq` range for the batch atomically in the space and returns a
   `record_id → seq` map, then publishes `seq { spaceId, seq }` for the realtime socket.
 - Push of a record whose `epoch` is not the space's current epoch is rejected, except for keyring
@@ -151,7 +158,19 @@ create table records_enc (
   updated_at integer not null,
   deleted_at integer,
   dirty integer not null default 0,
+  state text not null,         -- verified | pending_key | hidden
   primary key (space_id, record_id)
+);
+
+-- Records that failed verification: never applied, kept 30 days for the warning and diagnostics.
+create table records_rejected (
+  space_id text not null,
+  record_id text not null,
+  seq integer not null,
+  author_device_id text,
+  reason text not null,        -- malformed | unknown_device | revoked_device | bad_signature | ...
+  received_at integer not null,
+  primary key (space_id, seq)
 );
 
 -- Rollback guard: the highest version accepted per record.
@@ -180,7 +199,8 @@ create virtual table tx_fts using fts5(note, merchant, content='tx');
 Further derived tables: `messages` (+ FTS), members and keyring state, balances per space.
 
 - Every record is verified (signature → device cert → UMK → membership → AEAD) **before** anything
-  reaches layer 2. Never write directly into layer 2; always go through `records_enc`.
+  reaches layer 2. Never write directly into layer 2; always go through `records_enc`. States,
+  reasons and the warnings they raise: [`client-verification.md`](client-verification.md).
 - Every report, chart, filter and search is ordinary SQL over layer 2 — as fast as an unencrypted app.
 - `rebuildDerived(spaceId)` drops and rebuilds layer 2 from `records_enc`. Call it after a new epoch
   key arrives, after `migrate()` changes a payload schema, or whenever drift is suspected.
