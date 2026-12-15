@@ -2,7 +2,7 @@
 id: P1b-15
 title: Pickled key store format (web/desktop at rest)
 phase: 1b
-status: todo
+status: done
 size: S
 risk: high
 tier: A
@@ -19,9 +19,9 @@ verify:
 max_diff_lines: 300
 roadmap:
   - Pickled key store format (web/desktop at rest, D13)
-claimed_by:
-branch:
-attempts: 0
+claimed_by: claude
+branch: task/P1b-15-pickle
+attempts: 1
 ---
 
 ## Goal
@@ -42,8 +42,8 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Round-trip works; a pickle from another device id fails
-- [ ] `scripts/ai/gate.sh tasks/P1b-15-pickle.md` passes
+- [x] Round-trip works; a pickle from another device id fails
+- [x] `scripts/ai/gate.sh tasks/P1b-15-pickle.md` passes
 
 ## Out of scope
 
@@ -60,3 +60,8 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-15 — Claude — Executor
+
+- `pickle.ts`: `pickle(pickleKey, keys, owner)` / `unpickle` per crypto-spec § Keys at rest: `0x02 ‖ nonce ‖ XChaCha20-Poly1305(lp(UMK, UEK, list({ space_id, epoch, bundle })))`, AAD `lp(label, user_id, server_name, device_id)`. Strict decoder (lengths, trailing bytes, 65-byte bundles, safe epoch). `owner` takes `serverName` too because the spec's AAD includes it.
+- Merged into `develop`.
