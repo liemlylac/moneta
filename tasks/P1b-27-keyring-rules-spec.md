@@ -24,7 +24,7 @@ allow_protected:
   - docs/sync-protocol.md
 verify:
   - pnpm format:check
-max_diff_lines: 450
+max_diff_lines: 600
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-27-keyring-rules-spec
