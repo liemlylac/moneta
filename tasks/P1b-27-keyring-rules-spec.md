@@ -2,7 +2,7 @@
 id: P1b-27
 title: Keyring rules in the spec: genesis, replay order, epoch triggers, admin rules
 phase: 1b
-status: blocked
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -13,6 +13,7 @@ allowed_paths:
   - docs/spaces.md
   - docs/architecture.md
   - docs/client-verification.md
+  - docs/sync-protocol.md
   - tasks/P1b-27-keyring-rules-spec.md
   - tasks/QUESTIONS.md
 allow_protected:
@@ -20,9 +21,10 @@ allow_protected:
   - docs/spaces.md
   - docs/architecture.md
   - docs/client-verification.md
+  - docs/sync-protocol.md
 verify:
   - pnpm format:check
-max_diff_lines: 250
+max_diff_lines: 450
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-27-keyring-rules-spec
@@ -44,7 +46,7 @@ questions K1–K4 on 2026-12-16 by accepting the recommendations written in that
 - `docs/spaces.md` § Spaces, § History visibility
 - `docs/architecture.md` glossary (epoch)
 - `docs/client-verification.md` § Record pipeline and the warning table
-- `docs/sync-protocol.md` § Push (LWW tie-break)
+- `docs/sync-protocol.md` § Push (LWW tie-break), § Conflicts
 
 ## Requirements
 
@@ -167,3 +169,12 @@ checks a transition's author against the state at `e` and leaves genesis to § G
 `key_share` only from an admin, per the section's "signed by an admin's device" [14]; two
 hostile-server rows (W14, W10) whose results do not depend on D1–D6 [17]. Everything else is a
 decision, now Open questions 1–12 (old Q1–Q6 folded in); status blocked. Nits [18] not addressed. Gate passed (206/250 lines).
+
+### 2026-12-16 — Claude Opus 5.5 — Planner (human decisions)
+
+The human accepted the reviewer's recommendation for every Open question that has one: D1 (b),
+D2 (a), D3 (a), D4 (b), D5 (a), D6 (b), Q3 (b), Q4 (a), item 9 (a), item 10 (a, keyring records
+written once), Q6 (define the LWW direction). `docs/sync-protocol.md` added to `allowed_paths` and
+`allow_protected` for D3 and Q6; `max_diff_lines` raised to 450. Item 11 (transition contents) has
+no recommendation: the executor writes the most conservative rule and marks it as the
+orchestrator's default for the human to confirm at merge.
