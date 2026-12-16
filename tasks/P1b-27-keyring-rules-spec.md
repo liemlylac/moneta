@@ -2,7 +2,7 @@
 id: P1b-27
 title: Keyring rules in the spec: genesis, replay order, epoch triggers, admin rules
 phase: 1b
-status: review
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -180,3 +180,17 @@ superseded and re-written (deterministic, no late flip under D1); a leave change
 admin's transition removes the leaver; a Q3 re-write never goes under an epoch sealed to a user the
 superseded record's epoch excluded (the reason for "after the loser redoes"). Open questions 1–2
 remain, non-blocking. Reviewer: check the derived rules and W16/W17 severities.
+
+### 2026-12-16 — Claude Opus 5.5 — Planner (human decisions, round 2)
+
+The human accepted every recommendation of the round-2 review: H1 (a) among valid, complete
+transitions into `e+1` that name the applied parent, the lowest server `seq` wins; an applied
+transition stays final, a later competitor is superseded and Q3 runs; W16 only for a lower-`seq`
+competitor or a foreign parent. This is a narrow, explicitly stated exception to "signed fields
+only" and to INVARIANT #27, accepted by the human: a server can pick the winner but cannot read or
+forge anything, and a dishonest pick shows as W16. H2 (a) add `hash` (record_hash) to
+`keyringHead`; the server refuses a different record under a stored `(record_id, version)`. H3
+forbid the re-write only to users the losing transition removed; a from-join user the winner added
+gets it under `HK` (D18); a waiting record shows a "could not re-send" badge. H4 a valid
+`key_share` clears `historyFrom` from the next epoch (covered by `seen`). H5 the client writing a
+role change also writes a rotation in the same operation.
