@@ -2,7 +2,7 @@
 id: P1b-27
 title: Keyring rules in the spec: genesis, replay order, epoch triggers, admin rules
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -84,15 +84,62 @@ Write these decisions into the spec (concise normative text, no code):
 
 ## Acceptance criteria
 
-- [ ] § Keyring and epochs states K1–K4 and the payload assumption normatively
-- [ ] `architecture.md`, `spaces.md` and `client-verification.md` agree with it
-- [ ] No byte encoding, label, AAD or test vector changed
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-27-keyring-rules-spec.md` passes
+- [x] § Keyring and epochs states K1–K4 and the payload assumption normatively
+- [x] `architecture.md`, `spaces.md` and `client-verification.md` agree with it
+- [x] No byte encoding, label, AAD or test vector changed
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-27-keyring-rules-spec.md` passes
 
 ## Open questions
+
+For the human, at merge review. The decided text is written as given; these are gaps or conflicts
+found while writing it.
+
+1. **Leave (K4) vs "a leaver cannot read later records".** By K2(b)/(c) the `membership remove` of a
+   leave must come from the same device as the `epoch` record, so the leaver's own client generates
+   `EK_{e+1}` and could keep it. The claim holds only for an honest leaver. Alternative: the leaver
+   writes only `membership remove` (self) under the current `EK`, and the next admin client to see
+   it writes the transition. Written as decided; please confirm or pick the alternative.
+2. **Chained losing transitions (K2a).** If admin B writes `e+1'` (loses) and then `e+2'` before
+   seeing the winner, `e+2'` can be valid under the replay rules while its `sealed` list follows B's
+   view, e.g. still including a member the winner removed, who could then read everything under
+   `EK_{e+2'}`. Recommendation: an `epoch` record is valid only if its `sealed` recipients are
+   exactly the members of the resulting state; an invalid one makes its epoch's records superseded
+   in the same way.
+3. **Other writers under the losing `EK` (K2a).** Any member who applied the losing `epoch` record
+   first may also have written under its `EK`; the rule only names the losing author.
+   Recommendation: every author re-writes its own superseded records.
+4. **Same device, two `epoch` records for one `e+1`.** The `author_device_id` tie-break cannot order
+   them. Recommendation: treat it as equivocation of that device (W9) and ignore both, or lowest
+   `record_id` wins.
+5. **Role changes inside an epoch.** A `role` change at `e` has no order relative to other role
+   changes at `e` or to the transition into `e+1` (only per-device `dev_seq`). Two admins demoting
+   each other, or a demotion racing the demoted admin's transition, has no defined result. A rule is
+   needed (e.g. role changes at `e` are checked against the state at the start of `e`, applied
+   together at the end of `e`, and a set that leaves no admin is invalid as a whole).
+6. `sync-protocol.md` § Conflicts says ties are broken "by string comparison of `author_device_id`"
+   but not which side wins; this ticket fixes lowest for epochs. `sync-protocol.md` is outside this
+   ticket's `allowed_paths`; a follow-up should state the LWW direction.
 
 ## Log
 
 ### 2026-12-16 — Claude Opus 5.5 — Planner
 
 Created from P1b-08's K1–K4 after the human accepted the recommendations. P1b-08 depends on this.
+
+### 2026-12-16 — Claude Opus 5.5 — Executor
+
+Wrote K1–K4 and the payload assumption into `crypto-spec.md` § Keyring and epochs (new
+subsections Genesis, Epoch transitions, Replay, Concurrent transitions); added the `superseded`
+case to § Records trial decryption; `client-verification.md` gets a `superseded` state, step 5
+carve-out, W14 (membership record not in its transition) and W15 (two genesis records);
+`spaces.md` § Spaces roles and D18 `all` delivery; `architecture.md` epoch glossary. No encoding,
+label, AAD or vector changed.
+
+K2(a) second half vs § Integrity: **consistent** with the version chain, stubs, `dev_seq` and
+`prev_hash`. Superseded records stay in the author's chain and count for accounting; the re-write
+is an ordinary new `version` (the superseded one becomes its stub, so `version n−1` is present)
+with the next `dev_seq`, under the same epoch number, so writer rule 5 holds. One tension, fixed in
+the text: trial decryption called a record no held key opens "an error" for a full-key reader; a
+`superseded` carve-out was added there and in pipeline step 5. Gaps found are under Open
+questions (1 is a conflict with K4's stated guarantee, 2 a confidentiality gap of K2(a)).
+Reviewer: check the Open questions, and that W14/W15 severities fit.

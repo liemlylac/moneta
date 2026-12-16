@@ -26,7 +26,10 @@ space = { space_id (UUIDv7), kind, home_server, parent_space_id? }
 - Server-side the data is `spaces`, `space_members` (access-control index), `user_spaces` (per-user
   index) and `records`; no column carries financial or message meaning.
 - Roles inside a space: `admin` (manage members, keys, history setting) and `member` (read/write
-  records). Membership changes are signed by an admin device.
+  records). Membership changes are signed by an admin device; a member may only leave (remove
+  themselves). The creator is the first admin. Admins may remove or demote anyone, admins
+  included, but never the last admin. Every add and remove starts a new epoch; a role change does
+  not ([crypto-spec § Keyring](crypto-spec.md#keyring-and-epochs)).
 - **Who is a member** is what the client computes by replaying the signed `membership` records. The
   server's `space_members` index and its member list API only decide routing and access; a client
   never shows a member, nor seals a key to one, on the server's word, and warns when the two differ
@@ -67,7 +70,8 @@ HK_e   members with full history    edits to records a from-join member must not
 
 When no from-join member exists nothing is written under `HK_e`; it costs nothing.
 
-**`all`** — the joiner receives every past `EK` and `HK`, sealed to their UEK.
+**`all`** — the joiner receives `EK_{e+1}` from the `epoch` record that admits them, and every past
+`EK` and `HK` in a `key_share` under `EK_{e+1}`.
 
 **`from-join`** — the inviting client, in one operation:
 

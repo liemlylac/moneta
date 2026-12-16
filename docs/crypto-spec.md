@@ -226,7 +226,9 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
   - **hidden from me** for a reader without `HK_epoch` (a from-join member). The record still counts
     for integrity accounting; a client setting chooses between hiding it entirely (default) and
     showing a "hidden from me" placeholder;
-  - **an error** for a reader that holds every key of that epoch (a member wrote garbage).
+  - **an error** for a reader that holds every key of that epoch (a member wrote garbage);
+  - **superseded**, not an error, when its epoch had concurrent `epoch` records and the record
+    is not opened by the winner's keys ([below](#concurrent-transitions)).
 - Clients keep the highest `version` per record and reject a lower one (no silent rollback). This
   covers only records already seen — see [below](#integrity-against-a-withholding-server).
 - **Deletion** is an encrypted, signed update with `deleted: true`. The server's `deleted_at` is only
@@ -342,9 +344,9 @@ already stores.
 
 ## Keyring and epochs
 
-Membership and keys are records in the space itself, signed by an admin's device. The server's
-`space_members` table is only an access-control index; clients rebuild the member list from the
-records.
+Membership and keys are records in the space itself, signed by an admin's device (a leave by the
+leaver's own, [below](#replay)). The server's `space_members` table is only an access-control
+index; clients rebuild the member list from the records.
 
 | Record kind  | Content                                                                      |
 | ------------ | ---------------------------------------------------------------------------- |
@@ -370,12 +372,67 @@ K_pub      = HKDF(space_id, "moneta:keyring-public:v2")             // public by
   `info = lp("moneta:key-share:v2", space_id, record_id, user_id, server_name)` and is itself an
   ordinary record under the current `EK`.
 
-- Keyring records are signed like any record; `membership` records are encrypted under the `EK` of
-  the epoch they start.
+- Keyring payloads carry a `kind` discriminator: `membership` | `epoch` | `key_share`. `enc` and
+  `ct` are base64url without padding ([§ Encodings](#composition)); `role` is `admin` | `member`.
+- Keyring records are signed like any record.
 - **Revoke = new epoch** for future writes: new `EK`/`HK` sealed to the remaining members. Old records
   keep their epoch; remaining members keep old keys. Cost O(members), not O(records), and no large
   transaction. Re-encrypting history is optional and lazy.
 - A new member receives the epoch keys their history setting allows ([D18](spaces.md#history-visibility)).
+
+### Genesis
+
+A space's genesis is its single `epoch` record with `epoch = 0`, plus a `membership add` with role
+`admin` of that record's author, under `EK_0` and from the same device. That author is the first
+admin. Two different `epoch = 0` records in one space are equivocation: the space is invalid and no
+record of it reaches a derived table
+([client-verification W15](client-verification.md#warning-catalogue)). No other signed object
+establishes a space.
+
+### Epoch transitions
+
+Every `add` and every `remove` starts a new epoch; so do a device revocation, a from-join invite and
+a periodic rotation. A transition from `e` to `e+1` is one `epoch` record with `epoch = e+1` (under
+`K_pub`) plus zero or more `membership` records:
+
+- A `membership` record belongs to the transition it starts only if it has the same envelope
+  `epoch`, the same `author_device_id` as the `epoch` record, and opens under the `EK` that record
+  seals. Otherwise it is ignored
+  ([client-verification W14](client-verification.md#warning-catalogue)).
+- All `membership` records of one transition are applied together against the state at `e`.
+- The joiner of an `add` receives `EK_{e+1}` from the `epoch` record. An `all` joiner receives older
+  keys through a `key_share` under `EK_{e+1}`.
+- A `role` change starts no epoch: it is a `membership` record with `action: role`, encrypted under
+  the current `EK`.
+
+### Replay
+
+A client rebuilds the member list and keyring from verified records alone, in `epoch` order, using
+signed fields only (never `seq`). Starting from genesis:
+
+- A transition into `e+1` is valid only if its author is an admin in the state at `e`, except a
+  leave (below). An invalid transition and its `membership` records are ignored
+  ([client-verification W10](client-verification.md#warning-catalogue)).
+- An admin may add, remove or demote anyone, admins included. A transition or role change that
+  leaves the space without an admin is invalid.
+- A member who is not an admin may write only a `remove` of themselves (leave). It starts the next
+  epoch like any remove, and the new keys are sealed to the remaining members only.
+
+#### Concurrent transitions
+
+Two different valid `epoch` records for the same `e+1`: the one with the lowest `author_device_id`
+(bytewise) wins, the same tie-break as LWW ([sync-protocol § Conflicts](sync-protocol.md#conflicts)).
+
+- The loser's `membership` records are ignored; its membership change is not applied.
+- A record at epoch `e+1` that no key of the winning transition opens is **superseded**. It still
+  counts for integrity accounting (`dev_seq`, `prev_hash`, version chain) but never reaches a derived
+  table and never stalls sync (INVARIANT #27).
+- The losing author's client, on seeing it lost, re-writes each superseded record of its own as a
+  new `version` under the winning `EK_{e+1}`. The superseded version is left as a stub, like any
+  replaced version.
+
+### Other keyring rules
+
 - Chat spaces also rotate periodically (e.g. weekly) to bound the damage of one leaked epoch key.
 - A linked chat space (a wallet's chat) receives the same membership change in the same client
   operation.

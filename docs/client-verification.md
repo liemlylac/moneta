@@ -61,7 +61,9 @@ sync.
    which also flags the author device.
 5. **Decrypt** with `EK_epoch`, then `HK_epoch`. No key for that epoch yet → `pending_key`, retried
    when a key arrives. `EK` fails and the reader holds no `HK` for that epoch → `hidden` (from-join,
-   expected). Both held and both fail → `invalid` (`bad_ciphertext`).
+   expected). Both held and both fail → `invalid` (`bad_ciphertext`), unless the epoch had
+   concurrent `epoch` records and the winner's keys do not open it → `superseded`
+   ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)).
 6. **Payload.** Inner JSON parses against its schema (decrypted data is still untrusted);
    `seen` / `keyringHead` update the space accounting. Fail → `invalid` (`bad_payload`).
 7. **Apply** to the derived tables. Only `verified` records get here.
@@ -74,6 +76,7 @@ failure leaves the verified row in place.
 | `verified`    | Steps 1–6 passed                             | yes               | normally                               |
 | `pending_key` | Signed and valid, epoch key not received yet | no                | "waiting for keys" placeholder (chat)  |
 | `hidden`      | Valid, under `HK`, reader is from-join       | no                | hidden, or "hidden from me" (setting)  |
+| `superseded`  | Valid, under a losing concurrent epoch's key | no                | not shown; its author re-writes it     |
 | `invalid`     | Failed a check; reason kept                  | no                | counted in W3; details in a debug view |
 
 `pending_key` older than 7 days in a space where the client holds a later epoch becomes a W6
@@ -102,6 +105,8 @@ contact until resolved; **badge** marks one item; **silent** is logged (ids only
 | W11 | Contact or member is pinned but not verified                                             | badge                      | Grey shield next to the name; verified contacts get a check. Never blocks.                              |
 | W12 | A push the server rejected, or a push that never gets a `seq`                            | badge on the item          | "Not sent"; retry or discard. The record stays local                                                    |
 | W13 | A chat message's `sentAt` differs from the server's receive time by more than 10 minutes | badge                      | Clock icon on the message; its time is the author's claim                                               |
+| W14 | A `membership` record does not belong to the transition it claims (epoch, device, `EK`)  | silent + W3 count          | Ignored; counted as invalid                                                                             |
+| W15 | Two different genesis (`epoch = 0`) records in one space                                 | banner                     | "This space has conflicting origins"; nothing from it is shown; leave it or ask its creator to recreate |
 
 Rules for the UI:
 
