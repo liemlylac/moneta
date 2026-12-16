@@ -1,0 +1,98 @@
+---
+id: P1b-27
+title: Keyring rules in the spec: genesis, replay order, epoch triggers, admin rules
+phase: 1b
+status: todo
+size: S
+risk: high
+tier: A
+human_review: required
+depends_on: [P1b-01]
+allowed_paths:
+  - docs/crypto-spec.md
+  - docs/spaces.md
+  - docs/architecture.md
+  - docs/client-verification.md
+  - tasks/P1b-27-keyring-rules-spec.md
+  - tasks/QUESTIONS.md
+allow_protected:
+  - docs/crypto-spec.md
+  - docs/spaces.md
+  - docs/architecture.md
+  - docs/client-verification.md
+verify:
+  - pnpm format:check
+max_diff_lines: 250
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+`crypto-spec.md` § Keyring and epochs defines how a client rebuilds a space's keyring from verified
+records alone, so P1b-08 can be implemented without guessing. The human answered P1b-08's open
+questions K1–K4 on 2026-12-16 by accepting the recommendations written in that ticket.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS (esp. #12, #13, #14, #27)
+- P1b-08's Open questions: `git show task/P1b-08-keyring:tasks/P1b-08-keyring.md`
+- `docs/crypto-spec.md` § Records, § Integrity against a withholding server, § Keyring and epochs,
+  § Encodings
+- `docs/spaces.md` § Spaces, § History visibility
+- `docs/architecture.md` glossary (epoch)
+- `docs/client-verification.md` § Record pipeline and the warning table
+- `docs/sync-protocol.md` § Push (LWW tie-break)
+
+## Requirements
+
+Write these decisions into the spec (concise normative text, no code):
+
+1. **K1 Genesis (option A).** Genesis is the single `epoch` record with `epoch = 0`, plus a
+   `membership add` (role `admin`) of its own author under `EK_0`, from the same device. That author
+   is the first admin. Two different `epoch = 0` records in a space are equivocation: the space is
+   invalid. No new signed object.
+2. **K2 Replay order.** Replay by `epoch`, using signed fields only. A change that starts `e+1` is
+   valid only if its author is an admin in the state at `e`.
+   - (a) Two different `epoch` records for the same `e+1`: the one with the lowest
+     `author_device_id` (bytewise) wins, the same tie-break as LWW. The loser's membership records
+     are ignored. Records written under the losing `EK` are not accepted by readers (they never
+     reach a derived table and do not stall sync, INVARIANT #27); the losing author's client, on
+     seeing it lost, re-writes each such record of its own as a new version under the winning
+     epoch's `EK`. **This sub-point is the orchestrator's default; the human confirms it when
+     approving the merge.** Check that it is consistent with § Integrity (version chain, stubs,
+     `dev_seq`) and say so in the Log; if it is not, write the conflict under Open questions.
+   - (b) One epoch transition may carry several membership records: all under `EK_{e+1}`, from the
+     same device as the `epoch` record, applied together against the state at `e`.
+   - (c) A membership record is tied to the epoch it starts by: same `epoch`, same author device,
+     decrypts under that `epoch` record's `EK`. Otherwise it is ignored, with a warning (add a code
+     to the client-verification table if none fits).
+3. **K3 Epoch triggers (option A).** Every `add` and `remove` starts a new epoch. The joiner gets
+   `EK_{e+1}` from the `epoch` record (under `K_pub`); an `all` joiner gets older keys through a
+   `key_share` under `EK_{e+1}`. A `role` change starts no epoch and is encrypted under the current
+   `EK`. Fix the `architecture.md` glossary so it no longer contradicts this (revocation, from-join
+   invite and rotation remain triggers too).
+4. **K4 Admin rules.** Admins may remove or demote anyone, admins included. Removing or demoting the
+   last admin is invalid. A member may write `remove` for themselves only (leave); it starts the
+   next epoch like any remove and is sealed to the rest, so a leaver cannot read later records.
+5. **Payload assumption (accepted).** Keyring payloads use a `kind` discriminator
+   (`membership` | `epoch` | `key_share`); binary fields (`enc`, `ct`) are base64url without
+   padding; `role` ∈ `admin` | `member`.
+6. Keep `spaces.md` consistent with the above. Do not change any byte encoding, label or AAD.
+
+## Acceptance criteria
+
+- [ ] § Keyring and epochs states K1–K4 and the payload assumption normatively
+- [ ] `architecture.md`, `spaces.md` and `client-verification.md` agree with it
+- [ ] No byte encoding, label, AAD or test vector changed
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-27-keyring-rules-spec.md` passes
+
+## Open questions
+
+## Log
+
+### 2026-12-16 — Claude Opus 5.5 — Planner
+
+Created from P1b-08's K1–K4 after the human accepted the recommendations. P1b-08 depends on this.
