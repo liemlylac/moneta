@@ -1,4 +1,4 @@
-import { argon2id } from '@noble/hashes/argon2.js';
+import { argon2idAsync } from '@noble/hashes/argon2.js';
 import { concatBytes, randomBytes } from '@noble/hashes/utils.js';
 import { AeadError, NONCE_LENGTH, open, seal } from './aead.js';
 import { lp, text } from './encoding.js';
@@ -34,13 +34,15 @@ function checkLength(bytes: Uint8Array, length: number, name: string): void {
   if (bytes.length !== length) throw new EscrowError(`${name} must be ${String(length)} bytes`);
 }
 
-function checkEscrowPasswordLength(password: string): void {
-  if (Array.from(password.normalize('NFKC')).length < ESCROW_PASSWORD_MIN_LENGTH)
+function checkEscrowPasswordShape(password: string): void {
+  const normalized = password.normalize('NFKC');
+  if (Array.from(normalized).length < ESCROW_PASSWORD_MIN_LENGTH)
     throw new EscrowError('escrow password needs at least 8 characters');
+  if (/^\p{Nd}+$/u.test(normalized)) throw new EscrowError('escrow password cannot be digits only');
 }
 
 export function checkEscrowPassword(password: string, loginPassword: string): void {
-  checkEscrowPasswordLength(password);
+  checkEscrowPasswordShape(password);
   if (password.normalize('NFKC') === loginPassword.normalize('NFKC'))
     throw new EscrowError('escrow password must differ from the login password');
 }
@@ -53,10 +55,13 @@ export function generateEscrowSalt(): Uint8Array {
   return randomBytes(ESCROW_SALT_LENGTH);
 }
 
-export function stretchEscrowPassword(password: string, saltE: Uint8Array): Uint8Array {
+export async function stretchEscrowPassword(
+  password: string,
+  saltE: Uint8Array,
+): Promise<Uint8Array> {
   if (password === '') throw new EscrowError('escrow password is empty');
   checkLength(saltE, ESCROW_SALT_LENGTH, 'salt_e');
-  return argon2id(text(password.normalize('NFKC')), saltE, ESCROW_ARGON2ID);
+  return argon2idAsync(text(password.normalize('NFKC')), saltE, ESCROW_ARGON2ID);
 }
 
 export function deriveEscrowKey(stretched: Uint8Array, pepper: Uint8Array): Uint8Array {
@@ -98,32 +103,36 @@ export function escrowRecordKey({ userId, serverName }: UserRef): string {
 }
 
 // Also the password change: a fresh pepper and salt_e every time (crypto-spec § Escrow).
-export function createEscrow(password: string, entropy: Uint8Array, owner: UserRef): Escrow {
-  checkEscrowPasswordLength(password);
+export async function createEscrow(
+  password: string,
+  entropy: Uint8Array,
+  owner: UserRef,
+): Promise<Escrow> {
+  checkEscrowPasswordShape(password);
   const pepper = generatePepper();
   const saltE = generateEscrowSalt();
-  const escrowKey = deriveEscrowKey(stretchEscrowPassword(password, saltE), pepper);
+  const escrowKey = deriveEscrowKey(await stretchEscrowPassword(password, saltE), pepper);
   const escrowBlob = sealEscrow(escrowKey, entropy, owner);
   return { pepper, record: { v: ESCROW_RECORD_VERSION, saltE, escrowBlob } };
 }
 
-export function restoreEscrow(
+export async function restoreEscrow(
   password: string,
   pepper: Uint8Array,
   record: EscrowRecord,
   owner: UserRef,
-): Uint8Array {
+): Promise<Uint8Array> {
   if (record.v !== ESCROW_RECORD_VERSION) throw new EscrowError('unknown escrow record version');
-  const escrowKey = deriveEscrowKey(stretchEscrowPassword(password, record.saltE), pepper);
+  const escrowKey = deriveEscrowKey(await stretchEscrowPassword(password, record.saltE), pepper);
   return openEscrow(escrowKey, record.escrowBlob, owner);
 }
 
-export function changeEscrowPassword(
+export async function changeEscrowPassword(
   oldPassword: string,
   newPassword: string,
   current: Escrow,
   owner: UserRef,
-): Escrow {
-  const entropy = restoreEscrow(oldPassword, current.pepper, current.record, owner);
+): Promise<Escrow> {
+  const entropy = await restoreEscrow(oldPassword, current.pepper, current.record, owner);
   return createEscrow(newPassword, entropy, owner);
 }
