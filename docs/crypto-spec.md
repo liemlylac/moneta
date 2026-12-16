@@ -272,8 +272,9 @@ nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext. A st
    reader lacks marks the space **incomplete**: the client re-pulls; if it is still missing after a
    full resync, it shows "the server is withholding data" and treats balances as unconfirmed
    ([client-verification W5](client-verification.md#warning-catalogue)).
-5. **Writers**: never write under an epoch older than the newest one seen, and never write while a
-   held record references a `keyringHead` the client lacks.
+5. **Writers**: never write under an epoch older than the newest valid one (for concurrent `epoch`
+   records, the winner's, [below](#concurrent-transitions)), and never write while a held record
+   references a `keyringHead` the client lacks.
 6. **Checkpoints** close the tail gap (the newest writes, which no later record references yet): a
    client writes a small `checkpoint` record (`seen` + `keyringHead` only) right after applying a
    keyring change and at most once a day per space it opened. A device keeps one `checkpoint`
@@ -417,6 +418,8 @@ signed fields only (never `seq`). Starting from genesis:
   leaves the space without an admin is invalid.
 - A member who is not an admin may write only a `remove` of themselves (leave). It starts the next
   epoch like any remove, and the new keys are sealed to the remaining members only.
+- A `key_share` is valid only from a device of an admin in the state at its epoch; otherwise it is
+  ignored ([client-verification W10](client-verification.md#warning-catalogue)).
 
 #### Concurrent transitions
 
@@ -428,8 +431,11 @@ Two different valid `epoch` records for the same `e+1`: the one with the lowest 
   counts for integrity accounting (`dev_seq`, `prev_hash`, version chain) but never reaches a derived
   table and never stalls sync (INVARIANT #27).
 - The losing author's client, on seeing it lost, re-writes each superseded record of its own as a
-  new `version` under the winning `EK_{e+1}`. The superseded version is left as a stub, like any
+  new `version` under the newest valid epoch (writer rule 5), with the key class (`EK` or `HK`)
+  [D18](spaces.md#history-visibility) requires. The superseded version is left as a stub, like any
   replaced version.
+- Residual risk: a superseded record was readable by every recipient the losing `epoch` record
+  sealed to, possibly including a member the winner removed. A re-write does not retract that.
 
 ### Other keyring rules
 

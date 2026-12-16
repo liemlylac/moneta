@@ -48,8 +48,9 @@ sync.
 
 1. **Shape.** Envelope fields parse (Zod); sizes within limits. Fail → `invalid` (`malformed`).
 2. **Author.** `author_device_id` has a certificate chaining to a UMK the client holds for a member
-   of the space at that `epoch`. Unknown certificate → fetch it once, then `invalid`
-   (`unknown_device`). A revoked device's record is valid only at or below the revocation's `dev_seq`
+   of the space at that `epoch` (for a record of a transition into `e+1`, in the state at `e`; a
+   genesis record is checked by [crypto-spec § Genesis](crypto-spec.md#genesis) instead). Unknown
+   certificate → fetch it once, then `invalid` (`unknown_device`). A revoked device's record is valid only at or below the revocation's `dev_seq`
    cutoff for that space ([crypto-spec § Device revocation](crypto-spec.md#device-revocation));
    above it → `invalid` (`revoked_device`).
 3. **Signature** over `lp("moneta:record:v2", AAD, nonce, SHA-256(ct))`. Fail → `invalid`
@@ -138,5 +139,7 @@ that can, per request:
 | Reorder `seq`                              | same derived state          |
 | Return the same `dev_seq` twice, differing | W9                          |
 | Change the server key                      | W7                          |
+| `membership` not from its `epoch`'s device | W14                         |
+| Serve a non-admin's `add` or `key_share`   | W10, state unchanged        |
 
 Each attack is a CI test (ROADMAP Phase 5′) and stays green from then on.
