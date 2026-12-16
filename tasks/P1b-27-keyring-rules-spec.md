@@ -2,7 +2,7 @@
 id: P1b-27
 title: Keyring rules in the spec: genesis, replay order, epoch triggers, admin rules
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -24,8 +24,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 250
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-27-keyring-rules-spec
 attempts: 0
 ---
 
