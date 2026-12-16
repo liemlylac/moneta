@@ -77,7 +77,8 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
 
 - `record_id` is a client-generated **UUIDv7**; with the space id it is the key, so push is
   idempotent. Retrying an identical record (same `nonce`) returns its existing `seq` and writes
-  nothing. A new version of a record replaces the stored row and gets a new `seq`.
+  nothing. A new version of a record replaces the stored row and gets a new `seq`. A different
+  record under a stored `(record_id, version)` (row or stub) is refused.
 - The server checks: the caller's device is valid and not revoked (DPoP), the user is a member of the
   space with write rights, and — as defence in depth only — the record signature against the device
   key. Clients remain the real verifier and give these checks no weight.
@@ -88,8 +89,14 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
 - Push of a record whose `epoch` is not the space's current epoch is rejected, except for a
   transition into the current or the next epoch, pushed in one batch with its `epoch` record. The
   server accepts every such transition, a second one for the same epoch included, and never picks
-  between them: clients do ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)).
-  The current epoch is the highest among accepted `epoch` records.
+  between them: clients do, by lowest `seq`
+  ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)). The current
+  epoch is the highest among accepted `epoch` records; the `space_members` index follows, for each
+  epoch, the `sealed` list of the first accepted one, the one honest clients apply.
+- An admin client whose writes are refused because the server's current epoch is one it has not
+  applied (it holds no valid, complete transition into it) writes a rotation transition into that
+  epoch; under lowest-`seq` order the first valid one wins. Other members' clients show W5 until
+  then.
 
 ## Conflicts
 

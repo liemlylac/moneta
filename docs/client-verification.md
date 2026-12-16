@@ -63,10 +63,12 @@ sync.
    attack). Same `(author_device_id, dev_seq)` with a different hash, or a `prev_hash` that is not the
    `record_hash` of that device's held `dev_seq − 1` → `invalid` (`equivocation`),
    which also flags the author device.
-5. **Decrypt** with `EK_epoch`, then `HK_epoch`. Under the keys of a transition the client did not
-   apply, or a role change that lost ([crypto-spec § Keyring](crypto-spec.md#keyring-and-epochs)) →
-   `superseded`. No key for that epoch yet → `pending_key`, retried when a key arrives. `EK` fails
-   and the reader holds no `HK` for that epoch → `hidden` (from-join, expected). Both held and both fail → `invalid` (`bad_ciphertext`).
+5. **Decrypt** with `EK_epoch`, then `HK_epoch`. At an epoch where the client holds a transition it
+   did not apply, a record no applied key opens, or a role change no applied transition covers →
+   `superseded` ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)),
+   checked before `hidden`. No key for that epoch yet → `pending_key`, retried when a key arrives.
+   `EK` fails and the reader holds no `HK` for that epoch → `hidden` (from-join, expected). Both held
+   and both fail → `invalid` (`bad_ciphertext`).
 6. **Payload.** Inner JSON parses against its schema (decrypted data is still untrusted);
    `seen` / `keyringHead` update the space accounting. Fail → `invalid` (`bad_payload`).
 7. **Apply** to the derived tables. Only `verified` records get here.
@@ -79,7 +81,7 @@ failure leaves the verified row in place.
 | `verified`    | Steps 1–6 passed                             | yes               | normally                               |
 | `pending_key` | Signed and valid, epoch key not received yet | no                | "waiting for keys" placeholder (chat)  |
 | `hidden`      | Valid, under `HK`, reader is from-join       | no                | hidden, or "hidden from me" (setting)  |
-| `superseded`  | Valid, lost a keyring conflict               | no                | not shown; its author re-writes it     |
+| `superseded`  | Valid, lost a keyring conflict               | no                | not shown; author re-writes it (W18)   |
 | `invalid`     | Failed a check; reason kept                  | no                | counted in W3; details in a debug view |
 
 `pending_key` older than 7 days in a space where the client holds a later epoch becomes a W6
@@ -103,15 +105,16 @@ contact until resolved; **badge** marks one item; **silent** is logged (ids only
 | W6  | Records stay `pending_key` though later epochs are held                                  | badge per item, banner     | "Some items could not be decrypted"; offer to request keys from another member                          |
 | W7  | Server key or discovery data changed for a known `server_name`                           | blocking                   | Shown before login; continue only after the user confirms                                               |
 | W8  | A new device appeared on the user's own account                                          | banner on every own device | "New device: Pixel 9 (TEE), 10:42"; one tap to revoke it as _compromised_                               |
-| W9  | A member wrote two different records with the same `(device, dev_seq)` (equivocation)    | banner                     | "Bob's device sent conflicting data"; that device's later records are shown with a badge                |
+| W9  | A device wrote two records with one `dev_seq`, or two transitions for one epoch          | banner                     | "Bob's device sent conflicting data"; that device's later records are shown with a badge                |
 | W10 | A keyring record or transition breaks a crypto-spec § Keyring rule (author, all-or-none) | silent + W3 count          | Ignored; counted as invalid                                                                             |
 | W11 | Contact or member is pinned but not verified                                             | badge                      | Grey shield next to the name; verified contacts get a check. Never blocks.                              |
 | W12 | A push the server rejected, or a push that never gets a `seq`                            | badge on the item          | "Not sent"; retry or discard. The record stays local                                                    |
 | W13 | A chat message's `sentAt` differs from the server's receive time by more than 10 minutes | badge                      | Clock icon on the message; its time is the author's claim                                               |
 | W14 | A `membership` record outside a transition that is not a valid role change or leave      | silent + W3 count          | Ignored; counted as invalid                                                                             |
 | W15 | An `epoch = 0` record other than the pinned genesis                                      | banner                     | "Someone tried to re-create this space"; the record is ignored, the space carries on                    |
-| W16 | A competing transition for an applied epoch, or one built on another parent              | banner                     | "Membership of this space forked"; the client keeps its branch; names both authors to ask an admin      |
+| W16 | A lower-`seq` competitor of an applied transition, or a held unapplied parent named      | banner                     | "Membership of this space forked"; the client keeps its branch; names both authors to ask an admin      |
 | W17 | An admitting transition's `member_list` differs from the replayed state                  | banner                     | "A new member was shown a wrong member list"; names the inviter; the transition is ignored              |
+| W18 | An own superseded record waits for an epoch it may be re-written under                   | badge on the item          | "Could not re-send"; re-sent once an epoch qualifies                                                    |
 
 Rules for the UI:
 
@@ -146,7 +149,8 @@ that can, per request:
 | `membership` not from its `epoch`'s device | W14                         |
 | Serve a non-admin's `add` or `key_share`   | W10, state unchanged        |
 | Withhold one record of a transition        | transition pending, then W5 |
-| Serve a competitor after one was applied   | W16, state unchanged        |
+| Serve a lower-`seq` competitor late        | W16, state unchanged        |
+| Pick the winner by assigning `seq`         | accepted; W16 where seen    |
 | Serve a second `epoch = 0` record          | W15, state unchanged        |
 
 Each attack is a CI test (ROADMAP Phase 5′) and stays green from then on.

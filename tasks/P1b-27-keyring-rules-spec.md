@@ -2,7 +2,7 @@
 id: P1b-27
 title: Keyring rules in the spec: genesis, replay order, epoch triggers, admin rules
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -87,28 +87,43 @@ Write these decisions into the spec (concise normative text, no code):
 ## Acceptance criteria
 
 - [x] § Keyring and epochs states K1–K4 and the payload assumption normatively, as amended by the
-      human decisions D1–D6, Q3, Q4, items 9–10 and Q6 (Log, 2026-12-16)
+      human decisions D1–D6, Q3, Q4, items 9–10, Q6 and H1–H5 (Log, 2026-12-16)
 - [x] Item 11 written as the most conservative rule, marked for the human to confirm at merge
 - [x] `architecture.md`, `spaces.md`, `client-verification.md` and `sync-protocol.md` agree with it
-- [x] No byte encoding, label, AAD or test vector changed
+- [x] No byte encoding, KDF label, AAD field or test vector file changed (H2 changes the inner
+      `keyringHead` JSON shape in the spec only; code follow-up below)
 - [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-27-keyring-rules-spec.md` passes
 
 ## Open questions
 
-D1–D6, Q3, Q4, items 9–10 and Q6 are resolved (human decisions) and written into the spec. Item 11
-has the orchestrator's default (Log). Still open, for the human at merge; neither blocks P1b-08:
+All earlier questions are resolved (D1–D6, Q3, Q4, items 9–11, Q6, H1–H5). Still open:
 
-1. **Fork among honest clients.** D1 (b) makes an applied transition final. Two admins changing
-   membership at once can then leave a client that applied the loser first on its own branch (W16),
-   and Q3's re-write never runs for it. Options: (a) as written, W16 needs a manual fix (a
-   follow-up defines one, e.g. the banner lets the user adopt the other branch and the client
-   re-writes per Q3); (b) a transition stays tentative until a successor names it (Q3 then always
-   applies, but a removed admin can undo its removal until the next transition).
-2. **Parent by `record_hash`.** The decision names the parent by `record_hash`; `keyringHead` is
-   `{ recordId, version }` (implemented, P1b tests), so the spec keeps that form. A server could
-   serve two different `epoch` records under one `record_id` (different devices). Options: (a) a
-   follow-up treats two keyring records with one `(record_id, version)` as a fork (W16); (b) add a
-   hash to `keyringHead` (an encoding change, before the Phase 1b vector freeze).
+1. **H2 code follow-up (new ticket, before P1b-08 and before the P1b-20 vector freeze).** The spec
+   now has `keyringHead = { recordId, version, hash }`. Change `packages/crypto/src/v2/records.ts`
+   (`KeyringHead`, inner parse: `hasExactKeys(keyringHead, ['recordId', 'version', 'hash'])`, `hash`
+   base64url of 32 bytes), `packages/crypto/src/v2/integrity.ts` (rule 4 `missingKeyringHeads`: a
+   head is held only by the record with that `record_hash`, not "that version or newer"), and the
+   tests that build heads: `packages/crypto/test/v2/records.test.ts`, `integrity.test.ts`,
+   `e2e/signed-records.test.ts`, `e2e/device-chain.test.ts` (editing existing tests needs the
+   human's allowance). No vector file changes here: `vectors-v2.json` does not exist yet and
+   `vectors.json` (v1) has no `keyringHead`. Same ticket or P1b-08: Zod schemas with exact keys for
+   `member_list` and `kind`; P1b-20: a keyring fixture in `vectors-v2.json`; Phase 2b: `spec/`
+   entries (INVARIANT #24).
+2. **H2's server refusal vs. LWW ties and writer rule 8.** Two devices editing one record at once
+   both write `version n`; the server now refuses the second, but rule 8 retries a sealed record
+   forever and rule 3 needs its `dev_seq` present, so that device's chain gets a hole (W5 for
+   everyone). Options: (a) the server stores a refused tie as a stub (accounting holds) and the
+   writer re-writes as `n+1`; (b) refuse only when the stored record is version 1 by another
+   device. Needed before the server push endpoint, not before P1b-08.
+3. **Server index after an invalid first transition.** `space_members` follows the first accepted
+   transition per epoch, but the server cannot tell an invalid one (non-admin author, bad
+   `sealed`). The recovery rotation repairs clients, not the index, so members that the invalid
+   `sealed` list leaves out are refused at the server (W4, W12). Needs a choice (e.g. the index
+   follows the transition that a later accepted `epoch` record names as parent).
+4. **Follow-ups, not this PR:** a W16 resolution flow (the server refuses a forked branch's writes,
+   so the banner is the only remedy); what happens to an offline writer's unpushed records at a
+   stale epoch (refused after any epoch change, now more often under K3); sync-protocol § Pull's
+   JSON example lacks `version` / `dev_seq` / `prev_hash` (pre-existing).
 
 ## Log
 
@@ -194,3 +209,25 @@ forbid the re-write only to users the losing transition removed; a from-join use
 gets it under `HK` (D18); a waiting record shows a "could not re-send" badge. H4 a valid
 `key_share` clears `historyFrom` from the next epoch (covered by `seen`). H5 the client writing a
 role change also writes a rotation in the same operation.
+
+### 2026-12-16 — Claude Opus 5.5 — Executor (fix round 3)
+
+Wrote H1–H5 and the round-2 findings that need no new choice. `crypto-spec.md`: **H1** in §
+Concurrent transitions (candidates = transitions naming the applied parent, taken in `seq` order:
+invalid skipped, incomplete holds the decision, first complete valid one applied and final; higher
+`seq` superseded silently; lower `seq`, foreign parent or a `keyringHead` naming an unapplied
+`epoch` record → W16; stated as the one exception to signed fields only and INVARIANT #27, with its
+residual risk), § Replay points to it; **H2** `keyringHead = { recordId, version, hash }` in rule 4,
+matched by `record_hash`; **H3** re-write forbidden only to users the losing transition removed,
+from-join users the winner added get it under `HK`, waiting records get W18; **H4** a covered
+`key_share` clears `historyFrom` at `e+1`; **H5** a role change comes with a rotation in the same
+operation (spaces.md, glossary). Round 2: [2] one definition of the state at `e+1` (transition
+records, then covered role changes, then H4) used by `member_list`, `sealed` and replay; Complete
+needs every record `seen` covers; [4] admin recovery rotation and [5] `space_members` follows the
+first accepted transition (sync-protocol § Push), plus the H2 server refusal; [6] covered role
+changes in `(author_device_id, dev_seq)` order, last per user wins; [9] `superseded` defined in
+step 5, before `hidden`; W9 row covers two transitions from one device; [10] `member_list` equality;
+[11] fresh device via the `keyringHead` W16 rule; [12] genesis "exactly one", from-join pins its
+admitting transition; [13] "at most 6 users", last admin's leave valid but not acted on. No KDF
+label, AAD field or vector file changed. Open questions 2–3 are conflicts found while writing H2
+and [4]/[5]; 1 is the H2 code follow-up.

@@ -28,8 +28,8 @@ space = { space_id (UUIDv7), kind, home_server, parent_space_id? }
 - Roles inside a space: `admin` (manage members, keys, history setting) and `member` (read/write
   records). Membership changes are signed by an admin device. The creator is the first admin.
   Admins may remove or demote anyone, admins included, but never the last admin. Every add and
-  remove starts a new epoch; a role change takes effect at the next epoch, so a demoted admin keeps
-  its rights until then. A member may only leave: the leave starts no epoch, and the leaver can read
+  remove starts a new epoch; a role change takes effect at once, with the rotation its writer adds
+  in the same operation. A member may only leave: the leave starts no epoch, and the leaver can read
   new records until an admin's client writes the transition that removes them
   ([crypto-spec § Keyring](crypto-spec.md#keyring-and-epochs)).
 - **Who is a member** is what the client computes by replaying the signed `membership` records. The
@@ -95,7 +95,7 @@ pre-join transaction works the same: hidden version + adjustment.
 - A from-join member's client does not show hidden edits: by default they are invisible; a setting
   shows a "hidden from me" placeholder instead ([crypto-spec § Records](crypto-spec.md#records)).
 - Upgrading a member from `from-join` to `all` later = seal the older `EK`s and `HK`s to them
-  (`key_share` record).
+  (`key_share` record); from the next epoch they count as full history and receive `HK`.
 - Invariant: a from-join member never receives a key that decrypts pre-join transactions.
 
 ## Chat
