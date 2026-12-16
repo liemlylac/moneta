@@ -59,6 +59,10 @@ stubs. If rejected, set this ticket to `done` with a Log line saying so.
 - Non-blocking, for the spec owner: rule 3 rejects version n without n − 1, but rule 2/7 purge
   stubs after 90 days, so a fresh device would reject a live record whose older stub was purged.
   Implemented strictly as written (fail-safe); the spec may need a floor rule for versions.
+  Reviewer recommends a P1b-01 follow-up: apply the version chain only to versions whose
+  `(author_device_id, dev_seq)` is above the rule-7 floor. Strict until the spec decides.
+- Spec gap (follow-up, not this ticket): a checkpoint floor can claim `MAX_SAFE_INTEGER`; cap
+  floors at the checkpoint's own `seen`.
 
 ## Log
 
@@ -75,3 +79,12 @@ helpers `seenFor`, `completeFloors`, `checkpointDue`. Decisions: a `keyringHead`
 only via a full record at that version or newer (a stub does not); records nobody can open still
 count for accounting; gaps are ranges so a hostile `seen` cannot exhaust memory. Gate passed
 first run. Reviewer: check the open question and the `keyringHead` "version or newer" reading.
+
+### 2026-12-16 — Claude Opus 5.5 — Executor (review round 1)
+
+All six findings checked against crypto-spec rules 3/4/7 and client-verification; all applied:
+inflation flags every version above the first missing one ({1, MAX − 1, MAX} flags both);
+`complete` includes `inflated`; a `keyringHead` is held only via an entry with `inner`;
+`purgeFloors` filters members first and skips a malformed checkpoint (#27); `byDevice` pushes in
+place; tests add a same-dev_seq fork with valid prev_hash, higher-first inputs, head dedup. The
+branch was checked out in another worktree: this round is on `…-review` (from fce5d91).

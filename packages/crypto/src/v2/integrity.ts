@@ -61,20 +61,21 @@ function byDevice(entries: readonly HeldEntry[]): Map<string, Map<number, ChainL
   for (const { link } of entries) {
     const seqs = devices.get(link.authorDeviceId) ?? new Map<number, ChainLink[]>();
     devices.set(link.authorDeviceId, seqs);
-    seqs.set(link.devSeq, [...(seqs.get(link.devSeq) ?? []), link]);
+    const links = seqs.get(link.devSeq) ?? [];
+    seqs.set(link.devSeq, links);
+    links.push(link);
   }
   return devices;
 }
 
-// Rule 7: a gap is accepted only at or below the highest floor among valid checkpoints.
+// Rule 7: the highest floor among valid checkpoints; a malformed one is skipped (INVARIANT #27).
 export function purgeFloors(
   checkpoints: readonly CheckpointFloors[],
   isActiveMemberDevice: (deviceId: string) => boolean,
 ): Record<string, number> {
   const result: Record<string, number> = {};
   for (const { authorDeviceId, floors } of checkpoints) {
-    assertCounts(floors);
-    if (!isActiveMemberDevice(authorDeviceId)) continue;
+    if (!isActiveMemberDevice(authorDeviceId) || !Object.values(floors).every(isCount)) continue;
     for (const [deviceId, floor] of Object.entries(floors))
       result[deviceId] = Math.max(result[deviceId] ?? 0, floor);
   }
@@ -108,7 +109,7 @@ function gaps(deviceId: string, present: Set<number>, highest: number, floor: nu
   return result;
 }
 
-// Rule 3: version n > 1 is valid only if some version n − 1 of the same record is present.
+// Rule 3: every held version above the first missing one lacks a valid version n − 1.
 export function inflatedVersions(entries: readonly HeldEntry[]): VersionRef[] {
   const versions = new Map<string, Set<number>>();
   for (const { link } of entries) {
@@ -117,17 +118,19 @@ export function inflatedVersions(entries: readonly HeldEntry[]): VersionRef[] {
     versions.set(link.recordId, (versions.get(link.recordId) ?? new Set()).add(link.version));
   }
   const result: VersionRef[] = [];
-  for (const [recordId, held] of versions)
-    for (const version of held)
-      if (version > 1 && !held.has(version - 1)) result.push({ recordId, version });
+  for (const [recordId, held] of versions) {
+    let firstMissing = 1;
+    while (held.has(firstMissing)) firstMissing += 1;
+    for (const version of held) if (version > firstMissing) result.push({ recordId, version });
+  }
   return result;
 }
 
-// Rule 4: a referenced keyringHead is held when a full record of it at that version or newer is.
+// Rule 4: a keyringHead is held when an opened record of it at that version or newer is.
 export function missingKeyringHeads(entries: readonly HeldEntry[]): KeyringHead[] {
   const fullVersion = new Map<string, number>();
-  for (const { link, stub } of entries)
-    if (!stub)
+  for (const { link, inner } of entries)
+    if (inner !== undefined)
       fullVersion.set(link.recordId, Math.max(fullVersion.get(link.recordId) ?? 0, link.version));
   const missing = new Map<string, KeyringHead>();
   for (const { inner } of entries) {
@@ -156,10 +159,11 @@ export function assessSpace(entries: readonly HeldEntry[], floors: DevSeqMap = {
   );
   const equivocating = [...devices].filter(([, seqs]) => findEquivocation(seqs)).map(([id]) => id);
   const heads = missingKeyringHeads(entries);
+  const inflated = inflatedVersions(entries);
   return {
-    complete: missing.length === 0 && heads.length === 0,
+    complete: missing.length === 0 && heads.length === 0 && inflated.length === 0,
     missing,
-    inflated: inflatedVersions(entries),
+    inflated,
     equivocating,
     missingKeyringHeads: heads,
     newestEpoch: maxOf(entries.map((e) => e.link.epoch)),

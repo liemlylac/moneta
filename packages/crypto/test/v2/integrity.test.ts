@@ -108,29 +108,19 @@ describe('assessSpace — dev_seq accounting', () => {
 
   it('rejects malformed floors, seen values and mixed spaces', () => {
     expect(code(() => assessSpace(chain(DEV_A, 1), { [DEV_A]: 0 }))).toBe('malformed');
-    expect(code(() => assessSpace(chain(DEV_A, 1, () => ({ seen: { [DEV_B]: 1.5 } }))))).toBe(
-      'malformed',
-    );
+    const badSeen = chain(DEV_A, 1, () => ({ seen: { [DEV_B]: 1.5 } }));
+    expect(code(() => assessSpace(badSeen))).toBe('malformed');
     const other = chain(DEV_B, 1, () => ({ spaceId: rid(99) }));
     expect(code(() => assessSpace([...chain(DEV_A, 1), ...other]))).toBe('malformed');
-  });
-
-  it('reports the newest epoch held', () => {
-    expect(assessSpace([]).newestEpoch).toBe(0);
-    expect(assessSpace(chain(DEV_A, 3, (i) => ({ epoch: i === 2 ? 5 : 1 }))).newestEpoch).toBe(5);
   });
 });
 
 describe('assessSpace — equivocation', () => {
-  it('flags two different records at the same (device, dev_seq)', () => {
-    const forkA = chain(DEV_A, 2);
-    const forkB = chain(DEV_A, 2).slice(1);
-    const result = assessSpace([...forkA, ...forkB, ...chain(DEV_B, 1)]);
-    expect(result.equivocating).toEqual([DEV_A]);
-  });
-
-  it('ignores an identical record held twice', () => {
+  it('flags two different records at the same (device, dev_seq), even with a valid prev_hash', () => {
     const entries = chain(DEV_A, 2);
+    const fork = { ...entries[1]!, link: { ...entries[1]!.link, nonce: randomBytes(24) } };
+    const result = assessSpace([...entries, fork, ...chain(DEV_B, 1)]);
+    expect(result.equivocating).toEqual([DEV_A]);
     expect(assessSpace([...entries, entries[1]!]).equivocating).toEqual([]);
   });
 
@@ -142,19 +132,17 @@ describe('assessSpace — equivocation', () => {
   });
 
   it('checks the chain only from the oldest retained link', () => {
-    const entries = chain(DEV_A, 4).slice(2);
-    expect(assessSpace(entries, { [DEV_A]: 2 })).toMatchObject({
-      complete: true,
-      equivocating: [],
-    });
+    const result = assessSpace(chain(DEV_A, 4).slice(2), { [DEV_A]: 2 });
+    expect(result).toMatchObject({ complete: true, equivocating: [] });
   });
 });
 
 describe('inflatedVersions', () => {
-  it('rejects version n without version n − 1 (inflation)', () => {
-    const entries = chain(DEV_A, 1, () => ({ recordId: rid(7), version: 2 ** 30 }));
-    expect(inflatedVersions(entries)).toEqual([{ recordId: rid(7), version: 2 ** 30 }]);
-    expect(assessSpace(entries).inflated).toHaveLength(1);
+  it('rejects version n without version n − 1 (inflation) and marks the space incomplete', () => {
+    const ref = { recordId: rid(7), version: 2 ** 30 };
+    const entries = chain(DEV_A, 1, () => ref);
+    expect(inflatedVersions(entries)).toEqual([ref]);
+    expect(assessSpace(entries)).toMatchObject({ complete: false, inflated: [ref] });
   });
 
   it('accepts a version chain kept through stubs', () => {
@@ -162,9 +150,13 @@ describe('inflatedVersions', () => {
     expect(inflatedVersions(entries)).toEqual([]);
   });
 
-  it('rejects only the version whose predecessor is missing', () => {
-    const entries = chain(DEV_A, 3, (i) => ({ recordId: rid(7), version: [1, 3, 4][i - 1] ?? 1 }));
-    expect(inflatedVersions(entries)).toEqual([{ recordId: rid(7), version: 3 }]);
+  it('rejects every version above the first missing one (no freeze at MAX)', () => {
+    for (const top of [4, MAX_VERSION]) {
+      const versions = [1, top - 1, top];
+      const entries = chain(DEV_A, 3, (i) => ({ recordId: rid(7), version: versions[i - 1] ?? 1 }));
+      const flagged = versions.slice(1).map((version) => ({ recordId: rid(7), version }));
+      expect(inflatedVersions(entries)).toEqual(flagged);
+    }
   });
 
   it('rejects a version above 2^31 − 1', () => {
@@ -178,19 +170,17 @@ describe('missingKeyringHeads and writeAllowed', () => {
   const head = { recordId: rid(50), version: 2 };
 
   it('blocks writing when a held record references an unknown keyringHead', () => {
-    const entries = chain(DEV_A, 1, () => ({ keyringHead: head }));
+    const entries = chain(DEV_A, 2, () => ({ keyringHead: head }));
     const result = assessSpace(entries);
-    expect(result.missingKeyringHeads).toEqual([head]);
-    expect(result.complete).toBe(false);
+    expect(result).toMatchObject({ complete: false, missingKeyringHeads: [head] });
     expect(writeAllowed(result, 0)).toBe(false);
   });
 
-  it('treats a stub of the keyring record as not held', () => {
-    const entries = [
-      ...chain(DEV_B, 1, () => ({ recordId: rid(50), version: 2, stub: true })),
-      ...chain(DEV_A, 1, () => ({ keyringHead: head })),
-    ];
-    expect(missingKeyringHeads(entries)).toEqual([head]);
+  it('treats a stub or an unopened copy of the keyring record as not held', () => {
+    const [keyring] = chain(DEV_B, 1, () => ({ recordId: rid(50), version: 2 }));
+    const referrer = chain(DEV_A, 1, () => ({ keyringHead: head }));
+    for (const stub of [true, false])
+      expect(missingKeyringHeads([{ link: keyring!.link, stub }, ...referrer])).toEqual([head]);
   });
 
   it('accepts the referenced version or a newer full record', () => {
@@ -204,31 +194,32 @@ describe('missingKeyringHeads and writeAllowed', () => {
   });
 
   it('refuses to write under an epoch older than the newest seen', () => {
-    const result = assessSpace(chain(DEV_A, 2, (i) => ({ epoch: i })));
+    expect(assessSpace([]).newestEpoch).toBe(0);
+    const result = assessSpace(chain(DEV_A, 3, (i) => ({ epoch: i === 2 ? 2 : 1 })));
+    expect(result.newestEpoch).toBe(2);
     expect(writeAllowed(result, 1)).toBe(false);
     expect(writeAllowed(result, 2)).toBe(true);
   });
 });
 
 describe('purgeFloors', () => {
-  it('takes the highest floor per device among active member devices', () => {
+  it('takes the highest floor per device among active members, skipping malformed ones', () => {
     const floors = purgeFloors(
       [
-        { authorDeviceId: DEV_A, floors: { [DEV_A]: 3, [DEV_B]: 9 } },
         { authorDeviceId: DEV_B, floors: { [DEV_A]: 5 } },
+        { authorDeviceId: DEV_A, floors: { [DEV_A]: 3, [DEV_B]: 9 } },
         { authorDeviceId: rid(66), floors: { [DEV_A]: 100 } },
+        { authorDeviceId: DEV_B, floors: { [DEV_A]: -1, [DEV_B]: 50 } },
       ],
       (id) => id !== rid(66),
     );
     expect(floors).toEqual({ [DEV_A]: 5, [DEV_B]: 9 });
-    const bad = [{ authorDeviceId: DEV_A, floors: { [DEV_A]: -1 } }];
-    expect(code(() => purgeFloors(bad, () => true))).toBe('malformed');
   });
 });
 
 describe('checkpoint helpers', () => {
   it('seenFor lists the highest dev_seq of every non-revoked writer', () => {
-    const entries = [...chain(DEV_A, 3), ...chain(DEV_B, 2)];
+    const entries = [...chain(DEV_A, 3), ...chain(DEV_B, 2)].reverse();
     expect(seenFor(entries, () => false)).toEqual({ [DEV_A]: 3, [DEV_B]: 2 });
     expect(seenFor(entries, (id) => id === DEV_B)).toEqual({ [DEV_A]: 3 });
   });
@@ -239,11 +230,8 @@ describe('checkpoint helpers', () => {
       ...chain(DEV_B, 4).slice(2),
     ];
     expect(completeFloors(entries)).toEqual({ [DEV_A]: 3 });
-    expect(completeFloors(entries, { [DEV_B]: 2, [rid(66)]: 1 })).toEqual({
-      [DEV_A]: 3,
-      [DEV_B]: 4,
-      [rid(66)]: 1,
-    });
+    const known = { [DEV_B]: 2, [rid(66)]: 1 };
+    expect(completeFloors(entries, known)).toEqual({ ...known, [DEV_A]: 3, [DEV_B]: 4 });
     expect(code(() => completeFloors(entries, { [DEV_A]: 0.5 }))).toBe('malformed');
   });
 
