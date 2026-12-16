@@ -2,7 +2,7 @@
 id: P1b-11
 title: Withholding detection: dev_seq/version accounting, seen, checkpoints
 phase: 1b
-status: todo
+status: review
 size: M
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
 max_diff_lines: 500
 roadmap:
   - Withholding detection: `dev_seq` / `version` accounting, stubs, `seen`, checkpoints (if accepted)
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-11-withholding-detection
 attempts: 0
 ---
 
@@ -43,10 +43,10 @@ stubs. If rejected, set this ticket to `done` with a Log line saying so.
 
 ## Acceptance criteria
 
-- [ ] A missing `(device, dev_seq)` marks the space incomplete
-- [ ] A version n without a version n − 1 present is rejected (inflation test)
-- [ ] A record referencing an unknown `keyringHead` blocks writing
-- [ ] `scripts/ai/gate.sh tasks/P1b-11-withholding-detection.md` passes
+- [x] A missing `(device, dev_seq)` marks the space incomplete
+- [x] A version n without a version n − 1 present is rejected (inflation test)
+- [x] A record referencing an unknown `keyringHead` blocks writing
+- [x] `scripts/ai/gate.sh tasks/P1b-11-withholding-detection.md` passes
 
 ## Out of scope
 
@@ -56,10 +56,35 @@ stubs. If rejected, set this ticket to `done` with a Log line saying so.
 
 ## Open questions
 
-_None._
+- Non-blocking, for the spec owner: rule 3 rejects version n without n − 1, but rule 2/7 purge
+  stubs after 90 days, so a fresh device would reject a live record whose older stub was purged.
+  Implemented strictly as written (fail-safe); the spec may need a floor rule for versions.
+  Reviewer recommends a P1b-01 follow-up: apply the version chain only to versions whose
+  `(author_device_id, dev_seq)` is above the rule-7 floor. Strict until the spec decides.
+- Spec gap (follow-up, not this ticket): a checkpoint floor can claim `MAX_SAFE_INTEGER`; cap
+  floors at the checkpoint's own `seen`.
 
 ## Log
 
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-15 — Claude Opus 5.5 — Executor
+
+Added `src/v2/integrity.ts`: pure functions over a space's verified records and stubs —
+`assessSpace` (dev_seq gaps as ranges incl. `seen` refs, floors, equivocation, inflation,
+missing `keyringHead`, newest epoch), `writeAllowed` (rule 5), `purgeFloors`, and checkpoint
+helpers `seenFor`, `completeFloors`, `checkpointDue`. Decisions: a `keyringHead` counts as held
+only via a full record at that version or newer (a stub does not); records nobody can open still
+count for accounting; gaps are ranges so a hostile `seen` cannot exhaust memory. Gate passed
+first run. Reviewer: check the open question and the `keyringHead` "version or newer" reading.
+
+### 2026-12-16 — Claude Opus 5.5 — Executor (review round 1)
+
+All six findings checked against crypto-spec rules 3/4/7 and client-verification; all applied:
+inflation flags every version above the first missing one ({1, MAX − 1, MAX} flags both);
+`complete` includes `inflated`; a `keyringHead` is held only via an entry with `inner`;
+`purgeFloors` filters members first and skips a malformed checkpoint (#27); `byDevice` pushes in
+place; tests add a same-dev_seq fork with valid prev_hash, higher-first inputs, head dedup. The
+branch was checked out in another worktree: this round is on `…-review` (from fce5d91).
