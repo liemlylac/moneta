@@ -85,16 +85,20 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
   (W12); the client never assumes a refused write reached other members.
 - The server allocates a `seq` range for the batch atomically in the space and returns a
   `record_id → seq` map, then publishes `seq { spaceId, seq }` for the realtime socket.
-- Push of a record whose `epoch` is not the space's current epoch is rejected, except for keyring
-  records that start the next epoch.
+- Push of a record whose `epoch` is not the space's current epoch is rejected, except for a
+  transition into the current or the next epoch, pushed in one batch with its `epoch` record. The
+  server accepts every such transition, a second one for the same epoch included, and never picks
+  between them: clients do ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)).
+  The current epoch is the highest among accepted `epoch` records.
 
 ## Conflicts
 
 The server cannot decrypt, so it **cannot merge**. Last-write-wins per record, decided by the
 clients from inside the ciphertext:
 
-- Order: `(version, author_device_id)` (both in the signed envelope) — higher `version` wins; ties
-  broken by string comparison of `author_device_id`, so every device reaches the same result. The server's `updated_at` is never
+- Order: `(version, author_device_id)` (both in the signed envelope) — higher `version` wins; on a
+  tie the lower `author_device_id` wins (bytewise comparison of its canonical text), so every device
+  reaches the same result. The server's `updated_at` is never
   used.
 - A client never accepts a version lower than the highest it has seen for that record (rollback
   guard).

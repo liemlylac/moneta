@@ -2,7 +2,7 @@
 id: P1b-27
 title: Keyring rules in the spec: genesis, replay order, epoch triggers, admin rules
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -86,55 +86,29 @@ Write these decisions into the spec (concise normative text, no code):
 
 ## Acceptance criteria
 
-- [x] § Keyring and epochs states K1–K4 and the payload assumption normatively
-- [x] `architecture.md`, `spaces.md` and `client-verification.md` agree with it
+- [x] § Keyring and epochs states K1–K4 and the payload assumption normatively, as amended by the
+      human decisions D1–D6, Q3, Q4, items 9–10 and Q6 (Log, 2026-12-16)
+- [x] Item 11 written as the most conservative rule, marked for the human to confirm at merge
+- [x] `architecture.md`, `spaces.md`, `client-verification.md` and `sync-protocol.md` agree with it
 - [x] No byte encoding, label, AAD or test vector changed
 - [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-27-keyring-rules-spec.md` passes
 
 ## Open questions
 
-Blocked for the human (fix round 1, review of 68d8ef5, findings in brackets). Each is a security
-decision the executor must not take; the reviewer's recommendation is in **bold**.
+D1–D6, Q3, Q4, items 9–10 and Q6 are resolved (human decisions) and written into the spec. Item 11
+has the orchestrator's default (Log). Still open, for the human at merge; neither blocks P1b-08:
 
-1. **D1 Concurrent transitions are unbounded in time** [1, 13]. A competitor for `e+1` may appear
-   at any time, and `author_device_id` (UUIDv7) can be ground low: it supersedes a whole epoch
-   retroactively, or undoes its author's own removal. A server withholding one of the two decides
-   what a reader sees, and a from-join reader cannot tell `hidden` from `superseded`. Options:
-   (a) as written; (b) **each `epoch` record names its parent via `keyringHead`, an applied
-   transition is final locally, a later competitor raises a fork banner instead of superseding**;
-   (c) a `seq`/time window (server-asserted, against #27).
-2. **D2 A from-join joiner cannot replay** [2]: earlier `membership` records are under keys it never
-   receives. (a) **the admitting transition carries a signed `{members, roles, historyFrom}`
-   snapshot under `EK_{e+1}`**; (b) the joiner trusts the admitting `epoch` record's `sealed` list.
-3. **D3 An honest server accepts one `epoch` record per `e+1`** (`sync-protocol.md` § Push), so
-   arrival order decides and the loser's chain keeps a hole [4]. (a) **sync-protocol: the server
-   accepts every `epoch` record for the current or next epoch**; (b) first-accepted wins (the
-   server chooses).
-4. **D4 Leave** [5, was Q1]: the leaver's device generates `EK_{e+1}` and the `sealed` list, so it
-   can keep the key, seal to outsiders or wedge the space. (a) as written (honest leaver only);
-   (b) **leave = `membership remove` of self under the current `EK`, no epoch; the next admin
-   client writes the transition**. Pipeline step 2's leave case follows the choice.
-5. **D5 Role-change order** [7, was Q5]. (a) **role changes at `e` are checked against the state at
-   `e` and applied together after the transition into `e+1`; a set leaving no admin is invalid as
-   a whole**; (b) per-device `dev_seq` order.
-6. **D6 Second genesis** [15]: any member can write an `epoch = 0` record and brick the space (W15).
-   (a) as written; (b) **pin the first verified genesis `record_hash`, ignore later ones**.
-7. **Q3 Re-write after losing** [3]. Fixed: the re-write now uses the newest valid epoch and the
-   D18 key class (it contradicted writer rule 5 and dropped `HK`, breaking #14). Open: (a) only the
-   losing author re-writes, its membership change silently dropped; (b) **every author re-writes
-   its own superseded records, after the loser redoes its membership change on top of the winner**.
-8. **Q4 One device, two `epoch` records for one `e+1`** [12]. (a) **lower `dev_seq` wins, device
-   flagged (W9)**; (b) both ignored; (c) lowest `record_id`.
-9. **Readers never check the `sealed` list** [6, was Q2]. (a) **an `epoch` record is valid only if
-   its recipients are exactly the members of the resulting state**; (b) no check. Depends on D2/D4.
-10. **Keyring records mutable** [8]: the version chain allows re-versioning or deleting a
-    `membership` / `epoch` record. (a) written once, a higher version or delete is invalid;
-    (b) allowed under rules to define. No reviewer recommendation.
-11. **Transition contents** [10]: which actions one transition may carry, whether a missing `e`
-    leaves `e+1` pending, and whether one invalid `membership` record invalidates the whole
-    transition. No reviewer recommendation.
-12. **Q6** `sync-protocol.md` § Conflicts does not say which side of the tie-break wins; follow-up
-    ticket (outside `allowed_paths`).
+1. **Fork among honest clients.** D1 (b) makes an applied transition final. Two admins changing
+   membership at once can then leave a client that applied the loser first on its own branch (W16),
+   and Q3's re-write never runs for it. Options: (a) as written, W16 needs a manual fix (a
+   follow-up defines one, e.g. the banner lets the user adopt the other branch and the client
+   re-writes per Q3); (b) a transition stays tentative until a successor names it (Q3 then always
+   applies, but a removed admin can undo its removal until the next transition).
+2. **Parent by `record_hash`.** The decision names the parent by `record_hash`; `keyringHead` is
+   `{ recordId, version }` (implemented, P1b tests), so the spec keeps that form. A server could
+   serve two different `epoch` records under one `record_id` (different devices). Options: (a) a
+   follow-up treats two keyring records with one `(record_id, version)` as a fork (W16); (b) add a
+   hash to `keyringHead` (an encoding change, before the Phase 1b vector freeze).
 
 ## Log
 
@@ -178,3 +152,31 @@ written once), Q6 (define the LWW direction). `docs/sync-protocol.md` added to `
 `allow_protected` for D3 and Q6; `max_diff_lines` raised to 450. Item 11 (transition contents) has
 no recommendation: the executor writes the most conservative rule and marks it as the
 orchestrator's default for the human to confirm at merge.
+
+### 2026-12-16 — Claude Opus 5.5 — Executor (fix round 2)
+
+Wrote the human decisions into the spec. `crypto-spec.md` § Keyring: transitions carry `add` /
+`remove` records, a `member_list` when they add (D2), the `epoch` record last with `keyringHead` =
+parent (D1); new subsections Roles and leaving (D4, D5) and a rewritten Concurrent transitions (D1
+local finality + lowest `author_device_id` only before applying either, Q3, Q4); genesis pinned by
+`record_hash` (D6); `sealed` recipients = members of the result (item 9); keyring records written
+once (item 10); writer rule 5 and the `keyringHead` rule 4 adjusted. `sync-protocol.md`: the server
+accepts every transition into the current or next epoch (D3); LWW tie: lower `author_device_id`
+wins (Q6). `client-verification.md`: step 2 (transition, from-join, leave), step 5, W10, W14, W15
+(banner, space carries on), new W16 (fork) and W17 (`member_list` mismatch), three hostile-server
+rows. `spaces.md` roles, leave and from-join step 3; `architecture.md` glossary back to its own
+width. No encoding, label, AAD or vector changed.
+
+**Item 11, orchestrator's default (human confirms at merge):** a transition is all or nothing (one
+invalid record ignores all of it, W10); it is applied only when complete (every `dev_seq` of its
+device up to the `epoch` record) and after its parent, else it and everything later stays pending;
+it carries only `add` / `remove` records (each user once, never removing its own author), a
+`member_list` if it adds, and one `epoch` record, last, in one batch with consecutive `dev_seq`.
+
+Rules derived to make the decisions fit together, to confirm with item 11: a writer applies its own
+transition only when it pulls it back (else Q3's "loser redoes" could never happen); role changes
+at `e` join the state at `e+1` only if the `e+1` `epoch` record's `seen` covers them, else they are
+superseded and re-written (deterministic, no late flip under D1); a leave changes nothing until an
+admin's transition removes the leaver; a Q3 re-write never goes under an epoch sealed to a user the
+superseded record's epoch excluded (the reason for "after the loser redoes"). Open questions 1–2
+remain, non-blocking. Reviewer: check the derived rules and W16/W17 severities.
