@@ -2,7 +2,7 @@
 id: P1b-14
 title: Recovery-key escrow: PIN + pepper wrapping
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -92,3 +92,12 @@ Open questions are for the human, not blocking; each needs a spec line before P1
 3. Fixed: stretch/create/restore/change are async via `argon2idAsync`; KAT bytes unchanged.
 4. Fixed: a 15-byte plaintext sealed under the real key and AAD is rejected by `openEscrow`.
 5. Not done (orchestrator). Follow-up: optional `loginPassword` on `createEscrow` for the reuse check.
+
+- 2026-12-16 — Review (claude-opus-5-5, same vendor; no different-vendor reviewer was available,
+  the human accepted this): round 1 at fb9084e CHANGES REQUESTED (AAD layout unpinned, digit-only
+  password accepted, Argon2id should be async). Round 2 at ee0ce6f APPROVE; bytes re-derived
+  independently (hkdfSync + hand-built AAD; KAT re-checked with `argon2Sync` on Node 24.18); 17 of
+  18 mutations caught. Follow-up nits: add `'①'.repeat(8)` so NFKC before the digit check is
+  tested; `'1234 5678'` and whitespace-only passwords pass (open question 4). The five open
+  questions stay with the human and must be settled before P1b-20 freezes vectors.
+- 2026-12-16: Merged into `develop` with the human's approval.

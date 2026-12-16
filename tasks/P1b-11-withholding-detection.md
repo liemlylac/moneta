@@ -2,7 +2,7 @@
 id: P1b-11
 title: Withholding detection: dev_seq/version accounting, seen, checkpoints
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -88,3 +88,12 @@ inflation flags every version above the first missing one ({1, MAX − 1, MAX} f
 `purgeFloors` filters members first and skips a malformed checkpoint (#27); `byDevice` pushes in
 place; tests add a same-dev_seq fork with valid prev_hash, higher-first inputs, head dedup. The
 branch was checked out in another worktree: this round is on `…-review` (from fce5d91).
+
+- 2026-12-16 — Review (Claude Opus 5.5, same vendor; no different-vendor reviewer was available,
+  the human accepted this): round 1 at fce5d91 CHANGES REQUESTED (blocker: inflation check not
+  transitive, {1, MAX − 1, MAX} left MAX accepted; plus `complete`, opened `keyringHead`,
+  `purgeFloors` stall, fork test). Round 2 at a68112e APPROVE; 19 mutants, every fixed line killed.
+  Follow-up nits: test the `Math.max` for highest `seen` (:154) and in `fullVersion` (:134); a
+  `keyringHead` held only via an inflated opened copy still passes `writeAllowed` (write gating
+  should also check `complete`). Open questions stay with a P1b-01 spec follow-up.
+- 2026-12-16: Merged into `develop` with the human's approval.
