@@ -2,7 +2,7 @@
 id: P1b-29
 title: Keyring spec: detectable stubs, stub-aware transitions, neutral warnings
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -93,13 +93,13 @@ Log as decided by that rule, not by the autonomous protocol).
 
 ## Acceptance criteria
 
-- [ ] S-1, S-2, S-3 and findings 3–7 written normatively, consistent across all five docs
-- [ ] The Log walks: server hides a new record by serving only a stub; server flips LWW with a stub;
+- [x] S-1, S-2, S-3 and findings 3–7 written normatively, consistent across all five docs
+- [x] The Log walks: server hides a new record by serving only a stub; server flips LWW with a stub;
       server stubs one record of an honest transition; member never redoes a refused edit; honest
       joiner race with an offline inviter — each ends in a named warning derived from client data,
       with the right party named
-- [ ] No byte encoding, label, AAD, payload field or test vector changed
-- [ ] `GATE_BASE=task/P1b-28-keyring-spec-round4 scripts/ai/gate.sh tasks/P1b-29-keyring-spec-stub-detection.md`
+- [x] No byte encoding, label, AAD, payload field or test vector changed
+- [x] `GATE_BASE=task/P1b-28-keyring-spec-round4 scripts/ai/gate.sh tasks/P1b-29-keyring-spec-stub-detection.md`
       passes
 
 ## Out of scope
@@ -117,3 +117,50 @@ Split from P1b-28 after its round-2 review (CHANGES REQUESTED at af76fbb, diff 4
 round). The human asked not to be asked again and set the standing rule above; S-1 (option A) and
 S-3 (banner when the other branch removes someone) follow from it directly, S-2 and findings 3–8 are
 executor work as the reviewer suggested.
+
+### 2026-12-18 — Claude Opus 5.5 — Executor
+
+S-1, S-2, S-3 written as decided by the standing rule. Per requirement:
+
+1. S-1: crypto-spec rule 3 (stub on top or LWW top, no later version from its device → W5 naming
+   it; version-1 exemption removed), rule 8 (every refused record gets a next version), keyring
+   bullet (**withdrawal**: signed `version` 2 deletion; not a transition, no W14; a transition with
+   one is never a candidate); sync-protocol § Push.
+2. S-2: § Epoch transitions "Complete" (stub in range → pending, then W5), "All or nothing" (only
+   complete, all-rows transitions are invalid); W16/W20 bullets (skipped or superseded only;
+   naming a pending `epoch` record waits); writer rule 5; hostile rows.
+3. S-3: W20 bullet and row (blocks writes while the named `sealed` lacks a user of the applied
+   state). 4: new W21 (joiner), W19 names the verified role. 5: W5 row. 6: crypto-spec and
+   sync-protocol (×2). 7: rule 2 and pipeline step 2. 8: wrapped. 9: QUESTIONS.md. 10: nothing
+   encoded changed (spaces.md needed no change).
+
+Walks (A, B admins; C member; J joiner):
+
+- **Stub-only new record.** B's r v1 accepted, C served a stub: highest version, no later from B's
+  device → W5 "withholding, or B's device has not re-sent it". Told "refused", B redoes v2: same.
+- **LWW flip.** A's v2 wins LWW over B's v2; served A's as stub: A's stub wins LWW at v2, no later
+  from A → W5 naming A's device. Honest refusal of A's v2: A redoes v3, clears.
+- **Stub one record of A's transition removing R.** `epoch` row, `remove` stub: stub in range →
+  pending, not W10/W19; stub above C's applied epoch blocks C's writes (rule 5), as do records
+  naming the pending `epoch`; W5 after resync names A's device or the server. R gets nothing new.
+- **Member never redoes.** B's refused v3 stays on top → W5 naming B's device (also while an honest
+  redo waits under W18).
+- **Joiner race, offline inviter.** B invites J (X_b); A's X_a has a lower `seq` on the same parent →
+  J waits; no redo after resync → W21 "Your invite from B lost to A's change; B has not re-added
+  you". Names both.
+
+Readings I made myself (by the standing rule, reviewer please check):
+
+1. Writer rule 5 also blocks writing while a stub sits at an epoch above the newest applied with no
+   later version from its device: otherwise a victim served the whole removing transition as stubs
+   keeps writing under `EK_e`. Honest refusals clear it with the author's withdrawal.
+2. "Later version from its author" = from the same device; a revoked or removed author's dangling
+   stub keeps W5 (visible over silent).
+3. A withdrawal of a record of a transition the client applied → W16; a record naming a withdrawn
+   `epoch` → W5b. Honest clients never trigger either.
+4. A non-admin author is still skipped at once (W10) with stubs in range: that depends only on the
+   state at `e`, which no stub changes.
+5. "Range" = the author device's `dev_seq`s at the `epoch` record's envelope epoch below it; a
+   covered stub counts only when rule 3 marks it incomplete.
+
+Gate: pass, attempt 1.

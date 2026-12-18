@@ -94,9 +94,14 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
   ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2): it gets
   its own `seq`, given in the answer with the refusal (a retry gets the same answer), never becomes
   the row and never counts for the tip, the current epoch or `space_members`. The author retries
-  until the record is stored as a row or a stub, never re-pushes it after that, and redoes it
-  (crypto-spec rule 8): an ordinary record under the same `record_id` at the next version, under
-  the newest epoch it applied, at most once per newly applied epoch, else it holds W12.
+  until the record is stored as a row or a stub, never re-pushes it after that, and always writes
+  its next version (crypto-spec rule 8), under the newest epoch it applied: an ordinary record is
+  redone under the same `record_id` at the next version (or deleted, signed), once after the
+  refusal, then at most once per newly applied epoch, else it holds W12; each record of a refused
+  transition is withdrawn by a signed `version` 2 deletion
+  ([crypto-spec § Keyring and epochs](crypto-spec.md#keyring-and-epochs)), which the server
+  accepts as an ordinary record. Until then readers see the stub on top and show W5 naming the
+  author's device.
 - The server allocates a `seq` range for the batch atomically in the space and returns a
   `record_id → seq` map, then publishes `seq { spaceId, seq }` for the realtime socket.
 - Push of a record whose `epoch` is not the space's current epoch is rejected, except for a
@@ -114,12 +119,13 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
   `seq`
   ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)).
 - A client whose transition is refused (W12) pulls, applies by that rule, and redoes its change,
-  if its user is still an admin and the change still valid, on top of the newest epoch it applied,
-  at most once per newly applied epoch (refused again with no new epoch, it holds W12). An admin
+  if its user is still an admin and the change still valid, on top of the newest epoch it applied:
+  once after the refusal, then at most once per newly applied epoch (refused again with no new
+  epoch, it holds W12). An admin
   client that, after a full resync, still sees W4 because the tip is a transition it skipped writes
   a rotation on top of the `epoch` record it applied when that record is the tip's parent (a
-  competitor) or another record at the tip's epoch (into the tip's epoch + 1); otherwise it only pulls (W5) or holds W16, and W19 when a room admin's
-  transition causes it.
+  competitor) or another record at the tip's epoch (into the tip's epoch + 1); otherwise it only
+  pulls (W5) or holds W16, and W19 when a room admin's transition causes it.
 
 ## Conflicts
 

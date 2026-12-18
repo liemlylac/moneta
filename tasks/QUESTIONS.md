@@ -28,6 +28,22 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 
 ## Answered
 
+### P1b-28 round-2 S-1, S-2, S-3 — 2026-12-18: by the standing rule
+
+Decided by the human's standing rule of 2026-12-18 (every security fault ends in a warning the
+client derives from data it holds; visible over silent), not by the autonomous protocol. Written
+into `crypto-spec.md`, `sync-protocol.md`, `client-verification.md` and `server.md` (P1b-29).
+
+- **S-1 → A.** Every refused record gets a signed next version from its author (redo, deletion, or
+  for a keyring record a `version` 2 withdrawal); a stub on top with no later version from its
+  author shows W5 naming that device. The version-1 exemption is gone. B (accept silent hiding of
+  version-1 records) breaks the standing rule.
+- **S-2.** A stub in a transition's range keeps it pending (W5 after a full resync), never invalid;
+  W10 and W19 only for transitions held fully as rows; W20 only for a finally skipped or superseded
+  `epoch` record; a record naming a pending transition blocks writes.
+- **S-3.** W20 blocks writing when the named branch's `sealed` lacks a user the applied state
+  keeps; otherwise it stays a badge.
+
 ### P1b-28 round-1 #1 and #5 — 2026-12-18: A (stub-only), A (accept)
 
 First decided without the human (Log entry "Planner (autonomous decision)" on

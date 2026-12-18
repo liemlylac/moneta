@@ -51,7 +51,10 @@ sync.
    of the space at that `epoch`. A record of a transition into `e+1` is checked against the state at
    `e` (a from-join member's admitting transition as in crypto-spec § Epoch transitions), and
    genesis by [crypto-spec § Genesis](crypto-spec.md#genesis). A leave is an ordinary record of a
-   member at its `epoch` ([crypto-spec § Roles and leaving](crypto-spec.md#roles-and-leaving)).
+   member at its `epoch` ([crypto-spec § Roles and leaving](crypto-spec.md#roles-and-leaving)). A
+   stub with no row is checked for shape, certificate chain, signature and ordering only, not for
+   membership at its `epoch`
+   ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2).
    Unknown certificate → fetch it once, then `invalid` (`unknown_device`). A revoked device's record
    is valid only at or below the revocation's `dev_seq` cutoff for that space
    ([crypto-spec § Device revocation](crypto-spec.md#device-revocation)); above it → `invalid`
@@ -104,7 +107,7 @@ contact until resolved; **badge** marks one item; **silent** is logged (ids only
 | W2  | The server's directory omits a revocation or device change the client already holds      | blocking                   | "Your server returned outdated keys for Bob"; no key is sealed until the directory matches              |
 | W3  | One or more records in a space failed verification                                       | banner                     | "N items in this wallet could not be verified and are not shown"; the count and reasons in details      |
 | W4  | The server's member list differs from the signed membership                              | banner                     | "Your server lists someone who is not a signed member" (or the reverse); the signed list is what counts |
-| W5  | Space stays `incomplete` after a full resync, a stub on top of a record included         | banner                     | "The server is withholding data"; balances marked unconfirmed; writes still allowed except rule W5b     |
+| W5  | Space stays `incomplete` after a full resync, a stub on top of a record included         | banner                     | "The server is withholding data" (stub on top: "or Bob's device has not re-sent it"); unconfirmed       |
 | W5b | A held record references a `keyringHead` the client lacks                                | blocking on write          | The client will not write until it has the newer keyring (would leak to a revoked member)               |
 | W6  | Records stay `pending_key` though later epochs are held                                  | badge per item, banner     | "Some items could not be decrypted"; offer to request keys from another member                          |
 | W7  | Server key or discovery data changed for a known `server_name`                           | blocking                   | Shown before login; continue only after the user confirms                                               |
@@ -112,15 +115,16 @@ contact until resolved; **badge** marks one item; **silent** is logged (ids only
 | W9  | A device wrote two records with one `dev_seq`, or two transitions for one epoch          | banner                     | "Bob's device sent conflicting data"; that device's later records are shown with a badge                |
 | W10 | A keyring record or transition breaks a crypto-spec § Keyring rule (author, all-or-none) | silent + W3 count          | Ignored; counted as invalid                                                                             |
 | W11 | Contact or member is pinned but not verified                                             | badge                      | Grey shield next to the name; verified contacts get a check. Never blocks.                              |
-| W12 | A push the server rejected, or a push that never gets a `seq`                            | badge on the item          | "Not sent"; retried until stored (row or stub), then redone once per new epoch; discard deletes it      |
+| W12 | A push the server rejected, or a push that never gets a `seq`                            | badge on the item          | "Not sent"; retried until stored (row or stub), redone once, then once per new epoch; discard deletes   |
 | W13 | A chat message's `sentAt` differs from the server's receive time by more than 10 minutes | badge                      | Clock icon on the message; its time is the author's claim                                               |
 | W14 | A `membership` record outside a transition that is not a valid role change or leave      | silent + W3 count          | Ignored; counted as invalid                                                                             |
 | W15 | An `epoch = 0` record other than the pinned genesis                                      | banner                     | "Someone tried to re-create this space"; the record is ignored, the space carries on                    |
-| W16 | Lower-`seq` rival of the applied transition, `epoch` on held unapplied parent, own fork  | banner, blocking on write  | "Membership of this space forked"; the client keeps its branch, writes nothing; names both authors      |
+| W16 | Lower-`seq` rival of applied transition, `epoch` on skipped parent, own fork, withdrawal | banner, blocking on write  | "Membership of this space forked"; the client keeps its branch, writes nothing; names both authors      |
 | W17 | An admitting transition's `member_list` differs from the replayed state                  | banner                     | "A new member was shown a wrong member list"; names the inviter; the transition is ignored              |
 | W18 | An own superseded record waits for an epoch it may be re-written under                   | badge on the item          | "Could not re-send"; re-sent once an epoch qualifies                                                    |
-| W19 | W16 / held W12 over an admin's transition skipped invalid, or joiner's W5 after a rival  | banner, blocking on write  | "Alice (room admin) froze this space"; names the admin; remedy: create a new space with the others      |
-| W20 | A member's non-`epoch` record names a held `epoch` record the client did not apply       | badge on its author        | "Bob's device is on another membership branch"; its records are superseded; writes go on                |
+| W19 | W16 / held W12 over an admin's transition, held as rows, skipped invalid                 | banner, blocking on write  | "Alice (admin) froze this space": her verified role at `e`; remedy: a new space with the others         |
+| W20 | A member's non-`epoch` record names an `epoch` record the client skipped or superseded   | badge or blocking banner   | "Bob's device is on another membership branch"; blocks writes if that branch drops a member             |
+| W21 | A from-join joiner's admission superseded, no redo after a full resync                   | banner, blocking on write  | "Your invite from Bob lost to Alice's change; Bob has not re-added you"; names both                     |
 
 Rules for the UI:
 
@@ -144,7 +148,7 @@ that can, per request:
 | Swap two records' ciphertexts              | W3                          |
 | Replay an old version of a record          | dropped silently            |
 | Drop a record from the middle of a device  | W5 after resync             |
-| Hide an `epoch` / `membership remove`      | W5 / W5b, no write under it |
+| Hide or stub an `epoch` / `remove`         | W5 / W5b, no write under it |
 | Serve a key directory without a revocation | W2                          |
 | Replace a contact's UMK                    | W1b                         |
 | Add a user to `spaces/*/members` only      | W4, user receives no key    |
@@ -154,17 +158,20 @@ that can, per request:
 | Change the server key                      | W7                          |
 | `membership` not from its `epoch`'s device | W14                         |
 | Serve a non-admin's `add` or `key_share`   | W10, state unchanged        |
-| Withhold one record of a transition        | transition pending, then W5 |
+| Withhold or stub one transition record     | pending, W5; no write       |
 | Serve a lower-`seq` competitor late        | W16, state unchanged        |
 | Pick the winner by assigning `seq`         | accepted; W16 where seen    |
 | Serve a second `epoch = 0` record          | W15, state unchanged        |
 | Serve a fake genesis first to a new device | own user's chain kept       |
 | Refuse every push at the applied epoch     | W12, one redo per epoch     |
 | Stub an honest push as refused             | W12, one redo, then W5      |
-| Admin rival below a joiner's admission     | redo awaited, then W5, W19  |
+| Serve an accepted new record only as stub  | W5 naming its author device |
+| Serve the LWW winner as stub, loser as row | W5 naming its author device |
+| Record naming a pending transition         | waits, no write             |
+| Admin rival below a joiner's admission     | redo awaited, then W21      |
 | Admin `epoch` on a skipped competitor      | W16, W19 (accepted risk)    |
 | Invalid lowest-`seq` tip naming one admin  | W12 held, W19 (accepted)    |
-| Ordinary record naming an unapplied branch | superseded, W20, writes go  |
+| Record naming a skipped branch             | W20; blocks if it removes   |
 | Non-admin transition missing a `dev_seq`   | skipped at once, W10        |
 
 Each attack is a CI test (ROADMAP Phase 5′) and stays green from then on.
