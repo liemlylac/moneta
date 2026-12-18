@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Moneta E2EE demo</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div class="banner">
+      Demo — simplified keyring (one epoch, no member removal or rotation); not the Moneta protocol
+      client.
+    </div>
+    <p id="status" class="status" role="status"></p>
+    <main>
+      <section id="alice" class="panel"></section>
+      <section id="server" class="panel server"></section>
+      <section id="bob" class="panel"></section>
+    </main>
+    <section id="sas" class="panel sas"></section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

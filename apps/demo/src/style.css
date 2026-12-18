@@ -1,0 +1,83 @@
+body {
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  margin: 0;
+  background: #f6f7f9;
+  color: #1c1e21;
+}
+.banner {
+  background: #fff3cd;
+  border-bottom: 1px solid #e0c96b;
+  padding: 8px 16px;
+  font-weight: 600;
+}
+.status {
+  margin: 8px 16px;
+  min-height: 1.4em;
+}
+.status.error {
+  color: #b00020;
+}
+main {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1fr;
+  gap: 12px;
+  padding: 0 16px;
+}
+.panel {
+  background: #fff;
+  border: 1px solid #d0d4da;
+  border-radius: 6px;
+  padding: 12px;
+}
+.server {
+  background: #f0f3f8;
+}
+.sas {
+  margin: 12px 16px;
+}
+h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+button {
+  margin: 2px 4px 2px 0;
+}
+input {
+  margin: 2px 4px 2px 0;
+  width: 9em;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+}
+td,
+th {
+  border-bottom: 1px solid #d0d4da;
+  padding: 3px 4px;
+  text-align: left;
+  vertical-align: top;
+}
+code {
+  font-size: 11px;
+  word-break: break-all;
+}
+.balance {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 6px 0;
+}
+.rejected {
+  color: #b00020;
+}
+.tampered {
+  background: #ffe1e1;
+}
+.ok {
+  color: #0a7d2c;
+}
+.muted {
+  color: #6b7280;
+}
