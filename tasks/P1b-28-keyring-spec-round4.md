@@ -2,7 +2,7 @@
 id: P1b-28
 title: Keyring spec round 4: server tip rule, joiner race, role-change gaps
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -26,8 +26,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 300
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-28-keyring-spec-round4
 attempts: 0
 ---
 
