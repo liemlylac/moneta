@@ -26,6 +26,18 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **Round-3 #1 → B.** Covered role changes apply one by one (promotions, then demotions); a
   demotion that would leave no admin is skipped. A was rejected: it freezes the space for good.
 
+### P1b-29 — 2026-12-18 (Log entry "Planner (autonomous decision)" on `task/P1b-29-keyring-spec-stub-detection`)
+
+- **Finding 3 → A** (judge dissented for B). A withdrawal acts only on a keyring record the reader
+  holds as a stub; one of a record held as a row changes nothing and raises a banner naming the
+  device and the server. B (rewind an applied transition) reverses "applied stays final" and can
+  freeze every client for good.
+- **Finding 6 → A.** A stub on top whose author can no longer write (revoked, or not a member in
+  the applied state) shows a badge, not W5; floors never pass a stub on top whose author can write.
+- **Finding 7 → A.** The W20 write block clears once the named `epoch` record's author device writes
+  on the client's branch, or can no longer write. B (user acknowledges) was rejected: it lifts the
+  guard against writing to a removed user.
+
 ## Answered
 
 ### P1b-28 round-2 S-1, S-2, S-3 — 2026-12-18: by the standing rule

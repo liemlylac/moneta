@@ -164,3 +164,44 @@ Readings I made myself (by the standing rule, reviewer please check):
    covered stub counts only when rule 3 marks it incomplete.
 
 Gate: pass, attempt 1.
+
+### 2026-12-18 — Claude Opus 5.5 — Planner (autonomous decision)
+
+Round-1 review (CHANGES REQUESTED at 836c2be) named three decisions (findings 3, 6, 7). Analysts A
+and B and an independent judge ran per docs/ai-workflow.md § Autonomous decisions; the orchestrator
+checked every cited premise (crypto-spec.md:252-315, :406-417, :465-476, :526-578;
+client-verification.md:105-134; sync-protocol.md:80-97). None of the options breaks an INVARIANT
+or a vector.
+
+- **Finding 3 (withdrawal by arrival order) → A**, judge dissenting (B). A withdrawal acts only on a
+  version-1 keyring record the reader holds as a stub (clears that stub's W5; its transition is
+  never a candidate). A withdrawal of a record the reader holds as a row changes nothing (candidacy,
+  state, applied branch) and raises a new banner, no write block, naming the author device and the
+  server ("your server told <device> its change was refused but delivered it to you"). A withdrawn
+  covered role change matters only through its transition's candidacy. Why: B rewinds an applied
+  transition, reversing "applied ... stays final" (crypto-spec.md:534) and "W16 changes nothing"
+  (:544), and analyst B showed it freezes every client for good once anything was built on the
+  withdrawn branch; A keeps every split visible (new banner at row holders, W20/W5b on the others)
+  with the smaller change. The judge's convergence argument holds, but the server already picks the
+  winner by `seq` under the accepted 2026-12-16 exception (:536-538). Revisit if: a client test shows
+  an A split that ends with no warning at some honest client.
+- **Finding 6 (stub on top from a device that can no longer write) → A**, unanimous. Once the stub's
+  author device is revoked, or its user is not a member in the applied state, W5 for that stub
+  becomes a badge naming the device (back to W5 if re-added). A writer's floor never passes a stub
+  on top whose author can still write; a reader ignores a held floor that does. A client that held
+  such a stub keeps its badge after purge; a fresh client derives nothing from a purged stub (a gap
+  above the floor is W5). Rejected B: a permanent, dismissible W5 trains users to ignore the banner
+  a real withholding needs (client-verification.md:133 already limits dismissal to a session).
+  The rule-5 block for a stub above the applied epoch is unchanged. Revisit if: purge-time badge
+  divergence matters to users.
+- **Finding 7 (W20 block has no exit) → A**, judge and analyst A agreeing. The W20 block for `epoch`
+  record E clears for every record naming E once the client holds a verified record from E's author
+  device with a higher `dev_seq` whose `keyringHead` names an `epoch` record the client applied, or
+  once that device is revoked or its user is not a member in the applied state; the badge stays; W20
+  names E's author. Rejected B (user acknowledgement): it lets the user lift the only guard against
+  writing to a user the other branch removed (S-3), which they cannot judge. Residual: a block stays
+  while E's author never moves (visible; D-2 covers a malicious admin). Revisit if: the freeze is
+  hit in honest use.
+
+Findings 1, 2, 4, 5, 8 and nit 9 are executor work; they and the three decisions move to P1b-30
+(this ticket has 10 diff lines left).
