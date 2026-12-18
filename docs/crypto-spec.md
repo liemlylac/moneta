@@ -403,9 +403,11 @@ whose `keyringHead` is null, checked against an empty state that needs no admin.
 first admin. Before pinning a genesis or applying any transition, a device adopts the chain (by
 parent links) of the `epoch` record with the highest `epoch` that its own user's records (signed by
 devices chaining to its own UMK) name as `keyringHead`: it pins that chain's genesis and applies
-its transitions. If two named records are not on one chain: W16. Only with no such record does it
-pin the first genesis it verifies (a from-join member: its admitting transition). Any other
-`epoch = 0` record is ignored ([client-verification W15](client-verification.md#warning-catalogue)).
+its transitions. It opens its own user's records, before adopting any chain, by trial-decrypting
+each with the `EK` of every held `epoch` record of that record's epoch that seals to its user, and
+counts none from a device above its revocation cutoff. If two named records are not on one chain:
+W16. Only with no such record does it pin the first genesis it verifies (a from-join member: its
+admitting transition). Any other `epoch = 0` record is ignored ([client-verification W15](client-verification.md#warning-catalogue)).
 No other signed object establishes a space.
 
 ### Epoch transitions
@@ -427,11 +429,13 @@ record seals.
 
 The **state at `e+1`** is the state at `e`, then the transition's `add` / `remove` records, then the
 role changes at `e` that the `epoch` record's `seen` covers (`dev_seq` ≤ its entry for their
-device): the last one per member in `(author_device_id, dev_seq)` order (ascending, bytewise
-canonical text, as LWW), none for a non-member; net promotions, then net demotions, a demotion that
-would leave no admin being **skipped**; then a cleared `historyFrom` for each member upgraded by a
-covered `key_share` ([below](#roles-and-leaving)). The `member_list`, the `sealed` check and replay
-all use this one definition.
+device): per target, only the last one in ascending `(author_device_id, dev_seq)` order survives
+(`author_device_id` compared bytewise on canonical text, the comparison LWW uses; here the highest
+wins); a surviving change whose target is not a member after the transition's `add` / `remove`
+records is **skipped**; then net promotions, then net demotions, each in that ascending order of
+its surviving change, a demotion that would leave no admin being **skipped**; then a cleared
+`historyFrom` for each member upgraded by a covered `key_share` ([below](#roles-and-leaving)). The
+`member_list`, the `sealed` check and replay all use this one definition.
 
 - **Complete.** A reader holds a transition complete when it holds every `dev_seq` of that device up
   to the `epoch` record and every record its `seen` covers (rule 3
@@ -450,10 +454,13 @@ all use this one definition.
 - A **from-join joiner** cannot replay earlier epochs. It takes the state at `e+1` from the
   `member_list` of the transition that admits it, trusting its author (the inviter) once that author
   is `admin` in the parent `epoch` record's `sealed` (readable under `K_pub`) and in the
-  `member_list`, and checks the `sealed` list against it. Of several such transitions it applies
-  the lowest-`seq` one; a lower-`seq` one that does not seal to it raises W16. Every member that
-  replayed the state at `e` itself checks the `member_list` against its own result and flags a
-  mismatch
+  `member_list`, and checks the `sealed` list against it. Of several such transitions into one
+  epoch it applies the lowest-`seq` one. It treats an admission as **superseded**, silently, when it
+  holds a lower-`seq` competitor on the same parent whose author is `admin` in the parent's
+  `sealed`, and waits for the redo (the inviter re-adds it at a later epoch, on top of the winner);
+  only after a full resync without one does it raise W5. A competitor into its admission's epoch
+  that names a different parent raises W16. Every member that replayed the state at `e` itself
+  checks the `member_list` against its own result and flags a mismatch
   ([client-verification W17](client-verification.md#warning-catalogue)).
 
 ### Roles and leaving
@@ -465,7 +472,7 @@ all use this one definition.
   it, so the client that writes it writes, in the same operation, a rotation transition into `e+1`.
   Until a transition into `e+1` is applied it is verified, not yet effective; if that transition
   does not cover it, it is superseded and its author, if still an admin, writes it again with a new
-  rotation. A skipped demotion is never re-written; its author's device shows it with a badge.
+  rotation. A skipped role change is never re-written; its author's device shows it with a badge.
 - An **upgrade** from `from-join` to `all` is a `key_share` at `e` for a member with `historyFrom`,
   from a device of an admin in the state at `e`. When covered, it clears that member's
   `historyFrom` in the state at `e+1`; from then on bundles carry `HK` for it.
@@ -504,10 +511,12 @@ applied.
 - A candidate with a higher `seq` than the applied one is **superseded**, silently (two from one
   device also raise [client-verification W9](client-verification.md#warning-catalogue)). A
   candidate with a lower `seq`, a transition whose parent is a held `epoch` record the client did not
-  apply, or a verified record whose `keyringHead` names one, raises
+  apply (other than its admitting transition's parent, for a from-join joiner), or a verified
+  record whose `keyringHead` names one, raises
   [client-verification W16](client-verification.md#warning-catalogue) and changes nothing: the
-  client keeps its branch and stops writing. Only a misbehaving server causes these; a new or wiped
-  device stays on its own user's branch by [§ Genesis](#genesis).
+  client keeps its branch and stops writing. Only a misbehaving server, or an admin building on a
+  transition the others skipped, causes these; a new or wiped device stays on its own user's
+  branch by [§ Genesis](#genesis), and a from-join joiner's superseded admission raises none.
 - Records of a transition the client did not apply, and records under its keys, are
   **superseded**: they count for integrity accounting (`dev_seq`, `prev_hash`, version chain) but
   never reach a derived table and never stall sync (INVARIANT #27).

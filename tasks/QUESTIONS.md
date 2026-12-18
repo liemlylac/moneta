@@ -8,7 +8,37 @@ gives a recommendation; "OK" means accept it.
 
 _None._
 
+## Decided without the human
+
+Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
+came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+### P1b-27 — 2026-12-18 (Log entry "Planner (autonomous decision)" on `task/P1b-27-keyring-rules-spec`)
+
+- **OQ2 → B.** The server keeps the LWW winner as the row and stores tie losers as stubs (with
+  `seq`, returned by pull); it refuses only a version-1 squat or a same-device duplicate. A was
+  rejected: the LWW winner could end up a stub with no ciphertext.
+- **OQ3 → B + `role` in each `sealed` entry (visible to the server under `K_pub`).** The server
+  accepts a transition only from an admin of its parent; without roles nothing stops a non-admin
+  from freezing the space. Cost: the server learns who is admin.
+  Its server half (tip and acceptance rule) was replaced by the human's R4-1 below (P1b-28); the
+  `role` in `sealed` stands.
+- **Round-3 #1 → B.** Covered role changes apply one by one (promotions, then demotions); a
+  demotion that would leave no admin is skipped. A was rejected: it freezes the space for good.
+
 ## Answered
+
+### R4-1 — 2026-12-18: highest epoch
+
+Server tip = highest-epoch accepted transition, lowest `seq` among equal epochs; it accepts only a
+competitor at the tip's epoch or a transition into tip + 1, from an admin of the parent and of the
+tip; the current epoch never goes down. Written into `sync-protocol.md` § Push (P1b-28).
+
+### R4-2 — 2026-12-18: silent supersede
+
+A from-join joiner treats its admission as superseded, silently, when an admin of the parent wrote
+a lower-`seq` competitor on the same parent; it waits for the redo, W5 after a full resync, W16
+only for a different parent. Written into `crypto-spec.md` § Epoch transitions (P1b-28).
 
 ### Q13 — 2026-12-15: A
 

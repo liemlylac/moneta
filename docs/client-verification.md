@@ -68,7 +68,7 @@ sync.
    transition into `e+1` does not cover → `superseded`
    ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)), checked before
    `hidden`. A role change awaiting that transition is `verified`, not yet effective; a skipped
-   demotion ([crypto-spec § Epoch transitions](crypto-spec.md#epoch-transitions)) → `skipped`. No
+   role change ([crypto-spec § Epoch transitions](crypto-spec.md#epoch-transitions)) → `skipped`. No
    key for that epoch yet → `pending_key`, retried when a key arrives.
    `EK` fails and the reader holds no `HK` for that epoch → `hidden` (from-join, expected). Both held
    and both fail → `invalid` (`bad_ciphertext`).
@@ -85,7 +85,7 @@ failure leaves the verified row in place.
 | `pending_key` | Signed and valid, epoch key not received yet | no                | "waiting for keys" placeholder (chat)  |
 | `hidden`      | Valid, under `HK`, reader is from-join       | no                | hidden, or "hidden from me" (setting)  |
 | `superseded`  | Valid, lost a keyring conflict               | no                | not shown; author re-writes it (W18)   |
-| `skipped`     | Valid demotion that would leave no admin     | no                | badge on its author's device only      |
+| `skipped`     | Valid role change that has no effect         | no                | badge on its author's device only      |
 | `invalid`     | Failed a check; reason kept                  | no                | counted in W3; details in a debug view |
 
 `pending_key` older than 7 days in a space where the client holds a later epoch becomes a W6
@@ -157,6 +157,8 @@ that can, per request:
 | Pick the winner by assigning `seq`         | accepted; W16 where seen    |
 | Serve a second `epoch = 0` record          | W15, state unchanged        |
 | Serve a fake genesis first to a new device | own user's chain kept       |
+| Refuse every push at the applied epoch     | W12, pull and redo only     |
+| Admin rival below a joiner's admission     | redo awaited, then W5       |
 | Non-admin transition missing a `dev_seq`   | skipped at once, W10        |
 
 Each attack is a CI test (ROADMAP Phase 5′) and stays green from then on.

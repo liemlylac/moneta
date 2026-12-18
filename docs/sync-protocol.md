@@ -92,17 +92,24 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
 - The server allocates a `seq` range for the batch atomically in the space and returns a
   `record_id → seq` map, then publishes `seq { spaceId, seq }` for the realtime socket.
 - Push of a record whose `epoch` is not the space's current epoch is rejected, except for a
-  transition pushed in one batch with its `epoch` record. The server accepts a transition into `e′`
-  only if its parent (`keyringHead.hash`) is an accepted `epoch` record of `e′−1` that is the tip or
-  an ancestor of it, the author's user is `admin` in the parent's `sealed` and present in the tip's,
-  the inner `epoch` equals the envelope `epoch`, and `sealed` is well formed (unique
-  `(userId, serverName)`, 1–6 users, an admin, the author, `enc` 32 / `ct` 81 bytes); genesis only
-  when the space has no epoch. It reads `epoch` records only through `packages/crypto`, never logs
-  them, and never picks between accepted competitors: clients do, by lowest `seq`
+  transition pushed in one batch with its `epoch` record. The **tip** is the accepted transition
+  with the highest epoch, the lowest `seq` among equal epochs (the one an honest server's clients
+  apply); the current epoch is the tip's epoch and `space_members` is the tip's `sealed`. The server
+  accepts a transition (parent = its `keyringHead.hash`) only into the tip's epoch, as a competitor
+  whose parent is the tip's parent, or into the tip's epoch + 1, whose parent is an accepted `epoch`
+  record at the tip's epoch (not necessarily the tip); the author's user must be `admin` in the
+  parent's `sealed` and in the tip's, the inner `epoch` must equal the envelope `epoch`, and
+  `sealed` must be well formed (unique `(userId, serverName)`, 1–6 users, an admin, the author,
+  `enc` 32 / `ct` 81 bytes); genesis only when the space has no epoch. The current epoch therefore
+  never goes down. The server reads `epoch` records only through `packages/crypto`, never logs
+  them, and never decides for clients: they pick by lowest `seq`
   ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)).
-- The tip is the newest accepted transition; the current epoch is the tip's epoch, and
-  `space_members` is the tip's `sealed`. An admin client that sees W4 or W12 because the tip is a
-  transition it did not apply writes a rotation on top of the epoch it applied.
+- A client whose transition is refused (W12) pulls, applies by that rule, and redoes its change,
+  if its user is still an admin and the change still valid, on top of the newest epoch it applied;
+  it never re-pushes the refused one. An admin client that, after a full resync, still sees W4
+  because the tip is a transition it skipped writes a rotation on top of the `epoch` record it
+  applied when that record is the tip's parent (a competitor) or another record at the tip's epoch
+  (into the tip's epoch + 1); otherwise it only pulls (W5) or holds W16.
 
 ## Conflicts
 
@@ -116,9 +123,9 @@ clients from inside the ciphertext:
 - A client never accepts a version lower than the highest it has seen for that record (rollback
   guard).
 - `version` and `dev_seq` are signed envelope fields, the server keeps a stub for each copy other
-  than the row, and a version _n_ is valid only if a version _n − 1_ is present (or below the purge
-  horizon), so versions cannot be inflated and withheld records are detected
-  ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server)).
+  than the row, and a version _n_ is valid only as
+  [crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 3 allows
+  (purge horizon included), so versions cannot be inflated and withheld records are detected.
 - If a client pulls a version that loses to a version it holds, it re-pushes the winner unchanged, so
   the server converges.
 - Transactions are nearly append-only, so conflicts are rare; the "A is editing this transaction"

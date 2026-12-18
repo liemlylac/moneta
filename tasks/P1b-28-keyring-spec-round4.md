@@ -2,7 +2,7 @@
 id: P1b-28
 title: Keyring spec round 4: server tip rule, joiner race, role-change gaps
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -98,13 +98,13 @@ dev_seq)` order of their surviving change, ascending; state it so a mutual demot
 
 ## Acceptance criteria
 
-- [ ] R4-1 and R4-2 are written normatively, consistent across crypto-spec, sync-protocol,
+- [x] R4-1 and R4-2 are written normatively, consistent across crypto-spec, sync-protocol,
       client-verification, spaces and server.md
-- [ ] Each of the review's three freeze scenarios (honest race, stale offline admin, demoted admin)
+- [x] Each of the review's three freeze scenarios (honest race, stale offline admin, demoted admin)
       is walked through in the Log against the new rule, ending with no freeze and no epoch rollback
-- [ ] Findings 3a–3c and nits 4–6 resolved in the spec text
-- [ ] No byte encoding, label, AAD, payload field or test vector changed
-- [ ] `GATE_BASE=task/P1b-27-keyring-rules-spec scripts/ai/gate.sh tasks/P1b-28-keyring-spec-round4.md`
+- [x] Findings 3a–3c and nits 4–6 resolved in the spec text
+- [x] No byte encoding, label, AAD, payload field or test vector changed
+- [x] `GATE_BASE=task/P1b-27-keyring-rules-spec scripts/ai/gate.sh tasks/P1b-28-keyring-spec-round4.md`
       passes
 
 ## Out of scope
@@ -121,3 +121,47 @@ P1b-27 Open questions 1 (H2 code ticket) and 4 (follow-ups); amending AGENTS.md 
 Split from P1b-27 after its round-4 review (CHANGES REQUESTED at 6b8f681, diff 567/600). The human
 answered both decisions in chat: R4-1 highest-epoch tip rule, R4-2 silent supersede for the joiner,
 and chose to split the ticket rather than raise P1b-27's limit.
+
+### 2026-12-18 — Claude Opus 5.5 — Executor
+
+R4-1 in sync-protocol § Push (tip, acceptance, refused-transition redo, W4 recovery); R4-2 in
+crypto-spec § Epoch transitions plus a joiner exception in § Concurrent transitions; 3a–3c, nit 4
+in the state-at-`e+1` paragraph and the `skipped` state; nit 5 in § Genesis; nit 6 in sync-protocol
+§ Conflicts; two hostile-test rows; QUESTIONS.md. spaces.md and server.md needed no change (they
+only name `space_members` as an index and "current epoch" as an abuse check). No encoding, label,
+AAD, payload field or vector touched.
+
+Freeze walks (tip T at epoch t; "ok" = accepted):
+
+- **Honest race.** Admins A, B write X, Y into e+1 on T_e. X gets the lower `seq`: tip X, Y ok as a
+  competitor (parent = tip's parent, B admin in T_e's and X's `sealed`). Clients apply X (lowest
+  `seq`), Y superseded. Next transition on X into e+2: ok. If X demoted B, Y is refused (not admin
+  in tip's `sealed`): W12, B pulls, applies X, is demoted, nothing to redo. If Y arrives after an
+  e+2 on X: refused (epoch not t or t+1), B redoes on e+2. No freeze, epoch never lower.
+- **Stale offline admin S** (applied e+1, tip e+5) pushes e+2 on T_{e+1}: refused (e+2 ∉ {e+5,
+  e+6}). W12 → S pulls, applies to e+5, redoes on top as e+6 if still admin: ok. Pushing e+5 on
+  T_{e+4} (tip's parent): ok as a higher-`seq` competitor, superseded silently, S redoes. The
+  current epoch stays e+5 throughout.
+- **Demoted admin D** (admin at e, demoted by e+3, tip e+5): e+2 on T_{e+1} refused (epoch);
+  e+5 on T_{e+4} or e+6 on the tip refused (not admin in parent's or tip's `sealed`). Demoted by
+  the tip itself and pushing a competitor on the tip's parent: refused by the tip check. D cannot
+  lower or fork the epoch; others keep writing at e+6.
+
+Readings I made myself (reviewer, please check):
+
+1. "Accepted `epoch` record at the tip's epoch" for t+1 is any accepted one, not only the tip, so
+   clients that skipped an invalid lowest-`seq` tip and applied a later competitor can still move
+   on; W4 then clears once their e+2 becomes the tip.
+2. A refused transition is never re-pushed; the author redoes on its newest applied epoch.
+3. R4-2 "lower-`seq` competitor on the same parent" counts only competitors into the admission's
+   epoch; the redo's parent (the winner) is exempt from the "held unapplied parent" W16 rule.
+4. A non-member target is judged after `add`/`remove`, and such a change is `skipped` (badge),
+   applied before promotions; mutual demotes: the first in `(author_device_id, dev_seq)` order
+   applies, the second is skipped if it would leave no admin.
+5. "Only a misbehaving server causes these" reworded: a malicious admin who builds an `epoch` on a
+   transition the others skipped (server accepts it: parent at tip's epoch) makes them raise W16.
+   Not new (the OQ3 rule allowed it too) and no worse than an admin removing everyone validly;
+   same for an invalid lowest-`seq` tip whose `sealed` drops the other admins (their pushes get
+   W12). Not blocking, but worth a look.
+6. QUESTIONS.md: this branch predates develop's "Decided without the human" section; I copied it
+   verbatim and added the OQ3 note, so the merge conflict is trivial.
