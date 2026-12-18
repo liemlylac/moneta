@@ -2,7 +2,7 @@
 id: P1b-27
 title: Keyring rules in the spec: genesis, replay order, epoch triggers, admin rules
 phase: 1b
-status: review
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -14,9 +14,11 @@ allowed_paths:
   - docs/architecture.md
   - docs/client-verification.md
   - docs/sync-protocol.md
+  - docs/server.md
   - tasks/P1b-27-keyring-rules-spec.md
   - tasks/QUESTIONS.md
 allow_protected:
+  - docs/server.md
   - docs/crypto-spec.md
   - docs/spaces.md
   - docs/architecture.md
@@ -109,13 +111,13 @@ All earlier questions are resolved (D1–D6, Q3, Q4, items 9–11, Q6, H1–H5).
    `vectors.json` (v1) has no `keyringHead`. Same ticket or P1b-08: Zod schemas with exact keys for
    `member_list` and `kind`; P1b-20: a keyring fixture in `vectors-v2.json`; Phase 2b: `spec/`
    entries (INVARIANT #24).
-2. **H2's server refusal vs. LWW ties and writer rule 8.** Two devices editing one record at once
+2. **(Decided 2026-12-18, autonomous: option B — see Log.)** **H2's server refusal vs. LWW ties and writer rule 8.** Two devices editing one record at once
    both write `version n`; the server now refuses the second, but rule 8 retries a sealed record
    forever and rule 3 needs its `dev_seq` present, so that device's chain gets a hole (W5 for
    everyone). Options: (a) the server stores a refused tie as a stub (accounting holds) and the
    writer re-writes as `n+1`; (b) refuse only when the stored record is version 1 by another
    device. Needed before the server push endpoint, not before P1b-08.
-3. **Server index after an invalid first transition.** `space_members` follows the first accepted
+3. **(Decided 2026-12-18, autonomous: B with `role` in `sealed` — see Log.)** **Server index after an invalid first transition.** `space_members` follows the first accepted
    transition per epoch, but the server cannot tell an invalid one (non-admin author, bad
    `sealed`). The recovery rotation repairs clients, not the index, so members that the invalid
    `sealed` list leaves out are refused at the server (W4, W12). Needs a choice (e.g. the index
@@ -231,3 +233,76 @@ step 5, before `hidden`; W9 row covers two transitions from one device; [10] `me
 admitting transition; [13] "at most 6 users", last admin's leave valid but not acted on. No KDF
 label, AAD field or vector file changed. Open questions 2–3 are conflicts found while writing H2
 and [4]/[5]; 1 is the H2 code follow-up.
+
+### 2026-12-18 — Claude Opus 5.5 — Planner (autonomous decision)
+
+The human did not answer Open questions 2 and 3 or round-3 finding 1, and asked for decisions to be
+made without them (`docs/ai-workflow.md` § Autonomous decisions). Analyst A, Analyst B and an
+independent Judge each analysed head cf5727f; every premise below was re-checked against the
+cited lines on that head. Status back to `in-progress`, attempts 0; `docs/server.md` added to
+`allowed_paths` for the stub key.
+
+**OQ2 (tie refusal vs rule 8) → B.** The server mirrors client LWW: it keeps the
+`(version, author_device_id)` maximum as the row and stores every other accepted copy (a tie loser,
+or a stale lower version) as a stub with its own `seq`. It refuses a different record under a
+stored `(record_id, version)` only when that version is 1 (id squatting) or the stored copy is from
+the same device (self-equivocation). Rejected A (store the refused tie as a stub, re-write as n+1):
+LWW gives the tie to the lower device id (sync-protocol:106-108), so the winner can be a stub with
+no ciphertext, and fixing that means "row beats stub", i.e. server arrival order decides — a second
+exception to INVARIANT #27 on top of H1. Fixes the executor writes with it:
+
+- `record_stubs` primary key `(space_id, record_id, version, author_device_id)` (crypto-spec:335,
+  server.md:186 collide when two copies of one version become stubs).
+- Stubs carry their accept `seq` and are returned by pull, without ciphertext (today pull lists rows
+  only, sync-protocol:41-60; rule 3 needs stubs present, crypto-spec:257-266).
+- The version chain ("some n−1 present", crypto-spec:259-261) accepts a missing n−1 below the purge
+  horizon the same way `dev_seq` does (rule 7), or a resync after 90 days rejects edited records.
+- The server refuses any `version` > 1 of a record it accepted in a transition batch (both analysts:
+  a member could otherwise replace a keyring record's ciphertext and fresh devices get W5 forever).
+- sync-protocol:116 re-push stays; it now converges because the row is the LWW maximum.
+  Premises checked: sync-protocol:79-81, 106-117; crypto-spec:257-266, 290-293, 335, 382-385;
+  server.md:186, 228. Revisit if: records become author-only (then cross-device ties are invalid
+  anyway and B still holds).
+
+**OQ3 + round-3 #5 (server index after a bogus transition) → B, with `role` in each `sealed` entry.**
+All three analyses agree that no rule built only on what the server sees today separates an admin
+from any member or former member (membership records are under `EK`, crypto-spec:414), so plain A
+(retroactive repair: the attacker writes the "later" records too) and plain B (structural checks)
+both let a non-admin freeze the space. Decision:
+
+- `epoch` payload: `sealed: [{ userId, serverName, role, enc, ct }]` under `K_pub`; clients check
+  the roles equal the state at `e+1` in the all-or-nothing list (W10).
+- The server accepts a transition into `e′` only if its parent (`keyringHead.hash`) is an accepted
+  `epoch` record of `e′−1` on the server's chain (the tip or an ancestor of it), the author's user is
+  `admin` in the parent's `sealed` and present in the tip's `sealed`, the inner `epoch` equals the
+  envelope `epoch`, and `sealed` is well formed (unique `(userId, serverName)`, 1–6 users, ≥ 1
+  admin, author included, `enc` 32 / `ct` 81 bytes). Genesis only when the space has no epoch.
+- The tip is the newest accepted transition; the current epoch is the tip's epoch; `space_members`
+  is the tip's `sealed`. An admin client that sees W4/W12 because the tip is a transition it did not
+  apply writes a rotation on top of its applied epoch (replaces sync-protocol:96-99). This keeps
+  H1 intact: clients still pick the lowest-`seq` valid transition, and the server checks stay abuse
+  control (client-verification:19-20).
+- The server reads `K_pub` records only through `packages/crypto` (#2) and never logs them (#3).
+  Residual, accepted: a malicious room admin can still get a semantically invalid transition followed
+  until another admin rotates — an admin can already remove everyone. New exposure: the server learns
+  who is admin; it already sees who writes `epoch` records (only admins), and roles carry no financial
+  or message meaning (#1). Inner-JSON change of the H2 kind: must land with the H2 code ticket, before
+  the P1b-20 vector freeze. Also fix crypto-spec:89-90 ("co-members' clients … start a new epoch"),
+  which contradicts admin-only transitions (:429): non-admin clients ask an admin client instead.
+  Premises checked: crypto-spec:89-90, 357, 366-374, 414, 429; sync-protocol:89-99;
+  client-verification:19-20; server.md:181-186. Revisit if: the human rejects exposing roles to the
+  server — then fall back to the union of `sealed` lists per epoch and accept the member-DoS.
+
+**Round-3 #1 (covered role changes leaving no admin) → B.** Collapse covered role changes to the last
+one per user in `(author_device_id, dev_seq)` order (bytewise canonical text, ascending, as LWW),
+apply net promotions, then net demotions, and skip a demotion that would leave no admin; skip a
+change whose target is not a member. Authority stays checked at `e`. A skipped change gets its own
+silent state (not W3-counted, not `superseded`, never re-written) and a badge on its author's
+device; a client refuses to write a demotion that leaves no admin in its own view. Rejected A
+(void the whole transition): `seen` is the highest `dev_seq` held (crypto-spec:268), so every later
+transition covers the same changes — two admins demoting each other, or one admin on purpose,
+freeze the space for good and stop device revocation (crypto-spec:87-88, 386) from ever taking
+effect. Premises checked: crypto-spec:268, 409, 418-432, 446-452; client-verification W14 row.
+P1b-20 adds fixtures for a mutual demote and a last-admin self-demote.
+
+Also open for the executor (no decision needed): round-3 findings 2, 3, 4, 6, 7, 8, 9, 10.
