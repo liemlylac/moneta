@@ -38,3 +38,12 @@ scenario in one or two lines, the current behaviour, a proposed fix, and status 
 | ID    | Source            | Scenario                                                                                         | Current behaviour                                          | Status          |
 | ----- | ----------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | --------------- |
 | EC-20 | Human, 2026-12-18 | A future change to record encryption (AEAD, padding, signature input) needs a per-record version | Only `schema_version` (payload) and the `v2` signing label | ticketed P1b-31 |
+
+## Browser demo (DEMO-01)
+
+| ID    | Source  | Scenario                                                                                                                  | Current behaviour                                                           | Status   |
+| ----- | ------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------- |
+| EC-30 | DEMO-01 | The HPKE key share is not authenticated to its sender; the reader trusts the server-named sender as the wallet's member   | Demo only; the protocol client takes members from signed keyring records    | accepted |
+| EC-31 | DEMO-01 | A member re-shares to a third user: the other members do not learn of it and reject the new writer (`no_write_rights`)    | Visible rejection; real fix is a signed membership record (P1b-27 … P1b-30) | accepted |
+| EC-32 | DEMO-01 | A reader that never saw version n accepts version n − 1 served by the server; the rollback guard covers seen records only | Demo skips the stub / `dev_seq` accounting of crypto-spec § Integrity       | accepted |
+| EC-33 | DEMO-01 | Pins are trust-on-first-use from the server directory until the SAS is compared                                           | Shown as `pinned`, upgraded to `verified` on a SAS match                    | accepted |

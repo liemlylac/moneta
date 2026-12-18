@@ -2,7 +2,7 @@
 id: DEMO-01
 title: Browser demo of an end-to-end encrypted shared wallet (in-memory, no server)
 phase: demo
-status: in-progress
+status: review
 size: M
 risk: medium
 tier: B
@@ -76,12 +76,12 @@ the product client (Phase 5′/7), and nothing else may depend on it.
 
 ## Acceptance criteria
 
-- [ ] `flow.test.ts`: share → Bob reads the same balance; each of the four attacks is rejected and
+- [x] `flow.test.ts`: share → Bob reads the same balance; each of the four attacks is rejected and
       the honest records still read; failure paths of every exported flow function
 - [ ] `pnpm -F @moneta/demo build` produces a static site; the orchestrator opens it in the browser
       pane and every step works
-- [ ] `pnpm lint` passes with no rule disabled
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/DEMO-01-browser-e2ee-demo.md` passes
+- [x] `pnpm lint` passes with no rule disabled
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/DEMO-01-browser-e2ee-demo.md` passes
 
 ## Out of scope
 
@@ -97,3 +97,31 @@ _None._
 ### 2026-12-18 — Claude Opus 5.5 — Planner
 
 Created on the human's request for an early demo. Reuses only v2 code already merged on `develop`.
+
+### 2026-12-18 — Claude Opus 5.5 — Executor
+
+Built `apps/demo` (Vite + plain DOM, no framework): `src/flow.ts` is the headless flow (in-memory
+`DemoServer`, clients, wallet, share, read/verify, SAS, attacks), `src/main.ts` the UI on top,
+`test/flow.test.ts` 24 tests (share, the four attacks plus unknown device and non-member writer,
+failure paths of every export). `packages/crypto/src/v2/index.ts` re-exports device-keystore,
+identity, records, hpke, sas and `MemoryKeyStore`; `src/index.ts` adds `export * as v2`.
+Gate passed on the first run; build, tests, typecheck, lint and format green.
+
+Decisions and readings:
+
+- `generateSpaceKey()` in `v2/index.ts` is `randomBytes(KEY_LENGTH)` from `@noble/hashes` (no v2
+  function returns a fresh 32-byte key; `generatePepper` would be the wrong meaning).
+- Payload is `{ amount, currency: 'VND', note }`, Zod-checked after decryption; `schema_version`
+  = 1 stays in the plaintext header / AAD (INVARIANT #5). Amounts are whole đồng, parsed without
+  `parseFloat`.
+- Author UMKs are pinned on first use from the simulated directory; a SAS match upgrades both pins
+  to `verified`. `shareWallet` refuses a UEK not signed by the pinned UMK (INVARIANT #13) and a
+  changed UMK.
+- Readers keep the last verified version per record; a tampered copy of a record already seen is
+  rejected and the verified value stays shown (INVARIANT #27). The per-device `prev_hash` chain is
+  written correctly but not checked on read (EC-32).
+- New edge cases EC-30 … EC-33 in `tasks/EDGE-CASES.md` (simplified keyring limits of the demo).
+
+Reviewer: smoke-tested the built site in the browser pane (all six steps, the four attacks and
+restore work); the acceptance box for the orchestrator's browser check is left open. Run with
+`pnpm install && pnpm -F @moneta/demo dev`.

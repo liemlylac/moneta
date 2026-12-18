@@ -1,0 +1,262 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { v2 } from '@moneta/crypto';
+import {
+  acceptShare,
+  addTransaction,
+  compareSas,
+  createClient,
+  createWallet,
+  DemoError,
+  DemoServer,
+  editTransaction,
+  injectUnknownDeviceRecord,
+  parseAmount,
+  readWallet,
+  shareWallet,
+  toHex,
+  type DemoClient,
+} from '../src/flow.js';
+
+let server: DemoServer;
+let alice: DemoClient;
+let bob: DemoClient;
+let spaceId: string;
+let salary: string;
+let coffee: string;
+let rent: string;
+
+beforeEach(async () => {
+  server = new DemoServer();
+  alice = await createClient('u_alice', server);
+  bob = await createClient('u_bob', server);
+  spaceId = createWallet(alice);
+  salary = await addTransaction(alice, server, spaceId, 20_000_000, 'salary');
+  coffee = await addTransaction(alice, server, spaceId, -45_000, 'coffee');
+  rent = await addTransaction(alice, server, spaceId, -5_000_000, 'rent');
+  shareWallet(alice, server, spaceId, bob.userId);
+  acceptShare(bob, server, spaceId);
+});
+
+const BALANCE = 20_000_000 - 45_000 - 5_000_000;
+const amounts = (c: DemoClient) =>
+  readWallet(c, server, spaceId)
+    .transactions.map((t) => t.tx.amount)
+    .sort((a, b) => a - b);
+
+describe('share', () => {
+  it('Bob reads the same balance and transactions as Alice', () => {
+    const view = readWallet(bob, server, spaceId);
+    expect(view.rejections).toEqual([]);
+    expect(view.balance).toBe(BALANCE);
+    expect(readWallet(alice, server, spaceId).balance).toBe(BALANCE);
+    expect(view.transactions.map((t) => t.authorUserId)).toEqual(['u_alice', 'u_alice', 'u_alice']);
+  });
+
+  it('records carry client UUIDv7 ids, the full header and no plaintext on the server', () => {
+    const view = server.serverView(spaceId);
+    expect(view.map((r) => r.recordId)).toEqual([salary, coffee, rent]);
+    for (const row of view) {
+      expect(row.recordId[14]).toBe('7');
+      expect(row).toMatchObject({ epoch: 1, schemaVersion: 1, version: 1, tampered: false });
+      expect(row.ciphertextBytes % 256).toBe(16);
+      expect(Object.keys(row)).not.toContain('amount');
+    }
+    expect(view.map((r) => r.devSeq)).toEqual([1, 2, 3]);
+  });
+
+  it('Bob writes too and Alice verifies his record', async () => {
+    await addTransaction(bob, server, spaceId, -100_000, 'groceries');
+    expect(readWallet(alice, server, spaceId).balance).toBe(BALANCE - 100_000);
+  });
+
+  it('an edit raises the version and both read the new amount', async () => {
+    readWallet(bob, server, spaceId);
+    await editTransaction(alice, server, spaceId, coffee, -50_000, 'coffee x2');
+    const edited = readWallet(bob, server, spaceId).transactions.find((t) => t.recordId === coffee);
+    expect(edited).toMatchObject({ version: 2, tx: { amount: -50_000, note: 'coffee x2' } });
+  });
+});
+
+describe('attacks on the server are rejected and honest records still read', () => {
+  it('flipped ciphertext byte', () => {
+    server.flipCiphertextByte(coffee);
+    const view = readWallet(bob, server, spaceId);
+    expect(view.rejections).toMatchObject([{ recordId: coffee, code: 'bad_signature' }]);
+    expect(amounts(bob)).toEqual([-5_000_000, 20_000_000]);
+    expect(view.balance).toBe(20_000_000 - 5_000_000);
+  });
+
+  it('swapped ciphertexts between two records', () => {
+    server.swapCiphertexts(salary, rent);
+    const view = readWallet(bob, server, spaceId);
+    expect(view.rejections.map((r) => [r.recordId, r.code])).toEqual([
+      [salary, 'bad_signature'],
+      [rent, 'bad_signature'],
+    ]);
+    expect(view.transactions.map((t) => t.recordId)).toEqual([coffee]);
+  });
+
+  it('older version served after Bob saw the newer one', async () => {
+    await editTransaction(alice, server, spaceId, rent, -6_000_000, 'rent raised');
+    readWallet(bob, server, spaceId);
+    server.serveOlderVersion(rent);
+    const view = readWallet(bob, server, spaceId);
+    expect(view.rejections).toMatchObject([{ recordId: rent, code: 'rollback' }]);
+    expect(view.transactions.find((t) => t.recordId === rent)?.tx.amount).toBe(-6_000_000);
+  });
+
+  it('record injected from an unknown device claiming to be Alice', async () => {
+    await injectUnknownDeviceRecord(server, spaceId, alice.userId);
+    const view = readWallet(bob, server, spaceId);
+    expect(view.rejections).toMatchObject([{ code: 'bad_device_cert' }]);
+    expect(view.balance).toBe(BALANCE);
+    expect(view.transactions.some((t) => t.tx.note === 'injected')).toBe(false);
+  });
+
+  it('a previously verified record keeps its verified value when tampered later', () => {
+    readWallet(bob, server, spaceId);
+    server.flipCiphertextByte(salary);
+    const view = readWallet(bob, server, spaceId);
+    expect(view.rejections).toHaveLength(1);
+    expect(view.balance).toBe(BALANCE);
+  });
+
+  it('restore brings back the honest server', async () => {
+    server.flipCiphertextByte(coffee);
+    await injectUnknownDeviceRecord(server, spaceId, alice.userId);
+    server.restore();
+    expect(readWallet(bob, server, spaceId).rejections).toEqual([]);
+  });
+
+  it('a record from a device with no certificate is rejected', () => {
+    const [row] = server.rows(spaceId);
+    server.push({ ...row!.envelope, authorDeviceId: '01890a5d-ac96-774b-bcce-b30200000000' });
+    expect(readWallet(bob, server, spaceId).rejections).toMatchObject([{ code: 'unknown_device' }]);
+  });
+
+  it('a writer the reader does not know as a member is rejected', async () => {
+    const carol = await createClient('u_carol', server);
+    shareWallet(bob, server, spaceId, carol.userId);
+    acceptShare(carol, server, spaceId);
+    await addTransaction(carol, server, spaceId, -1, 'carol');
+    expect(readWallet(alice, server, spaceId).rejections).toMatchObject([
+      { code: 'no_write_rights' },
+    ]);
+    expect(readWallet(bob, server, spaceId).rejections).toEqual([]);
+  });
+});
+
+describe('server attack controls', () => {
+  it('refuse impossible targets', () => {
+    expect(() => {
+      server.flipCiphertextByte('missing');
+    }).toThrow(DemoError);
+    expect(() => {
+      server.swapCiphertexts(coffee, coffee);
+    }).toThrow(/two different/);
+    expect(() => {
+      server.serveOlderVersion(coffee);
+    }).toThrow(/only one version/);
+    expect(() => {
+      server.serveOlderVersion('missing');
+    }).toThrow(/no record/);
+  });
+});
+
+describe('SAS', () => {
+  it('matches for honest pins and marks both sides verified', () => {
+    const sas = compareSas(alice, bob);
+    expect(sas.match).toBe(true);
+    expect(sas.emojiA).toHaveLength(7);
+    expect(sas.emojiA).toEqual(sas.emojiB);
+    expect(sas.digitsA).toEqual(sas.digitsB);
+    expect(alice.pins.get('u_bob')?.trust).toBe('verified');
+    expect(bob.pins.get('u_alice')?.trust).toBe('verified');
+  });
+
+  it('mismatches when one side pinned a substituted key', () => {
+    const fake = v2.generateUserKeys().umk.publicKey;
+    alice.pins.set('u_bob', { umkPub: fake, trust: 'pinned' });
+    const sas = compareSas(alice, bob);
+    expect(sas.match).toBe(false);
+    expect(alice.pins.get('u_bob')?.trust).toBe('pinned');
+  });
+
+  it('refuses the same user or an unpinned peer', async () => {
+    expect(() => compareSas(alice, alice)).toThrow(/two different/);
+    const carol = await createClient('u_carol', server);
+    expect(() => compareSas(alice, carol)).toThrow(/not pinned/);
+  });
+});
+
+describe('failure paths', () => {
+  it('parseAmount accepts whole đồng only', () => {
+    expect(parseAmount(' -25000 ')).toBe(-25_000);
+    for (const bad of ['1.5', 'abc', '', '0', '1e3', '99999999999999999'])
+      expect(() => parseAmount(bad)).toThrow(DemoError);
+  });
+
+  it('toHex encodes bytes', () => {
+    expect(toHex(Uint8Array.of(0, 15, 255))).toBe('000fff');
+  });
+
+  it('createClient refuses a taken user id', async () => {
+    await expect(createClient('u_alice', server)).rejects.toThrow(/already exists/);
+  });
+
+  it('addTransaction refuses a float, a long note or an unknown wallet', async () => {
+    await expect(addTransaction(alice, server, spaceId, 1.5, 'x')).rejects.toThrow(DemoError);
+    await expect(addTransaction(alice, server, spaceId, 1, 'x'.repeat(201))).rejects.toThrow(
+      DemoError,
+    );
+    await expect(addTransaction(alice, server, 'nope', 1, 'x')).rejects.toThrow(/no key/);
+  });
+
+  it('editTransaction refuses an unknown record', async () => {
+    await expect(editTransaction(alice, server, spaceId, 'missing', 1, 'x')).rejects.toThrow(
+      /read the wallet/,
+    );
+  });
+
+  it('shareWallet refuses self, unknown users and keys that do not match the pin', async () => {
+    expect(() => {
+      shareWallet(alice, server, spaceId, alice.userId);
+    }).toThrow(/yourself/);
+    expect(() => {
+      shareWallet(alice, server, spaceId, 'u_nobody');
+    }).toThrow(/knows no user/);
+
+    const carol = await createClient('u_carol', server);
+    const entry = server.directory(carol.userId)!;
+    server.publishIdentity({ ...entry, uekPub: v2.generateUserKeys().uek.publicKey });
+    expect(() => {
+      shareWallet(alice, server, spaceId, carol.userId);
+    }).toThrow(/not signed by the pinned identity/);
+
+    server.publishIdentity({ ...entry, umkPub: v2.generateUserKeys().umk.publicKey });
+    expect(() => {
+      shareWallet(alice, server, spaceId, carol.userId);
+    }).toThrow(/identity key changed/);
+  });
+
+  it('acceptShare refuses a missing, duplicate or tampered share', async () => {
+    expect(() => {
+      acceptShare(bob, server, spaceId);
+    }).toThrow(/already open/);
+    const carol = await createClient('u_carol', server);
+    expect(() => {
+      acceptShare(carol, server, spaceId);
+    }).toThrow(/no key was shared/);
+    shareWallet(alice, server, spaceId, carol.userId);
+    const share = server.keyShareFor(spaceId, carol.userId)!;
+    share.ciphertext[0] = (share.ciphertext[0] ?? 0) ^ 1;
+    expect(() => {
+      acceptShare(carol, server, spaceId);
+    }).toThrow(/tampered/);
+  });
+
+  it('readWallet refuses a wallet the client holds no key for', async () => {
+    const carol = await createClient('u_carol', server);
+    expect(() => readWallet(carol, server, spaceId)).toThrow(/no key/);
+  });
+});
