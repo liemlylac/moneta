@@ -1,0 +1,38 @@
+# Edge cases backlog
+
+Edge cases found while writing or reviewing the spec and code. They are written down here so they
+are never lost, and they **do not block** a ticket or a demo. Decided by the human on 2026-12-18:
+"note the edge cases; I need a demo as soon as possible".
+
+## Rule for reviewers and the orchestrator
+
+A review finding goes here instead of into a new CHANGES REQUESTED round when all of these hold:
+
+- it breaks no INVARIANT in `AGENTS.md` and changes no frozen vector;
+- it cannot cause silent data loss, a silent key leak to a removed member, or a client acting on
+  unverified data (INVARIANT #27);
+- the honest path still works, and the failure, if hit, is visible (a warning, a badge, a block).
+
+Anything else stays a blocking finding. Each entry: ID, source (ticket / review round), the
+scenario in one or two lines, the current behaviour, a proposed fix, and status (`open`,
+`ticketed <ID>`, `fixed <ID>`, `accepted`).
+
+## Keyring and epochs (P1b-27 … P1b-30)
+
+| ID    | Source               | Scenario                                                                                                   | Current behaviour                                     | Status          |
+| ----- | -------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------- |
+| EC-01 | P1b-28 #5 (D-2)      | A malicious room admin freezes a space for the other members (invalid tip, competitor on a skipped branch) | W19 names the admin; recovery is a new space          | accepted        |
+| EC-02 | P1b-27 (seq rule)    | The server picks the winner among concurrent transitions by `seq`                                          | Dishonest pick shows as W16                           | accepted        |
+| EC-03 | P1b-30 #2            | A plain member names a bogus `keyringHead` and freezes every writer, the removing admin included           | Decided A: block clears once removed or revoked       | ticketed P1b-30 |
+| EC-04 | P1b-30 #1            | W20 block clears on the losing author's checkpoint before its redo; C writes to U                          | Decided B: clears only on an applied later transition | ticketed P1b-30 |
+| EC-05 | P1b-30 analyst A     | After a member is removed, the rule-4 W5 caused by its bogus reference must also turn into a badge         | Folded into P1b-30 requirement 11                     | ticketed P1b-30 |
+| EC-06 | P1b-30 analyst A     | A re-added member whose old bogus records are still held re-freezes the space                              | Visible (W5b again); spec silent on clearing it       | open            |
+| EC-07 | P1b-30 analyst A     | Whether a member's later version of a record clears its earlier `keyringHead` reference                    | Spec silent                                           | open            |
+| EC-08 | P1b-30 analyst B     | A losing author that drops its change must write a plain rotation to clear W20: one extra epoch per race   | Accepted cost                                         | accepted        |
+| EC-09 | P1b-27 … 30 readings | A superseded record stays readable by every recipient the losing `epoch` record sealed to                  | Residual risk written in crypto-spec                  | accepted        |
+
+## Crypto formats
+
+| ID    | Source            | Scenario                                                                                         | Current behaviour                                          | Status          |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | --------------- |
+| EC-20 | Human, 2026-12-18 | A future change to record encryption (AEAD, padding, signature input) needs a per-record version | Only `schema_version` (payload) and the `v2` signing label | ticketed P1b-31 |

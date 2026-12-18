@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P1b-15, P1b-16, P1b-18, P1b-19]
+depends_on: [P1b-15, P1b-16, P1b-18, P1b-19, P1b-31]
 allowed_paths:
   - packages/crypto/test/vectors-v2.json
   - packages/crypto/scripts/*
