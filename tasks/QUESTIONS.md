@@ -13,7 +13,16 @@ _None._
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
-_None yet._
+### P1b-27 — 2026-12-18 (Log entry "Planner (autonomous decision)" on `task/P1b-27-keyring-rules-spec`)
+
+- **OQ2 → B.** The server keeps the LWW winner as the row and stores tie losers as stubs (with
+  `seq`, returned by pull); it refuses only a version-1 squat or a same-device duplicate. A was
+  rejected: the LWW winner could end up a stub with no ciphertext.
+- **OQ3 → B + `role` in each `sealed` entry (visible to the server under `K_pub`).** The server
+  accepts a transition only from an admin of its parent; without roles nothing stops a non-admin
+  from freezing the space. Cost: the server learns who is admin.
+- **Round-3 #1 → B.** Covered role changes apply one by one (promotions, then demotions); a
+  demotion that would leave no admin is skipped. A was rejected: it freezes the space for good.
 
 ## Answered
 
