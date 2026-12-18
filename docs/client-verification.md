@@ -108,7 +108,7 @@ contact until resolved; **badge** marks one item; **silent** is logged (ids only
 | W3  | One or more records in a space failed verification                                       | banner                     | "N items in this wallet could not be verified and are not shown"; the count and reasons in details      |
 | W4  | The server's member list differs from the signed membership                              | banner                     | "Your server lists someone who is not a signed member" (or the reverse); the signed list is what counts |
 | W5  | Space stays `incomplete` after a full resync, a stub on top of a record included         | banner (badge: rule 3)     | "The server is withholding data" (stub on top: "or Bob's device has not re-sent it"); unconfirmed       |
-| W5b | Writer rule 5: missing or withdrawn `keyringHead`, pending `epoch`, a newer-epoch stub   | blocking on write          | Writes wait for a record from Bob's device or the server (would leak to a revoked member); names it     |
+| W5b | Writer rule 5: missing or withdrawn `keyringHead`, pending `epoch`, a newer-epoch stub   | blocking on write          | Writes wait on Bob's device or the server; badge once Bob is removed or his device revoked              |
 | W6  | Records stay `pending_key` though later epochs are held                                  | badge per item, banner     | "Some items could not be decrypted"; offer to request keys from another member                          |
 | W7  | Server key or discovery data changed for a known `server_name`                           | blocking                   | Shown before login; continue only after the user confirms                                               |
 | W8  | A new device appeared on the user's own account                                          | banner on every own device | "New device: Pixel 9 (TEE), 10:42"; one tap to revoke it as _compromised_                               |
@@ -160,6 +160,7 @@ that can, per request:
 | `membership` not from its `epoch`'s device | W14                         |
 | Serve a non-admin's `add` or `key_share`   | W10, state unchanged        |
 | Withhold or stub one transition record     | pending, W5, W5b; no write  |
+| Member names a bogus `keyringHead`         | W5b; badge once removed     |
 | Serve a lower-`seq` competitor late        | W16, state unchanged        |
 | Pick the winner by assigning `seq`         | accepted; W16 where seen    |
 | Serve a second `epoch = 0` record          | W15, state unchanged        |
@@ -175,6 +176,7 @@ that can, per request:
 | Admin `epoch` on a skipped competitor      | W16, W19 (accepted risk)    |
 | Invalid lowest-`seq` tip naming one admin  | W12 held, W19 (accepted)    |
 | Record naming a skipped branch             | W20; blocks if it removes   |
+| Serve W20 author's checkpoint, withdrawal  | W20 block stays             |
 | Non-admin transition missing a `dev_seq`   | skipped at once, W10        |
 
 Each attack is a CI test (ROADMAP Phase 5′) and stays green from then on.

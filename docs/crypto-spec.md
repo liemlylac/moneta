@@ -269,8 +269,9 @@ schema_version, nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no 
    - `version` ≤ 2³¹ − 1;
    - a stub counts as present but holds no content, and a reader cannot tell a refused push's stub
      from one the server made of an accepted copy. A stub is **on top** when it is the LWW winner
-     among the held copies at its record's highest held version (version-1 stubs included); an LWW
-     loser's stub, or one under a later version, never is. A stub on top marks the space incomplete
+     among the held valid copies at the highest version its record has a held valid copy of
+     (version-1 stubs included); an LWW loser's stub, or one under a later version, never is. A stub
+     on top marks the space incomplete
      (rule 4); W5 then names its `author_device_id` as a possible cause. Once that device is revoked
      or its user is not a member in the applied state, that W5 becomes a badge naming the device
      (W5 again if re-added). Every refused record therefore gets a signed next version from its
@@ -292,13 +293,19 @@ schema_version, nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no 
 5. **Writers**: never write under an epoch older than the newest one the client applied
    ([below](#concurrent-transitions)), and never write while a held record references a
    `keyringHead` the client lacks or a pending transition's `epoch` record, while it holds the
-   `epoch` record of a pending candidate on its applied parent (it may hide a `remove`), while it
+   `epoch` record of a pending candidate on the newest `epoch` record it applied (it may hide a
+   `remove`), while it
    holds a stub at an epoch above the newest it applied with no later version from that stub's
    author (it may hide a transition), or while it shows a warning that blocks writing
    ([client-verification W16, W19, W20, W21](client-verification.md#warning-catalogue)). A block
    caused by a held record or stub is W5b and names that record's or stub's author device; any
-   member device can thus pause writes, visibly (accepted, like the room-admin freeze in
-   [§ Concurrent transitions](#concurrent-transitions)).
+   member device can thus pause writes, visibly, until a room admin removes that member's user or
+   the device is revoked. A W5b block, or a rule-4 W5, caused by a record or stub from a device that
+   is revoked or whose user is not a member in the applied state clears; a badge naming that device
+   stays (W5b / W5 again if that user is re-added while the cause is held). A room admin's
+   transition that removes that user is not blocked by blocks caused by that user's devices alone,
+   except a block from a pending candidate's `epoch` record or from a stub above the applied epoch
+   by a device of an admin in the applied state: those keep their exits.
 6. **Checkpoints** close the tail gap (the newest writes, which no later record references yet): a
    client writes a small `checkpoint` record (`seen` + `keyringHead` only) right after applying a
    keyring change and at most once a day per space it opened. A device keeps one `checkpoint`
@@ -421,7 +428,8 @@ K_pub      = HKDF(space_id, "moneta:keyring-public:v2")             // public by
   candidate. A withdrawal of a record the reader holds as a row changes nothing (candidacy, state,
   applied branch) and raises [client-verification W22](client-verification.md#warning-catalogue),
   which names the author device and the server; no write block. A withdrawn covered role change
-  matters only through its transition's candidacy. A held record whose `keyringHead` names a
+  matters only through its transition's candidacy; held only as a withdrawn stub, it adds nothing to
+  the state at `e+1`. A held record whose `keyringHead` names a
   withdrawn `epoch` record counts as naming one the client lacks (rule 5, W5b naming that record's
   author device). Any other higher `version`
   or deletion is invalid ([client-verification W10](client-verification.md#warning-catalogue)); a
@@ -520,7 +528,8 @@ its surviving change, a demotion that would leave no admin being **skipped**; th
   rotation. A skipped role change is never re-written; its author's device shows it with a badge.
 - An **upgrade** from `from-join` to `all` is a `key_share` at `e` for a member with `historyFrom`,
   from a device of an admin in the state at `e`. When covered, it clears that member's
-  `historyFrom` in the state at `e+1`; from then on bundles carry `HK` for it.
+  `historyFrom` in the state at `e+1`; from then on bundles carry `HK` for it. A covered role change
+  or upgrade held only as a withdrawn stub adds nothing to the state at `e+1`.
 - A **leave** is a standalone `membership remove` of its own author's user, from any member, under
   `EK_e`. It starts no epoch and does not change the state by itself: an admin client that holds a
   leave writes, as soon as it can, a transition that removes the leaver. Until that transition the
@@ -567,17 +576,20 @@ applied.
   transition the client skipped or superseded is **superseded** and flags its author's device
   ([client-verification W20](client-verification.md#warning-catalogue)); W20 blocks writing while
   that `epoch` record's `sealed` lacks a user of the client's applied state. That block, for every
-  record naming `epoch` record E, clears once the client holds a verified record from E's author
-  device with a higher `dev_seq` than E whose `keyringHead` names an `epoch` record the client
-  applied, or once that device is revoked or its user is not a member in the applied state; the
-  badge stays. W20 also names E's author. A record (any kind)
+  record naming `epoch` record E, clears once the client has applied a transition whose `epoch`
+  record comes from E's author device with a higher `dev_seq` than E (its redo or a plain rotation),
+  or once that device is revoked, or its user is not a member, or not an admin, in the applied
+  state. A held but unapplied transition, a checkpoint, a withdrawal or any other record never
+  clears it; the badge stays. W20 also names E's author. A record (any kind)
   naming a pending transition's `epoch` record waits until the decision and blocks writes (rule 5).
 - Records of a transition the client did not apply, and records under its keys, are
   **superseded**: they count for integrity accounting (`dev_seq`, `prev_hash`, version chain) but
   never reach a derived table and never stall sync (INVARIANT #27).
 - The losing author, and the author of a refused transition, redoes its change, if still valid, as a
   new transition on top of the newest epoch it applied: once after the refusal, then at most once
-  per newly applied epoch (refused again with no new epoch, it holds W12). Every author then
+  per newly applied epoch (refused again with no new epoch, it holds W12). A losing author still an
+  admin whose change is no longer valid writes a plain rotation instead, so that W20 clears. Every
+  author then
   re-writes its own superseded and refused records (keyring records excepted: a refused one is
   withdrawn) as new versions under the newest applied epoch (writer rule 5), with the key class
   [D18](spaces.md#history-visibility) requires: for a from-join member admitted at or after the

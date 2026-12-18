@@ -2,7 +2,7 @@
 id: P1b-30
 title: Keyring spec: stub-on-top precision, covered stubs, withdrawal of held rows, W20 exit
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -16,6 +16,7 @@ allowed_paths:
   - docs/server.md
   - tasks/P1b-30-keyring-spec-stub-fixes.md
   - tasks/QUESTIONS.md
+  - tasks/EDGE-CASES.md
 allow_protected:
   - docs/crypto-spec.md
   - docs/spaces.md
@@ -108,7 +109,7 @@ round-1 CHANGES REQUESTED is resolved by this ticket.
 
 ## Acceptance criteria
 
-- [ ] Requirements 11–13 written normatively (round-1 review); walks: member names a bogus
+- [x] Requirements 11–13 written normatively (round-1 review); walks: member names a bogus
       `keyringHead`, admin removes it; B redo refused then withdrawn (W20 stays); B demoted by X
       (W20 clears)
 - [x] Requirements 1–9 written normatively, consistent across all five docs
@@ -118,7 +119,7 @@ round-1 CHANGES REQUESTED is resolved by this ticket.
       server serves X as rows to C and tells A "refused" (A withdraws, redoes); W20 cleared by E's
       author moving; W20 cleared by E's author being removed
 - [x] No byte encoding, label, AAD, payload field or test vector changed
-- [ ] `GATE_BASE=task/P1b-29-keyring-spec-stub-detection scripts/ai/gate.sh tasks/P1b-30-keyring-spec-stub-fixes.md`
+- [x] `GATE_BASE=task/P1b-29-keyring-spec-stub-detection scripts/ai/gate.sh tasks/P1b-30-keyring-spec-stub-fixes.md`
       passes
 
 ## Out of scope
@@ -207,3 +208,48 @@ ticket :82-83). No option breaks an INVARIANT or a vector. `max_diff_lines` rais
   with no new epoch B never redoes (:578-580). Analyst B: B alone freezes for good when X demotes
   B, who may not redo (sync-protocol.md:114, :123); fixed by the "not an admin" exit. Cost: a
   losing author who drops its change writes a rotation. Revisit if: that extra epoch proves costly.
+
+### 2026-12-18 — Claude Opus 5.5 — Executor (round-1 fixes)
+
+Requirement 11: crypto-spec rule 5 drops "like the room-admin freeze"; a W5b block or rule-4 W5
+from a revoked device or a non-member's device clears to a badge (back if re-added); a room
+admin's transition removing that user is exempt, except blocks from a pending candidate's `epoch`
+record or an applied-state admin's stub above the applied epoch. W5b row and hostile row "Member
+names a bogus `keyringHead`". 12: W20 exit is an applied transition from E's author device above
+E's `dev_seq`, or that device revoked, its user not a member or not an admin; a held unapplied
+transition, checkpoint or withdrawal never clears it; a losing admin whose change is no longer
+valid writes a plain rotation; hostile row "Serve W20 author's checkpoint, withdrawal". 13: rule 3
+counts valid copies only; rule 5 "on the newest `epoch` record it applied"; a covered role change
+or upgrade held only as a withdrawn stub adds nothing to the state at `e+1` (withdrawal and upgrade
+bullets). Nothing encoded changed. New edge cases EC-1, EC-2 in `tasks/EDGE-CASES.md` (added to
+allowed_paths), not fixed.
+
+Walks (A admin; B admin; C, U members):
+
+- **Member names a bogus `keyringHead`, admin removes it.** C's record names a hash nobody holds →
+  W5 after resync, W5b naming C's device at A and B. A writes a transition removing C: the block is
+  caused by C's device alone, so it does not stop that transition. A, B apply it; C is not a member
+  → blocks clear, badge naming C's device stays (W5b again if C is re-added while the record is
+  held).
+- **B's redo refused, then withdrawn (W20 stays).** A's X beats B's E (E removes U). C holds B's
+  records naming E → W20 block naming B. B applies X, writes its checkpoint (`keyringHead` X,
+  higher `dev_seq`): a checkpoint never clears it. B's redo E' is refused (W12); B withdraws its
+  records: C held E' as stubs, the withdrawal clears their W5, E' is never a candidate, nothing is
+  applied → W20 stays (EC-1).
+- **B demoted by X (W20 clears).** A demotes B at `e` and writes X covering it; X beats B's E (E
+  removes U). C holds B's records naming E → W20 block. C applies X: B is not an admin in the
+  applied state → block clears; badge naming B's device and E's author stays. B cannot redo (not
+  an admin) and need not.
+
+Readings I made myself (reviewer please check):
+
+1. The removal exemption covers only the removing transition's writer; other readers' blocks
+   clear once they apply it (user not a member).
+2. "That user's devices alone": a removal is still blocked if any block comes from another
+   member's device or from the carve-out causes.
+3. Nit 3 is stated once in the withdrawal bullet (role change) and once in the upgrade bullet
+   (role change or upgrade), covering both lines the reviewer named.
+4. The plain-rotation duty applies to a losing author still an admin whose change is no longer
+   valid; one that is no longer an admin clears W20 by the "not an admin" exit.
+
+Gate: pass on attempt 1 (373/450 lines).
