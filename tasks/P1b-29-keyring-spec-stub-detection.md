@@ -2,7 +2,7 @@
 id: P1b-29
 title: Keyring spec: detectable stubs, stub-aware transitions, neutral warnings
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -26,8 +26,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 350
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-29-keyring-spec-stub-detection
 attempts: 0
 ---
 
