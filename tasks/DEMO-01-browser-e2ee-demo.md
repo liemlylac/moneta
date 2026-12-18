@@ -2,7 +2,7 @@
 id: DEMO-01
 title: Browser demo of an end-to-end encrypted shared wallet (in-memory, no server)
 phase: demo
-status: todo
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -24,8 +24,8 @@ verify:
   - pnpm lint
 max_diff_lines: 1500
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/DEMO-01-browser-e2ee-demo
 attempts: 0
 ---
 
