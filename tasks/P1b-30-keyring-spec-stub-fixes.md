@@ -2,7 +2,7 @@
 id: P1b-30
 title: Keyring spec: stub-on-top precision, covered stubs, withdrawal of held rows, W20 exit
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -26,7 +26,7 @@ verify:
   - pnpm format:check
 max_diff_lines: 350
 roadmap: []
-claimed_by:
+claimed_by: Claude Opus 5.5
 branch: task/P1b-30-keyring-spec-stub-fixes
 attempts: 0
 ---
