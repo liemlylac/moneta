@@ -8,6 +8,13 @@ gives a recommendation; "OK" means accept it.
 
 _None._
 
+## Decided without the human
+
+Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
+came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+_None yet._
+
 ## Answered
 
 ### Q13 — 2026-12-15: A

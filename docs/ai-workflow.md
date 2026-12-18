@@ -23,19 +23,25 @@ on a specific vendor, CLI or subscription.
    hard limit in the ticket's `max_diff_lines`). Small tickets are what make weaker models useful.
 5. **Escalate, never degrade.** If the right tier is unavailable, the ticket waits. A weaker model
    is never given a ticket above its tier just because the stronger one is out of quota.
-6. **Humans own `main` and the crypto contract.** Automation may merge into the integration
-   branch; only a human merges into `main`, and a human reads every `risk: high` diff.
+6. **Humans own `main`.** Automation may merge into the integration branch (`develop`) after an
+   APPROVE review, `risk: high` included; only a human merges into `main`. A human reads
+   `develop` before promoting it, and may revert any auto-merged ticket or auto-made decision
+   (see [Autonomous decisions](#autonomous-decisions--when-the-human-does-not-answer)).
+7. **Software first, hardware last.** Anything Claude can run and check itself (headless CLI,
+   server in Docker, web in a browser, simulators, a software `DeviceKeyStore`) comes first.
+   Tickets that need a physical device or a human action (e.g. P1a-01) are deferred to the end
+   and never block other work; their software stand-ins must be enough to run the app end to end.
 
 ---
 
 ## Roles
 
-| Role         | Does                                                                                              | Who can fill it                                                                |
-| ------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| **Planner**  | Turns a ROADMAP phase into tickets; re-splits blocked tickets; keeps the queue healthy            | Tier A only                                                                    |
-| **Executor** | Implements exactly one ticket on its own branch, runs the gate, updates the ticket                | Any agent whose tier ≥ the ticket's `tier`                                     |
-| **Reviewer** | Reviews a `review` ticket's diff against the ticket and the INVARIANTS in `AGENTS.md`             | Tier ≥ ticket tier. For `risk: high`: a **different vendor** than the executor |
-| **Human**    | Answers `blocked` questions, approves `risk: high` merges, merges the integration branch → `main` | Liem                                                                           |
+| Role         | Does                                                                                          | Who can fill it                                                                |
+| ------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| **Planner**  | Turns a ROADMAP phase into tickets; re-splits blocked tickets; keeps the queue healthy        | Tier A only                                                                    |
+| **Executor** | Implements exactly one ticket on its own branch, runs the gate, updates the ticket            | Any agent whose tier ≥ the ticket's `tier`                                     |
+| **Reviewer** | Reviews a `review` ticket's diff against the ticket and the INVARIANTS in `AGENTS.md`         | Tier ≥ ticket tier. For `risk: high`: a **different vendor** than the executor |
+| **Human**    | Answers `blocked` questions (or lets the decision protocol answer), merges `develop` → `main` | Liem                                                                           |
 
 Using a different vendor as reviewer for high-risk work is deliberate: two models from the same
 family tend to share blind spots.
@@ -105,7 +111,8 @@ todo ──▶ in-progress ──▶ review ──▶ done
   to `blocked`, writes what it tried in the Log, and stops. The Planner then re-splits the ticket or
   raises its tier.
 - `review` → `done` only after (a) the gate passes on the final commit, (b) the reviewer approves,
-  and (c) for `human_review: required`, the human approves.
+  and (c) for `human_review: required`, the human approves — or, when the human has not answered,
+  the reviewer's APPROVE stands in and the merge commit says so.
 
 ---
 
@@ -179,6 +186,49 @@ APPROVE or CHANGES REQUESTED with concrete, numbered findings. Do not fix the co
 ```
 
 On CHANGES REQUESTED the ticket goes back to `in-progress` (same branch, `attempts` reset to 0).
+
+## Autonomous decisions — when the human does not answer
+
+A ticket that is `blocked` on a design question, or a review that names "a decision for the
+human", does not wait for ever. When the human has not answered by the next orchestrator run, the
+orchestrator decides with this protocol and carries on. The human can overrule later; the
+decision is written down so that is cheap.
+
+1. **Frame the options.** Take the options from the ticket's Open questions or the review. Each
+   question gets at least two concrete options, (A) and (B), with the exact rule text each would
+   add. If only one option is written, the Planner writes the strongest alternative.
+2. **Three independent analysts, in parallel**, read-only, each in a fresh context:
+   - **Analyst A** assumes (A) is adopted and stress-tests it; **Analyst B** does the same for (B).
+     Each reports: rule text; impact on clients, server, sync and already-made decisions; failure
+     scenarios step by step (honest concurrency, offline and fresh devices, malicious server,
+     member and admin); long-term data (years of records, the 90-day purge, re-sync from scratch,
+     migrations, the vector freeze); cost (tickets, encodings, vectors); and a **premises list**,
+     each premise with the spec `file:line` that supports it or marked UNVERIFIED.
+   - **The judge** picks (A) or (B) on its own, without seeing the analysts, with the decisive
+     failure scenario against the other option, residual risks, and its own premises list.
+3. **Verify the premises — the orchestrator, not the analysts.** Open every cited `file:line` and
+   check that it says what is claimed. A premise that is false or UNVERIFIED and decisive
+   invalidates the conclusion built on it. Do not trust a majority: two analyses that rest on the
+   same false premise count as zero.
+4. **Choose**, in this order:
+   1. Never an option that breaks an INVARIANT in `AGENTS.md` or changes an immutable test
+      vector. If every option does, stop: that question stays `blocked` for the human.
+   2. The option that stays safe against a malicious server and hostile input (INVARIANT #27).
+   3. Then: no silent data loss, and convergence (every honest client reaches the same state).
+   4. Then: reversibility — prefer what can be changed later without migrating stored data, and
+      no new byte encoding when an equivalent rule needs none.
+   5. Then: the smaller spec and code change.
+      If the judge and the verified analyses agree, take that. If they disagree, the higher rule
+      above decides; record the dissent.
+5. **Record it.** Append a Log entry to the ticket headed
+   `### <date> — <agent> — Planner (autonomous decision)`, with for each question: the choice,
+   2–4 lines of reasoning, the premises checked (`file:line`), the rejected option and why, and
+   "Revisit if: …". Add the question to `tasks/QUESTIONS.md` under "Decided without the human" so
+   the human can scan every such decision in one place. Then set the ticket back to `todo` /
+   `in-progress` and continue with the normal session protocol.
+
+A human answer always wins over an autonomous decision, also after the fact: the Planner then
+opens a ticket to change what was built on it.
 
 ## Planner protocol
 

@@ -129,6 +129,11 @@ the v1 code — new work targets v2.
   another device is still untrusted).
 - Naming: `snake_case` for DB columns, `camelCase` for TypeScript.
 - Each package exports through exactly one `src/index.ts`.
+- For unfamiliar or complex features, research existing open-source projects on GitHub before
+  implementing. Compare their approaches, architecture, licenses and trade-offs, and choose the
+  most suitable solution for this project instead of reinventing the wheel. Record the comparison
+  in the ticket Log. A licence must be compatible with this repo's; crypto still goes only through
+  `packages/crypto` (INVARIANT #2).
 
 ## Commands
 
@@ -178,4 +183,5 @@ quota, the session protocol) is in [`docs/ai-workflow.md`](docs/ai-workflow.md).
 - Server roles, config, scaling, storage ports: `docs/server.md`
 - Every server setting and its default: `docs/configuration.md`
 - If the spec is unclear, ask instead of deciding yourself. A wrong decision at the crypto layer
-  cannot be fixed once there are users.
+  cannot be fixed once there are users. When the human does not answer, the orchestrator decides
+  with the protocol in `docs/ai-workflow.md` § Autonomous decisions — an executor never guesses.
