@@ -26,6 +26,16 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **Round-3 #1 → B.** Covered role changes apply one by one (promotions, then demotions); a
   demotion that would leave no admin is skipped. A was rejected: it freezes the space for good.
 
+### P1b-28 — 2026-12-18 (Log entry "Planner (autonomous decision)" on `task/P1b-28-keyring-spec-round4`)
+
+- **Round-1 #1 → A (stub-only).** A push the server refuses is kept as a stub (no ciphertext,
+  own `seq`), so the author's `dev_seq` chain has no hole; ordinary records are redone under the
+  same `record_id` at the next version, so a stub left on top still shows W5. B (signed void
+  marker) was rejected: new payload field, and a lying server makes honest clients diverge.
+- **Round-1 #5 → A (accept).** A malicious room admin can freeze a space for the others for good;
+  recovery is a new space. B (recovery rotation) needs an exception to R4-1 and turns the freeze
+  into a livelock. OQ3's "until another admin rotates" no longer holds.
+
 ## Answered
 
 ### R4-1 — 2026-12-18: highest epoch

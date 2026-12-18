@@ -2,7 +2,7 @@
 id: P1b-28
 title: Keyring spec round 4: server tip rule, joiner race, role-change gaps
 phase: 1b
-status: review
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -24,7 +24,7 @@ allow_protected:
   - docs/server.md
 verify:
   - pnpm format:check
-max_diff_lines: 300
+max_diff_lines: 450
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-28-keyring-spec-round4
@@ -96,8 +96,36 @@ dev_seq)` order of their surviving change, ascending; state it so a mutual demot
    the OQ3 entry in "Decided without the human" that its server half was replaced by R4-1.
 8. Do not change any byte encoding, KDF label, AAD field or vector file. No payload change.
 
+Autonomous decisions, 2026-12-18 (round-1 review findings 1 and 5; see the Log):
+
+9. **D-1 Refused records leave a stub (finding 1).** The server keeps a well-signed push it refuses,
+   from a non-revoked device of a user in the tip's `sealed`, as a rule-2 stub only (no ciphertext,
+   its own `seq`); it never becomes the row and never counts for the tip, the current epoch or
+   `space_members`. Readers need no new state and read no `seq` for it: the stub fills its
+   `(author_device_id, dev_seq)` and `prev_hash` link like any stub. The author never re-pushes a
+   stored refusal (reword crypto-spec rule 8, sync-protocol § Push and W12 to agree: "retry until
+   stored as a row or a stub, then redo"). An ordinary record is redone under the **same
+   `record_id` at the next version** (the existing W18 re-write path), so the stub is an
+   intermediate version and LWW lands on a row; a stub that stays the highest version of its
+   record with no higher row keeps the space incomplete (W5), so a server stubbing an honest record
+   is still detected by other readers. "Discard" in W12 means a signed deletion version, never
+   dropping the record. A version-1 keyring-record stub with no row counts for `dev_seq` only and is
+   never a transition candidate. If writing this needs a `seq` comparison or an envelope field that
+   does not exist, set `blocked` with the question instead of guessing.
+10. **D-2 Room-admin freeze accepted (finding 5).** Document as an accepted residual risk in
+    crypto-spec § Concurrent transitions: a malicious room admin can freeze a space for the others
+    for good (an `epoch` on a skipped competitor, an invalid lowest-`seq` tip naming itself the only
+    admin, a rival below a joiner's admission); no more power than validly removing everyone;
+    recovery is out of band (a new space). Add the hostile rows to client-verification and note in
+    QUESTIONS.md that OQ3's "until another admin rotates" no longer holds. No recovery mechanism.
+11. Fix findings 2, 3, 4 and nits 6, 7 of the round-1 review as the reviewer suggests (W16 for an
+    unapplied parent only when the referencing record is an `epoch` record; redo at most once per
+    newly applied epoch, else hold W12; the joiner exemption covers every epoch at or below its
+    admitting one).
+
 ## Acceptance criteria
 
+- [ ] D-1, D-2 and round-1 findings 2–4, 6, 7 are written into the spec, consistent across files
 - [x] R4-1 and R4-2 are written normatively, consistent across crypto-spec, sync-protocol,
       client-verification, spaces and server.md
 - [x] Each of the review's three freeze scenarios (honest race, stale offline admin, demoted admin)
@@ -165,3 +193,39 @@ Readings I made myself (reviewer, please check):
    W12). Not blocking, but worth a look.
 6. QUESTIONS.md: this branch predates develop's "Decided without the human" section; I copied it
    verbatim and added the OQ3 note, so the merge conflict is trivial.
+
+### 2026-12-18 — Claude Opus 5.5 — Planner (autonomous decision)
+
+The round-1 review (CHANGES REQUESTED at 27ab6ae) named two decisions for the human (findings 1
+and 5); no answer came. Analyst A, Analyst B and an independent Judge analysed 27ab6ae; I re-checked
+every decisive premise on that head. Status back to `in-progress`, attempts 0; `max_diff_lines`
+300 → 450 (the Judge estimates 45–55 more lines; 23 were left), instead of a second split.
+
+**Finding 1 (refused transition / record leaves a `dev_seq` hole) → A, Judge's stub-only variant
+plus same-`record_id` redo (D-1).** A refused push stored as a rule-2 stub fills the hole with
+signed data and needs no new encoding. Rejected B (signed void marker): new `inner` field, against
+requirement 8 and choice rule 4.4; and a server that commits a record but hides it from its author
+makes the author void a record others already applied — W9 on an honest device or an un-apply of a
+final transition, so honest clients diverge (choice rule 4.3). Rejected Analyst A's full variant (a
+`refused` state chosen by `seq`): a second `seq` exception to INVARIANT #27, the same objection OQ2
+raised. Analyst A's regression (a server stubbing an honest current-epoch record hides it from
+other readers) is closed by the same-`record_id` redo: a stub left as the highest version keeps
+W5. Premises checked: crypto-spec:252-257 (stubs: no ciphertext, signed, pulled in `seq` order,
+purged at 90 days), :259-260 (a stub counts as present), :261-262 (version chain), :294-296 (rule 8
+"refused push is retried" vs sync-protocol:107-109 "never re-pushes"), :416-418 (`seen` must be
+`seq`'d), :504 (applied stays final), :506-508 (only `seq` exception), :520-525 (superseded records
+re-written as new versions); P1b-27 ticket:240-247 (OQ2 rejected "row beats stub"); server.md:186
+(`record_stubs` keyed by `space_id`). Not relied on: Analyst A's UNVERIFIED "kind not visible in the
+envelope" — the executor blocks if the rule needs it. Revisit if: a stub table row per refused push
+proves an abuse vector (rate limits), or Phase 2b `spec/` needs a stub flag.
+
+**Finding 5 (malicious room admin can freeze honest members for good) → A, accept and document
+(D-2).** All three agree. A recovery rotation needs a server exception to the human's R4-1 rule
+(sync-protocol:94-104; an autonomous decision cannot override it), the server cannot judge a
+recovery (`member_list`/bundles are HPKE/EK, crypto-spec:370-380), and rival recoveries ping-pong
+(Analyst B) — a freeze becomes a livelock. Availability only: an admin may already remove everyone
+(crypto-spec:468); frozen clients write nothing wrong. Rejected B for those reasons and its size.
+Revisit if: spaces with several low-trust room admins become a product requirement (own ticket,
+Phase 2b `spec/`). docs/architecture.md threat model is outside allowed_paths: follow-up.
+
+Findings 2, 3, 4 and nits 6, 7: executor work, no decision (Judge and the review agree).
