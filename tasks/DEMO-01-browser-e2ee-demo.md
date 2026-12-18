@@ -2,7 +2,7 @@
 id: DEMO-01
 title: Browser demo of an end-to-end encrypted shared wallet (in-memory, no server)
 phase: demo
-status: review
+status: done
 size: M
 risk: medium
 tier: B
@@ -78,7 +78,7 @@ the product client (Phase 5′/7), and nothing else may depend on it.
 
 - [x] `flow.test.ts`: share → Bob reads the same balance; each of the four attacks is rejected and
       the honest records still read; failure paths of every exported flow function
-- [ ] `pnpm -F @moneta/demo build` produces a static site; the orchestrator opens it in the browser
+- [x] `pnpm -F @moneta/demo build` produces a static site; the orchestrator opens it in the browser
       pane and every step works
 - [x] `pnpm lint` passes with no rule disabled
 - [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/DEMO-01-browser-e2ee-demo.md` passes
@@ -149,3 +149,8 @@ worktree).
 - `max_diff_lines` raised from 1500 to 1700: the fix round adds ~130 net lines (tests and the
   caveat) on top of 1413 already used.
 - `GATE_BASE=develop scripts/ai/gate.sh` passed on the first run (28 tests, diff 1550 / 1700).
+
+### 2026-12-18 — Claude Opus 5.5 — Orchestrator
+
+Opened in the browser pane: keys, wallet, transaction, share, Bob verifies, flip-byte attack
+rejected on both clients, SAS match. Merged into `develop` (reviewer APPROVE at 37a26ae).
