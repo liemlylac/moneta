@@ -108,7 +108,7 @@ contact until resolved; **badge** marks one item; **silent** is logged (ids only
 | W3  | One or more records in a space failed verification                                       | banner                     | "N items in this wallet could not be verified and are not shown"; the count and reasons in details      |
 | W4  | The server's member list differs from the signed membership                              | banner                     | "Your server lists someone who is not a signed member" (or the reverse); the signed list is what counts |
 | W5  | Space stays `incomplete` after a full resync, a stub on top of a record included         | banner (badge: rule 3)     | "The server is withholding data" (stub on top: "or Bob's device has not re-sent it"); unconfirmed       |
-| W5b | Writer rule 5: missing or withdrawn `keyringHead`, pending `epoch`, a newer-epoch stub   | blocking on write          | Writes wait on Bob's device or the server; badge once Bob is removed or his device revoked              |
+| W5b | Writer rule 5: missing or withdrawn `keyringHead`, pending `epoch`, a newer-epoch stub   | blocking on write          | Writes wait on Bob's device or the server; badge once Bob is removed (revoking his device is no exit)   |
 | W6  | Records stay `pending_key` though later epochs are held                                  | badge per item, banner     | "Some items could not be decrypted"; offer to request keys from another member                          |
 | W7  | Server key or discovery data changed for a known `server_name`                           | blocking                   | Shown before login; continue only after the user confirms                                               |
 | W8  | A new device appeared on the user's own account                                          | banner on every own device | "New device: Pixel 9 (TEE), 10:42"; one tap to revoke it as _compromised_                               |
@@ -149,7 +149,7 @@ that can, per request:
 | Swap two records' ciphertexts              | W3                          |
 | Replay an old version of a record          | dropped silently            |
 | Drop a record from the middle of a device  | W5 after resync             |
-| Hide or stub an `epoch` / `remove`         | W5 / W5b, no write under it |
+| Hide or stub an `epoch` / `remove`         | W5 / W5b until it is served |
 | Serve a key directory without a revocation | W2                          |
 | Replace a contact's UMK                    | W1b                         |
 | Add a user to `spaces/*/members` only      | W4, user receives no key    |
@@ -161,6 +161,7 @@ that can, per request:
 | Serve a non-admin's `add` or `key_share`   | W10, state unchanged        |
 | Withhold or stub one transition record     | pending, W5, W5b; no write  |
 | Member names a bogus `keyringHead`         | W5b; badge once removed     |
+| Revoked device names a withheld `epoch`    | W5b; revocation no exit     |
 | Serve a lower-`seq` competitor late        | W16, state unchanged        |
 | Pick the winner by assigning `seq`         | accepted; W16 where seen    |
 | Serve a second `epoch = 0` record          | W15, state unchanged        |

@@ -299,13 +299,15 @@ schema_version, nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no 
    author (it may hide a transition), or while it shows a warning that blocks writing
    ([client-verification W16, W19, W20, W21](client-verification.md#warning-catalogue)). A block
    caused by a held record or stub is W5b and names that record's or stub's author device; any
-   member device can thus pause writes, visibly, until a room admin removes that member's user or
-   the device is revoked. A W5b block, or a rule-4 W5, caused by a record or stub from a device that
-   is revoked or whose user is not a member in the applied state clears; a badge naming that device
-   stays (W5b / W5 again if that user is re-added while the cause is held). A room admin's
-   transition that removes that user is not blocked by blocks caused by that user's devices alone,
-   except a block from a pending candidate's `epoch` record or from a stub above the applied epoch
-   by a device of an admin in the applied state: those keep their exits.
+   member device can thus pause writes, visibly, until a room admin removes that member's user. A
+   W5b block, or a rule-4 W5, caused by a record or stub from a device whose user is not a member in
+   the applied state clears; a badge naming that device stays (W5b / W5 again if that user is
+   re-added while the cause is held). Revoking that device alone clears neither: a retired device's
+   record may name a withheld `remove`. Only the rule-3 W5 of a stub on top also clears on
+   revocation (its rule-5 block, if any, stays). A room admin's transition that removes that user is
+   not blocked by blocks caused by that user's devices alone. Neither exit applies to a block from a
+   pending candidate's `epoch` record, or from a stub above the applied epoch by a device of an
+   admin in the applied state: it lasts as long as its cause.
 6. **Checkpoints** close the tail gap (the newest writes, which no later record references yet): a
    client writes a small `checkpoint` record (`seen` + `keyringHead` only) right after applying a
    keyring change and at most once a day per space it opened. A device keeps one `checkpoint`

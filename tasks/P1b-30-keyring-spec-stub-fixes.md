@@ -2,7 +2,7 @@
 id: P1b-30
 title: Keyring spec: stub-on-top precision, covered stubs, withdrawal of held rows, W20 exit
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -29,7 +29,7 @@ max_diff_lines: 520
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-30-keyring-spec-stub-fixes
-attempts: 0
+attempts: 2
 ---
 
 ## Goal
@@ -118,7 +118,7 @@ round-1 CHANGES REQUESTED is resolved by this ticket.
 
 ## Acceptance criteria
 
-- [ ] Requirement 14 written normatively; walks: retired admin device's X served as `epoch`
+- [x] Requirement 14 written normatively; walks: retired admin device's X served as `epoch`
       record + stubs (block stays); retired honest device's checkpoint naming withheld X (block
       stays, W5)
 - [x] Requirements 11–13 written normatively (round-1 review); walks: member names a bogus
@@ -131,7 +131,7 @@ round-1 CHANGES REQUESTED is resolved by this ticket.
       server serves X as rows to C and tells A "refused" (A withdraws, redoes); W20 cleared by E's
       author moving; W20 cleared by E's author being removed
 - [x] No byte encoding, label, AAD, payload field or test vector changed
-- [ ] `GATE_BASE=task/P1b-29-keyring-spec-stub-detection scripts/ai/gate.sh tasks/P1b-30-keyring-spec-stub-fixes.md`
+- [x] `GATE_BASE=task/P1b-29-keyring-spec-stub-detection scripts/ai/gate.sh tasks/P1b-30-keyring-spec-stub-fixes.md`
       passes
 
 ## Out of scope
@@ -264,7 +264,7 @@ Readings I made myself (reviewer please check):
 4. The plain-rotation duty applies to a losing author still an admin whose change is no longer
    valid; one that is no longer an admin clears W20 by the "not an admin" exit.
 
-Gate: pass on attempt 1 (373/450 lines).
+Gate: pass on attempt 1 (401/450 lines).
 
 ### 2026-12-18 — Claude Opus 5.5 — Planner (amendment of the round-1 autonomous decision)
 
@@ -278,3 +278,40 @@ stub-on-top W5. Not run through three new analysts: it only removes an unsafe tr
 option already chosen. Reviewer edge cases EC-a … EC-f go to tasks/EDGE-CASES.md (EC-12 … EC-17);
 EC-f is accepted under the seq-pick residual (EC-02). Revisit if: the human wants revocation to
 clear W5b.
+
+### 2026-12-18 — Claude Opus 5.5 — Executor (round-2 fixes)
+
+Requirement 14: crypto-spec rule 5 drops "or the device is revoked" from the pause sentence; a W5b
+block or rule-4 W5 clears only once its author's user is not a member in the applied state;
+revoking the device alone is no exit (only the rule-3 W5 of a stub on top still badges on
+revocation, its rule-5 block stays); the carve-out (pending candidate's `epoch` record, applied
+admin's stub above the applied epoch) now covers both the non-member exit and the removal
+exemption. client-verification: W5b row "badge once Bob is removed (revoking his device is no
+exit)"; hostile row "W5 / W5b until it is served"; new hostile row "Revoked device names a withheld
+`epoch`". New edge case EC-18 (not fixed). Nothing encoded changed.
+
+Walks (A admin with devices A1, A2; B, C members; R removed by X):
+
+- **Retired admin device's X served as `epoch` record + stubs.** A1 wrote X (removes R) at `e`,
+  then A revoked A1 (X below the cutoff, valid). The server serves X's `epoch` record to C and stubs
+  its other records. C: pending candidate on the applied `e` → rule-5 block, W5b naming A1. A1's
+  revocation is no exit and the removal exemption does not apply (carve-out) → block stays, W5 after
+  resync; C writes nothing under `e` readable by R.
+- **Retired honest device's checkpoint naming withheld X.** B1 applied X and wrote its checkpoint
+  (`keyringHead` X), then B revoked B1. The server withholds X from C. C: missing `keyringHead` →
+  W5 after resync, W5b naming B1; revocation is no exit and B is a member → block stays (W5); C
+  writes nothing under `e`.
+
+Readings I made myself (reviewer please check):
+
+1. A carve-out block "lasts as long as its cause": the candidate stops being pending (applied,
+   superseded, or its records withdrawn as stubs), or the stub gets a later version from its author.
+2. A rule-4 W5 from any missing reference (`seen` gap included) is treated as transition-hiding:
+   the missing record may be an `epoch` record, so revocation is no exit there either.
+3. A stub on top that is also above the applied epoch: its W5 badges on revocation, its rule-5
+   block stays (requirement 6).
+4. The W20 revocation exit (requirement 12) is untouched; round-2 finding 2 named rule-5 causes
+   only.
+
+Gate: attempt 1 failed (node_modules symlinked from the main checkout), pass on attempt 2
+(478/520 lines).
