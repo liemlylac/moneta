@@ -21,10 +21,79 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **OQ3 → B + `role` in each `sealed` entry (visible to the server under `K_pub`).** The server
   accepts a transition only from an admin of its parent; without roles nothing stops a non-admin
   from freezing the space. Cost: the server learns who is admin.
+  Its server half (tip and acceptance rule) was replaced by the human's R4-1 below (P1b-28); the
+  `role` in `sealed` stands.
 - **Round-3 #1 → B.** Covered role changes apply one by one (promotions, then demotions); a
   demotion that would leave no admin is skipped. A was rejected: it freezes the space for good.
 
+### P1b-30 — 2026-12-18 (Log entry "Planner (autonomous decision)" on `task/P1b-30-keyring-spec-stub-fixes`)
+
+- **Round-1 #2 → A.** A write block caused by a revoked or non-member device's record clears (badge
+  stays), and a room admin may remove that user despite it; admin stubs and pending candidates keep
+  blocking. B (accept) lets one plain member freeze the space for good.
+- **Round-1 #1 → B.** The W20 block clears only once the client applies a later transition from E's
+  author, or that author is revoked, not a member or not an admin. A (redo-first writer rule) is
+  silently defeated by a server that refuses the redo.
+- **Round-2 amendment of #2.** Revocation alone no longer clears a block that may hide a transition
+  (only removal does): a member's device is revoked only by its own user, so the exit helped no one
+  and let a withheld `remove` leak through a retired honest device.
+
+### P1b-29 — 2026-12-18 (Log entry "Planner (autonomous decision)" on `task/P1b-29-keyring-spec-stub-detection`)
+
+- **Finding 3 → A** (judge dissented for B). A withdrawal acts only on a keyring record the reader
+  holds as a stub; one of a record held as a row changes nothing and raises a banner naming the
+  device and the server. B (rewind an applied transition) reverses "applied stays final" and can
+  freeze every client for good.
+- **Finding 6 → A.** A stub on top whose author can no longer write (revoked, or not a member in
+  the applied state) shows a badge, not W5; floors never pass a stub on top whose author can write.
+- **Finding 7 → A.** The W20 write block clears once the named `epoch` record's author device writes
+  on the client's branch, or can no longer write. B (user acknowledges) was rejected: it lifts the
+  guard against writing to a removed user.
+
 ## Answered
+
+### P1b-28 round-2 S-1, S-2, S-3 — 2026-12-18: by the standing rule
+
+Decided by the human's standing rule of 2026-12-18 (every security fault ends in a warning the
+client derives from data it holds; visible over silent), not by the autonomous protocol. Written
+into `crypto-spec.md`, `sync-protocol.md`, `client-verification.md` and `server.md` (P1b-29).
+
+- **S-1 → A.** Every refused record gets a signed next version from its author (redo, deletion, or
+  for a keyring record a `version` 2 withdrawal); a stub on top with no later version from its
+  author shows W5 naming that device. The version-1 exemption is gone. B (accept silent hiding of
+  version-1 records) breaks the standing rule.
+- **S-2.** A stub in a transition's range keeps it pending (W5 after a full resync), never invalid;
+  W10 and W19 only for transitions held fully as rows; W20 only for a finally skipped or superseded
+  `epoch` record; a record naming a pending transition blocks writes.
+- **S-3.** W20 blocks writing when the named branch's `sealed` lacks a user the applied state
+  keeps; otherwise it stays a badge.
+
+### P1b-28 round-1 #1 and #5 — 2026-12-18: A (stub-only), A (accept)
+
+First decided without the human (Log entry "Planner (autonomous decision)" on
+`task/P1b-28-keyring-spec-round4`), then confirmed by the human in chat on 2026-12-18. Written into
+`crypto-spec.md`, `sync-protocol.md`, `client-verification.md` and `server.md` (P1b-28).
+
+- **Round-1 #1 → A (stub-only).** A push the server refuses is kept as a stub (no ciphertext,
+  own `seq`), so the author's `dev_seq` chain has no hole; ordinary records are redone under the
+  same `record_id` at the next version, so a stub left on top still shows W5. B (signed void
+  marker) was rejected: new payload field, and a lying server makes honest clients diverge.
+- **Round-1 #5 → A (accept).** A malicious room admin can freeze a space for the others for good;
+  recovery is a new space. B (recovery rotation) needs an exception to R4-1 and turns the freeze
+  into a livelock. OQ3's "until another admin rotates" no longer holds.
+  Per the human's rule of the same day, every freeze path ends in a named warning (W19).
+
+### R4-1 — 2026-12-18: highest epoch
+
+Server tip = highest-epoch accepted transition, lowest `seq` among equal epochs; it accepts only a
+competitor at the tip's epoch or a transition into tip + 1, from an admin of the parent and of the
+tip; the current epoch never goes down. Written into `sync-protocol.md` § Push (P1b-28).
+
+### R4-2 — 2026-12-18: silent supersede
+
+A from-join joiner treats its admission as superseded, silently, when an admin of the parent wrote
+a lower-`seq` competitor on the same parent; it waits for the redo, W5 after a full resync, W16
+only for a different parent. Written into `crypto-spec.md` § Epoch transitions (P1b-28).
 
 ### Q13 — 2026-12-15: A
 

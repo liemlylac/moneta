@@ -26,7 +26,12 @@ space = { space_id (UUIDv7), kind, home_server, parent_space_id? }
 - Server-side the data is `spaces`, `space_members` (access-control index), `user_spaces` (per-user
   index) and `records`; no column carries financial or message meaning.
 - Roles inside a space: `admin` (manage members, keys, history setting) and `member` (read/write
-  records). Membership changes are signed by an admin device.
+  records). Membership changes are signed by an admin device. The creator is the first admin.
+  Admins may remove or demote anyone, admins included, but never the last admin. Every add and
+  remove starts a new epoch; a role change takes effect with the rotation transition its writer
+  adds in the same operation. A member may only leave: the leave starts no epoch, and the leaver
+  can read new records until an admin's client writes the transition that removes them
+  ([crypto-spec § Keyring](crypto-spec.md#keyring-and-epochs)).
 - **Who is a member** is what the client computes by replaying the signed `membership` records. The
   server's `space_members` index and its member list API only decide routing and access; a client
   never shows a member, nor seals a key to one, on the server's word, and warns when the two differ
@@ -67,7 +72,8 @@ HK_e   members with full history    edits to records a from-join member must not
 
 When no from-join member exists nothing is written under `HK_e`; it costs nothing.
 
-**`all`** — the joiner receives every past `EK` and `HK`, sealed to their UEK.
+**`all`** — the joiner receives `EK_{e+1}` from the `epoch` record that admits them, and every past
+`EK` and `HK` in a `key_share` under `EK_{e+1}`.
 
 **`from-join`** — the inviting client, in one operation:
 
@@ -75,7 +81,8 @@ When no from-join member exists nothing is written under `HK_e`; it costs nothin
 2. writes an **opening snapshot** under `EK_{e+1}`, signed by the inviter: balance per currency (and
    per account) at the join point, plus a copy of the config the joiner needs — wallet meta,
    categories, budgets;
-3. records `historyFrom = e+1` for the joiner in the signed membership record.
+3. records `historyFrom = e+1` for the joiner in the signed membership record and in the
+   transition's `member_list`, from which the joiner takes the member list it cannot replay.
 
 **Edits to pre-join records** while a from-join member exists: the editing client encrypts the new
 version under `HK_current` (unreadable to the joiner, still current for revocation) and writes a
@@ -88,7 +95,7 @@ pre-join transaction works the same: hidden version + adjustment.
 - A from-join member's client does not show hidden edits: by default they are invisible; a setting
   shows a "hidden from me" placeholder instead ([crypto-spec § Records](crypto-spec.md#records)).
 - Upgrading a member from `from-join` to `all` later = seal the older `EK`s and `HK`s to them
-  (`key_share` record).
+  (`key_share` record); from the next epoch they count as full history and receive `HK`.
 - Invariant: a from-join member never receives a key that decrypts pre-join transactions.
 
 ## Chat

@@ -86,8 +86,8 @@ new_umk_pub, new_uek_pub }` with **both** `UMK` and `UMK'` (same input, two sign
   2. re-signs device certs for the remaining devices with `UMK'`, publishes `UEK'` signed by `UMK'`;
   3. generates a new recovery key (shown and confirmed again), rewrites `backup_blob` and the escrow;
   4. for every space where the user is admin, starts a new epoch sealed to the members' current
-     UEKs (including `UEK'`); for other spaces, co-members' clients that see the rotation start a new
-     epoch when they next write a membership-affecting record, or immediately if they are admins.
+     UEKs (including `UEK'`); in other spaces, an admin's client that sees the rotation starts one
+     at once, and other members' clients ask an admin's client to.
 - Contacts that pinned `UMK` see the rotation. The thief could also sign one, so:
   - exactly one rotation, signed by the pinned `UMK` and by `UMK'`: a non-blocking "keys changed"
     notice; the contact drops from _verified_ to _pinned_ until re-verified (SAS / QR);
@@ -226,7 +226,9 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
   - **hidden from me** for a reader without `HK_epoch` (a from-join member). The record still counts
     for integrity accounting; a client setting chooses between hiding it entirely (default) and
     showing a "hidden from me" placeholder;
-  - **an error** for a reader that holds every key of that epoch (a member wrote garbage).
+  - **an error** for a reader that holds every key of that epoch (a member wrote garbage);
+  - **superseded**, not an error, when it is under the keys of a transition the reader did not
+    apply ([below](#concurrent-transitions)).
 - Clients keep the highest `version` per record and reject a lower one (no silent rollback). This
   covers only records already seen — see [below](#integrity-against-a-withholding-server).
 - **Deletion** is an encrypted, signed update with `deleted: true`. The server's `deleted_at` is only
@@ -247,17 +249,33 @@ availability. The rules:
    `dev_seq` counts every record a device writes in a space (1, 2, 3, …, any record, any version).
    Neither leaks anything new: the server already sees every write per `author_device_id` and every
    replacement of a `record_id`.
-2. **Superseded versions leave a stub.** When a new version replaces a row, the server keeps
-   `(space_id, record_id, version, author_device_id, dev_seq, prev_hash, epoch, schema_version,
-nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext. A stub verifies with the same
-   signature as the full record. Stubs are purged with tombstones (90 days).
+2. **Every other copy leaves a stub.** The row is the LWW maximum of the accepted copies of a
+   record ([sync-protocol § Conflicts](sync-protocol.md#conflicts)); for each other one, and for
+   each push it refuses by an epoch or transition rule from a non-revoked device of a user in the
+   tip's `sealed` ([sync-protocol § Push](sync-protocol.md#push)), the server keeps
+   `(space_id, record_id, version, author_device_id, seq, dev_seq, prev_hash, epoch,
+schema_version, nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext — and pull
+   returns it in `seq` order. A stub verifies with the same signature as the full record. A stub
+   with no row is checked for shape, certificate chain (revocation cutoff included), signature and
+   ordering only, not for membership at its `epoch`: the reader may hold no state there (a refused
+   transition into an epoch it never applies). Stubs are purged with tombstones (90 days).
 3. **Accounting rules for readers:**
    - every `(author_device_id, dev_seq)` from 1 to the highest seen must be present as a record or a
      stub (or fall before the purge horizon);
-   - a `version` _n_ > 1 is valid only if some version _n − 1_ of the same record is present. This
+   - a `version` _n_ > 1 is valid only if some version _n − 1_ of the same record is present, or
+     the version _n_ copy's own `dev_seq` is below its device's floor (rule 7). This
      also stops a member from writing `version = 2^53` to freeze a record: they would have to push
      every intermediate stub;
    - `version` ≤ 2³¹ − 1;
+   - a stub counts as present but holds no content, and a reader cannot tell a refused push's stub
+     from one the server made of an accepted copy. A stub is **on top** when it is the LWW winner
+     among the held valid copies at the highest version its record has a held valid copy of
+     (version-1 stubs included); an LWW loser's stub, or one under a later version, never is. A stub
+     on top marks the space incomplete
+     (rule 4); W5 then names its `author_device_id` as a possible cause. Once that device is revoked
+     or its user is not a member in the applied state, that W5 becomes a badge naming the device
+     (W5 again if re-added). Every refused record therefore gets a signed next version from its
+     author (rule 8);
    - for each device, the record or stub at `dev_seq` _n_ carries `prev_hash` = `record_hash` of the
      one at _n − 1_ (32 zero bytes at 1). A mismatch, or two different records with the same
      `(author_device_id, dev_seq)`, is **equivocation**: the client flags that device
@@ -265,13 +283,31 @@ nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext. A st
      (rule 7) the chain is checked only from the oldest retained link.
 4. **Inside `inner`**, every record carries `seen: { deviceId: highest dev_seq held }` for the space
    (every device that has written in the space and is not revoked: at most 30 with the caps in
-   [`spaces.md`](spaces.md#spaces)) and `keyringHead` (record id + version of the
-   newest keyring record the author has applied). A held record that references something the
+   [`spaces.md`](spaces.md#spaces)) and `keyringHead` (`{ recordId, version, hash }`, `hash` being
+   the `record_hash`, of the `epoch` record of the newest transition the author has applied, null
+   before genesis; in an `epoch` record, its parent, [below](#epoch-transitions)). A `keyringHead`
+   matches only the record with that `record_hash`. A held record that references something the
    reader lacks marks the space **incomplete**: the client re-pulls; if it is still missing after a
    full resync, it shows "the server is withholding data" and treats balances as unconfirmed
    ([client-verification W5](client-verification.md#warning-catalogue)).
-5. **Writers**: never write under an epoch older than the newest one seen, and never write while a
-   held record references a `keyringHead` the client lacks.
+5. **Writers**: never write under an epoch older than the newest one the client applied
+   ([below](#concurrent-transitions)), and never write while a held record references a
+   `keyringHead` the client lacks or a pending transition's `epoch` record, while it holds the
+   `epoch` record of a pending candidate on the newest `epoch` record it applied (it may hide a
+   `remove`), while it
+   holds a stub at an epoch above the newest it applied with no later version from that stub's
+   author (it may hide a transition), or while it shows a warning that blocks writing
+   ([client-verification W16, W19, W20, W21](client-verification.md#warning-catalogue)). A block
+   caused by a held record or stub is W5b and names that record's or stub's author device; any
+   member device can thus pause writes, visibly, until a room admin removes that member's user. A
+   W5b block, or a rule-4 W5, caused by a record or stub from a device whose user is not a member in
+   the applied state clears; a badge naming that device stays (W5b / W5 again if that user is
+   re-added while the cause is held). Revoking that device alone clears neither: a retired device's
+   record may name a withheld `remove`. Only the rule-3 W5 of a stub on top also clears on
+   revocation (its rule-5 block, if any, stays). A room admin's transition that removes that user is
+   not blocked by blocks caused by that user's devices alone. Neither exit applies to a block from a
+   pending candidate's `epoch` record, or from a stub above the applied epoch by a device of an
+   admin in the applied state: it lasts as long as its cause.
 6. **Checkpoints** close the tail gap (the newest writes, which no later record references yet): a
    client writes a small `checkpoint` record (`seen` + `keyringHead` only) right after applying a
    keyring change and at most once a day per space it opened. A device keeps one `checkpoint`
@@ -281,11 +317,20 @@ nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext. A st
    tombstones are purged after 90 days; a reader accepts a gap in a device's `dev_seq` only below the
    highest floor for that device among the valid checkpoints it holds (from non-revoked member
    devices). A malicious member colluding with the server can thus hide old records — accepted, since
-   members can already write.
+   members can already write. A writer's floor never passes a stub on top whose author can still
+   write (device not revoked, user a member in the applied state); a reader ignores a held floor
+   that does. A client that held a badged stub on top (rule 3) keeps the badge after purge; a fresh
+   client derives nothing from a purged stub (a gap above the floor is W5).
 8. **Counters persist.** A device stores its `dev_seq` and last `record_hash` per space with its
-   keys. A sealed record is never discarded: a refused push is retried (a later version may delete
-   it, but the sealed one is pushed first), so the chain has no holes; a device that loses
-   them (wiped, restored from backup) registers as a new device rather than reuse its `device_id`.
+   keys. A sealed record is never discarded: its push is retried until the server stores it as a row
+   or, refused, as a stub (rule 2), and is never re-pushed after that; the author then writes its
+   next version: a refused ordinary record is redone under the same `record_id` at the next
+   version, or deleted by a signed deletion version; a refused transition is redone as a new one
+   ([§ Concurrent transitions](#concurrent-transitions)) and each of its records is withdrawn
+   ([§ Keyring and epochs](#keyring-and-epochs)), so the chain has no holes and no refused stub
+   stays on top. Discarding one means writing a signed deletion version, never dropping it. A device
+   that loses them (wiped, restored from backup) registers as a new device rather than reuse its
+   `device_id`.
 
 Residual risk, accepted for v1: a server that isolates a member completely (that member never
 receives any record written after the revocation) can keep them writing under the old epoch until
@@ -314,10 +359,11 @@ create table records (
 create unique index records_space_seq on records (space_id, seq);
 create unique index records_space_dev_seq on records (space_id, author_device_id, dev_seq);
 
-create table record_stubs (               -- superseded versions, no ciphertext
+create table record_stubs (               -- copies other than the row, no ciphertext
   space_id         uuid     not null,     -- shard key
   record_id        uuid     not null,
   version          integer  not null,
+  seq              bigint   not null,     -- accept seq, returned by pull
   epoch            integer  not null,
   schema_version   smallint not null,
   author_device_id uuid     not null,
@@ -327,7 +373,7 @@ create table record_stubs (               -- superseded versions, no ciphertext
   ciphertext_hash  bytea    not null,     -- SHA-256(ciphertext), as signed
   signature        bytea    not null,
   superseded_at    timestamptz not null,  -- purge after 90 days
-  primary key (space_id, record_id, version)
+  primary key (space_id, record_id, version, author_device_id)
 );
 ```
 
@@ -342,15 +388,16 @@ already stores.
 
 ## Keyring and epochs
 
-Membership and keys are records in the space itself, signed by an admin's device. The server's
-`space_members` table is only an access-control index; clients rebuild the member list from the
-records.
+Membership and keys are records in the space itself, signed by an admin's device (a leave by the
+leaver's own, [below](#roles-and-leaving)). The server's `space_members` table is only an
+access-control index; clients rebuild the member list from the records.
 
-| Record kind  | Content                                                                      |
-| ------------ | ---------------------------------------------------------------------------- |
-| `membership` | `{ userId, serverName, action: add \| remove \| role, role, historyFrom? }`  |
-| `epoch`      | `{ epoch, sealed: [{ userId, serverName, enc, ct }] }`                       |
-| `key_share`  | `{ userId, serverName, enc, ct }`: older keys for a member upgraded to `all` |
+| Record kind   | Content                                                                                |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `membership`  | `{ userId, serverName, action: add \| remove \| role, role, historyFrom? }`            |
+| `epoch`       | `{ epoch, sealed: [{ userId, serverName, role, enc, ct }] }`                           |
+| `key_share`   | `{ userId, serverName, enc, ct }`: older keys for a member upgraded to `all`           |
+| `member_list` | `{ members: [{ userId, serverName, role, historyFrom? }] }` (state after a transition) |
 
 ```
 bundle     = flags (1 byte, 0x01 = HK present) || EK (32) || HK (32, zero bytes when absent)
@@ -363,19 +410,208 @@ K_pub      = HKDF(space_id, "moneta:keyring-public:v2")             // public by
 - One fixed-size bundle per recipient, so the server cannot tell from-join members (no `HK`) from
   full-history members.
 - An `epoch` record is encrypted under `K_pub`, which anyone (the server included) can derive: its
-  content is HPKE ciphertexts and member ids the server already knows. This keeps the envelope
-  uniform and lets a joiner read the record that admits them without any earlier key. Only `epoch`
-  records use `K_pub`; a reader rejects any other kind found under it.
+  content is HPKE ciphertexts, member ids and roles; the server reads it to check transitions
+  ([sync-protocol § Push](sync-protocol.md#push)). This keeps the envelope uniform and lets a
+  joiner read the record that admits them without any earlier key. Only `epoch` records use
+  `K_pub`; a reader rejects any other kind found under it.
 - A `key_share` seals `list({ epoch, bundle })` with
   `info = lp("moneta:key-share:v2", space_id, record_id, user_id, server_name)` and is itself an
   ordinary record under the current `EK`.
 
-- Keyring records are signed like any record; `membership` records are encrypted under the `EK` of
-  the epoch they start.
+- Keyring payloads carry a `kind` discriminator: `membership` | `epoch` | `key_share` |
+  `member_list`. `enc` and `ct` are base64url without padding ([§ Encodings](#composition)); `role`
+  is `admin` | `member`.
+- Keyring records are signed like any record and written once: `version` 1, never deleted, with
+  one exception: the **withdrawal** of a refused one, a signed deletion at `version` 2 from the
+  version-1 copy's device, an ordinary record under the newest epoch its author applied
+  ([§ Integrity](#integrity-against-a-withholding-server) rule 8). A withdrawal is not itself a
+  transition, changes no state and is not a W14 record. It acts only on a version-1 record the
+  reader holds as a stub: it clears that stub's W5, and that stub's transition is never a
+  candidate. A withdrawal of a record the reader holds as a row changes nothing (candidacy, state,
+  applied branch) and raises [client-verification W22](client-verification.md#warning-catalogue),
+  which names the author device and the server; no write block. A withdrawn covered role change
+  matters only through its transition's candidacy; held only as a withdrawn stub, it adds nothing to
+  the state at `e+1`. A held record whose `keyringHead` names a
+  withdrawn `epoch` record counts as naming one the client lacks (rule 5, W5b naming that record's
+  author device). Any other higher `version`
+  or deletion is invalid ([client-verification W10](client-verification.md#warning-catalogue)); a
+  client that never held version 1 then sees that transition as incomplete (W5). The server refuses
+  a `version` > 1 of a record it accepted in a transition batch.
 - **Revoke = new epoch** for future writes: new `EK`/`HK` sealed to the remaining members. Old records
   keep their epoch; remaining members keep old keys. Cost O(members), not O(records), and no large
   transaction. Re-encrypting history is optional and lazy.
 - A new member receives the epoch keys their history setting allows ([D18](spaces.md#history-visibility)).
+
+### Genesis
+
+A space's genesis is its creator's transition into `epoch = 0` ([below](#epoch-transitions)): exactly
+one `membership` record (the creator's `add`, role `admin`), a `member_list`, and an `epoch` record
+whose `keyringHead` is null, checked against an empty state that needs no admin. The creator is the
+first admin. Before pinning a genesis or applying any transition, a device adopts the chain (by
+parent links) of the `epoch` record with the highest `epoch` that its own user's records (signed by
+devices chaining to its own UMK) name as `keyringHead`: it pins that chain's genesis and applies
+its transitions. It opens its own user's records, before adopting any chain, by trial-decrypting
+each with the `EK` of every held `epoch` record of that record's epoch that seals to its user, and
+counts none from a device above its revocation cutoff. If two named records are not on one chain:
+W16. Only with no such record does it pin the first genesis it verifies (a from-join member: its
+admitting transition). Any other `epoch = 0` record is ignored ([client-verification W15](client-verification.md#warning-catalogue)).
+No other signed object establishes a space.
+
+### Epoch transitions
+
+Every `add`, every admin's `remove` and every role change starts a new epoch (a leave starts none,
+[below](#roles-and-leaving)); so do a device revocation, a from-join invite and a periodic rotation.
+A transition into `e+1` is written by one device, in one push batch, with consecutive `dev_seq`,
+once every record its `seen` covers has a `seq` (a stub's counts), and carries exactly:
+
+1. zero or more `membership` records with `action` `add` or `remove`, each for a different user,
+   never a `remove` of the transition's own author;
+2. a `member_list` (the state at `e+1`) if it adds anyone;
+3. last, one `epoch` record, under `K_pub`, whose inner `epoch` equals its envelope `epoch` (`e+1`)
+   and whose `keyringHead` names the `epoch` record of `e` it builds on (its **parent**).
+
+Records 1–2 are under `EK_{e+1}`. A record belongs to the transition only if it has the `epoch`
+record's envelope `epoch` and `author_device_id`, a lower `dev_seq`, and opens under the `EK` that
+record seals.
+
+The **state at `e+1`** is the state at `e`, then the transition's `add` / `remove` records, then the
+role changes at `e` that the `epoch` record's `seen` covers (`dev_seq` ≤ its entry for their
+device): per target, only the last one in ascending `(author_device_id, dev_seq)` order survives
+(`author_device_id` compared bytewise on canonical text, the comparison LWW uses; here the highest
+wins); a surviving change whose target is not a member after the transition's `add` / `remove`
+records is **skipped**; then net promotions, then net demotions, each in that ascending order of
+its surviving change, a demotion that would leave no admin being **skipped**; then a cleared
+`historyFrom` for each member upgraded by a covered `key_share` ([below](#roles-and-leaving)). The
+`member_list`, the `sealed` check and replay all use this one definition.
+
+- **Complete.** A reader holds a transition complete when it holds every `dev_seq` of that device up
+  to the `epoch` record and every record its `seen` covers (rule 3
+  [above](#integrity-against-a-withholding-server)), and has applied its parent (except a from-join
+  joiner's admitting transition). A stub in its range (that device's `dev_seq`s at the `epoch`
+  record's envelope `epoch` below it) with no later version from its device, or a covered stub on
+  top (rule 3) at `e` from a device of an admin in the state at `e`, keeps it incomplete: pending,
+  then W5 after a full resync, never invalid. Any other covered stub on top is only rule 3's W5 (or
+  badge) for the space.
+- **All or nothing.** The transition is valid only if all of it is: its author is an admin in the
+  state at `e`; each `add` names a non-member and each `remove` a member; the state at `e+1` keeps
+  an admin and at most 6 users; the `member_list` equals that state; and the `sealed` recipients are
+  exactly its members with their roles, one bundle each. Otherwise the whole transition is ignored
+  ([client-verification W10](client-verification.md#warning-catalogue)). Except the author check
+  ([below](#concurrent-transitions)), only a complete transition, held fully as rows, is judged
+  invalid (W10, and W19 where it applies).
+- `member_list` equality is set equality keyed by `(userId, serverName)`: `role` compared exactly,
+  an absent `historyFrom` meaning full history; a duplicate key makes the list invalid.
+- The joiner of an `add` receives `EK_{e+1}` from the `epoch` record. An `all` joiner receives older
+  keys through a `key_share` under `EK_{e+1}`, valid only from a device of an admin in the state at
+  its epoch (W10).
+- A **from-join joiner** cannot replay earlier epochs. It takes the state at `e+1` from the
+  `member_list` of the transition that admits it, trusting its author (the inviter) once that author
+  is `admin` in the parent `epoch` record's `sealed` (readable under `K_pub`) and in the
+  `member_list`, and checks the `sealed` list against it. Of several such transitions into one
+  epoch it applies the lowest-`seq` one. It treats an admission as **superseded**, silently, when it
+  holds a lower-`seq` competitor on the same parent whose author is `admin` in the parent's
+  `sealed`, and waits for the redo (the inviter re-adds it at a later epoch, on top of the winner);
+  only after a full resync without one does it raise
+  [client-verification W21](client-verification.md#warning-catalogue), which names its inviter and
+  the winner's author. A competitor into its admission's epoch that names a different parent raises
+  W16. Every member that replayed the state at `e` itself
+  checks the `member_list` against its own result and flags a mismatch
+  ([client-verification W17](client-verification.md#warning-catalogue)).
+
+### Roles and leaving
+
+- An admin may add, remove, promote or demote anyone, admins included; no change may leave the
+  space without an admin. A client refuses to write a demotion that leaves no admin in its view.
+- A **role change** is a standalone `membership` record (`action: role`) from a device of an admin in
+  the state at `e`, under `EK_e`. It takes effect in the state at `e+1` when that transition covers
+  it, so the client that writes it writes, in the same operation, a rotation transition into `e+1`.
+  Until a transition into `e+1` is applied it is verified, not yet effective; if that transition
+  does not cover it, it is superseded and its author, if still an admin, writes it again with a new
+  rotation. A skipped role change is never re-written; its author's device shows it with a badge.
+- An **upgrade** from `from-join` to `all` is a `key_share` at `e` for a member with `historyFrom`,
+  from a device of an admin in the state at `e`. When covered, it clears that member's
+  `historyFrom` in the state at `e+1`; from then on bundles carry `HK` for it. A covered role change
+  or upgrade held only as a withdrawn stub adds nothing to the state at `e+1`.
+- A **leave** is a standalone `membership remove` of its own author's user, from any member, under
+  `EK_e`. It starts no epoch and does not change the state by itself: an admin client that holds a
+  leave writes, as soon as it can, a transition that removes the leaver. Until that transition the
+  leaver is still a member and can read every record written under the keys it holds; after it, it
+  receives no new key. The last admin's leave is valid but acted on only once another admin exists.
+- Any other `membership` record outside a transition is ignored
+  ([client-verification W14](client-verification.md#warning-catalogue)).
+
+### Replay
+
+A client rebuilds the member list and keyring from verified records alone, in `epoch` order, using
+signed fields only, with the one exception [below](#concurrent-transitions). From the pinned genesis
+(a from-join member: from its admitting transition), it applies for each `e` the winning transition
+into `e+1`, which yields the state at `e+1`.
+
+#### Concurrent transitions
+
+Several transitions may compete for one `e+1` ([sync-protocol § Push](sync-protocol.md#push)). The
+**candidates** are the transitions into `e+1` whose parent is the `epoch` record of `e` the client
+applied.
+
+- **Lowest `seq` wins.** The client takes candidates in the server `seq` order of their `epoch`
+  records: one whose author is not an admin in the state at `e` is skipped at once (W10); an
+  incomplete one holds the decision (pending; W5 after a full resync); a complete, invalid one is
+  skipped (W10); the first complete, valid one, once every lower-`seq` candidate is skipped, is
+  **applied** and stays final. An honest server delivers in `seq` order and gives a batch one atomic
+  `seq` range, so every client (online, offline or fresh) applies the same one.
+- **Exception.** This is the only replay rule that reads `seq`: a narrow exception to signed fields
+  only and to INVARIANT #27, accepted on 2026-12-16. The server can pick the winner but
+  cannot read, forge or alter a transition, and a dishonest pick shows as W16.
+- A writer applies its own transition only when it pulls it back, by the same rule, and writes
+  nothing under `e+1` before that.
+- A candidate with a higher `seq` than the applied one is **superseded**, silently (two from one
+  device also raise [client-verification W9](client-verification.md#warning-catalogue)). A candidate
+  with a lower `seq`, or a transition whose parent is a held `epoch` record the client skipped or
+  superseded, raises [client-verification W16](client-verification.md#warning-catalogue) and changes
+  nothing: the client keeps its branch and stops writing. A from-join joiner applies this rule only
+  to transitions into epochs above its admitting one (at it, the joiner rule in [§ Epoch
+  transitions](#epoch-transitions) applies; below it, it replays nothing). Only a misbehaving
+  server, or an admin building on a transition the others skipped (W19), causes these; a new or
+  wiped device stays on its own user's branch by [§ Genesis](#genesis), and a from-join joiner's
+  superseded admission raises none.
+- A record other than an `epoch` record whose `keyringHead` names a held `epoch` record of a
+  transition the client skipped or superseded is **superseded** and flags its author's device
+  ([client-verification W20](client-verification.md#warning-catalogue)); W20 blocks writing while
+  that `epoch` record's `sealed` lacks a user of the client's applied state. That block, for every
+  record naming `epoch` record E, clears once the client has applied a transition whose `epoch`
+  record comes from E's author device with a higher `dev_seq` than E (its redo or a plain rotation),
+  or once that device is revoked, or its user is not a member, or not an admin, in the applied
+  state. A held but unapplied transition, a checkpoint, a withdrawal or any other record never
+  clears it; the badge stays. W20 also names E's author. A record (any kind)
+  naming a pending transition's `epoch` record waits until the decision and blocks writes (rule 5).
+- Records of a transition the client did not apply, and records under its keys, are
+  **superseded**: they count for integrity accounting (`dev_seq`, `prev_hash`, version chain) but
+  never reach a derived table and never stall sync (INVARIANT #27).
+- The losing author, and the author of a refused transition, redoes its change, if still valid, as a
+  new transition on top of the newest epoch it applied: once after the refusal, then at most once
+  per newly applied epoch (refused again with no new epoch, it holds W12). A losing author still an
+  admin whose change is no longer valid writes a plain rotation instead, so that W20 clears. Every
+  author then
+  re-writes its own superseded and refused records (keyring records excepted: a refused one is
+  withdrawn) as new versions under the newest applied epoch (writer rule 5), with the key class
+  [D18](spaces.md#history-visibility) requires: for a from-join member admitted at or after the
+  superseded record's epoch a re-write is pre-join, so it goes under `HK`. A re-write never goes
+  under an epoch sealed to a user the losing transition removed; such a record waits, with a badge
+  ([client-verification W18](client-verification.md#warning-catalogue)), until an epoch qualifies.
+- Residual risk: a superseded record was readable by every recipient the losing `epoch` record
+  sealed to. A re-write does not retract that.
+- Residual risk, accepted 2026-12-18: a malicious room admin can freeze a space for the other
+  members for good: an `epoch` record on a competitor they skipped, a complete but invalid
+  lowest-`seq` tip whose `sealed` names its author the only admin (their pushes are refused), or a
+  rival below a joiner's admission. That is no more power than validly removing everyone, and it is
+  never silent: the first two end in
+  [client-verification W19](client-verification.md#warning-catalogue), which the client derives
+  from records it holds (the W16 parent or the server's tip is a complete transition, held as rows,
+  that it skipped as invalid, W10) and which names that transition's author with their verified
+  role; the joiner's ends in W21, which names both. Recovery is out of band (a new space).
+
+### Other keyring rules
+
 - Chat spaces also rotate periodically (e.g. weekly) to bound the damage of one leaked epoch key.
 - A linked chat space (a wallet's chat) receives the same membership change in the same client
   operation.

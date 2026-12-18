@@ -168,13 +168,13 @@ All decided on 2026-12-09.
 
 ## Glossary
 
-| Term           | Meaning                                                                                       |
-| -------------- | --------------------------------------------------------------------------------------------- |
-| `server_name`  | The server's permanent name (`example.com`); part of every user ID. Immutable once used.      |
-| `user_id`      | Random, immutable `u_<base32>`; globally `(user_id, server_name)`                             |
-| Space          | Container with members, a keyring and records: `personal`, `ledger` (wallet) or `chat`        |
-| Epoch          | A generation of a space's keys; a new one starts on revocation, from-join invite, or rotation |
-| `seq`          | Per-space, server-assigned, monotonically increasing write counter; the sync cursor           |
-| Role           | A slice of the server's endpoints or background tasks (`sync`, `realtime`, `background`, …)   |
-| Instance       | One running server process, with a name and a set of roles                                    |
-| Port / adapter | Storage interface used by domain code / its implementation for one database                   |
+| Term           | Meaning                                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------------------------- |
+| `server_name`  | The server's permanent name (`example.com`); part of every user ID. Immutable once used.                  |
+| `user_id`      | Random, immutable `u_<base32>`; globally `(user_id, server_name)`                                         |
+| Space          | Container with members, a keyring and records: `personal`, `ledger` (wallet) or `chat`                    |
+| Epoch          | A generation of a space's keys; a new one starts on each add, remove, role change, revocation or rotation |
+| `seq`          | Per-space, server-assigned, monotonically increasing write counter; the sync cursor                       |
+| Role           | A slice of the server's endpoints or background tasks (`sync`, `realtime`, `background`, …)               |
+| Instance       | One running server process, with a name and a set of roles                                                |
+| Port / adapter | Storage interface used by domain code / its implementation for one database                               |

@@ -59,6 +59,9 @@ GET /_moneta/client/v1/messages/{spaceId}?since=<seq>&limit=500
 }
 ```
 
+Stubs ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2)
+come in the same `seq` order, with the ciphertext's hash in place of the ciphertext.
+
 The client runs each record through the pipeline in
 [`client-verification.md`](client-verification.md#record-pipeline): a record whose author,
 signature and ordering check out enters `records_enc` (as `verified`, `pending_key` or `hidden`),
@@ -77,31 +80,69 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
 
 - `record_id` is a client-generated **UUIDv7**; with the space id it is the key, so push is
   idempotent. Retrying an identical record (same `nonce`) returns its existing `seq` and writes
-  nothing. A new version of a record replaces the stored row and gets a new `seq`.
+  nothing. Every accepted copy of a record gets a `seq`; the row is the [LWW](#conflicts) maximum
+  and every other copy a stub, returned by pull. A different record under a stored
+  `(record_id, version)` is refused only when that version is 1 or the stored copy is from the same
+  device; so is any `version` > 1 of a record accepted in a transition batch.
 - The server checks: the caller's device is valid and not revoked (DPoP), the user is a member of the
   space with write rights, and — as defence in depth only — the record signature against the device
   key. Clients remain the real verifier and give these checks no weight.
 - A push the server refuses stays in `records_enc` with `dirty = 1` and is shown as "not sent"
-  (W12); the client never assumes a refused write reached other members.
+  (W12); the client never assumes a refused write reached other members. When the epoch or
+  transition rules below refuse a well-signed record from a non-revoked device of a user in the
+  tip's `sealed`, the server stores it as a stub only
+  ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2): it gets
+  its own `seq`, given in the answer with the refusal (a retry gets the same answer), never becomes
+  the row and never counts for the tip, the current epoch or `space_members`. The author retries
+  until the record is stored as a row or a stub, never re-pushes it after that, and always writes
+  its next version (crypto-spec rule 8), under the newest epoch it applied: an ordinary record is
+  redone under the same `record_id` at the next version (or deleted, signed), once after the
+  refusal, then at most once per newly applied epoch, else it holds W12; each record of a refused
+  transition is withdrawn by a signed `version` 2 deletion
+  ([crypto-spec § Keyring and epochs](crypto-spec.md#keyring-and-epochs)), which the server
+  accepts as an ordinary record. Until then readers see the stub on top (the LWW winner at its
+  record's highest held version, crypto-spec rule 3) and show W5 naming the author's device; a
+  reader that holds a withdrawn record as a row changes nothing and shows W22.
 - The server allocates a `seq` range for the batch atomically in the space and returns a
   `record_id → seq` map, then publishes `seq { spaceId, seq }` for the realtime socket.
-- Push of a record whose `epoch` is not the space's current epoch is rejected, except for keyring
-  records that start the next epoch.
+- Push of a record whose `epoch` is not the space's current epoch is rejected, except for a
+  transition pushed in one batch with its `epoch` record. The **tip** is the accepted transition
+  with the highest epoch, the lowest `seq` among equal epochs (the one an honest server's clients
+  apply); the current epoch is the tip's epoch and `space_members` is the tip's `sealed`. The server
+  accepts a transition (parent = its `keyringHead.hash`) only into the tip's epoch, as a competitor
+  whose parent is the tip's parent, or into the tip's epoch + 1, whose parent is an accepted `epoch`
+  record at the tip's epoch (not necessarily the tip); the author's user must be `admin` in the
+  parent's `sealed` and in the tip's, the inner `epoch` must equal the envelope `epoch`, and
+  `sealed` must be well formed (unique `(userId, serverName)`, 1–6 users, an admin, the author,
+  `enc` 32 / `ct` 81 bytes); genesis only when the space has no epoch (a competitor at epoch 0 is
+  refused). The current epoch therefore never goes down. The server reads `epoch` records only
+  through `packages/crypto`, never logs them, and never decides for clients: they pick by lowest
+  `seq`
+  ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)).
+- A client whose transition is refused (W12) pulls, applies by that rule, and redoes its change,
+  if its user is still an admin and the change still valid, on top of the newest epoch it applied:
+  once after the refusal, then at most once per newly applied epoch (refused again with no new
+  epoch, it holds W12). An admin
+  client that, after a full resync, still sees W4 because the tip is a transition it skipped writes
+  a rotation on top of the `epoch` record it applied when that record is the tip's parent (a
+  competitor) or another record at the tip's epoch (into the tip's epoch + 1); otherwise it only
+  pulls (W5) or holds W16, and W19 when a room admin's transition causes it.
 
 ## Conflicts
 
 The server cannot decrypt, so it **cannot merge**. Last-write-wins per record, decided by the
 clients from inside the ciphertext:
 
-- Order: `(version, author_device_id)` (both in the signed envelope) — higher `version` wins; ties
-  broken by string comparison of `author_device_id`, so every device reaches the same result. The server's `updated_at` is never
+- Order: `(version, author_device_id)` (both in the signed envelope) — higher `version` wins; on a
+  tie the lower `author_device_id` wins (bytewise comparison of its canonical text), so every device
+  reaches the same result. The server's `updated_at` is never
   used.
 - A client never accepts a version lower than the highest it has seen for that record (rollback
   guard).
-- `version` and `dev_seq` are signed envelope fields, the server keeps a stub for each superseded
-  version, and a version _n_ is valid only if a version _n − 1_ is present, so versions cannot be
-  inflated and withheld records are detected
-  ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server)).
+- `version` and `dev_seq` are signed envelope fields, the server keeps a stub for each copy other
+  than the row, and a version _n_ is valid only as
+  [crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 3 allows
+  (purge horizon included), so versions cannot be inflated and withheld records are detected.
 - If a client pulls a version that loses to a version it holds, it re-pushes the winner unchanged, so
   the server converges.
 - Transactions are nearly append-only, so conflicts are rare; the "A is editing this transaction"
@@ -227,4 +268,5 @@ newest page first.
 Operations made offline go into a durable queue (rows with `dirty = 1`), retried with exponential
 backoff. Because push is idempotent, the queue does not need to be exactly right — just retry. A
 record created offline is encrypted under the epoch current at that time; if the space moved to a new
-epoch meanwhile, the client re-encrypts it under the new epoch before pushing.
+epoch meanwhile, the client re-encrypts it under the new epoch before pushing; one the server has
+already stored as a stub is redone instead ([§ Push](#push)).

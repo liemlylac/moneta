@@ -10,8 +10,10 @@ Availability only. It stores ciphertext, allocates `seq`, relays notifications a
 and abuse limits. Clients verify every record, key and membership themselves and warn when the
 server's answers do not hold up ([`client-verification.md`](client-verification.md)); the server's
 checks (DPoP, membership, signature, caps, current epoch) are abuse control, and no client decision
-depends on them. A server bug or a hostile operator can delay, drop or refuse data, which clients
-detect; it cannot make a client accept a forged, altered, rolled-back or hidden record unnoticed.
+depends on them. A push refused by an epoch or transition rule is still kept as a stub
+([sync-protocol § Push](sync-protocol.md#push)). A server bug or a hostile operator can delay, drop
+or refuse data, which clients detect; it cannot make a client accept a forged, altered, rolled-back
+or hidden record unnoticed: a record served only as a stub shows as withheld.
 
 ## Configuration
 
@@ -183,7 +185,7 @@ and on Citus (public instance):
   escrow. Lookup tables (`usernames`, `email_hashes`) are keyed by their own value; server config is
   a reference table.
 - Every primary key and unique constraint includes the shard key: `records (space_id, record_id)`,
-  `records (space_id, seq)`, `record_stubs (space_id, record_id, version)`, `devices (user_id, device_id)`. Foreign keys only between tables with
+  `records (space_id, seq)`, `record_stubs (space_id, record_id, version, author_device_id)`, `devices (user_id, device_id)`. Foreign keys only between tables with
   the same shard key, or to reference tables. No FK from `records` to `users`.
 - Hot paths touch one shard: pull/push by `space_id`, auth by `user_id`, "list my spaces" by
   `user_id` through `user_spaces`.
@@ -225,7 +227,7 @@ already addressed by a partition key, which is the NoSQL data model.
 
 | Port              | Partition key                 | Key operations                                                                                                           |
 | ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `Records`         | `space_id`                    | insert-or-replace by `record_id` (identical retry is a no-op), allocate `seq` range, range-read by `seq` asc/desc, purge |
+| `Records`         | `space_id`                    | insert by `record_id` (row = LWW maximum, other copies stubs), allocate `seq` range, range-read by `seq` asc/desc, purge |
 | `Spaces`          | `space_id`                    | create, membership CAS, current epoch, `next_seq` counter                                                                |
 | `UserSpaces`      | `user_id`                     | add / remove index entry (outbox-driven), list                                                                           |
 | `Users`/`Devices` | `user_id`                     | OPAQUE record, devices, device certs, refresh-token family CAS, revocation                                               |

@@ -38,6 +38,7 @@ scenario in one or two lines, the current behaviour, a proposed fix, and status 
 | EC-15 | P1b-30 r2 EC-d       | The not-an-admin W20 exit drops B's pending removal of U; nobody is told to redo it                                                                                       | Visible badge                                                                                     | open             |
 | EC-16 | P1b-30 r2 EC-e       | The W20 exit is per device; a redo from B's other device does not clear it                                                                                                | Visible block                                                                                     | open             |
 | EC-17 | P1b-30 r2 EC-f       | The non-member exit uses an applied state a malicious server can steer by withholding a lower-`seq` competitor                                                            | W16 once the competitor is served                                                                 | accepted (EC-02) |
+| EC-18 | P1b-30 r2 fix        | A retired honest device names a withheld transition: writers stay blocked until the server serves it or a room admin removes that honest user                             | Visible block (W5b names the retired device); revocation is no exit by design                     | open             |
 
 ## Crypto formats
 
