@@ -34,6 +34,9 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **Round-1 #1 → B.** The W20 block clears only once the client applies a later transition from E's
   author, or that author is revoked, not a member or not an admin. A (redo-first writer rule) is
   silently defeated by a server that refuses the redo.
+- **Round-2 amendment of #2.** Revocation alone no longer clears a block that may hide a transition
+  (only removal does): a member's device is revoked only by its own user, so the exit helped no one
+  and let a withheld `remove` leak through a retired honest device.
 
 ### P1b-29 — 2026-12-18 (Log entry "Planner (autonomous decision)" on `task/P1b-29-keyring-spec-stub-detection`)
 

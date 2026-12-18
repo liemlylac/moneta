@@ -2,7 +2,7 @@
 id: P1b-30
 title: Keyring spec: stub-on-top precision, covered stubs, withdrawal of held rows, W20 exit
 phase: 1b
-status: review
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -25,7 +25,7 @@ allow_protected:
   - docs/server.md
 verify:
   - pnpm format:check
-max_diff_lines: 450
+max_diff_lines: 520
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-30-keyring-spec-stub-fixes
@@ -107,8 +107,20 @@ round-1 CHANGES REQUESTED is resolved by this ticket.
 13. **Round-1 nits 3–5**: a covered change held only as a withdrawn stub adds nothing to the state at
     e+1; "on the newest epoch record it applied"; "highest held version" / LWW count valid copies only.
 
+14. **Round-2 fixes (Planner amendment of requirement 11, Log).** (a) The carve-out covers both
+    sentences: a block from a pending candidate's `epoch` record, or from a stub above the applied
+    epoch by a device of an admin in the applied state, neither clears on its author's revocation or
+    non-membership nor yields to the removal exemption. (b) For the causes that may hide a
+    transition (missing or withdrawn `keyringHead`, pending candidate, stub above the applied epoch)
+    revocation alone is no exit; only "its user is not a member in the applied state" is. Revocation
+    stays an exit for the rule-3 stub-on-top W5 (requirement 6). W5b row: "badge once Bob is
+    removed". (c) Reword client-verification.md:152 to match; fix the Log's gate line count.
+
 ## Acceptance criteria
 
+- [ ] Requirement 14 written normatively; walks: retired admin device's X served as `epoch`
+      record + stubs (block stays); retired honest device's checkpoint naming withheld X (block
+      stays, W5)
 - [x] Requirements 11–13 written normatively (round-1 review); walks: member names a bogus
       `keyringHead`, admin removes it; B redo refused then withdrawn (W20 stays); B demoted by X
       (W20 clears)
@@ -119,7 +131,7 @@ round-1 CHANGES REQUESTED is resolved by this ticket.
       server serves X as rows to C and tells A "refused" (A withdraws, redoes); W20 cleared by E's
       author moving; W20 cleared by E's author being removed
 - [x] No byte encoding, label, AAD, payload field or test vector changed
-- [x] `GATE_BASE=task/P1b-29-keyring-spec-stub-detection scripts/ai/gate.sh tasks/P1b-30-keyring-spec-stub-fixes.md`
+- [ ] `GATE_BASE=task/P1b-29-keyring-spec-stub-detection scripts/ai/gate.sh tasks/P1b-30-keyring-spec-stub-fixes.md`
       passes
 
 ## Out of scope
@@ -253,3 +265,16 @@ Readings I made myself (reviewer please check):
    valid; one that is no longer an admin clears W20 by the "not an admin" exit.
 
 Gate: pass on attempt 1 (373/450 lines).
+
+### 2026-12-18 — Claude Opus 5.5 — Planner (amendment of the round-1 autonomous decision)
+
+Round-2 review (CHANGES REQUESTED at 6f6bbe3). Finding 1 is the round-1 carve-out written into one
+sentence only (checked crypto-spec.md:303-308): fixed as requirement 14(a). Finding 2 narrows
+decision #2 instead of reopening it: its revocation exit rested on "a misbehaving member's device
+can be revoked", but only the member's own UMK revokes it (identity-and-auth.md:161, checked), so it
+fires only for honest retired devices, and there it lets a withheld `remove` leak to the removed
+user (choice order rule 2, malicious server). Non-membership stays the exit; revocation stays for
+stub-on-top W5. Not run through three new analysts: it only removes an unsafe trigger from the
+option already chosen. Reviewer edge cases EC-a … EC-f go to tasks/EDGE-CASES.md (EC-12 … EC-17);
+EC-f is accepted under the seq-pick residual (EC-02). Revisit if: the human wants revocation to
+clear W5b.
