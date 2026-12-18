@@ -28,9 +28,9 @@ space = { space_id (UUIDv7), kind, home_server, parent_space_id? }
 - Roles inside a space: `admin` (manage members, keys, history setting) and `member` (read/write
   records). Membership changes are signed by an admin device. The creator is the first admin.
   Admins may remove or demote anyone, admins included, but never the last admin. Every add and
-  remove starts a new epoch; a role change takes effect at once, with the rotation its writer adds
-  in the same operation. A member may only leave: the leave starts no epoch, and the leaver can read
-  new records until an admin's client writes the transition that removes them
+  remove starts a new epoch; a role change takes effect with the rotation transition its writer
+  adds in the same operation. A member may only leave: the leave starts no epoch, and the leaver
+  can read new records until an admin's client writes the transition that removes them
   ([crypto-spec § Keyring](crypto-spec.md#keyring-and-epochs)).
 - **Who is a member** is what the client computes by replaying the signed `membership` records. The
   server's `space_members` index and its member list API only decide routing and access; a client

@@ -2,7 +2,7 @@
 id: P1b-27
 title: Keyring rules in the spec: genesis, replay order, epoch triggers, admin rules
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -89,7 +89,8 @@ Write these decisions into the spec (concise normative text, no code):
 ## Acceptance criteria
 
 - [x] § Keyring and epochs states K1–K4 and the payload assumption normatively, as amended by the
-      human decisions D1–D6, Q3, Q4, items 9–10, Q6 and H1–H5 (Log, 2026-12-16)
+      human decisions D1–D6, Q3, Q4, items 9–10, Q6, H1–H5 (Log, 2026-12-16) and the autonomous
+      decisions of 2026-12-18
 - [x] Item 11 written as the most conservative rule, marked for the human to confirm at merge
 - [x] `architecture.md`, `spaces.md`, `client-verification.md` and `sync-protocol.md` agree with it
 - [x] No byte encoding, KDF label, AAD field or test vector file changed (H2 changes the inner
@@ -98,7 +99,8 @@ Write these decisions into the spec (concise normative text, no code):
 
 ## Open questions
 
-All earlier questions are resolved (D1–D6, Q3, Q4, items 9–11, Q6, H1–H5). Still open:
+All earlier questions are resolved (D1–D6, Q3, Q4, items 9–11, Q6, H1–H5, round-3 #1). Still
+open:
 
 1. **H2 code follow-up (new ticket, before P1b-08 and before the P1b-20 vector freeze).** The spec
    now has `keyringHead = { recordId, version, hash }`. Change `packages/crypto/src/v2/records.ts`
@@ -111,21 +113,14 @@ All earlier questions are resolved (D1–D6, Q3, Q4, items 9–11, Q6, H1–H5).
    `vectors.json` (v1) has no `keyringHead`. Same ticket or P1b-08: Zod schemas with exact keys for
    `member_list` and `kind`; P1b-20: a keyring fixture in `vectors-v2.json`; Phase 2b: `spec/`
    entries (INVARIANT #24).
-2. **(Decided 2026-12-18, autonomous: option B — see Log.)** **H2's server refusal vs. LWW ties and writer rule 8.** Two devices editing one record at once
-   both write `version n`; the server now refuses the second, but rule 8 retries a sealed record
-   forever and rule 3 needs its `dev_seq` present, so that device's chain gets a hole (W5 for
-   everyone). Options: (a) the server stores a refused tie as a stub (accounting holds) and the
-   writer re-writes as `n+1`; (b) refuse only when the stored record is version 1 by another
-   device. Needed before the server push endpoint, not before P1b-08.
-3. **(Decided 2026-12-18, autonomous: B with `role` in `sealed` — see Log.)** **Server index after an invalid first transition.** `space_members` follows the first accepted
-   transition per epoch, but the server cannot tell an invalid one (non-admin author, bad
-   `sealed`). The recovery rotation repairs clients, not the index, so members that the invalid
-   `sealed` list leaves out are refused at the server (W4, W12). Needs a choice (e.g. the index
-   follows the transition that a later accepted `epoch` record names as parent).
+2. **Resolved** (2026-12-18, autonomous, option B; written into the spec, see Log).
+3. **Resolved** (2026-12-18, autonomous, B with `role` in `sealed`; written into the spec, see Log).
 4. **Follow-ups, not this PR:** a W16 resolution flow (the server refuses a forked branch's writes,
    so the banner is the only remedy); what happens to an offline writer's unpushed records at a
    stale epoch (refused after any epoch change, now more often under K3); sync-protocol § Pull's
    JSON example lacks `version` / `dev_seq` / `prev_hash` (pre-existing).
+5. **For the human (AGENTS.md, which agents may not edit):** the reviewer suggests amending
+   INVARIANT #27 to name H1's exception (server `seq` picks among competing valid transitions).
 
 ## Log
 
@@ -306,3 +301,27 @@ effect. Premises checked: crypto-spec:268, 409, 418-432, 446-452; client-verific
 P1b-20 adds fixtures for a mutual demote and a last-admin self-demote.
 
 Also open for the executor (no decision needed): round-3 findings 2, 3, 4, 6, 7, 8, 9, 10.
+
+### 2026-12-18 — Claude Opus 5.5 — Executor (fix round 4)
+
+Branch `task/P1b-27-keyring-rules-spec-fix3` (from 08c6169). Wrote the three autonomous decisions:
+**OQ2 B** (sync-protocol § Push, crypto-spec rules 2–3, `record_stubs` with `seq` and key incl.
+`author_device_id`, server.md, pull returns stubs, version > 1 of a transition-batch record
+refused); **OQ3 B** (`role` in `sealed`, server acceptance rule, tip / current epoch /
+`space_members`, admin recovery rotation replaces the old W5 paragraph, crypto-spec:89-90 fixed);
+**round-3 #1 B** (state at `e+1`, `skipped` state, client refusal). Round 3: [2] § Genesis adopts the
+own user's named chain before TOFU, own chains disagree → W16, no writes under W16 (rule 5, W16
+row); [3] non-admin `epoch` record skipped before any completeness wait; [4] step 5 rewritten, the
+qualifier binds only the first clause, pending role change = `verified`, not yet effective; [6]
+trust row names the transition pick; hostile row narrowed to non-competing records (the cell width
+did not fit the suggested text; the "Pick the winner" row covers competitors); [7] [9] [10] [11] as
+asked; [8] admitting transition exempt from "applied its parent", inviter checked as `admin` in the
+parent `epoch` record's `sealed` (readable under `K_pub`) and in the `member_list`.
+
+Readings I made: own-chain adoption takes the named `epoch` record with the highest envelope
+`epoch`, "own user's records" = signed by devices chaining to its own UMK (they cannot be fully
+verified before a genesis is pinned); a missing version _n − 1_ is accepted when the version _n_
+copy's own `dev_seq` is below its device's floor (a checkpoint writer verified the chain there);
+among several admitting transitions a joiner applies the lowest `seq`, and a lower-`seq` one that
+does not seal to it raises W16. The `role` field must land with the H2 code ticket (Open question
+1). Reviewer: check those readings and the server acceptance wording.

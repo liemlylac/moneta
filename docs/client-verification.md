@@ -24,7 +24,7 @@ client gives them no weight: it reaches the same result whether the server check
 | From the server                               | Trusted because                                                                  | If it does not hold                                                   |
 | --------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | Record envelope + ciphertext                  | Device signature, AAD binds every envelope field, AEAD                           | Record is `invalid`; never applied (W3)                               |
-| `seq`, `updated_at`, `deleted_at`             | Not trusted: `seq` is a pull cursor and display order, the rest are purge hints  | Nothing to detect; never used to decide LWW or deletion               |
+| `seq`, `updated_at`, `deleted_at`             | Not trusted: `seq` orders pulls and display (and picks a transition), rest hints | Never decides LWW or deletion; a dishonest transition pick shows W16  |
 | Missing or older records                      | `dev_seq` accounting, `seen`, `keyringHead`, version chain, checkpoints          | Space `incomplete`, then "server is withholding data" (W5)            |
 | A user's UMK / UEK (key directory)            | Pinned on first use or verified by SAS / QR; UEK signed by the UMK               | Changed UMK: key-change warning (W1); never seal to it (INVARIANT 13) |
 | Device certificates                           | Signed by the owner's UMK                                                        | Certificate rejected; records from that device `invalid`              |
@@ -49,11 +49,11 @@ sync.
 1. **Shape.** Envelope fields parse (Zod); sizes within limits. Fail → `invalid` (`malformed`).
 2. **Author.** `author_device_id` has a certificate chaining to a UMK the client holds for a member
    of the space at that `epoch`. A record of a transition into `e+1` is checked against the state at
-   `e`, a from-join member's admitting transition against its `member_list`, and genesis by
-   [crypto-spec § Genesis](crypto-spec.md#genesis). A leave is an ordinary record of a member at its
-   `epoch` ([crypto-spec § Roles and leaving](crypto-spec.md#roles-and-leaving)). Unknown
-   certificate → fetch it once, then `invalid` (`unknown_device`). A revoked device's record is
-   valid only at or below the revocation's `dev_seq` cutoff for that space
+   `e` (a from-join member's admitting transition as in crypto-spec § Epoch transitions), and
+   genesis by [crypto-spec § Genesis](crypto-spec.md#genesis). A leave is an ordinary record of a
+   member at its `epoch` ([crypto-spec § Roles and leaving](crypto-spec.md#roles-and-leaving)).
+   Unknown certificate → fetch it once, then `invalid` (`unknown_device`). A revoked device's record
+   is valid only at or below the revocation's `dev_seq` cutoff for that space
    ([crypto-spec § Device revocation](crypto-spec.md#device-revocation)); above it → `invalid`
    (`revoked_device`).
 3. **Signature** over `lp("moneta:record:v2", AAD, nonce, SHA-256(ct))`. Fail → `invalid`
@@ -63,10 +63,13 @@ sync.
    attack). Same `(author_device_id, dev_seq)` with a different hash, or a `prev_hash` that is not the
    `record_hash` of that device's held `dev_seq − 1` → `invalid` (`equivocation`),
    which also flags the author device.
-5. **Decrypt** with `EK_epoch`, then `HK_epoch`. At an epoch where the client holds a transition it
-   did not apply, a record no applied key opens, or a role change no applied transition covers →
-   `superseded` ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)),
-   checked before `hidden`. No key for that epoch yet → `pending_key`, retried when a key arrives.
+5. **Decrypt** with `EK_epoch`, then `HK_epoch`. A record no applied key opens, at an epoch where
+   the client holds a transition it did not apply, or a role change at `e` that an applied
+   transition into `e+1` does not cover → `superseded`
+   ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)), checked before
+   `hidden`. A role change awaiting that transition is `verified`, not yet effective; a skipped
+   demotion ([crypto-spec § Epoch transitions](crypto-spec.md#epoch-transitions)) → `skipped`. No
+   key for that epoch yet → `pending_key`, retried when a key arrives.
    `EK` fails and the reader holds no `HK` for that epoch → `hidden` (from-join, expected). Both held
    and both fail → `invalid` (`bad_ciphertext`).
 6. **Payload.** Inner JSON parses against its schema (decrypted data is still untrusted);
@@ -82,6 +85,7 @@ failure leaves the verified row in place.
 | `pending_key` | Signed and valid, epoch key not received yet | no                | "waiting for keys" placeholder (chat)  |
 | `hidden`      | Valid, under `HK`, reader is from-join       | no                | hidden, or "hidden from me" (setting)  |
 | `superseded`  | Valid, lost a keyring conflict               | no                | not shown; author re-writes it (W18)   |
+| `skipped`     | Valid demotion that would leave no admin     | no                | badge on its author's device only      |
 | `invalid`     | Failed a check; reason kept                  | no                | counted in W3; details in a debug view |
 
 `pending_key` older than 7 days in a space where the client holds a later epoch becomes a W6
@@ -112,7 +116,7 @@ contact until resolved; **badge** marks one item; **silent** is logged (ids only
 | W13 | A chat message's `sentAt` differs from the server's receive time by more than 10 minutes | badge                      | Clock icon on the message; its time is the author's claim                                               |
 | W14 | A `membership` record outside a transition that is not a valid role change or leave      | silent + W3 count          | Ignored; counted as invalid                                                                             |
 | W15 | An `epoch = 0` record other than the pinned genesis                                      | banner                     | "Someone tried to re-create this space"; the record is ignored, the space carries on                    |
-| W16 | A lower-`seq` competitor of an applied transition, or a held unapplied parent named      | banner                     | "Membership of this space forked"; the client keeps its branch; names both authors to ask an admin      |
+| W16 | Lower-`seq` rival of the applied transition, held unapplied parent named, two own chains | banner, blocking on write  | "Membership of this space forked"; the client keeps its branch, writes nothing; names both authors      |
 | W17 | An admitting transition's `member_list` differs from the replayed state                  | banner                     | "A new member was shown a wrong member list"; names the inviter; the transition is ignored              |
 | W18 | An own superseded record waits for an epoch it may be re-written under                   | badge on the item          | "Could not re-send"; re-sent once an epoch qualifies                                                    |
 
@@ -143,7 +147,7 @@ that can, per request:
 | Replace a contact's UMK                    | W1b                         |
 | Add a user to `spaces/*/members` only      | W4, user receives no key    |
 | Inject a record from an unknown device     | W3                          |
-| Reorder `seq`                              | same derived state          |
+| Reorder `seq` of non-competing records     | same derived state          |
 | Return the same `dev_seq` twice, differing | W9                          |
 | Change the server key                      | W7                          |
 | `membership` not from its `epoch`'s device | W14                         |
@@ -152,5 +156,7 @@ that can, per request:
 | Serve a lower-`seq` competitor late        | W16, state unchanged        |
 | Pick the winner by assigning `seq`         | accepted; W16 where seen    |
 | Serve a second `epoch = 0` record          | W15, state unchanged        |
+| Serve a fake genesis first to a new device | own user's chain kept       |
+| Non-admin transition missing a `dev_seq`   | skipped at once, W10        |
 
 Each attack is a CI test (ROADMAP Phase 5′) and stays green from then on.

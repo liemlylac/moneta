@@ -59,6 +59,9 @@ GET /_moneta/client/v1/messages/{spaceId}?since=<seq>&limit=500
 }
 ```
 
+Stubs ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2)
+come in the same `seq` order, with the ciphertext's hash in place of the ciphertext.
+
 The client runs each record through the pipeline in
 [`client-verification.md`](client-verification.md#record-pipeline): a record whose author,
 signature and ordering check out enters `records_enc` (as `verified`, `pending_key` or `hidden`),
@@ -77,8 +80,10 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
 
 - `record_id` is a client-generated **UUIDv7**; with the space id it is the key, so push is
   idempotent. Retrying an identical record (same `nonce`) returns its existing `seq` and writes
-  nothing. A new version of a record replaces the stored row and gets a new `seq`. A different
-  record under a stored `(record_id, version)` (row or stub) is refused.
+  nothing. Every accepted copy of a record gets a `seq`; the row is the [LWW](#conflicts) maximum
+  and every other copy a stub, returned by pull. A different record under a stored
+  `(record_id, version)` is refused only when that version is 1 or the stored copy is from the same
+  device; so is any `version` > 1 of a record accepted in a transition batch.
 - The server checks: the caller's device is valid and not revoked (DPoP), the user is a member of the
   space with write rights, and — as defence in depth only — the record signature against the device
   key. Clients remain the real verifier and give these checks no weight.
@@ -87,16 +92,17 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
 - The server allocates a `seq` range for the batch atomically in the space and returns a
   `record_id → seq` map, then publishes `seq { spaceId, seq }` for the realtime socket.
 - Push of a record whose `epoch` is not the space's current epoch is rejected, except for a
-  transition into the current or the next epoch, pushed in one batch with its `epoch` record. The
-  server accepts every such transition, a second one for the same epoch included, and never picks
-  between them: clients do, by lowest `seq`
-  ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)). The current
-  epoch is the highest among accepted `epoch` records; the `space_members` index follows, for each
-  epoch, the `sealed` list of the first accepted one, the one honest clients apply.
-- An admin client whose writes are refused because the server's current epoch is one it has not
-  applied (it holds no valid, complete transition into it) writes a rotation transition into that
-  epoch; under lowest-`seq` order the first valid one wins. Other members' clients show W5 until
-  then.
+  transition pushed in one batch with its `epoch` record. The server accepts a transition into `e′`
+  only if its parent (`keyringHead.hash`) is an accepted `epoch` record of `e′−1` that is the tip or
+  an ancestor of it, the author's user is `admin` in the parent's `sealed` and present in the tip's,
+  the inner `epoch` equals the envelope `epoch`, and `sealed` is well formed (unique
+  `(userId, serverName)`, 1–6 users, an admin, the author, `enc` 32 / `ct` 81 bytes); genesis only
+  when the space has no epoch. It reads `epoch` records only through `packages/crypto`, never logs
+  them, and never picks between accepted competitors: clients do, by lowest `seq`
+  ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)).
+- The tip is the newest accepted transition; the current epoch is the tip's epoch, and
+  `space_members` is the tip's `sealed`. An admin client that sees W4 or W12 because the tip is a
+  transition it did not apply writes a rotation on top of the epoch it applied.
 
 ## Conflicts
 
@@ -109,9 +115,9 @@ clients from inside the ciphertext:
   used.
 - A client never accepts a version lower than the highest it has seen for that record (rollback
   guard).
-- `version` and `dev_seq` are signed envelope fields, the server keeps a stub for each superseded
-  version, and a version _n_ is valid only if a version _n − 1_ is present, so versions cannot be
-  inflated and withheld records are detected
+- `version` and `dev_seq` are signed envelope fields, the server keeps a stub for each copy other
+  than the row, and a version _n_ is valid only if a version _n − 1_ is present (or below the purge
+  horizon), so versions cannot be inflated and withheld records are detected
   ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server)).
 - If a client pulls a version that loses to a version it holds, it re-pushes the winner unchanged, so
   the server converges.
