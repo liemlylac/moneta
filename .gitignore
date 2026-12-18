@@ -19,3 +19,6 @@ yarn.lock
 
 # Agent worktrees
 .claude/worktrees/
+
+# orchestrator progress reports (local only)
+/reports/
