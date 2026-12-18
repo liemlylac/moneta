@@ -2,7 +2,7 @@
 id: P1b-30
 title: Keyring spec: stub-on-top precision, covered stubs, withdrawal of held rows, W20 exit
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -315,3 +315,9 @@ Readings I made myself (reviewer please check):
 
 Gate: attempt 1 failed (node_modules symlinked from the main checkout), pass on attempt 2
 (478/520 lines).
+
+### 2026-12-18 — Claude Opus 5.5 — Orchestrator
+
+Merged into `develop` with the stack P1b-27 … P1b-30 (reviewer APPROVE of P1b-30 at 80f2c77 stands in
+for human_review; earlier CHANGES REQUESTED rounds were resolved by the next ticket in the stack).
+Open edge cases are in `tasks/EDGE-CASES.md`.

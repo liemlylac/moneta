@@ -2,7 +2,7 @@
 id: P1b-29
 title: Keyring spec: detectable stubs, stub-aware transitions, neutral warnings
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -205,3 +205,9 @@ or a vector.
 
 Findings 1, 2, 4, 5, 8 and nit 9 are executor work; they and the three decisions move to P1b-30
 (this ticket has 10 diff lines left).
+
+### 2026-12-18 — Claude Opus 5.5 — Orchestrator
+
+Merged into `develop` with the stack P1b-27 … P1b-30 (reviewer APPROVE of P1b-30 at 80f2c77 stands in
+for human_review; earlier CHANGES REQUESTED rounds were resolved by the next ticket in the stack).
+Open edge cases are in `tasks/EDGE-CASES.md`.

@@ -2,7 +2,7 @@
 id: P1b-27
 title: Keyring rules in the spec: genesis, replay order, epoch triggers, admin rules
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -325,3 +325,9 @@ copy's own `dev_seq` is below its device's floor (a checkpoint writer verified t
 among several admitting transitions a joiner applies the lowest `seq`, and a lower-`seq` one that
 does not seal to it raises W16. The `role` field must land with the H2 code ticket (Open question
 1). Reviewer: check those readings and the server acceptance wording.
+
+### 2026-12-18 — Claude Opus 5.5 — Orchestrator
+
+Merged into `develop` with the stack P1b-27 … P1b-30 (reviewer APPROVE of P1b-30 at 80f2c77 stands in
+for human_review; earlier CHANGES REQUESTED rounds were resolved by the next ticket in the stack).
+Open edge cases are in `tasks/EDGE-CASES.md`.
