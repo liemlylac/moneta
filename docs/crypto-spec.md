@@ -250,8 +250,10 @@ availability. The rules:
    Neither leaks anything new: the server already sees every write per `author_device_id` and every
    replacement of a `record_id`.
 2. **Every other copy leaves a stub.** The row is the LWW maximum of the accepted copies of a
-   record ([sync-protocol § Conflicts](sync-protocol.md#conflicts)); for each other one the server
-   keeps `(space_id, record_id, version, author_device_id, seq, dev_seq, prev_hash, epoch,
+   record ([sync-protocol § Conflicts](sync-protocol.md#conflicts)); for each other one, and for
+   each push it refuses by an epoch or transition rule from a non-revoked device of a user in the
+   tip's `sealed` ([sync-protocol § Push](sync-protocol.md#push)), the server keeps
+   `(space_id, record_id, version, author_device_id, seq, dev_seq, prev_hash, epoch,
 schema_version, nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext — and pull
    returns it in `seq` order. A stub verifies with the same signature as the full record. Stubs are
    purged with tombstones (90 days).
@@ -263,6 +265,10 @@ schema_version, nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no 
      also stops a member from writing `version = 2^53` to freeze a record: they would have to push
      every intermediate stub;
    - `version` ≤ 2³¹ − 1;
+   - a stub counts as present but holds no content: a stub at `version` > 1 that is the highest
+     version of its record, with no row at that or a higher version, marks the space incomplete
+     (rule 4) until a higher row arrives; a version-1 stub of a record with no row counts only for
+     `dev_seq` and `prev_hash` (a reader cannot open it, so it is never a transition candidate);
    - for each device, the record or stub at `dev_seq` _n_ carries `prev_hash` = `record_hash` of the
      one at _n − 1_ (32 zero bytes at 1). A mismatch, or two different records with the same
      `(author_device_id, dev_seq)`, is **equivocation**: the client flags that device
@@ -292,8 +298,11 @@ schema_version, nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no 
    devices). A malicious member colluding with the server can thus hide old records — accepted, since
    members can already write.
 8. **Counters persist.** A device stores its `dev_seq` and last `record_hash` per space with its
-   keys. A sealed record is never discarded: a refused push is retried (a later version may delete
-   it, but the sealed one is pushed first), so the chain has no holes; a device that loses
+   keys. A sealed record is never discarded: its push is retried until the server stores it as a row
+   or, refused, as a stub (rule 2), and is never re-pushed after that; the author then redoes it, a
+   refused ordinary record under the same `record_id` at the next version, a refused transition as
+   a new one ([§ Concurrent transitions](#concurrent-transitions)), so the chain has no holes.
+   Discarding one means writing a signed deletion version, never dropping it. A device that loses
    them (wiped, restored from backup) registers as a new device rather than reuse its `device_id`.
 
 Residual risk, accepted for v1: a server that isolates a member completely (that member never
@@ -415,7 +424,7 @@ No other signed object establishes a space.
 Every `add`, every admin's `remove` and every role change starts a new epoch (a leave starts none,
 [below](#roles-and-leaving)); so do a device revocation, a from-join invite and a periodic rotation.
 A transition into `e+1` is written by one device, in one push batch, with consecutive `dev_seq`,
-once every record its `seen` covers has a `seq`, and carries exactly:
+once every record its `seen` covers has a `seq` (a stub's counts), and carries exactly:
 
 1. zero or more `membership` records with `action` `add` or `remove`, each for a different user,
    never a `remove` of the transition's own author;
@@ -510,25 +519,39 @@ applied.
   nothing under `e+1` before that.
 - A candidate with a higher `seq` than the applied one is **superseded**, silently (two from one
   device also raise [client-verification W9](client-verification.md#warning-catalogue)). A
-  candidate with a lower `seq`, a transition whose parent is a held `epoch` record the client did not
-  apply (other than its admitting transition's parent, for a from-join joiner), or a verified
-  record whose `keyringHead` names one, raises
-  [client-verification W16](client-verification.md#warning-catalogue) and changes nothing: the
-  client keeps its branch and stops writing. Only a misbehaving server, or an admin building on a
-  transition the others skipped, causes these; a new or wiped device stays on its own user's
-  branch by [§ Genesis](#genesis), and a from-join joiner's superseded admission raises none.
+  candidate with a lower `seq`, or a transition whose parent is a held `epoch` record the client did
+  not apply, raises [client-verification W16](client-verification.md#warning-catalogue) and changes
+  nothing: the client keeps its branch and stops writing. A from-join joiner applies this rule only
+  to transitions into epochs above its admitting one (at it, the joiner rule in
+  [§ Epoch transitions](#epoch-transitions) applies; below it, it replays nothing). Only a
+  misbehaving server, or an admin building on a transition the others skipped (W19), causes these;
+  a new or wiped device stays on its own user's branch by [§ Genesis](#genesis), and a from-join
+  joiner's superseded admission raises none.
+- A record other than an `epoch` record whose `keyringHead` names a held `epoch` record the client
+  did not apply is **superseded**, blocks no write and flags its author's device
+  ([client-verification W20](client-verification.md#warning-catalogue)).
 - Records of a transition the client did not apply, and records under its keys, are
   **superseded**: they count for integrity accounting (`dev_seq`, `prev_hash`, version chain) but
   never reach a derived table and never stall sync (INVARIANT #27).
-- The losing author redoes its change, if still valid, as a new transition on top of the winner.
-  Every author then re-writes its own superseded records (keyring records excepted) as new versions
-  under the newest applied epoch (writer rule 5), with the key class
+- The losing author, and the author of a refused transition, redoes its change, if still valid, as
+  a new transition on top of the newest epoch it applied, at most once per newly applied epoch
+  (refused again with no new epoch, it holds W12).
+  Every author then re-writes its own superseded and refused records (keyring records excepted) as
+  new versions under the newest applied epoch (writer rule 5), with the key class
   [D18](spaces.md#history-visibility) requires: for a from-join member admitted at or after the
   superseded record's epoch a re-write is pre-join, so it goes under `HK`. A re-write never goes
   under an epoch sealed to a user the losing transition removed; such a record waits, with a badge
   ([client-verification W18](client-verification.md#warning-catalogue)), until an epoch qualifies.
 - Residual risk: a superseded record was readable by every recipient the losing `epoch` record
   sealed to. A re-write does not retract that.
+- Residual risk, accepted 2026-12-18: a malicious room admin can freeze a space for the other
+  members for good: an `epoch` record on a competitor they skipped, a complete but invalid
+  lowest-`seq` tip whose `sealed` names its author the only admin (their pushes are refused), or a
+  rival below a joiner's admission. That is no more power than validly removing everyone, and it is
+  never silent: each path ends in [client-verification W19](client-verification.md#warning-catalogue),
+  which the client derives from records it holds (the W16 parent or the server's tip is a complete
+  transition it skipped as invalid, W10; for a joiner, its W5 follows an admin rival's supersede)
+  and which names that transition's author. Recovery is out of band (a new space).
 
 ### Other keyring rules
 

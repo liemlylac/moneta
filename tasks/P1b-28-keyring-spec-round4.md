@@ -2,7 +2,7 @@
 id: P1b-28
 title: Keyring spec round 4: server tip rule, joiner race, role-change gaps
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -24,11 +24,11 @@ allow_protected:
   - docs/server.md
 verify:
   - pnpm format:check
-max_diff_lines: 450
+max_diff_lines: 500
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-28-keyring-spec-round4
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -125,7 +125,7 @@ Autonomous decisions, 2026-12-18 (round-1 review findings 1 and 5; see the Log):
 
 ## Acceptance criteria
 
-- [ ] D-1, D-2 and round-1 findings 2–4, 6, 7 are written into the spec, consistent across files
+- [x] D-1, D-2 and round-1 findings 2–4, 6, 7 are written into the spec, consistent across files
 - [x] R4-1 and R4-2 are written normatively, consistent across crypto-spec, sync-protocol,
       client-verification, spaces and server.md
 - [x] Each of the review's three freeze scenarios (honest race, stale offline admin, demoted admin)
@@ -229,3 +229,58 @@ Revisit if: spaces with several low-trust room admins become a product requireme
 Phase 2b `spec/`). docs/architecture.md threat model is outside allowed_paths: follow-up.
 
 Findings 2, 3, 4 and nits 6, 7: executor work, no decision (Judge and the review agree).
+
+### 2026-12-18 — Claude Opus 5.5 — Executor (fix1)
+
+The human confirmed D-1 and D-2 in chat (same choices), moved to Answered in QUESTIONS.md, and set
+`max_diff_lines` 450 → 500. Human rule applied this round: every security fault ends in a named
+warning the client derives itself (new W19 "frozen by a room admin", W20 "author on another
+branch"; W5 row names a stub on top).
+
+- **D-1:** crypto-spec rule 2 (refused push from a member device kept as a stub), rule 3 (a stub at
+  version > 1 on top with no row → incomplete; a version-1 stub with no row counts for `dev_seq` /
+  `prev_hash` only), rule 8 (retry until row or stub, never re-push, redo; discard = signed
+  deletion), § Epoch transitions ("a stub's `seq` counts"), re-write bullet ("and refused");
+  sync-protocol § Push and the offline queue; server.md intro; W12 row; hostile row.
+- **D-2:** residual-risk bullet in § Concurrent transitions; W19; three hostile rows.
+- **#2:** W16 only for `epoch` records; other records naming an unapplied `epoch` record are
+  superseded + W20, no write block. **#3:** one redo per newly applied epoch, else hold W12
+  (crypto-spec and sync-protocol). **#4:** the joiner applies the W16 rule only above its
+  admitting epoch. **#6:** `skipped` row. **#7:** epoch-0 competitor refused.
+
+Walks with D-1 (honest server):
+
+- **Honest race, Y refused** (X demoted B, or e+2 on X exists). Y's batch (B's `dev_seq` d+1..d+k)
+  is stored as version-1 stubs with `seq`s; B stops retrying (W12), pulls, applies X. B's next
+  record has `dev_seq` d+k+1 and `prev_hash` = `record_hash` of Y's `epoch` stub (a stub holds every
+  field it needs); readers find d+1..d+k present, count them for `dev_seq` only. B's own `seen`
+  entries all have a `seq`, so its redo (into e+3 on e+2, if still admin) can be written: accepted.
+- **Stale offline admin S** (applied e+1, tip e+5) pushes r1 (v1 at e+1) and e+2 on T_{e+1}: both
+  refused, stored as stubs. S pulls, applies to e+5 (its own `dev_seq`s are filled), re-writes r1 as
+  v2 under e+5 (v1 stub present, rule 3) and redoes the transition as e+6 on the tip: accepted.
+  Until r1 v2 arrives readers see a version-1 stub with no row: no W5. Epoch never goes down.
+- **Finding 2.** Non-admin C applied Y; joiner R applied an invalid lowest-`seq` X that the
+  replaying members skipped. C's ordinary record names Y: at R it is superseded with W20 on C's
+  device, R keeps writing; C and the others verify it. Only an `epoch` record on an unapplied
+  parent raises W16, and that is an admin's act (W19 when its parent was skipped as invalid). Fork
+  detection by a lying server still holds: a client never served X holds records naming X → W5b.
+
+Readings I made myself (reviewer, please check):
+
+1. A stub cannot show its kind, so D-1's "version-1 keyring-record stub" exemption covers every
+   version-1 stub with no row; detection of a stubbed honest ordinary record comes from its
+   redo (a version-2 stub on top → W5). A server stubbing every redo of a transition is seen only by
+   its author (W12), as before.
+2. D-1 covers only refusals by the epoch / transition rules; a version-1 squat or same-device
+   duplicate stays a plain refusal (an honest device never causes one; a squatter's stub could win
+   an LWW tie with no ciphertext).
+3. The push answer gives a stored refusal its stub `seq` (a retry gets the same answer); exact
+   shape is Phase 2b `spec/`. No envelope field or `seq` comparison was needed.
+4. W20 is superseded + badge, not `invalid`: the author may be honest (joiner divergence).
+5. W19 is derived from held records: the W16 parent or the server's tip is a complete transition
+   the client skipped as invalid (W10), or a joiner's W5 follows an admin rival. A joiner whose redo
+   the server withholds may blame the rival's author wrongly; the banner names the admin only.
+6. A member can still force W5 with a stub on top (push v_n at an old epoch, never redo); no more
+   than today's reference to a missing `keyringHead`.
+
+Gate: attempt 1 failed (prettier on this ticket), attempt 2 passed at 484/500 lines.

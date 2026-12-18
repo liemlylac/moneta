@@ -10,8 +10,9 @@ Availability only. It stores ciphertext, allocates `seq`, relays notifications a
 and abuse limits. Clients verify every record, key and membership themselves and warn when the
 server's answers do not hold up ([`client-verification.md`](client-verification.md)); the server's
 checks (DPoP, membership, signature, caps, current epoch) are abuse control, and no client decision
-depends on them. A server bug or a hostile operator can delay, drop or refuse data, which clients
-detect; it cannot make a client accept a forged, altered, rolled-back or hidden record unnoticed.
+depends on them. A push refused by an epoch or transition rule is still kept as a stub
+([sync-protocol § Push](sync-protocol.md#push)). A server bug or a hostile operator can delay, drop
+or refuse data, which clients detect; it cannot make a client accept a forged, altered, rolled-back or hidden record unnoticed.
 
 ## Configuration
 

@@ -88,7 +88,15 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
   space with write rights, and — as defence in depth only — the record signature against the device
   key. Clients remain the real verifier and give these checks no weight.
 - A push the server refuses stays in `records_enc` with `dirty = 1` and is shown as "not sent"
-  (W12); the client never assumes a refused write reached other members.
+  (W12); the client never assumes a refused write reached other members. When the epoch or
+  transition rules below refuse a well-signed record from a non-revoked device of a user in the
+  tip's `sealed`, the server stores it as a stub only
+  ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2): it gets
+  its own `seq`, given in the answer with the refusal (a retry gets the same answer), never becomes
+  the row and never counts for the tip, the current epoch or `space_members`. The author retries
+  until the record is stored as a row or a stub, never re-pushes it after that, and redoes it
+  (crypto-spec rule 8): an ordinary record under the same `record_id` at the next version, under
+  the newest epoch it applied, at most once per newly applied epoch, else it holds W12.
 - The server allocates a `seq` range for the batch atomically in the space and returns a
   `record_id → seq` map, then publishes `seq { spaceId, seq }` for the realtime socket.
 - Push of a record whose `epoch` is not the space's current epoch is rejected, except for a
@@ -100,16 +108,18 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
   record at the tip's epoch (not necessarily the tip); the author's user must be `admin` in the
   parent's `sealed` and in the tip's, the inner `epoch` must equal the envelope `epoch`, and
   `sealed` must be well formed (unique `(userId, serverName)`, 1–6 users, an admin, the author,
-  `enc` 32 / `ct` 81 bytes); genesis only when the space has no epoch. The current epoch therefore
-  never goes down. The server reads `epoch` records only through `packages/crypto`, never logs
-  them, and never decides for clients: they pick by lowest `seq`
+  `enc` 32 / `ct` 81 bytes); genesis only when the space has no epoch (a competitor at epoch 0 is
+  refused). The current epoch therefore never goes down. The server reads `epoch` records only
+  through `packages/crypto`, never logs them, and never decides for clients: they pick by lowest
+  `seq`
   ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)).
 - A client whose transition is refused (W12) pulls, applies by that rule, and redoes its change,
-  if its user is still an admin and the change still valid, on top of the newest epoch it applied;
-  it never re-pushes the refused one. An admin client that, after a full resync, still sees W4
-  because the tip is a transition it skipped writes a rotation on top of the `epoch` record it
-  applied when that record is the tip's parent (a competitor) or another record at the tip's epoch
-  (into the tip's epoch + 1); otherwise it only pulls (W5) or holds W16.
+  if its user is still an admin and the change still valid, on top of the newest epoch it applied,
+  at most once per newly applied epoch (refused again with no new epoch, it holds W12). An admin
+  client that, after a full resync, still sees W4 because the tip is a transition it skipped writes
+  a rotation on top of the `epoch` record it applied when that record is the tip's parent (a
+  competitor) or another record at the tip's epoch (into the tip's epoch + 1); otherwise it only pulls (W5) or holds W16, and W19 when a room admin's
+  transition causes it.
 
 ## Conflicts
 
@@ -251,4 +261,5 @@ newest page first.
 Operations made offline go into a durable queue (rows with `dirty = 1`), retried with exponential
 backoff. Because push is idempotent, the queue does not need to be exactly right — just retry. A
 record created offline is encrypted under the epoch current at that time; if the space moved to a new
-epoch meanwhile, the client re-encrypts it under the new epoch before pushing.
+epoch meanwhile, the client re-encrypts it under the new epoch before pushing; one the server has
+already stored as a stub is redone instead ([§ Push](#push)).
