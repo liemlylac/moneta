@@ -100,8 +100,9 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
   refusal, then at most once per newly applied epoch, else it holds W12; each record of a refused
   transition is withdrawn by a signed `version` 2 deletion
   ([crypto-spec § Keyring and epochs](crypto-spec.md#keyring-and-epochs)), which the server
-  accepts as an ordinary record. Until then readers see the stub on top and show W5 naming the
-  author's device.
+  accepts as an ordinary record. Until then readers see the stub on top (the LWW winner at its
+  record's highest held version, crypto-spec rule 3) and show W5 naming the author's device; a
+  reader that holds a withdrawn record as a row changes nothing and shows W22.
 - The server allocates a `seq` range for the batch atomically in the space and returns a
   `record_id → seq` map, then publishes `seq { spaceId, seq }` for the realtime socket.
 - Push of a record whose `epoch` is not the space's current epoch is rejected, except for a

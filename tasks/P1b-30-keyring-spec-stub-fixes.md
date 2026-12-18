@@ -2,7 +2,7 @@
 id: P1b-30
 title: Keyring spec: stub-on-top precision, covered stubs, withdrawal of held rows, W20 exit
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -28,7 +28,7 @@ max_diff_lines: 350
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-30-keyring-spec-stub-fixes
-attempts: 0
+attempts: 2
 ---
 
 ## Goal
@@ -92,14 +92,14 @@ round-1 CHANGES REQUESTED is resolved by this ticket.
 
 ## Acceptance criteria
 
-- [ ] Requirements 1–9 written normatively, consistent across all five docs
-- [ ] The Log walks, each ending in the named warning (or none) with the right party named:
+- [x] Requirements 1–9 written normatively, consistent across all five docs
+- [x] The Log walks, each ending in the named warning (or none) with the right party named:
       honest LWW loser; old v1 stub under another device's v2; offline member's refused edit then
       the admin removes that member; server withholds the remove (gap) but serves the `epoch` record;
       server serves X as rows to C and tells A "refused" (A withdraws, redoes); W20 cleared by E's
       author moving; W20 cleared by E's author being removed
-- [ ] No byte encoding, label, AAD, payload field or test vector changed
-- [ ] `GATE_BASE=task/P1b-29-keyring-spec-stub-detection scripts/ai/gate.sh tasks/P1b-30-keyring-spec-stub-fixes.md`
+- [x] No byte encoding, label, AAD, payload field or test vector changed
+- [x] `GATE_BASE=task/P1b-29-keyring-spec-stub-detection scripts/ai/gate.sh tasks/P1b-30-keyring-spec-stub-fixes.md`
       passes
 
 ## Out of scope
@@ -116,3 +116,53 @@ P1b-27 Open questions 1 and 4; AGENTS.md; `docs/architecture.md` threat model; c
 Split from P1b-29 after its round-1 review (CHANGES REQUESTED at 836c2be, 10 diff lines left).
 Decisions for findings 3, 6 and 7 were made by the autonomous protocol (P1b-29 Log, 20a8b2b);
 findings 1, 2, 4, 5, 8 and nit 9 follow the reviewer's suggested fixes.
+
+### 2026-12-18 — Claude Opus 5.5 — Executor
+
+Requirement 1: crypto-spec rule 3 defines **on top** (LWW winner among held copies at the highest
+held version, version-1 stubs included); sync-protocol § Push points to it. 2: § Complete, range
+stubs only with no later version; covered stubs only at `e` from an admin's device; others
+space-level W5. 3: withdrawal acts only on held stubs; on a held row → new W22 (device and server),
+no block; W16 row drops it. 4: rule 5 blocks on a pending candidate's `epoch` record on the applied
+parent; hostile row "pending, W5, W5b". 5: W5b covers every record/stub block, names its author
+device; D-2-like residual in rule 5. 6: rule 3 badge, rule 7 floors and purge. 7: W20 exit, names
+E's author. 8: W21 wording. 9: "version-1 stubs included"; "Except the author check". Nothing
+encoded changed; spaces.md and server.md needed no change.
+
+Walks (A, B admins; C member; R removed):
+
+- **Honest LWW loser.** A's and B's r v2; A's wins, B's is a stub: winner at v2 is a row → none.
+- **Old v1 stub under another device's v2.** B's v1 stub, A's v2 row: highest held is v2, a row →
+  none.
+- **Refused edit, then removal.** C's refused v3 is on top → W5 naming C's device. A removes C into
+  e+1; the stub is covered but C is no admin → not pending; A applies; C not a member → badge naming
+  C's device.
+- **Withheld remove, `epoch` served.** A's remove of R withheld (gap), its `epoch` record held →
+  pending candidate on the applied parent → rule 5 block, W5b naming A's device; W5 after resync.
+  Nothing written under `e` after it.
+- **X as rows to C, "refused" to A.** A withdraws X, redoes X'. C: withdrawals of held rows → W22
+  naming A's device and the server, X stays applied; X' superseded (also W9 on A's device, two
+  transitions into e+1). A: C's records naming withdrawn X → W5b naming C's device, then W5.
+- **W20 cleared by E's author moving.** B's E lost to A's X; B's record naming E blocks C (E drops
+  a member) and flags B's device. B applies X, writes a record (higher `dev_seq`, `keyringHead` X)
+  → block clears; badge on B's device, naming B as E's author, stays.
+- **W20 cleared by E's author removed.** An admin removes B (or B's device is revoked); once
+  applied, B is not a member → block clears; badge stays.
+
+Readings I made myself (reviewer please check):
+
+1. "On top" is decided at the highest held version only; a stub under a later version never counts,
+   so the requirement's "no later version from that stub's device" is implied there and is written
+   only for range stubs (§ Complete), where a v2 withdrawal follows a v1 stub.
+2. "A withdrawn covered role change matters only through its transition's candidacy" read as: a stub
+   holder never opens it, so it holds a covering transition pending (finding 2 clause) until
+   withdrawn and never changes the state; a row holder's state keeps it (W22).
+3. Every rule-5 block also stops writing transitions, so in the last walk the removal comes from an
+   admin client without B's record naming E, or by revocation; otherwise the accepted residual
+   (E's author never moves) applies.
+4. W5b names the referencing record's author for a missing `keyringHead` (the missing one's author
+   is unknown), the `epoch` record's author for a pending candidate, the stub's author for a stub.
+5. W9 on the honest author in the X/X' walk is existing behaviour; W22 explains it.
+
+Gate: attempts 1 and 2 failed (no node_modules in the worktree; prettier renumbered this Log),
+pass on attempt 3 (247/350 lines).
