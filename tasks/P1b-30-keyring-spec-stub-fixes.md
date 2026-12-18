@@ -2,7 +2,7 @@
 id: P1b-30
 title: Keyring spec: stub-on-top precision, covered stubs, withdrawal of held rows, W20 exit
 phase: 1b
-status: review
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -24,11 +24,11 @@ allow_protected:
   - docs/server.md
 verify:
   - pnpm format:check
-max_diff_lines: 350
+max_diff_lines: 450
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-30-keyring-spec-stub-fixes
-attempts: 2
+attempts: 0
 ---
 
 ## Goal
@@ -89,9 +89,28 @@ round-1 CHANGES REQUESTED is resolved by this ticket.
 9. **Nit 9.** crypto-spec.md:273-274 "version-1 stubs included"; :475 vs :530 "except the author
    check" — make them consistent.
 10. Do not change any byte encoding, KDF label, AAD field, payload field or vector file.
+11. **Round-1 finding 2 → A (autonomous decision, Log).** A W5b block, or a rule-4 W5, caused by a
+    record or stub from a device that is revoked or whose user is not a member in the applied state
+    clears; a badge naming that device stays (W5b / W5 again if that user is re-added while the
+    cause is held). A room admin's transition that removes that user is not blocked by blocks caused
+    by that user's devices alone. Blocks from a pending candidate's `epoch` record, or from a stub
+    above the applied epoch by a device of an admin in the applied state, keep their exits. Replace
+    "like the room-admin freeze" with "until a room admin removes that member's user or the device
+    is revoked". W5b row and a hostile row ("member names a bogus `keyringHead`").
+12. **Round-1 finding 1 → B (autonomous decision, Log).** Replace the W20 exit (requirement 7): the
+    block for records naming E clears once the client has **applied** a transition whose `epoch`
+    record comes from E's author device with `dev_seq` above E's (its redo or a plain rotation), or
+    once that device is revoked, or its user is not a member, or not an admin, in the applied state.
+    A held but unapplied transition, a checkpoint, a withdrawal or any other record never clears
+    it; the badge stays. Hostile row: "a checkpoint or withdrawal does not clear W20".
+13. **Round-1 nits 3–5**: a covered change held only as a withdrawn stub adds nothing to the state at
+    e+1; "on the newest epoch record it applied"; "highest held version" / LWW count valid copies only.
 
 ## Acceptance criteria
 
+- [ ] Requirements 11–13 written normatively (round-1 review); walks: member names a bogus
+      `keyringHead`, admin removes it; B redo refused then withdrawn (W20 stays); B demoted by X
+      (W20 clears)
 - [x] Requirements 1–9 written normatively, consistent across all five docs
 - [x] The Log walks, each ending in the named warning (or none) with the right party named:
       honest LWW loser; old v1 stub under another device's v2; offline member's refused edit then
@@ -99,7 +118,7 @@ round-1 CHANGES REQUESTED is resolved by this ticket.
       server serves X as rows to C and tells A "refused" (A withdraws, redoes); W20 cleared by E's
       author moving; W20 cleared by E's author being removed
 - [x] No byte encoding, label, AAD, payload field or test vector changed
-- [x] `GATE_BASE=task/P1b-29-keyring-spec-stub-detection scripts/ai/gate.sh tasks/P1b-30-keyring-spec-stub-fixes.md`
+- [ ] `GATE_BASE=task/P1b-29-keyring-spec-stub-detection scripts/ai/gate.sh tasks/P1b-30-keyring-spec-stub-fixes.md`
       passes
 
 ## Out of scope
@@ -166,3 +185,25 @@ Readings I made myself (reviewer please check):
 
 Gate: attempts 1 and 2 failed (no node_modules in the worktree; prettier renumbered this Log),
 pass on attempt 3 (247/350 lines).
+
+### 2026-12-18 — Claude Opus 5.5 — Planner (autonomous decision)
+
+Round-1 review (CHANGES REQUESTED at b90b226) named two decisions (findings 2 and 1). Analysts A
+and B and an independent judge ran per docs/ai-workflow.md § Autonomous decisions; the orchestrator
+checked the cited premises (crypto-spec.md:66-77, :268-320, :410-418, :450-455, :545-598;
+sync-protocol.md:110-125; client-verification.md:109-128; identity-and-auth.md:150-163; this
+ticket :82-83). No option breaks an INVARIANT or a vector. `max_diff_lines` raised to 450 for 11–13.
+
+- **Finding 2 (one-member W5b freeze) → A, with a carve-out.** All three agreed. B lets one plain
+  member freeze every writer, the removing admin included, for good: only the member's own UMK can
+  revoke its device (identity-and-auth.md:161), and its pre-cutoff records stay valid
+  (crypto-spec.md:74-77), so "until revoked" is not even an exit. Analyst A showed A without a
+  carve-out lets a malicious server stub an admin's honest `remove` and have it overtaken; so blocks
+  from a pending candidate or an admin's stub above the applied epoch keep their exits (requirement
+  6). Revisit if: a room admin gains a way to revoke another user's device.
+- **Finding 1 (W20 exit too early) → B, plus "not an admin".** Judge and Analyst A: a writer
+  ordering rule (A) fails against a malicious server, which refuses B's redo; B's withdrawal is an
+  ordinary record naming X (crypto-spec.md:414-416), clears C's block, and C writes to U silently;
+  with no new epoch B never redoes (:578-580). Analyst B: B alone freezes for good when X demotes
+  B, who may not redo (sync-protocol.md:114, :123); fixed by the "not an admin" exit. Cost: a
+  losing author who drops its change writes a rotation. Revisit if: that extra epoch proves costly.

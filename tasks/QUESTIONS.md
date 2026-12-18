@@ -26,6 +26,15 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **Round-3 #1 → B.** Covered role changes apply one by one (promotions, then demotions); a
   demotion that would leave no admin is skipped. A was rejected: it freezes the space for good.
 
+### P1b-30 — 2026-12-18 (Log entry "Planner (autonomous decision)" on `task/P1b-30-keyring-spec-stub-fixes`)
+
+- **Round-1 #2 → A.** A write block caused by a revoked or non-member device's record clears (badge
+  stays), and a room admin may remove that user despite it; admin stubs and pending candidates keep
+  blocking. B (accept) lets one plain member freeze the space for good.
+- **Round-1 #1 → B.** The W20 block clears only once the client applies a later transition from E's
+  author, or that author is revoked, not a member or not an admin. A (redo-first writer rule) is
+  silently defeated by a server that refuses the redo.
+
 ### P1b-29 — 2026-12-18 (Log entry "Planner (autonomous decision)" on `task/P1b-29-keyring-spec-stub-detection`)
 
 - **Finding 3 → A** (judge dissented for B). A withdrawal acts only on a keyring record the reader
