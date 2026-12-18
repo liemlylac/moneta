@@ -132,6 +132,20 @@ function walletView(client: DemoClient, editable: boolean): HTMLElement[] {
   ];
 }
 
+const bobHasOpened = () => spaceId !== undefined && bob?.wallets.has(spaceId) === true;
+
+function rollbackCaveat(): HTMLElement[] {
+  if (!server.servesOlderVersion()) return [];
+  return [
+    el(
+      'p',
+      { class: 'rejected' },
+      'The server is serving an older version of a record. A reader who never saw the newer ' +
+        'version cannot detect this yet (EC-32).',
+    ),
+  ];
+}
+
 function renderAlice(): void {
   const panel = byId('alice');
   panel.replaceChildren(el('h2', {}, 'Alice (client)'));
@@ -217,6 +231,7 @@ function renderBob(): void {
     button('Sync and verify', () => {
       setStatus('Bob re-read every record from the server.');
     }),
+    ...rollbackCaveat(),
     ...walletView(b, false),
   );
 }
@@ -230,6 +245,7 @@ function renderServer(): void {
   if (spaceId === undefined) return;
   const space = spaceId;
   const rows = server.serverView(space);
+  const attacksOn = bobHasOpened();
   const header = el(
     'tr',
     {},
@@ -251,14 +267,22 @@ function renderServer(): void {
       el(
         'td',
         {},
-        button('Flip byte', () => {
-          server.flipCiphertextByte(r.recordId);
-          setStatus('Server flipped one ciphertext byte.');
-        }),
-        button('Serve older', () => {
-          server.serveOlderVersion(r.recordId);
-          setStatus('Server now serves an older version of this record.');
-        }),
+        button(
+          'Flip byte',
+          () => {
+            server.flipCiphertextByte(r.recordId);
+            setStatus('Server flipped one ciphertext byte.');
+          },
+          attacksOn,
+        ),
+        button(
+          'Serve older',
+          () => {
+            server.serveOlderVersion(r.recordId);
+            setStatus('Server now serves an older version of this record.');
+          },
+          attacksOn,
+        ),
       ),
     ),
   );
@@ -266,16 +290,25 @@ function renderServer(): void {
   panel.append(
     el('table', {}, header, ...body),
     el('h2', {}, 'Attacks'),
-    button('Swap ciphertexts of first two records', () => {
-      const [a, b] = honestIds;
-      if (a === undefined || b === undefined) throw new DemoError('add two transactions first');
-      server.swapCiphertexts(a, b);
-      setStatus('Server swapped the ciphertexts of two records.');
-    }),
-    button('Inject record from unknown device', async () => {
-      await injectUnknownDeviceRecord(server, space, 'u_alice');
-      setStatus('Server injected +999,999,999 ₫ signed by a device claiming to be Alice.');
-    }),
+    attacksOn ? '' : el('p', { class: 'muted' }, 'Attacks unlock once Bob opens the wallet.'),
+    button(
+      'Swap ciphertexts of first two records',
+      () => {
+        const [a, b] = honestIds;
+        if (a === undefined || b === undefined) throw new DemoError('add two transactions first');
+        server.swapCiphertexts(a, b);
+        setStatus('Server swapped the ciphertexts of two records.');
+      },
+      attacksOn,
+    ),
+    button(
+      'Inject record from unknown device',
+      async () => {
+        await injectUnknownDeviceRecord(server, space, 'u_alice');
+        setStatus('Server injected +999,999,999 ₫ signed by a device claiming to be Alice.');
+      },
+      attacksOn,
+    ),
     button('Restore honest server', () => {
       server.restore();
       setStatus('Server serves the honest records again.');
@@ -296,7 +329,7 @@ function renderSas(): void {
         sas = compareSas(a, b);
         setStatus(sas.match ? 'Codes match: both marked verified.' : 'Codes differ: do not trust.');
       },
-      spaceId !== undefined && b?.wallets.has(spaceId) === true,
+      bobHasOpened(),
     ),
   );
   if (sas === undefined) return;

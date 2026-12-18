@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { v2 } from '@moneta/crypto';
+import { v7 as uuidv7 } from 'uuid';
 import {
   acceptShare,
   addTransaction,
@@ -122,9 +123,13 @@ describe('attacks on the server are rejected and honest records still read', () 
   });
 
   it('restore brings back the honest server', async () => {
+    await editTransaction(alice, server, spaceId, rent, -6_000_000, 'rent raised');
+    server.serveOlderVersion(rent);
+    expect(server.servesOlderVersion()).toBe(true);
     server.flipCiphertextByte(coffee);
     await injectUnknownDeviceRecord(server, spaceId, alice.userId);
     server.restore();
+    expect(server.servesOlderVersion()).toBe(false);
     expect(readWallet(bob, server, spaceId).rejections).toEqual([]);
   });
 
@@ -143,6 +148,67 @@ describe('attacks on the server are rejected and honest records still read', () 
       { code: 'no_write_rights' },
     ]);
     expect(readWallet(bob, server, spaceId).rejections).toEqual([]);
+  });
+});
+
+describe('identity failures reject the row, not the wallet', () => {
+  it('a record from a device certified for a user the directory does not know', async () => {
+    await injectUnknownDeviceRecord(server, spaceId, 'u_ghost');
+    const view = readWallet(bob, server, spaceId);
+    expect(view.rejections).toMatchObject([{ code: 'untrusted_author' }]);
+    expect(view.balance).toBe(BALANCE);
+  });
+
+  it('records of an author whose directory UMK differs from the pin', async () => {
+    readWallet(bob, server, spaceId);
+    await addTransaction(bob, server, spaceId, -100_000, 'groceries');
+    const entry = server.directory(alice.userId)!;
+    server.publishIdentity({ ...entry, umkPub: v2.generateUserKeys().umk.publicKey });
+    const view = readWallet(bob, server, spaceId);
+    expect(view.rejections.map((r) => r.code)).toEqual(Array(3).fill('identity_changed'));
+    expect(view.balance).toBe(BALANCE - 100_000);
+  });
+});
+
+describe('a member device writing an invalid payload', () => {
+  async function pushRaw(writer: DemoClient, inner: v2.RecordInner): Promise<string> {
+    const recordId = uuidv7();
+    const header: v2.RecordHeader = {
+      spaceId,
+      recordId,
+      epoch: 1,
+      schemaVersion: 1,
+      authorDeviceId: writer.cert.deviceId,
+      version: 1,
+      devSeq: 1,
+      prevHash: v2.GENESIS_PREV_HASH,
+    };
+    const key = writer.wallets.get(spaceId)!.key;
+    server.push(await v2.encryptRecord(header, inner, key, writer.store));
+    return recordId;
+  }
+  const base = { seen: {}, keyringHead: null };
+
+  it('a float amount is rejected as bad_payload', async () => {
+    const id = await pushRaw(bob, {
+      ...base,
+      payload: { amount: 1.5, currency: 'VND', note: 'x' },
+      deleted: false,
+    });
+    const view = readWallet(alice, server, spaceId);
+    expect(view.rejections).toMatchObject([{ recordId: id, code: 'bad_payload' }]);
+    expect(view.balance).toBe(BALANCE);
+  });
+
+  it('a deleted record is rejected as bad_payload', async () => {
+    const id = await pushRaw(bob, {
+      ...base,
+      payload: { amount: -1, currency: 'VND', note: 'x' },
+      deleted: true,
+    });
+    const view = readWallet(alice, server, spaceId);
+    expect(view.rejections).toMatchObject([{ recordId: id, code: 'bad_payload' }]);
+    expect(view.balance).toBe(BALANCE);
   });
 });
 

@@ -87,6 +87,7 @@ export class DemoServer {
   readonly #history: StoredRow[] = [];
   readonly #overrides = new Map<string, v2.RecordEnvelope>();
   readonly #injected: StoredRow[] = [];
+  readonly #rolledBack = new Set<string>();
   readonly #keyShares: KeyShare[] = [];
   #seq = 0;
 
@@ -110,6 +111,7 @@ export class DemoServer {
     this.#seq += 1;
     this.#history.push({ seq: this.#seq, envelope });
     this.#overrides.delete(envelope.recordId);
+    this.#rolledBack.delete(envelope.recordId);
     return this.#seq;
   }
 
@@ -160,6 +162,7 @@ export class DemoServer {
     const ciphertext = current.ciphertext.slice();
     ciphertext[0] = (ciphertext[0] ?? 0) ^ 0x01;
     this.#overrides.set(recordId, { ...current, ciphertext });
+    this.#rolledBack.delete(recordId);
   }
 
   swapCiphertexts(recordIdA: string, recordIdB: string): void {
@@ -168,6 +171,8 @@ export class DemoServer {
     const b = this.#current(recordIdB);
     this.#overrides.set(recordIdA, { ...a, nonce: b.nonce, ciphertext: b.ciphertext });
     this.#overrides.set(recordIdB, { ...b, nonce: a.nonce, ciphertext: a.ciphertext });
+    this.#rolledBack.delete(recordIdA);
+    this.#rolledBack.delete(recordIdB);
   }
 
   serveOlderVersion(recordId: string): void {
@@ -177,6 +182,11 @@ export class DemoServer {
     if (latest === undefined) throw new DemoError(`no record ${recordId}`);
     if (older === undefined) throw new DemoError('this record has only one version: edit it first');
     this.#overrides.set(recordId, older.envelope);
+    this.#rolledBack.add(recordId);
+  }
+
+  servesOlderVersion(): boolean {
+    return this.#rolledBack.size > 0;
   }
 
   inject(envelope: v2.RecordEnvelope, device: DeviceEntry): void {
@@ -187,6 +197,7 @@ export class DemoServer {
 
   restore(): void {
     this.#overrides.clear();
+    this.#rolledBack.clear();
     this.#injected.length = 0;
   }
 
@@ -345,22 +356,32 @@ export async function editTransaction(
   await writeRecord(client, server, state, recordId, held.version + 1, tx);
 }
 
-function pinnedIdentity(client: DemoClient, server: DemoServer, userId: string): Pinned {
+type PinCheck =
+  { kind: 'pinned'; pinned: Pinned } | { kind: 'unknown_user' } | { kind: 'identity_changed' };
+
+function checkIdentity(client: DemoClient, server: DemoServer, userId: string): PinCheck {
   const entry = server.directory(userId);
-  if (entry === undefined) throw new DemoError(`the server knows no user ${userId}`);
+  if (entry === undefined) return { kind: 'unknown_user' };
   const pinned = client.pins.get(userId);
   const check = v2.checkPin(
     pinned === undefined ? undefined : { userId, serverName: SERVER_NAME, umkPub: pinned.umkPub },
     { userId, serverName: entry.serverName, umkPub: entry.umkPub },
   );
-  if (check === 'changed')
+  if (check === 'changed') return { kind: 'identity_changed' };
+  if (pinned !== undefined) return { kind: 'pinned', pinned };
+  const firstUse: Pinned = { umkPub: entry.umkPub, trust: 'pinned' };
+  client.pins.set(userId, firstUse);
+  return { kind: 'pinned', pinned: firstUse };
+}
+
+function pinnedIdentity(client: DemoClient, server: DemoServer, userId: string): Pinned {
+  const check = checkIdentity(client, server, userId);
+  if (check.kind === 'unknown_user') throw new DemoError(`the server knows no user ${userId}`);
+  if (check.kind === 'identity_changed')
     throw new DemoError(
       `${userId}'s identity key changed: compare the SAS again before trusting it`,
     );
-  if (pinned !== undefined) return pinned;
-  const firstUse: Pinned = { umkPub: entry.umkPub, trust: 'pinned' };
-  client.pins.set(userId, firstUse);
-  return firstUse;
+  return check.pinned;
 }
 
 export function shareWallet(
@@ -417,7 +438,7 @@ export function acceptShare(client: DemoClient, server: DemoServer, spaceId: str
   client.wallets.set(spaceId, newWallet(spaceId, key, [share.senderUserId, client.userId]));
 }
 
-const REJECTION_TEXT: Record<v2.RecordErrorCode | 'unknown_device', string> = {
+const REJECTION_TEXT: Record<v2.RecordErrorCode | 'unknown_device' | 'identity_changed', string> = {
   malformed: 'malformed envelope',
   bad_signature: 'signature does not match: the server changed the record',
   bad_device_cert: 'device certificate does not chain to the author’s identity key',
@@ -428,6 +449,7 @@ const REJECTION_TEXT: Record<v2.RecordErrorCode | 'unknown_device', string> = {
   rollback: 'older version than one already seen: rollback refused',
   equivocation: 'device history forked',
   unknown_device: 'signed by a device the server cannot show a certificate for',
+  identity_changed: 'author’s identity key differs from the pinned one: compare the SAS again',
 };
 
 export type RejectionCode = keyof typeof REJECTION_TEXT;
@@ -454,7 +476,10 @@ function verifyRow(
   const device = server.device(envelope.authorDeviceId);
   if (device === undefined) throw new RejectedRow('unknown_device');
   const authorUserId = device.cert.userId;
-  const pinned = pinnedIdentity(client, server, authorUserId);
+  const identity = checkIdentity(client, server, authorUserId);
+  if (identity.kind === 'unknown_user') throw new RejectedRow('untrusted_author');
+  if (identity.kind === 'identity_changed') throw new RejectedRow('identity_changed');
+  const { pinned } = identity;
   const { inner } = v2.verifyRecord(envelope, {
     cert: device.cert,
     certSig: device.certSig,
