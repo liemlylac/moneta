@@ -53,6 +53,10 @@ scenario in one or two lines, the current behaviour, a proposed fix, and status 
 | EC-37 | P1b-31            | Ephemeral events carry only an AAD label; a reader on another version drops them                                    | Silent drop of a seconds-lived indicator; no data at stake                                                             | accepted     |
 | EC-38 | P1b-31            | A self-hosted server never upgraded refuses every transition whose `epoch` record has a newer `format`              | W12 at the author until the server is upgraded; fix idea: server advertises formats, writers cap `epoch` records to it | open         |
 | EC-39 | P1b-31            | A lower-`seq` `newer_format` record at an already applied epoch may be a late competitor the old client cannot read | W23 badge; W16 after the upgrade; same shape as EC-02                                                                  | open         |
+| EC-40 | P1b-31 r1 (a)     | A member writes a version of any record at a huge `format`; no app reads it, so no client writes that record again  | W23 badge, row stale; its write block has W5b's exits. Fix: a removed author's `newer_format` winner may be replaced   | open         |
+| EC-41 | P1b-31 r1 (b)     | `records_enc` keys on `(space_id, record_id)`: a `newer_format` winner replaces the stale row's verified ciphertext | A derived rebuild drops the stale row silently. Fix: keep a placeholder item for a `newer_format` winner               | open         |
+| EC-42 | P1b-31 r1 (c)     | Pipeline step 2 (author) for a `newer_format` record above the applied epoch: an old client has no state there      | Undefined. Fix: check the author against the applied epoch `e`, as for a transition                                    | open         |
+| EC-43 | P1b-31 r1 (d)     | No minimum `format`: a weak `format` cannot be retired; a rolled-back app keeps writing an older `format`           | Accepted by every reader (no guard, decision B). Fix: a signed per-space `format` floor, e.g. in the `epoch` record    | open         |
 
 ## Browser demo (DEMO-01)
 

@@ -65,8 +65,7 @@ sync.
    duplicate with different content. Lower than held → dropped silently (an old copy, not an
    attack). Same `(author_device_id, dev_seq)` with a different hash, or a `prev_hash` that is not the
    `record_hash` of that device's held `dev_seq − 1` → `invalid` (`equivocation`),
-   which also flags the author device. A higher `version` at a lower `format` than a held version of
-   the record → `invalid` (`format_downgrade`).
+   which also flags the author device. `format` plays no part in ordering.
 5. **Decrypt** with `EK_epoch`, then `HK_epoch`. A `format` newer than the client supports →
    `newer_format`, not decrypted ([crypto-spec § Record format](crypto-spec.md#record-format)). A
    record no applied key opens, at an epoch where the client holds a transition it did not apply,
@@ -129,7 +128,7 @@ contact until resolved; **badge** marks one item; **silent** is logged (ids only
 | W20 | A member's non-`epoch` record names an `epoch` record the client skipped or superseded   | badge or blocking banner   | "Bob's device is on Alice's other membership branch"; blocks writes while it drops a member             |
 | W21 | A from-join joiner's admission superseded, no redo after a full resync                   | banner, blocking on write  | "Bob's invite lost to Alice's change; Bob has not re-added you, or your server has not delivered it"    |
 | W22 | A withdrawal of a keyring record the client holds as a row                               | banner                     | "Your server told Bob's device its change was refused but delivered it to you"; nothing changes         |
-| W23 | A verified record has a `format` newer than this app reads                               | badge; blocking on write   | "Written by a newer app version; update to read it"; blocks writes while one is above the applied epoch |
+| W23 | A verified record has a `format` newer than this app reads                               | badge; blocking on write   | "Written by a newer app version; update to read it"; above the applied epoch, blocks writes as W5b      |
 
 Rules for the UI:
 
@@ -184,6 +183,5 @@ that can, per request:
 | Serve W20 author's checkpoint, withdrawal  | W20 block stays             |
 | Non-admin transition missing a `dev_seq`   | skipped at once, W10        |
 | Server changes a record's `format`         | W3                          |
-| Newer version at a lower `format`          | W3 (`format_downgrade`)     |
 
 Each attack is a CI test (ROADMAP Phase 5′) and stays green from then on.

@@ -404,12 +404,13 @@ the signature algorithm are the same for every `format`.
 | A record kind's payload schema (fields, Zod schema); crypto unchanged      | `schema_version`                               |
 | AEAD, padding, `inner` fields, key-class trial order or keys               | `format`                                       |
 | Signed input (label, fields, order), AAD fields or the signature algorithm | a new label `moneta:record:v3`, not a `format` |
+| `encFile` / `wrappedFileKey` encryption                                    | the referencing record's `format`              |
 
 A new label is a protocol version, not a `format`: an older reader fails its signature (W3), so it
 ships only as a coordinated upgrade (EDGE-CASES EC-36).
 
 - **Readers.** A reader supports every `format` from 1 to its newest; `0` or a value above 32767 is
-  `malformed`. It checks `format` only after the signature, certificate chain, membership and
+  `malformed`. It acts on `format` only after the signature, certificate chain, membership and
   ordering, so a server that changes `format` breaks the signature (W3). A record whose chain
   verifies with a `format` newer than the reader supports is not an error and is not dropped: it
   enters `records_enc` as `newer_format`, counts for integrity accounting (`dev_seq`, `prev_hash`,
@@ -422,16 +423,18 @@ ships only as a coordinated upgrade (EDGE-CASES EC-36).
 - A `newer_format` record at an epoch above the newest one the client applied may be a transition
   (a `remove` included). While it holds one, the client writes nothing in that space (writer
   rule 5, W23 blocking on write) and holds every decision on a transition into that epoch whose
-  `epoch` record has a higher `seq`.
-- **Writers.** A writer writes every record at the newest `format` it supports. A record's next
-  version may use a newer `format`, never an older one: a reader that holds a version of a record
-  (row or stub) at `format` _f_ treats any higher version at a `format` below _f_ as `invalid`
-  (W3, `format_downgrade`). A client never writes a new version of a record it holds as
-  `newer_format`.
+  `epoch` record has a higher `seq`. This block has W5b's exits (rule 5): it clears, leaving the
+  badge, once the record's author's user is not a member in the applied state, and it does not
+  block a room admin's transition that removes that user. It lasts as long as its cause while the
+  author is a room admin in the applied state.
+- **Writers.** A writer writes every record at the newest `format` it supports. Versions of one
+  record may carry different `format`s; readers order them only by `(version, author_device_id)`,
+  never by `format`. A client never writes a new version of a record whose LWW winner (row or
+  stub) is `newer_format`.
 - The server reads `epoch` records ([below](#keyring-and-epochs)), so it refuses a transition batch
   whose `epoch` record has a `format` it does not know with a retryable error and no stub; the
-  author retries (W12) until the server is upgraded. It stores every other record's `format`
-  as given.
+  author retries the same push, not a W12 redo, until the server is upgraded. It stores every
+  other record's `format` as given.
 
 ## Keyring and epochs
 
@@ -793,7 +796,7 @@ Normative. `vectors-v2.json` covers each object below and freezes it at the end 
   | Escrow cloud value                        | `v: 2`                                                                    |
   | Signed objects, `umk_fingerprint`         | label `moneta:<purpose>:v2`                                               |
   | HPKE space-key / key-share seal, bundle   | `info` label `…:v2`; carried in a record, so also its `format`            |
-  | `wrappedFileKey`, `encFile`               | AAD label `moneta:file-key:v2`; named by the referencing record's payload |
+  | `wrappedFileKey`, `encFile`               | AAD label `moneta:file-key:v2`; the referencing record's `format`         |
   | Ephemeral event                           | AAD label `moneta:ephemeral:v2` (another version fails the AEAD, dropped) |
   | QR, device-link channel and messages, SAS | QR leading byte `0x02`; HKDF / AAD labels `…:v2`                          |
   | DPoP proof, access token                  | RFC 9449 `typ: dpop+jwt`; API path prefix `/_moneta/client/v1`            |
@@ -869,7 +872,8 @@ the secret matches; without it the verification is one-way (the scanner verifies
 - `packages/crypto/test/vectors-v2.json` is created in Phase 1b and is **immutable from the end of
   Phase 1b**. A failing vector means a breaking change for existing user data — stop and report.
 - `vectors-v2.json` includes records and stubs with `format = 1` in `signed` and `record_hash`,
-  a record with an unknown `format` (`newer_format`) and a `format` downgrade (`invalid`).
+  a record with an unknown `format` (`newer_format`) and a record whose next version has a lower
+  `format` (accepted, ordered by LWW).
 
 ## Review
 
