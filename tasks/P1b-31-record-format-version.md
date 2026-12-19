@@ -2,7 +2,7 @@
 id: P1b-31
 title: Record format version in the envelope, bound by the signature
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -206,3 +206,8 @@ applied epoch W23 blocks writes, so C writes nothing under `EK_e` for a server t
 member and room admin at `e`, so no exit applies until C upgrades, re-runs the record (membership
 checked then), applies `e+1` and writes under `EK_{e+1}`. A non-member author's record would clear
 the block through the W23 exit (badge stays).
+
+### 2026-12-19 — Claude Opus 5.5 — Orchestrator
+
+Merged into `develop` (reviewer APPROVE at 00e05be stands in for human_review, round 3). Low
+wording fixes and edge cases from the approving review are EC-44 … EC-47. Code follow-up: P1b-33.
