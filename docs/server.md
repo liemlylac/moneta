@@ -13,7 +13,9 @@ checks (DPoP, membership, signature, caps, current epoch) are abuse control, and
 depends on them. A push refused by an epoch or transition rule is still kept as a stub
 ([sync-protocol § Push](sync-protocol.md#push)). A server bug or a hostile operator can delay, drop
 or refuse data, which clients detect; it cannot make a client accept a forged, altered, rolled-back
-or hidden record unnoticed: a record served only as a stub shows as withheld.
+or hidden record unnoticed: a record served only as a stub shows as withheld. The server stores a
+record's signed `format` as given and accepts a value it does not know, except in a transition's
+`epoch` record, which it must read ([crypto-spec § Record format](crypto-spec.md#record-format)).
 
 ## Configuration
 

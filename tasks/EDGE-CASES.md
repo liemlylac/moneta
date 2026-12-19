@@ -46,9 +46,13 @@ scenario in one or two lines, the current behaviour, a proposed fix, and status 
 
 ## Crypto formats
 
-| ID    | Source            | Scenario                                                                                         | Current behaviour                                          | Status          |
-| ----- | ----------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | --------------- |
-| EC-20 | Human, 2026-12-18 | A future change to record encryption (AEAD, padding, signature input) needs a per-record version | Only `schema_version` (payload) and the `v2` signing label | ticketed P1b-31 |
+| ID    | Source            | Scenario                                                                                                            | Current behaviour                                                                                                      | Status       |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------ |
+| EC-20 | Human, 2026-12-18 | A future change to record encryption (AEAD, padding, signature input) needs a per-record version                    | Only `schema_version` (payload) and the `v2` signing label                                                             | fixed P1b-31 |
+| EC-36 | P1b-31            | A change to the record signed input, AAD fields or signature algorithm cannot be a `format`; it needs a new label   | Older readers show W3 and must resync after upgrading; server keeps the data                                           | open         |
+| EC-37 | P1b-31            | Ephemeral events carry only an AAD label; a reader on another version drops them                                    | Silent drop of a seconds-lived indicator; no data at stake                                                             | accepted     |
+| EC-38 | P1b-31            | A self-hosted server never upgraded refuses every transition whose `epoch` record has a newer `format`              | W12 at the author until the server is upgraded; fix idea: server advertises formats, writers cap `epoch` records to it | open         |
+| EC-39 | P1b-31            | A lower-`seq` `newer_format` record at an already applied epoch may be a late competitor the old client cannot read | W23 badge; W16 after the upgrade; same shape as EC-02                                                                  | open         |
 
 ## Browser demo (DEMO-01)
 

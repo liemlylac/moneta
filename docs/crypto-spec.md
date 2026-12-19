@@ -198,7 +198,7 @@ AAD         = lp(space_id, record_id, epoch, schema_version, author_device_id, v
                  prev_hash)
 plaintext   = pad(JSON(inner), 256)
 ciphertext  = XChaCha20-Poly1305(K, nonce, plaintext, AAD)      // K = EK_epoch, HK_epoch or K_pub
-signed      = lp("moneta:record:v2", AAD, nonce, SHA-256(ciphertext))
+signed      = lp("moneta:record:v2", format, AAD, nonce, SHA-256(ciphertext))   // format = 1
 signature   = DSK.sign(signed)
 record_hash = SHA-256(signed)
 prev_hash   = record_hash of the same device's record with dev_seq − 1 in this space
@@ -213,12 +213,17 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
 - `record_id` is a client-generated UUIDv7 (INVARIANT #7). `schema_version` is in the AAD and also a
   plaintext column (INVARIANT #5).
 - Padding to a multiple of 256 bytes hides payload length.
+- **`format`** (`uint`) is a plaintext envelope field naming the record format; this spec defines
+  `format = 1`. It is bound by the signature (and so by `record_hash` and the `prev_hash` chain),
+  not by the AAD, whose field list (INVARIANT #4) is the same for every format. See
+  [§ Record format](#record-format).
 - `version` (per-record counter, 1 for a new record) and `dev_seq` (per device and space) are
   plaintext envelope fields, bound by the AAD — see
   [below](#integrity-against-a-withholding-server).
 - Clients verify, in order: signature → device cert → author's UMK (pinned or verified) → author is
-  a member with write rights at that epoch → AEAD with AAD. Any failure is a clear error, never a
-  silent `null` — except the "hidden from me" case below.
+  a member with write rights at that epoch → `format` known → AEAD with AAD. Any failure is a clear
+  error, never a silent `null` — except the "hidden from me" case below and an unknown `format`
+  ([§ Record format](#record-format)).
 - **Key class by trial decryption.** No marker says which key a record uses (a marker would tell
   the server which records are hidden edits of pre-join history). The reader tries `EK_epoch`, then
   `HK_epoch` if it holds it, then `K_pub` (`epoch` records only, [below](#keyring-and-epochs)). A
@@ -254,8 +259,8 @@ availability. The rules:
    each push it refuses by an epoch or transition rule from a non-revoked device of a user in the
    tip's `sealed` ([sync-protocol § Push](sync-protocol.md#push)), the server keeps
    `(space_id, record_id, version, author_device_id, seq, dev_seq, prev_hash, epoch,
-schema_version, nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext — and pull
-   returns it in `seq` order. A stub verifies with the same signature as the full record. A stub
+schema_version, format, nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no ciphertext —
+   and pull returns it in `seq` order. A stub verifies with the same signature as the full record. A stub
    with no row is checked for shape, certificate chain (revocation cutoff included), signature and
    ordering only, not for membership at its `epoch`: the reader may hold no state there (a refused
    transition into an epoch it never applies). Stubs are purged with tombstones (90 days).
@@ -297,7 +302,7 @@ schema_version, nonce, SHA-256(ciphertext), signature)` — about 200 bytes, no 
    `remove`), while it
    holds a stub at an epoch above the newest it applied with no later version from that stub's
    author (it may hide a transition), or while it shows a warning that blocks writing
-   ([client-verification W16, W19, W20, W21](client-verification.md#warning-catalogue)). A block
+   ([client-verification W16, W19, W20, W21, W23](client-verification.md#warning-catalogue)). A block
    caused by a held record or stub is W5b and names that record's or stub's author device; any
    member device can thus pause writes, visibly, until a room admin removes that member's user. A
    W5b block, or a rule-4 W5, caused by a record or stub from a device whose user is not a member in
@@ -345,6 +350,7 @@ create table records (
   seq              bigint   not null,     -- per space, assigned by the server
   epoch            integer  not null,
   schema_version   smallint not null,
+  format           smallint not null,     -- record format, signed (1 .. 32767)
   author_device_id uuid     not null,
   version          integer  not null,     -- per-record counter, signed (1 .. 2^31-1)
   dev_seq          bigint   not null,     -- per author device and space, signed
@@ -366,6 +372,7 @@ create table record_stubs (               -- copies other than the row, no ciphe
   seq              bigint   not null,     -- accept seq, returned by pull
   epoch            integer  not null,
   schema_version   smallint not null,
+  format           smallint not null,
   author_device_id uuid     not null,
   dev_seq          bigint   not null,
   prev_hash        bytea    not null,
@@ -384,7 +391,47 @@ financial information or message content can be inferred (INVARIANT #1).
 
 `version`, `dev_seq` and `prev_hash` carry no financial meaning: the server already sees every write
 per device and every replacement of a `record_id`, and `prev_hash` is a hash of envelope fields it
-already stores.
+already stores. Nor does `format`: it only names the record format, a matter of app version.
+
+### Record format
+
+`format` selects everything below the signature: the AEAD, the padding, the `inner` layout and the
+key-class trial order (with the keys it tries). The signed input, its label, the AAD field list and
+the signature algorithm are the same for every `format`.
+
+| Change                                                                     | Bump                                           |
+| -------------------------------------------------------------------------- | ---------------------------------------------- |
+| A record kind's payload schema (fields, Zod schema); crypto unchanged      | `schema_version`                               |
+| AEAD, padding, `inner` fields, key-class trial order or keys               | `format`                                       |
+| Signed input (label, fields, order), AAD fields or the signature algorithm | a new label `moneta:record:v3`, not a `format` |
+
+A new label is a protocol version, not a `format`: an older reader fails its signature (W3), so it
+ships only as a coordinated upgrade (EDGE-CASES EC-36).
+
+- **Readers.** A reader supports every `format` from 1 to its newest; `0` or a value above 32767 is
+  `malformed`. It checks `format` only after the signature, certificate chain, membership and
+  ordering, so a server that changes `format` breaks the signature (W3). A record whose chain
+  verifies with a `format` newer than the reader supports is not an error and is not dropped: it
+  enters `records_enc` as `newer_format`, counts for integrity accounting (`dev_seq`, `prev_hash`,
+  version chain, present for rule 3), never reaches a derived table, never stalls sync, and shows
+  [client-verification W23](client-verification.md#warning-catalogue). Its `seen` and
+  `keyringHead` stay unread, as for a hidden record. After an app upgrade the client re-runs every
+  `newer_format` record from `records_enc` through the pipeline, with no re-pull.
+- While a record's LWW winner is `newer_format`, its older derived row is marked stale with the
+  W23 badge and balances that include it are unconfirmed.
+- A `newer_format` record at an epoch above the newest one the client applied may be a transition
+  (a `remove` included). While it holds one, the client writes nothing in that space (writer
+  rule 5, W23 blocking on write) and holds every decision on a transition into that epoch whose
+  `epoch` record has a higher `seq`.
+- **Writers.** A writer writes every record at the newest `format` it supports. A record's next
+  version may use a newer `format`, never an older one: a reader that holds a version of a record
+  (row or stub) at `format` _f_ treats any higher version at a `format` below _f_ as `invalid`
+  (W3, `format_downgrade`). A client never writes a new version of a record it holds as
+  `newer_format`.
+- The server reads `epoch` records ([below](#keyring-and-epochs)), so it refuses a transition batch
+  whose `epoch` record has a `format` it does not know with a retryable error and no stub; the
+  author retries (W12) until the server is upgraded. It stores every other record's `format`
+  as given.
 
 ## Keyring and epochs
 
@@ -712,7 +759,7 @@ Normative. `vectors-v2.json` covers each object below and freezes it at the end 
 | `uuid`        | Canonical lowercase hyphenated text, 36 bytes (`space_id`, `record_id`, `device_id`, `transaction_id`) |
 | `user_id`     | Canonical text `u_<base32>`, lowercase, no padding                                                     |
 | `server_name` | Lowercase ASCII host (IDNA A-labels), `:port` only when not 443, exactly as stored at setup            |
-| `uint`        | 8-byte big-endian unsigned (`epoch`, `version`, `dev_seq`, `schema_version`, counters)                 |
+| `uint`        | 8-byte big-endian unsigned (`epoch`, `version`, `dev_seq`, `schema_version`, `format`, counters)       |
 | `time`        | `uint`, milliseconds since the Unix epoch (UTC); informational, never trusted for ordering             |
 | `enum`        | ASCII text of the value as written in this spec (`retired`, `secure-enclave`, …)                       |
 | `ed25519`     | Public key 32 bytes; secret key = the 32-byte seed; signature 64 bytes (RFC 8032)                      |
@@ -736,6 +783,21 @@ Normative. `vectors-v2.json` covers each object below and freezes it at the end 
   the label's bytes as `info`.
 - A stored AEAD blob (`backup_blob`, `escrow_blob`, pickle) is `0x02 ‖ nonce (24) ‖ ciphertext ‖ tag`;
   the leading byte is the format version.
+- **Every encrypted or signed object names its version**, so a later app version can change it
+  without mis-reading what is stored:
+
+  | Object                                    | Version marker                                                            |
+  | ----------------------------------------- | ------------------------------------------------------------------------- |
+  | Record, stub                              | `format` (signed), label `moneta:record:v2`, `schema_version` (payload)   |
+  | `backup_blob`, `escrow_blob`, pickle      | leading byte `0x02`, AAD label `…:v2`                                     |
+  | Escrow cloud value                        | `v: 2`                                                                    |
+  | Signed objects, `umk_fingerprint`         | label `moneta:<purpose>:v2`                                               |
+  | HPKE space-key / key-share seal, bundle   | `info` label `…:v2`; carried in a record, so also its `format`            |
+  | `wrappedFileKey`, `encFile`               | AAD label `moneta:file-key:v2`; named by the referencing record's payload |
+  | Ephemeral event                           | AAD label `moneta:ephemeral:v2` (another version fails the AEAD, dropped) |
+  | QR, device-link channel and messages, SAS | QR leading byte `0x02`; HKDF / AAD labels `…:v2`                          |
+  | DPoP proof, access token                  | RFC 9449 `typ: dpop+jwt`; API path prefix `/_moneta/client/v1`            |
+
 - `pad(m, 256) = m ‖ 0x80 ‖ 0x00…` up to the next multiple of 256 (at least one byte is always
   added); unpadding rejects anything malformed.
 - JSON payloads (inside ciphertexts): UTF-8; binary values base64url without padding; integers as
@@ -753,7 +815,7 @@ Normative. `vectors-v2.json` covers each object below and freezes it at the end 
 | `handle_claim`      | `moneta:handle:v2`        | `user_id`, `username` (normalised text), `server_name`, `issued_at` (time)                                               | UMK                 |
 
 Records, keyring bundles, files and ephemeral events use the formulas in their sections, with the
-types above (`epoch`, `version`, `dev_seq`, `schema_version` as `uint`).
+types above (`epoch`, `version`, `dev_seq`, `schema_version`, `format` as `uint`).
 
 Other derived values:
 
@@ -806,6 +868,8 @@ the secret matches; without it the verification is one-way (the scanner verifies
   retires it together with the v1 code — no user data exists.
 - `packages/crypto/test/vectors-v2.json` is created in Phase 1b and is **immutable from the end of
   Phase 1b**. A failing vector means a breaking change for existing user data — stop and report.
+- `vectors-v2.json` includes records and stubs with `format = 1` in `signed` and `record_hash`,
+  a record with an unknown `format` (`newer_format`) and a `format` downgrade (`invalid`).
 
 ## Review
 

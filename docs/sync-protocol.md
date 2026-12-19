@@ -46,6 +46,7 @@ GET /_moneta/client/v1/messages/{spaceId}?since=<seq>&limit=500
       "seq": 1042,
       "epoch": 3,
       "schemaVersion": 2,
+      "format": 1,
       "authorDeviceId": "…",
       "nonce": "base64",
       "ciphertext": "base64",
@@ -64,7 +65,8 @@ come in the same `seq` order, with the ciphertext's hash in place of the ciphert
 
 The client runs each record through the pipeline in
 [`client-verification.md`](client-verification.md#record-pipeline): a record whose author,
-signature and ordering check out enters `records_enc` (as `verified`, `pending_key` or `hidden`),
+signature and ordering check out enters `records_enc` (as `verified`, `pending_key`, `hidden` or
+`newer_format`, [crypto-spec § Record format](crypto-spec.md#record-format)),
 any other goes to `records_rejected` with its reason, and only `verified` records reach the derived
 tables. A failure never replaces a verified row. `last_seq` advances past every record in the page,
 rejected ones included, so one bad record cannot stall sync; rejected records raise a warning
@@ -190,6 +192,7 @@ create table records_enc (
   seq integer,                 -- null until pushed
   epoch integer not null,
   schema_version integer not null,
+  format integer not null,
   author_device_id text not null,
   version integer not null,
   dev_seq integer not null,
@@ -200,7 +203,7 @@ create table records_enc (
   updated_at integer not null,
   deleted_at integer,
   dirty integer not null default 0,
-  state text not null,         -- verified | pending_key | hidden
+  state text not null,         -- verified | pending_key | hidden | newer_format
   primary key (space_id, record_id)
 );
 

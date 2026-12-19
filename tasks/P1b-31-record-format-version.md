@@ -2,7 +2,7 @@
 id: P1b-31
 title: Record format version in the envelope, bound by the signature
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -26,7 +26,7 @@ max_diff_lines: 250
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-31-record-format-version
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -77,11 +77,11 @@ mis-reading records already stored (human request, 2026-12-18; EC-20). This must
 
 ## Acceptance criteria
 
-- [ ] Requirements 1–7 written normatively and consistent across the four docs
-- [ ] The Log walks: old client reads a `format = 2` record (badge, no data loss, sync continues);
+- [x] Requirements 1–7 written normatively and consistent across the four docs
+- [x] The Log walks: old client reads a `format = 2` record (badge, no data loss, sync continues);
       server flips `format` (W3); a record re-written at a newer `format`
-- [ ] No existing label, AAD field or vector changed
-- [ ] `GATE_BASE=task/P1b-30-keyring-spec-stub-fixes scripts/ai/gate.sh tasks/P1b-31-record-format-version.md` passes
+- [x] No existing label, AAD field or vector changed
+- [x] `GATE_BASE=task/P1b-30-keyring-spec-stub-fixes scripts/ai/gate.sh tasks/P1b-31-record-format-version.md` passes
 
 ## Out of scope
 
@@ -99,3 +99,52 @@ Code under `packages/`; AGENTS.md; the keyring rules (P1b-27 … P1b-30).
 
 Created on the human's request for a version mechanism in encrypted payloads. Option B chosen
 because it needs no INVARIANT change and a reader checks the signature before it decrypts.
+
+### 2026-12-19 — Claude Opus 5.5 — Executor
+
+Branch `task/P1b-31-record-format-version`, cut from `develop`: P1b-30 is merged there, so the
+gate ran with `GATE_BASE=develop` (the acceptance box names the P1b-30 branch; same content).
+Attempt 1 failed only because `node_modules` was missing in the worktree; after `pnpm install`
+the gate passed (diff 143 / 250).
+
+Done (option B, as decided): `format` (`uint`, `1`) in `signed` between the label and the AAD;
+`format smallint not null` in `records`, `record_stubs`, the stub tuple, pull JSON and
+`records_enc`; new crypto-spec § Record format (bump table, readers, writers, server); new state
+`newer_format`, warning W23, pipeline step 5 and `format_downgrade` in step 4; hostile rows
+"server changes `format`" → W3 and "newer version at a lower `format`" → W3; versioned-objects
+table in § Composition; `format` cases in § Test vectors. No label, KDF label, AAD field or vector
+changed.
+
+Readings I made (reviewer, please check):
+
+1. A change to the signed input, the AAD fields or the signature algorithm cannot be a `format`
+   (an old reader must check the signature before it reads `format`); it needs a new label
+   `moneta:record:v3`, so old readers see W3. Logged as EC-36.
+2. A `newer_format` record at an epoch above the applied one may hide a `remove`, so it blocks
+   writing (W23) and holds transition decisions into that epoch — otherwise an old client could keep
+   writing under a key the removed member holds.
+3. While a record's LWW winner is `newer_format`, the old derived row is marked stale (W23 badge,
+   balances unconfirmed) rather than shown as current.
+4. The server must read `epoch` records, so it refuses a transition with an unknown `format` with a
+   retryable error and no stub (W12 at the author until it upgrades; EC-38). Other records'
+   `format` is stored as given, never refused.
+5. `encFile` gets no new byte: its version is named by the referencing record's payload (inside a
+   signed, `format`-tagged record). Ephemeral events keep only their AAD label (EC-37).
+6. Downgrade guard: a higher version at a lower `format` than any held version (row or stub) of
+   the record is `invalid`; a client never writes a new version of a record it holds as
+   `newer_format`.
+
+Walk-throughs:
+
+- **Old client reads a `format = 2` record.** Signature over `lp(label, 2, AAD, …)` verifies,
+  cert and membership pass, ordering passes; step 5 sees `format` 2 > 1 → `newer_format` in
+  `records_enc`, not decrypted. `dev_seq` / `prev_hash` / version chain count it, so no W5;
+  `last_seq` advances; W23 badge "update to read it". If its epoch is above the applied one, W23
+  also blocks writes. After the upgrade the client re-runs it from `records_enc`, no re-pull, and
+  it reaches the derived tables. Nothing is dropped.
+- **Server flips `format`.** `signed` (and `record_hash`) include `format`, so the signature fails
+  at step 3 → `invalid` (`bad_signature`), W3; the held row stays. A flipped stub fails its signature the same way (W3).
+- **Record re-written at a newer `format`.** Device on format 2 writes version n+1 of a record
+  whose version n is format 1: allowed (never down). Readers on format 2 apply it; readers on
+  format 1 hold it as `newer_format`, mark the old row stale (W23) and never write version n+2.
+  A version n+2 at format 1 after that would be `format_downgrade` (W3).
