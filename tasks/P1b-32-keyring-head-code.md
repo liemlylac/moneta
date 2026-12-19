@@ -2,7 +2,7 @@
 id: P1b-32
 title: Records and integrity code to the merged keyring spec (H2 head, stubs, rules 3, 4, 7)
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -26,8 +26,8 @@ verify:
   - pnpm -F @moneta/demo test
 max_diff_lines: 550
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-32-keyring-head-code
 attempts: 0
 ---
 
