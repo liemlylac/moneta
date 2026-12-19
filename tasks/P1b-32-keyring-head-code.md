@@ -80,21 +80,23 @@ hash: string }`. The inner parse requires exactly the keys `recordId`, `version`
    copy at the same `(recordId, version)` with a different hash, and a stub or unopened copy with
    the right hash do not hold it. Missing heads are deduplicated by `(recordId, version, hash)`.
 5. **Rule 3, version chain with floors.** `inflatedVersions(entries, floors = {})`: per record,
-   version 1 is valid; version _n_ > 1 is valid if version _n − 1_ is valid, or if a held copy of
-   version _n_ has `devSeq` at or below `floors[its authorDeviceId]` (rule 7 defines the floor as
-   inclusive: "up to which the writer has verified"; the existing gap rule already treats it so).
-   Every other held version is inflated. `assessSpace` passes its `floors`. Malformed floors throw
+   validity is per copy (rule 3: "the version _n_ copy's own `dev_seq`"): a copy of version 1 is
+   valid; a copy of version _n_ > 1 is valid if version _n − 1_ has a valid copy, or if that copy's
+   own `devSeq` is at or below `floors[its authorDeviceId]` (rule 7 defines the floor as inclusive:
+   "up to which the writer has verified"; the existing gap rule already treats it so). A version
+   with no valid copy is inflated and reported. `assessSpace` passes its `floors`. Malformed floors throw
    `malformed`.
 6. **Rule 3, stub on top.** Export `stubsOnTop(entries, floors = {}): StubRef[]`, `StubRef = {
 recordId, version, authorDeviceId, devSeq }`. A copy is identified by `(recordId, version,
 authorDeviceId)`; it is a row if any entry of it has `stub: false` (an unopened row is a row).
-   Only valid copies count (rule 3: "held valid copies"): a copy of a version `inflatedVersions`
-   reports (requirement 5, same floors) is ignored. Per record, take the highest version that has
+   Only valid copies count (rule 3: "held valid copies"): each copy that requirement 5 finds
+   invalid (same floors) is ignored on its own, even when another copy of its version is valid. Per record, take the highest version that has
    a valid held copy; among its copies the LWW winner is the
    lowest `authorDeviceId`, compared bytewise on its canonical UTF-8 text (sync-protocol §
    Conflicts). If that winner is a stub, it is on top; an LWW loser's stub or a stub under a later
    version never is.
-7. `assessSpace(entries, floors = {}, isActiveWriter = () => true)` returns two new fields:
+7. `assessSpace(entries, floors = {}, isActiveWriter = () => true)` passes its `floors` to
+   `stubsOnTop` and returns two new fields:
    `stubsOnTop` (stubs on top whose author `isActiveWriter`) and `badgedStubs` (the others). Only
    `stubsOnTop` makes `complete` false (rule 3: W5 for active authors, a badge once the device is
    revoked or its user is not a member in the applied state; the caller supplies that predicate).
@@ -137,7 +139,8 @@ true)` never returns a floor for device D at or above the `devSeq` of a stub on 
       at the top version is not; the LWW winner's stub at the top version is, even when a loser
       row exists; a stub under a later row is not; a copy held both as stub and row is not; a stub
       at an inflated version (no version _n − 1_, no floor) is not, and the valid row below it
-      decides
+      decides; at a version with one copy valid by floor and another copy invalid, only the valid
+      copy takes part in the LWW pick
 - [ ] `assessSpace`: a stub on top makes it incomplete and is listed in `stubsOnTop`; with
       `isActiveWriter` false for its author it is listed in `badgedStubs` and the space is complete
 - [ ] `completeFloors` stops below an active author's stub on top and passes it for an inactive
@@ -187,3 +190,8 @@ Plan review CHANGES REQUESTED at 28e5069: stub on top judged over valid, non-inf
 (item 6, `stubsOnTop` takes the floors); `purgeFloors` callers pass only active authors' stubs
 (nit 7); the stub revocation cutoff is owned by P1b-10 (item 8). The inclusive-floor reading of
 requirement 5 is accepted by the orchestrator.
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (review round 2)
+
+Review round 2 (edge case E1): validity of a version-chain copy is judged per copy; `stubsOnTop`
+ignores each invalid copy on its own; `assessSpace` passes its floors to `stubsOnTop`.

@@ -3,7 +3,7 @@ id: P1b-08c
 title: Space keyring replay: genesis pinning, concurrent transitions, superseded records
 phase: 1b
 status: todo
-size: M
+size: L
 risk: high
 tier: A
 human_review: required
@@ -61,9 +61,9 @@ Read before starting:
 
    **One copy of the winner rule.** Export `replayFrom(start, input)`, where `start` holds the start
    epoch, its applied `epoch` record (link and opened payload), the state at that epoch and the
-   `EK` / `HK` held per epoch, and which applies requirements 3–8 to every epoch above
-   `start.epoch` and returns the same output
-   shape. P1b-08d starts a from-join joiner's replay with it from the admitted state; no other copy
+   `EK` / `HK` held per epoch, and which applies requirements 3–8 to the transitions into
+   `start.epoch + 1` and above, together with the role changes and `key_share`s at `start.epoch`
+   (and above) that those transitions cover, and returns the same output shape. P1b-08d starts a from-join joiner's replay with it from the admitted state; no other copy
    of the candidate rule may exist.
 
 2. **Genesis** (§ Genesis): adopt the chain, by parent links, of the `epoch` record with the
@@ -89,7 +89,8 @@ Read before starting:
    `verified`-pending until a transition into `e+1` is applied; covered → applied through
    `stateAtNext` (or `skipped`); not covered → superseded. A leave changes nothing. Any other
    `membership` record outside a transition → W14. A leave is recognised by the payload P1b-08b
-   writes (see P1b-08b Open question 1, answered before this ticket starts). A covered `key_share`
+   writes, checked as P1b-08 Open question 1's answer says (a leave or role change that fails that
+   check → W14). A covered `key_share`
    from a device of an admin in the state at its epoch is passed to `stateAtNext` as an upgrade
    (its contents are P1b-09's); one from any other device → W10, not passed. A covered role change
    or `key_share` held only as a withdrawn stub adds nothing to the state at `e+1`.
@@ -166,3 +167,9 @@ Plan review CHANGES REQUESTED at 28e5069: `replayFrom` with an explicit start st
 P1b-08d (blocker 2, one copy of the winner rule); W20 classification moved here from P1b-08e;
 non-admin `key_share` → W10 and withdrawn-stub role changes / `key_share`s add nothing;
 `max_diff_lines` 600 → 950.
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (review round 2)
+
+Review round 2: `size: L`; `replayFrom` scope stated (transitions into `start.epoch + 1` and
+above, with the role changes and `key_share`s at `start.epoch` they cover); leave check refers to
+P1b-08 Open question 1.

@@ -3,7 +3,7 @@ id: P1b-08e
 title: Writer rule 5, W5b, W19, W20 and re-writes of superseded records
 phase: 1b
 status: blocked
-size: M
+size: L
 risk: high
 tier: A
 human_review: required
@@ -148,3 +148,7 @@ Plan review CHANGES REQUESTED at 28e5069: Open question 1 names W16, W19, W20 an
 classification moved to P1b-08c (this ticket keeps the block and its exits); `max_diff_lines`
 600 → 800 (rule 5 causes, exits and carve-outs, W19, W20, re-writes and their tests do not fit
 600).
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (review round 2)
+
+Review round 2: `size: L`.

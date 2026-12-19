@@ -2,8 +2,8 @@
 id: P1b-08
 title: Space keyring core: payloads, bundles, state at e+1, transition validity
 phase: 1b
-status: todo
-size: M
+status: blocked
+size: L
 risk: high
 tier: A
 human_review: required
@@ -163,7 +163,33 @@ add`, of the author's own user with role `admin`, a `member_list` equal to that 
 
 ## Open questions
 
-_None._
+1. **Fields of `remove` and `role` records that the spec gives no meaning.** The `membership`
+   payload always carries `role` and may carry `historyFrom` (crypto-spec § Keyring and epochs
+   table), but the spec says what they mean only for an `add` (both) and for `action: role`
+   (`role` = the new role). It is silent on (a) `role` on a `remove`, both a transition's `remove`
+   and a leave (crypto-spec § Roles and leaving), and (b) `historyFrom` on a `remove` or a `role`
+   record.
+
+   (a) `role` on a `remove`:
+   - A. "A `remove` record's `role` equals the target's role in the state at `e`." Lands in
+     `validateTransition` (this ticket: a mismatch makes the transition invalid, W10), P1b-08b
+     `buildTransition` / `buildLeave` (write the target's, or own, current role), P1b-08c replay (a
+     leave whose `role` differs from the leaver's role at its `epoch` → W14). Strict and
+     deterministic; a writer must know the current role.
+   - B. "A `remove` record's `role` is any valid enum value and is never compared; writers put
+     `member`." Lands in `validateTransition` and P1b-08c (no check), P1b-08b (write `member`). A
+     signed field then carries no meaning; readers could diverge if one later checks it.
+
+   (b) `historyFrom` on `remove` and `role` records:
+   - A. "`historyFrom` is absent on `remove` and `role` records." Lands in `parseKeyringPayload` or
+     `validateTransition` (this ticket: present on a transition's `remove` → invalid, W10), P1b-08c
+     (present on a leave or role change → W14), P1b-08b (never written).
+   - B. "`historyFrom` on `remove` and `role` records is ignored: never compared, never applied."
+     Lands in `stateAtNext` / `validateTransition` (ignore it), P1b-08c (ignore it), P1b-08b (never
+     written).
+
+   Blocks requirements 1, 5 and 6. The orchestrator decides (docs/ai-workflow.md § Autonomous
+   decisions) or a spec ticket settles it; then set this ticket `todo`.
 
 ## Log
 
@@ -195,3 +221,9 @@ argument, genesis = requirement 6 minus the author check, one error API, `max_di
 950 (the orchestrator chose a larger limit over a further split), Zod follow-up note. The part IDs
 P1b-08b … P1b-08e deviate from `tasks/README.md` (split parts get new IDs): the orchestrator kept
 them because P1b-08 had no code yet, so its own ID keeps part 1 and the suffixes show the order.
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (review round 2)
+
+Review round 2: Open question 1 moved here from P1b-08b and widened (`role` on a leave and on a
+transition `remove`; `historyFrom` on `remove` and `role` records), so this ticket is `blocked`
+on it; `size: L`.

@@ -37,12 +37,15 @@ Read before starting:
 
 - `AGENTS.md` — INVARIANTS (always)
 - `docs/crypto-spec.md` § Primitives (length-prefix rule, HKDF labels)
-- `docs/crypto-spec.md` § Device revocation (as decided in P1b-01)
+- `docs/crypto-spec.md` § Device revocation (as decided in P1b-01), § Integrity against a
+  withholding server rule 2 (stubs: certificate chain, revocation cutoff included)
+- `docs/client-verification.md` § Record pipeline step 2 (`revoked_device`)
+- `tasks/P1b-32-keyring-head-code.md` and its merged code (`verifyStub`, `StubEnvelope`)
 
 ## Requirements
 
-Implement exactly what P1b-01 accepted. If P1b-01 rejected the proposal, set this ticket to
-`done` with a Log line saying so.
+Implement exactly what P1b-01 accepted: the device-revocation proposal is in
+`docs/crypto-spec.md` § Device revocation.
 
 Revocation cutoff on records **and stubs** (crypto-spec § Integrity rule 2, client-verification
 pipeline step 2): a revoked device's record or stub is valid only at or below that space's
@@ -54,6 +57,9 @@ cases change only if the new context field forces it.
 ## Acceptance criteria
 
 - [ ] Records from a revoked device past its cutoff are rejected
+- [ ] A stub from a revoked device above its space cutoff → `verifyStub` fails with
+      `revoked_device`; a stub at the cutoff is accepted; `verifyRecord` and `verifyStub` use one
+      shared cutoff check
 - [ ] After a `compromised` rotation, the old UEK cannot open any new epoch key
 - [ ] Two conflicting UMK rotations produce a blocking-warning result
 - [ ] `scripts/ai/gate.sh tasks/P1b-10-device-revocation.md` passes
@@ -81,3 +87,9 @@ leaves it here). `depends_on` gains P1b-32 (it creates `verifyStub`); `allowed_p
 `records.ts` and `records-stub.test.ts`, the latter in `allow_protected` because the spec rule
 applies to the context P1b-32 defines (orchestrator allowance under the human's full-automation
 instruction).
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (review round 2)
+
+Review round 2: stub-cutoff acceptance criterion; the stale "if P1b-01 rejected" line replaced
+(the proposal is in crypto-spec § Device revocation); Context names rule 2, pipeline step 2 and
+P1b-32.
