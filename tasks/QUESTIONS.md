@@ -50,6 +50,15 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
   on the client's branch, or can no longer write. B (user acknowledges) was rejected: it lifts the
   guard against writing to a removed user.
 
+### P1b-31 — 2026-12-19 (Log entry "Planner (autonomous decision)" on `task/P1b-31-record-format-version`)
+
+- **Requirement 4 (`format_downgrade` guard) → B: drop it.** Readers order versions only by
+  `(version, author_device_id)`, never by `format`; a writer still writes its newest `format` and
+  never writes over a `newer_format` winner. The cross-record guard silently lost an honest offline
+  edit from an older app (review round 1, finding 1). A (per-device guard) was rejected: it still
+  loses edits after an app rollback on one device, needs several extra rules, and protects against
+  neither the server (`format` is signed) nor a member. A minimum-`format` floor is a new edge case.
+
 ## Answered
 
 ### P1b-28 round-2 S-1, S-2, S-3 — 2026-12-18: by the standing rule

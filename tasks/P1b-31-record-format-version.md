@@ -2,7 +2,7 @@
 id: P1b-31
 title: Record format version in the envelope, bound by the signature
 phase: 1b
-status: review
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -26,7 +26,7 @@ max_diff_lines: 250
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-31-record-format-version
-attempts: 1
+attempts: 0
 ---
 
 ## Goal
@@ -148,3 +148,26 @@ Walk-throughs:
   whose version n is format 1: allowed (never down). Readers on format 2 apply it; readers on
   format 1 hold it as `newer_format`, mark the old row stale (W23) and never write version n+2.
   A version n+2 at format 1 after that would be `format_downgrade` (W3).
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (autonomous decision)
+
+Review round 1 (CHANGES REQUESTED at 6f3dd4a) finding 1 showed Requirement 4's cross-record
+`format_downgrade` guard rejects an honest offline edit from an older app after a concurrent
+newer-app edit (premises checked: sync-protocol.md:86-88, 138-141; client-verification.md:64-69;
+crypto-spec.md:216-218, 426-430). Three agents (Analyst A: per-device guard; Analyst B: drop it;
+Judge) ran per docs/ai-workflow.md § Autonomous decisions. **Decision: B, drop the guard.**
+Requirement 4 now reads: a writer writes every record at the newest `format` it supports; versions
+of one record may carry different `format`s; readers order versions only by `(version,
+author_device_id)`, never by `format`; a client never writes a new version of a record whose LWW
+winner (row or stub) is `newer_format`. No INVARIANT or vector is affected (`vectors-v2.json` does
+not exist yet); `format` stays signed, so a later guard needs no data migration. A was rejected:
+it still loses edits after an app rollback on one device and adds rules without protecting
+against the server or a member.
+
+Executor, next round: apply B (crypto-spec.md:426-430 Writers bullet; client-verification.md:68-69
+→ "`format` plays no part in ordering"; delete the hostile row "Newer version at a lower `format`";
+crypto-spec.md:872 vector → "a record whose next version has a lower `format` (accepted, ordered by
+LWW)"; fix the Log walk-through that mentions `format_downgrade`); then review findings 2-6 in
+`.git/moneta-ai-reviews/P1b-31.md`; add to EDGE-CASES: the reviewer's three edge cases and a
+minimum-`format` floor (retiring a weak `format`; a rolled-back app may keep writing an older
+`format`).
