@@ -2,7 +2,7 @@
 id: P1b-31
 title: Record format version in the envelope, bound by the signature
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -84,7 +84,7 @@ mis-reading records already stored (human request, 2026-12-18; EC-20). This must
 - [x] The Log walks: old client reads a `format = 2` record (badge, no data loss, sync continues);
       server flips `format` (W3); a record re-written at a newer `format`
 - [x] No existing label, AAD field or vector changed
-- [x] `GATE_BASE=task/P1b-30-keyring-spec-stub-fixes scripts/ai/gate.sh tasks/P1b-31-record-format-version.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-31-record-format-version.md` passes
 
 ## Out of scope
 
@@ -189,3 +189,20 @@ existing stub-with-no-row rule (crypto-spec § Integrity rule 2) for a record wh
 be read, as the P1b-30 round-2 amendment did. `max_diff_lines` raised to 300 for this round.
 Revisit if: the human wants format-2 records from non-members above the applied epoch to block
 nothing at all.
+
+### 2026-12-19 — Claude Opus 5.5 — Executor (round-2 fixes)
+
+Applied decision (b) in client-verification step 2 and crypto-spec § Record format; EC-42 marked
+fixed by P1b-31. Nits: server shape check refuses `format` 0 or outside 1..32767; W23 re-add
+wording; gate line uses `develop`. OPAQUE registration records left out of the objects table (no
+marker is defined for them; that needs a decision).
+
+Walk-through, **old client receives a format-2 `remove` into e+1 from a room admin.** Client C
+(`format` 1) applied `e`; room admin X removes M with a `format = 2` `epoch` record at `e+1`.
+Step 1 passes; step 2 cannot read membership at `e+1`, so it is checked like a stub with no row
+(X's certificate chain and revocation cutoff); step 3 signature over `lp(label, 2, AAD, …)` and
+step 4 ordering pass. Step 5: held as `newer_format` in `records_enc`, W23 badge. Above the
+applied epoch W23 blocks writes, so C writes nothing under `EK_e` for a server to pass to M. X is a
+member and room admin at `e`, so no exit applies until C upgrades, re-runs the record (membership
+checked then), applies `e+1` and writes under `EK_{e+1}`. A non-member author's record would clear
+the block through the W23 exit (badge stays).

@@ -15,7 +15,8 @@ depends on them. A push refused by an epoch or transition rule is still kept as 
 or refuse data, which clients detect; it cannot make a client accept a forged, altered, rolled-back
 or hidden record unnoticed: a record served only as a stub shows as withheld. The server stores a
 record's signed `format` as given and accepts a value it does not know, except in a transition's
-`epoch` record, which it must read ([crypto-spec § Record format](crypto-spec.md#record-format)).
+`epoch` record, which it must read ([crypto-spec § Record format](crypto-spec.md#record-format)). Its
+shape check refuses a `format` of 0 or outside 1..32767.
 
 ## Configuration
 

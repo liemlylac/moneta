@@ -54,7 +54,10 @@ sync.
    member at its `epoch` ([crypto-spec § Roles and leaving](crypto-spec.md#roles-and-leaving)). A
    stub with no row is checked for shape, certificate chain, signature and ordering only, not for
    membership at its `epoch`
-   ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2).
+   ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2). So is
+   a record with a `format` newer than the client supports at an epoch above the newest it applied:
+   it is held as `newer_format` (step 5) and its membership is checked when it is re-run after the
+   upgrade ([crypto-spec § Record format](crypto-spec.md#record-format)).
    Unknown certificate → fetch it once, then `invalid` (`unknown_device`). A revoked device's record
    is valid only at or below the revocation's `dev_seq` cutoff for that space
    ([crypto-spec § Device revocation](crypto-spec.md#device-revocation)); above it → `invalid`

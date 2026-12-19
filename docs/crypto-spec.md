@@ -411,7 +411,11 @@ ships only as a coordinated upgrade (EDGE-CASES EC-36).
 
 - **Readers.** A reader supports every `format` from 1 to its newest; `0` or a value above 32767 is
   `malformed`. It acts on `format` only after the signature, certificate chain, membership and
-  ordering, so a server that changes `format` breaks the signature (W3). A record whose chain
+  ordering, so a server that changes `format` breaks the signature (W3). At an epoch above the
+  newest one the reader applied it cannot read membership, so such a record is checked like a
+  stub with no row ([rule 2](#integrity-against-a-withholding-server): shape, certificate chain
+  with revocation cutoff, signature, ordering), and its membership is checked at the re-run after
+  the upgrade. A record whose chain
   verifies with a `format` newer than the reader supports is not an error and is not dropped: it
   enters `records_enc` as `newer_format`, counts for integrity accounting (`dev_seq`, `prev_hash`,
   version chain, present for rule 3), never reaches a derived table, never stalls sync, and shows
@@ -424,8 +428,9 @@ ships only as a coordinated upgrade (EDGE-CASES EC-36).
   (a `remove` included). While it holds one, the client writes nothing in that space (writer
   rule 5, W23 blocking on write) and holds every decision on a transition into that epoch whose
   `epoch` record has a higher `seq`. This block has W5b's exits (rule 5): it clears, leaving the
-  badge, once the record's author's user is not a member in the applied state, and it does not
-  block a room admin's transition that removes that user. It lasts as long as its cause while the
+  badge, once the record's author's user is not a member in the applied state (W23 blocking again
+  if that user is re-added while the record is held), and it does not block a room admin's
+  transition that removes that user. It lasts as long as its cause while the
   author is a room admin in the applied state.
 - **Writers.** A writer writes every record at the newest `format` it supports. Versions of one
   record may carry different `format`s; readers order them only by `(version, author_device_id)`,
