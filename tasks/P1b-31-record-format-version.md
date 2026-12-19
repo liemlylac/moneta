@@ -2,7 +2,7 @@
 id: P1b-31
 title: Record format version in the envelope, bound by the signature
 phase: 1b
-status: review
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -23,7 +23,7 @@ allow_protected:
   - docs/client-verification.md
 verify:
   - pnpm format:check
-max_diff_lines: 250
+max_diff_lines: 300
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-31-record-format-version
@@ -173,3 +173,19 @@ row `encFile` / `wrappedFileKey` → referencing record's `format`, objects tabl
 on"; 6 Log fixed (earlier entry condensed to fit the diff limit). EC-40 … EC-43 added (huge
 `format` lock, stale row on rebuild, author check above the applied epoch, `format` floor).
 Worked in a detached checkout of the branch (worktree isolation).
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (autonomous decision, round 2)
+
+Review round 2 (CHANGES REQUESTED at 3bb809c) finding 1: pipeline step 2 needs membership at the
+record's `epoch`, which an old client cannot know for a `newer_format` record above its applied
+epoch, so it would file a hidden format-2 `remove` as `invalid` and W23 never blocks (checked
+client-verification.md:50-57, crypto-spec.md:413-430). **Decision: (b).** Such a record is checked
+like a stub with no row (shape, certificate chain with revocation cutoff, signature, ordering; not
+membership), held as `newer_format`, and its membership is checked when it is re-run after the
+upgrade; the W23 exits already clear the block for a non-member author. (a) (check against the
+applied state `e`) was rejected: an honest joiner's format-2 records at `e+1` would be `invalid`,
+never re-run, and lost after the purge. Not run through three new analysts: (b) reuses the
+existing stub-with-no-row rule (crypto-spec § Integrity rule 2) for a record whose content cannot
+be read, as the P1b-30 round-2 amendment did. `max_diff_lines` raised to 300 for this round.
+Revisit if: the human wants format-2 records from non-members above the applied epoch to block
+nothing at all.

@@ -59,6 +59,10 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
   loses edits after an app rollback on one device, needs several extra rules, and protects against
   neither the server (`format` is signed) nor a member. A minimum-`format` floor is a new edge case.
 
+- **Round 2 #1 (author check of a `newer_format` record above the applied epoch) → b.** Checked
+  like a stub with no row (no membership), held as `newer_format`, membership checked at the
+  post-upgrade re-run. (a) would lose an honest joiner's newer-format records.
+
 ## Answered
 
 ### P1b-28 round-2 S-1, S-2, S-3 — 2026-12-18: by the standing rule
