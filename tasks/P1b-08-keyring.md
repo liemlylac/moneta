@@ -1,13 +1,13 @@
 ---
 id: P1b-08
-title: Space keyring: epochs, membership records, revoke
+title: Space keyring core: payloads, bundles, state at e+1, transition validity
 phase: 1b
 status: todo
 size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P1b-06, P1b-07]
+depends_on: [P1b-06, P1b-07, P1b-27, P1b-28, P1b-29, P1b-30, P1b-32, P1b-33]
 allowed_paths:
   - packages/crypto/src/v2/keyring.ts
   - packages/crypto/test/v2/keyring.test.ts
@@ -16,9 +16,8 @@ verify:
   - test -f packages/crypto/test/v2/keyring.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/keyring.test.ts
   - pnpm -F @moneta/crypto typecheck
-max_diff_lines: 500
-roadmap:
-  - Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
+max_diff_lines: 600
+roadmap: []
 claimed_by:
 branch:
 attempts: 0
@@ -26,35 +25,121 @@ attempts: 0
 
 ## Goal
 
-Membership and epoch keys as signed records (D5); revoke = new epoch, O(members).
+The pure building blocks of the space keyring (D5, crypto-spec § Keyring and epochs as merged by
+P1b-27 … P1b-30): validated keyring payloads, `K_pub`, the 65-byte key bundle sealed only to a UEK
+signed by a known UMK, the one definition of the state at `e+1`, and the all-or-nothing validity of
+a transition and of genesis. Writing transitions (P1b-08b), replay and concurrent transitions
+(P1b-08c), the from-join joiner (P1b-08d) and writer rule 5 / W20 (P1b-08e) build on it.
 
 ## Context
 
 Read before starting:
 
-- `AGENTS.md` — INVARIANTS (always)
-- `docs/crypto-spec.md` § Primitives (length-prefix rule, HKDF labels)
-- `docs/crypto-spec.md` § Keyring and epochs
-- `docs/spaces.md` § Spaces
+- `AGENTS.md` — INVARIANTS (esp. #2, #3, #12, #13, #14, #15, #27)
+- `docs/crypto-spec.md` § Keyring and epochs (record-kind table, `bundle` / `sealed` / `K_pub`,
+  payload bullets, "written once" and withdrawal bullet), § Genesis, § Epoch transitions (contents,
+  "belongs to the transition", **state at `e+1`**, Complete, All or nothing, `member_list`
+  equality, joiner bullets), § Roles and leaving, § Records (key class by trial decryption,
+  `superseded`), § Integrity rule 4 (`keyringHead`), § Encodings § Composition (JSON payloads)
+- `docs/spaces.md` § Spaces (roles, caps: 6 users), § History visibility (`historyFrom`, `EK`/`HK`)
+- `docs/client-verification.md` § Record pipeline steps 2, 5, 6, the state table (`skipped`), W10,
+  W14
+- `tasks/P1b-27-keyring-rules-spec.md` Log (K1–K4, D1–D6, H1–H5, OQ3 `role` in `sealed`, round-3
+  #1), `tasks/P1b-28-keyring-spec-round4.md` (finding 3a–3c)
+- Code to build on: `src/v2/hpke.ts` (`sealKey`, `openKey`, `spaceKeyInfo`), `src/v2/identity.ts`
+  (`uekBindingCodec`, `verifyObject`), `src/v2/kdf.ts` (`moneta:keyring-public:v2`),
+  `src/v2/records.ts` (`keyringHeadOf`, `chainLinkOf`, validators style), `src/v2/dpop.ts`
+  (`base64url`)
 
 ## Requirements
 
-1. Create a space's first epoch; add a member; remove a member (new epoch sealed to the rest).
-2. Rebuild the member list and key set from records alone; ignore a membership record not
-   signed by an admin device.
-3. Never seal to a UEK that is not signed by a known UMK (INVARIANT #13).
-4. Linked chat space receives the same membership change in the same operation.
+1. **Payloads.** `parseKeyringPayload(value: unknown): KeyringPayload` with a `kind` discriminator
+   (`membership` | `epoch` | `key_share` | `member_list`) and exactly the keys of the crypto-spec
+   table plus `kind`: `membership { userId, serverName, action: add | remove | role, role,
+historyFrom? }`, `epoch { epoch, sealed: [{ userId, serverName, role, enc, ct }] }`,
+   `key_share { userId, serverName, enc, ct }`, `member_list { members: [{ userId, serverName,
+role, historyFrom? }] }`. `role` ∈ `admin` | `member`; `enc` 32 bytes and `ct` 81 bytes as
+   canonical base64url without padding; `epoch` and `historyFrom` safe integers ≥ 0; ids in their
+   canonical form (`user_id` `u_<base32>`, `server_name` lowercase). Unknown or missing keys, a
+   duplicate `(userId, serverName)` in `sealed` or `members` → `RecordError('bad_payload')`. Follow
+   the hand-written exact-keys validator style of `records.ts` (no new dependency).
+2. **`K_pub`** = `HKDF(space_id, "moneta:keyring-public:v2")` (`kPub(spaceId)`). Only `epoch`
+   payloads are valid under `K_pub`; `parseKeyringPayload` takes the key class it was opened with
+   and rejects any other kind under `K_pub`, and an `epoch` payload under any other key.
+3. **Bundle.** `encodeBundle` / `decodeBundle`: `flags (0x01 = HK present) || EK (32) || HK (32,
+zero when absent)`; decode rejects any other flag value, a wrong length, and non-zero HK bytes
+   with flag 0.
+4. **Seal and open.** `sealBundle(recipient, spaceId, epoch, bundle)` where `recipient` carries
+   `userId`, `serverName`, `uekPub`, the `uek_binding` signature, `umkPub` and its trust. It throws
+   (`KeyringError` or `RecordError('untrusted_author')`, one documented code) unless the binding
+   verifies under `umkPub` and the trust is `pinned` or `verified` (INVARIANT #13). Info =
+   `spaceKeyInfo` (`moneta:space-key:v2`, space_id, epoch, user_id, server_name). `openBundle`
+   decodes the result.
+5. **State.** `KeyringState = { epoch, members: Map<key, Member> }`, `Member = { userId,
+serverName, role, historyFrom? }`, keyed by `(userId, serverName)` (INVARIANT #15).
+   `stateAtNext(stateAtE, transition, covered)` implements the spec's single definition, in order:
+   the transition's `add` / `remove` records; then covered role changes (collapse to the last per
+   target in ascending `(author_device_id, dev_seq)`, `author_device_id` compared bytewise on
+   canonical text; a surviving change whose target is not a member after the add/remove is
+   `skipped`; net promotions, then net demotions, each in that ascending order, a demotion that
+   would leave no admin `skipped`); then a cleared `historyFrom` for each member upgraded by a
+   covered `key_share`. It returns the new state and the list of skipped role changes. A role
+   change counts only if its author is an admin in the state at `e` (else it is W14 at the caller,
+   not an input here: document the precondition and assert it).
+6. **Transition validity** `validateTransition(stateAtE, t)` (all or nothing, W10), with `t` =
+   opened records of one candidate: membership records, optional `member_list`, the `epoch` record,
+   and their envelopes. Valid only if: author's user is an admin in the state at `e`; each record
+   belongs (same envelope `epoch` and `author_device_id` as the `epoch` record, lower `dev_seq`,
+   opened under the `EK` that record's bundle carries: the caller passes the key each record
+   opened with); actions are only `add` / `remove`, one user each,
+   never a `remove` of the author's own user; each `add` names a non-member, each `remove` a member;
+   a `member_list` is present iff something is added and equals the state at `e+1` (set equality
+   by `(userId, serverName)`, `role` exact, absent `historyFrom` = full history); the state keeps
+   an admin and at most 6 users; `sealed` recipients are exactly the members of that state with
+   their roles, one bundle each; the inner `epoch` equals the envelope `epoch` = `e + 1`; the
+   `keyringHead` equals `keyringHeadOf` the parent `epoch` record. Returns `{ valid: true, state,
+skipped }` or `{ valid: false, reason }` (one reason per failed rule, for W10 diagnostics).
+7. **Genesis validity** `validateGenesis(t)`: exactly one `membership add` of the author's own
+   user with role `admin`, a `member_list` equal to that one-admin state, and one `epoch` record
+   with inner and envelope `epoch` 0 and `keyringHead` null, checked against an empty state.
+8. Never build a `ChainLink` or a signing input by hand: use `chainLinkOf` / `keyringHeadOf`
+   (P1b-32, with `format` from P1b-33).
 
 ## Acceptance criteria
 
-- [ ] A removed member cannot open any record of the new epoch
-- [ ] A member added by an unsigned or non-admin record is ignored (server-added member test)
-- [ ] Sealing to an unsigned UEK throws
-- [ ] `scripts/ai/gate.sh tasks/P1b-08-keyring.md` passes
+- [ ] Payload round-trip for each kind; each malformation in requirement 1 (extra key, missing key,
+      unknown kind, `role: owner`, 31-byte `enc`, 80-byte `ct`, padded base64url, duplicate member)
+      → `bad_payload`; a `membership` under `K_pub` and an `epoch` under an `EK` → `bad_payload`
+- [ ] `decodeBundle` rejects flag `0x02`, 64 bytes, and flag 0 with a non-zero HK byte
+- [ ] **Unsigned UEK:** `sealBundle` throws for a binding signed by another UMK, a tampered
+      `uekPub`, and an `untrusted` UMK; succeeds for `pinned` and `verified`; the recipient opens
+      it, and opening with another `epoch` or `userId` in the info fails
+- [ ] **Server-added member:** a transition that adds a user, authored by a device of a user who is
+      a `member` (not admin) at `e`, is invalid with reason "author not admin"; so is a transition
+      whose author is not in the state at all
+- [ ] **Removed member:** after a valid `remove` of C, `stateAtNext` has no C, a `sealed` list that
+      still includes C is invalid, and a bundle sealed to the other members does not open with
+      C's UEK
+- [ ] Each all-or-nothing rule of requirement 6 has a test that flips only that rule and gets
+      `valid: false` (remove own author, add existing member, remove non-member, same user twice,
+      no admin left, 7 users, missing / extra / mismatched `member_list`, duplicate in it, `sealed`
+      missing a member, extra recipient, wrong role, inner `epoch` ≠ envelope, wrong `keyringHead`,
+      a membership record at another `dev_seq` order or device)
+- [ ] Role changes: last-per-target collapse; a change to a removed member is `skipped`; mutual
+      demotion of the only two admins gives one admin (the first in order applies, the second is
+      `skipped`); a last-admin self-demotion is `skipped`; a covered `key_share` clears
+      `historyFrom`
+- [ ] Genesis: valid case; two `add`s, role `member`, non-null `keyringHead`, epoch 1, another
+      user's `add` → invalid
+- [ ] Unit tests for every export, failure paths included
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-08-keyring.md` passes
 
 ## Out of scope
 
-- Changing `docs/` — a spec gap is a question for P1b-01 or a new spec ticket, never a guess
+- Building transitions (P1b-08b); replay, candidates, `seq`, genesis pinning, W15, W16 (P1b-08c);
+  the from-join joiner, W17, W21 (P1b-08d); writer rule 5, W20, W18 (P1b-08e)
+- Opening `key_share` contents and `HK` edits (P1b-09); revocation (P1b-10)
+- Changing `docs/` — a spec gap is a question, never a guess
 - Exporting v2 from `packages/crypto/src/index.ts` (P1b-21 does that)
 - Touching v1 code under `packages/crypto/src/*.ts` or `vectors.json`
 
@@ -67,3 +152,20 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-19 — Claude Opus 5.5 — Planner
+
+Refreshed for the keyring spec merged by P1b-27 … P1b-30, which answers K1–K4 and much more.
+That spec makes the keyring far larger than one ticket, so it is split by layer, each part about
+500–600 diff lines with tests: **P1b-08** core (this ticket), **P1b-08b** writing transitions,
+**P1b-08c** replay and concurrent transitions, **P1b-08d** from-join joiner admission,
+**P1b-08e** writer rule 5, W20 and re-writes (it completes the ROADMAP checkbox). Each later part
+depends on the earlier ones and reads their merged code, so no part guesses another's API.
+
+Depends on P1b-32 (H2 `keyringHead` with `hash`, `keyringHeadOf`) and on P1b-33 (`format`):
+landing both first means the keyring files never need a records-format edit.
+
+**Stale branch.** `task/P1b-08-keyring` holds only ticket commits (claim, `blocked` on K1–K4,
+format), no code. The executor continues on it after `git merge develop`, taking develop's version
+of this file in the conflict; if that branch is checked out in another worktree, use
+`task/P1b-08-keyring-wip` cut from develop instead.

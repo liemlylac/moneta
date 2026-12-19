@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P1b-09, P1b-10, P1b-11, P1b-12, P1b-14, P1b-17]
+depends_on: [P1b-08e, P1b-09, P1b-10, P1b-11, P1b-12, P1b-14, P1b-17]
 allowed_paths:
   - packages/crypto/test/v2/scenario.test.ts
 allow_protected: []
@@ -62,3 +62,8 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-19 — Claude Opus 5.5 — Planner
+
+`depends_on` gains P1b-08e: the "server-added member ignored" and "hidden revocation detected"
+scenarios need replay and writer rule 5, which P1b-08 now delivers across P1b-08 … P1b-08e.
