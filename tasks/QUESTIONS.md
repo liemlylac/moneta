@@ -63,6 +63,14 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
   like a stub with no row (no membership), held as `newer_format`, membership checked at the
   post-upgrade re-run. (a) would lose an honest joiner's newer-format records.
 
+### P1b-08 — 2026-12-19 (Log entry "Planner (autonomous decision)" on `task/P1b-08-keyring-v2`)
+
+- **OQ1 (a) → A.** A `remove` record's `role` equals the target's role in the applied state at its
+  `epoch`; a mismatch makes a transition invalid (W10) or a leave ignored (W14). B (any value, never
+  compared) can never be tightened once honest records carry `member` on admin removals.
+- **OQ1 (b) → A.** `historyFrom` is absent on `remove` and `role` records (present → W10 / W14). B
+  keeps a hostile, verified `historyFrom` in stored data, a divergence trap for INVARIANT #14.
+
 ## Answered
 
 ### P1b-28 round-2 S-1, S-2, S-3 — 2026-12-18: by the standing rule

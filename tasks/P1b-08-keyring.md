@@ -2,7 +2,7 @@
 id: P1b-08
 title: Space keyring core: payloads, bundles, state at e+1, transition validity
 phase: 1b
-status: blocked
+status: todo
 size: L
 risk: high
 tier: A
@@ -19,7 +19,7 @@ verify:
 max_diff_lines: 950
 roadmap: []
 claimed_by:
-branch:
+branch: task/P1b-08-keyring-v2
 attempts: 0
 ---
 
@@ -188,7 +188,9 @@ add`, of the author's own user with role `admin`, a `member_list` equal to that 
      Lands in `stateAtNext` / `validateTransition` (ignore it), P1b-08c (ignore it), P1b-08b (never
      written).
 
-   Blocks requirements 1, 5 and 6. The orchestrator decides (docs/ai-workflow.md § Autonomous
+   **Decided 2026-12-19: (a) A, (b) A** (Log, "Planner (autonomous decision)").
+
+   Blocked requirements 1, 5 and 6. The orchestrator decides (docs/ai-workflow.md § Autonomous
    decisions) or a spec ticket settles it; then set this ticket `todo`.
 
 ## Log
@@ -227,3 +229,43 @@ them because P1b-08 had no code yet, so its own ID keeps part 1 and the suffixes
 Review round 2: Open question 1 moved here from P1b-08b and widened (`role` on a leave and on a
 transition `remove`; `historyFrom` on `remove` and `role` records), so this ticket is `blocked`
 on it; `size: L`.
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (autonomous decision)
+
+Open question 1, decided with docs/ai-workflow.md § Autonomous decisions (Analyst A, Analyst B,
+independent Judge; the Judge and Analyst A chose A for both parts, Analyst B found B workable).
+Work on branch `task/P1b-08-keyring-v2` (from `develop`); the old `task/P1b-08-keyring` predates
+the plan rewrite and is superseded.
+
+- **(a) `role` on a `remove` → A.** Rule: "A `membership` record with `action: remove` carries the
+  target's `role` in the applied state at its envelope `epoch` `e` (for a transition's `remove`, the
+  state before the transition's own records and before covered role changes; for a leave, the
+  leaver's role at `e`). A transition whose `remove` breaks this is invalid as a whole (W10); a leave
+  that breaks it is ignored (W14). Writers take the role from the applied state at `e`, never from a
+  pending role change." Why: every honest stored record then satisfies the strict rule, so it can be
+  relaxed to B later without migration; B can never be tightened (honest records would carry
+  `member` on admin removals and a stricter reader would skip them, W10 → W16 split). The value is
+  deterministic: covered role changes take effect only at `e+1`.
+- **(b) `historyFrom` on `remove` / `role` → A.** Rule: "`historyFrom` is absent on `remove` and
+  `role` records; present on a transition's `remove` → the transition is invalid (W10); present on a
+  leave or role change → ignored (W14); never written." Why: an ignored-but-verified signed
+  `historyFrom: 0` on a role change is a divergence trap for INVARIANT #14 (absent/0 reads as full
+  history in `member_list`); rejecting it keeps one meaning per encoding.
+- **Premises checked:** crypto-spec.md:452 (payload fields), :477–479 (role enum; keyring records
+  written once, never deleted), :532–540 (state at `e+1`: add/remove, then covered role changes;
+  `historyFrom` cleared only by a covered `key_share`), :550–558 (all-or-nothing W10; `member_list`
+  role exact, absent `historyFrom` = full history), :580–596 (role change and leave under `EK_e`,
+  leave changes no state, other records W14), :396–406 (a payload-schema change is a
+  `schema_version` bump, not `format`), client-verification.md:125 (W14). Dropped: Analyst B's
+  premise that B could be tightened later with a new `format` (false: crypto-spec.md:404 puts
+  payload schema under `schema_version`; and tightening would still reject honest stored records).
+  The Judge's third-party-reader scenario rests on an UNVERIFIED premise but is not decisive; the
+  reversibility argument (step 4) decides on verified premises alone.
+- **Rejected B:** a signed field with no meaning, permanent for every stored record, and an
+  accepted hostile `historyFrom` inside verified data.
+- **Notes for dependants:** P1b-08b writers build `remove` payloads from `stateAt(e)` (a re-issued
+  leave on a new branch rebuilds its payload, never copies the superseded one) and run
+  `validateTransition` on their own batch before pushing; P1b-08c checks both rules for W14. The
+  rule text belongs in crypto-spec § Roles and leaving at the next spec ticket that touches it.
+- **Revisit if:** the spec lets a writer build a `remove` without the replayed state at `e`; roles go
+  beyond `admin | member`; a later version gives `historyFrom` a meaning on a role change.
