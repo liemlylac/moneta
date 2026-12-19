@@ -21,7 +21,7 @@ verify:
   - test -f packages/crypto/test/v2/e2e/keyring-withholding.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/write-rules.test.ts test/v2/integrity.test.ts test/v2/e2e/keyring-withholding.test.ts
   - pnpm -F @moneta/crypto typecheck
-max_diff_lines: 600
+max_diff_lines: 800
 roadmap:
   - Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
 claimed_by:
@@ -69,8 +69,9 @@ Read before starting:
    transition removing that user is not blocked by blocks caused only by that user's devices
    (`input.removingUsers`); the carve-out (a pending candidate's `epoch` record, or a stub above the
    applied epoch by a device of an admin in the applied state) keeps its block in every case.
-3. **W20** (§ Concurrent transitions): a non-`epoch` record naming a skipped or superseded `epoch`
-   record E is superseded and flags its author device; it blocks while E's `sealed` lacks a user of
+3. **W20 block** (§ Concurrent transitions): P1b-08c already classifies a non-`epoch` record naming
+   a skipped or superseded `epoch` record E as superseded and flags its author device; here it
+   blocks while E's `sealed` lacks a user of
    the applied state; the block clears once an applied transition's `epoch` record comes from E's
    author device with a higher `dev_seq` than E, or that device is revoked, or its user is not a
    member or not an admin in the applied state; a held unapplied transition, a checkpoint or a
@@ -119,13 +120,15 @@ Read before starting:
 
 1. **Removal exemption scope (EC-14, spec silent).** Rule 5 says a room admin's transition that
    removes a user "is not blocked by blocks caused by that user's devices alone", and rule 5's
-   blocks include the W16, W19, W20 and W21 warnings. Does the exemption also lift a W20 block
-   caused by that user's device naming E (and a W16 caused by that user's `epoch` record)?
+   blocks include the W16, W19, W20 and W21 warnings. Does the exemption also lift a W16, W19, W20
+   or W21 block whose only cause is that user's devices (a W20 from that user's record naming E, a
+   W16 from that user's `epoch` record, a W19 naming that user as the author of the skipped
+   transition, a W21 naming that user as the inviter)?
    - A. Only W5b blocks and rule-4 W5 (the sentence sits in the W5b paragraph). An admin blocked by
-     W20 from member B cannot write the removal of B; EC-10 stays as written.
-   - B. Every block whose only causes are that user's devices, W20 and W16 included. Lets an admin
-     remove a member who froze writes through W20; a removal is then written while a branch that
-     drops someone is visible.
+     W16, W19, W20 or W21 from user B cannot write the removal of B; EC-10 stays as written.
+   - B. Every block whose only causes are that user's devices, W16, W19, W20 and W21 included.
+     Lets an admin remove a member who froze writes through W20; a removal is then written while
+     a branch that drops someone is visible.
 
    Blocking for requirement 2. The orchestrator decides (docs/ai-workflow.md § Autonomous
    decisions) or a spec ticket settles it; then set this ticket `todo`.
@@ -138,3 +141,10 @@ Split from P1b-08 (see its Log): writer rule 5 and W20, the last keyring part; i
 ROADMAP keyring checkbox. `blocked` on Open question 1 only (from EDGE-CASES EC-14). Editing
 `integrity.test.ts` (removing the `writeAllowed` tests) is allowed by the orchestrator under the
 human's full-automation instruction, because rule 5 as merged replaces that function.
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (review round 1)
+
+Plan review CHANGES REQUESTED at 28e5069: Open question 1 names W16, W19, W20 and W21; W20
+classification moved to P1b-08c (this ticket keeps the block and its exits); `max_diff_lines`
+600 → 800 (rule 5 causes, exits and carve-outs, W19, W20, re-writes and their tests do not fit
+600).

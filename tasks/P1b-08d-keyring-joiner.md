@@ -60,8 +60,9 @@ Read before starting:
    after a full resync without one → W21 naming the inviter and the winner's author. A competitor
    into its admission's epoch with a different parent → W16. The redo's parent (the winner) is
    exempt from the "held unapplied parent" W16 rule.
-3. Above the admitting epoch the joiner replays with `replayKeyring`'s candidate rule, starting
-   from the admitted state; at or below it, it replays nothing.
+3. Above the admitting epoch the joiner replays with P1b-08c's exported `replayFrom(start, input)`,
+   `start` being the admitted epoch record, state and `EK`; at or below it, it replays nothing. Do
+   not copy or re-implement the candidate rule.
 4. **W17:** `checkMemberList(replayedStateAtNext, transition)` for a member that replayed the state
    at `e` itself: a `member_list` that differs from its own result → W17 naming the inviter, and
    the transition is ignored (not applied) at that member.
@@ -101,3 +102,7 @@ _None._
 ### 2026-12-19 — Claude Opus 5.5 — Planner
 
 Split from P1b-08 (see its Log): the from-join joiner's start of replay.
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (review round 1)
+
+Requirement 3 now uses P1b-08c's `replayFrom` with an explicit start state (review blocker 2).

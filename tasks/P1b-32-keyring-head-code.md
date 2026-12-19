@@ -85,10 +85,12 @@ hash: string }`. The inner parse requires exactly the keys `recordId`, `version`
    inclusive: "up to which the writer has verified"; the existing gap rule already treats it so).
    Every other held version is inflated. `assessSpace` passes its `floors`. Malformed floors throw
    `malformed`.
-6. **Rule 3, stub on top.** Export `stubsOnTop(entries): StubRef[]`, `StubRef = { recordId,
-version, authorDeviceId, devSeq }`. A copy is identified by `(recordId, version,
-authorDeviceId)`; it is a row if any entry of it has `stub: false` (an unopened row is a row). Per
-   record, take the highest version that has a held copy; among its copies the LWW winner is the
+6. **Rule 3, stub on top.** Export `stubsOnTop(entries, floors = {}): StubRef[]`, `StubRef = {
+recordId, version, authorDeviceId, devSeq }`. A copy is identified by `(recordId, version,
+authorDeviceId)`; it is a row if any entry of it has `stub: false` (an unopened row is a row).
+   Only valid copies count (rule 3: "held valid copies"): a copy of a version `inflatedVersions`
+   reports (requirement 5, same floors) is ignored. Per record, take the highest version that has
+   a valid held copy; among its copies the LWW winner is the
    lowest `authorDeviceId`, compared bytewise on its canonical UTF-8 text (sync-protocol §
    Conflicts). If that winner is a stub, it is on top; an LWW loser's stub or a stub under a later
    version never is.
@@ -101,6 +103,8 @@ true)` never returns a floor for device D at or above the `devSeq` of a stub on 
    author is active (cap at `devSeq − 1`; drop the entry if that is 0), the known floor included.
    `purgeFloors(checkpoints, isActiveMemberDevice, stubsOnTop: readonly StubRef[] = [])` ignores a
    checkpoint's floor for device D when it is at or above the `devSeq` of a given stub on top by D;
+   the caller passes only stubs on top whose author is active (as `assessSpace`'s `stubsOnTop`),
+   since a badged stub's author can no longer write;
    that checkpoint's floors for other devices still count (rule 7: "a reader ignores a held floor
    that does", a floor being one device's entry).
 9. Leave `writeAllowed`, `seenFor`, `checkpointDue` and `newestEpoch` unchanged: writer rule 5 is
@@ -131,7 +135,9 @@ true)` never returns a floor for device D at or above the `devSeq` of a stub on 
       copy's `devSeq` equals the author's floor, inflated when the floor is one below
 - [ ] `stubsOnTop`: a lone version-1 stub is on top; an LWW loser's stub (higher `authorDeviceId`)
       at the top version is not; the LWW winner's stub at the top version is, even when a loser
-      row exists; a stub under a later row is not; a copy held both as stub and row is not
+      row exists; a stub under a later row is not; a copy held both as stub and row is not; a stub
+      at an inflated version (no version _n − 1_, no floor) is not, and the valid row below it
+      decides
 - [ ] `assessSpace`: a stub on top makes it incomplete and is listed in `stubsOnTop`; with
       `isActiveWriter` false for its author it is listed in `badgedStubs` and the space is complete
 - [ ] `completeFloors` stops below an active author's stub on top and passes it for an inactive
@@ -148,7 +154,9 @@ true)` never returns a floor for device D at or above the `devSeq` of a stub on 
 
 - The record `format` field (P1b-33)
 - Keyring payloads, `role` in `sealed`, `member_list` and `kind` validators (P1b-08)
-- Writer rule 5 / `writeAllowed` (P1b-08e); revocation cutoffs (P1b-10)
+- Writer rule 5 / `writeAllowed` (P1b-08e)
+- Revocation cutoffs, for records and for stubs (rule 2: "certificate chain (revocation cutoff
+  included)"): P1b-10 adds them to both `verifyRecord` and `verifyStub`
 - `vectors-v2.json` (P1b-20); `dpop.ts`, `docs/`, v1 code, `vectors.json`
 - `e2e/signed-records.test.ts` and `e2e/device-chain.test.ts`: they only use `keyringHead: null`
   and need no change (checked on develop 7646720)
@@ -172,3 +180,10 @@ nothing detects a stub on top (rule 3, S-1, P1b-30 requirement 1), and floors ig
 Editing the existing tests `records.test.ts` and `integrity.test.ts` is allowed by the orchestrator
 under the human's full-automation instruction, because the merged spec (H2, rule 3) changes the
 behaviour those tests assert; requirement 10 limits the edits.
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (review round 1)
+
+Plan review CHANGES REQUESTED at 28e5069: stub on top judged over valid, non-inflated copies only
+(item 6, `stubsOnTop` takes the floors); `purgeFloors` callers pass only active authors' stubs
+(nit 7); the stub revocation cutoff is owned by P1b-10 (item 8). The inclusive-floor reading of
+requirement 5 is accepted by the orchestrator.

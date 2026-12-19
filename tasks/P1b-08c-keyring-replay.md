@@ -18,7 +18,7 @@ verify:
   - test -f packages/crypto/test/v2/e2e/keyring-concurrency.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/keyring-replay.test.ts test/v2/e2e/keyring-concurrency.test.ts
   - pnpm -F @moneta/crypto typecheck
-max_diff_lines: 600
+max_diff_lines: 950
 roadmap: []
 claimed_by:
 branch:
@@ -56,7 +56,16 @@ Read before starting:
    and `fullResync: boolean`. Output: the applied chain (per epoch: the `epoch` record, state, the
    `EK` / `HK` the client holds), per-record state (`applied`, `pending`, `superseded`, `skipped`,
    `invalid` with reason), warnings `{ code, deviceIds, recordIds }` for W5 (pending after a full
-   resync), W9, W10, W14, W15, W16, W22, and the skipped role changes.
+   resync), W9, W10, W14, W15, W16, W20 (flag only), W22, and the skipped role changes.
+   `replayKeyring` = genesis pinning (requirement 2) followed by `replayFrom(start, input)`.
+
+   **One copy of the winner rule.** Export `replayFrom(start, input)`, where `start` holds the start
+   epoch, its applied `epoch` record (link and opened payload), the state at that epoch and the
+   `EK` / `HK` held per epoch, and which applies requirements 3–8 to every epoch above
+   `start.epoch` and returns the same output
+   shape. P1b-08d starts a from-join joiner's replay with it from the admitted state; no other copy
+   of the candidate rule may exist.
+
 2. **Genesis** (§ Genesis): adopt the chain, by parent links, of the `epoch` record with the
    highest `epoch` named as `keyringHead` by the own user's records (devices chaining to its own
    UMK; none above its revocation cutoff), opening those records by trial decryption with the `EK`
@@ -79,8 +88,11 @@ Read before starting:
 5. **Role changes and leaves**: a role change at `e` from an admin of the state at `e` is
    `verified`-pending until a transition into `e+1` is applied; covered → applied through
    `stateAtNext` (or `skipped`); not covered → superseded. A leave changes nothing. Any other
-   `membership` record outside a transition → W14. A covered `key_share` from an admin's device is
-   passed to `stateAtNext` as an upgrade (its contents are P1b-09's).
+   `membership` record outside a transition → W14. A leave is recognised by the payload P1b-08b
+   writes (see P1b-08b Open question 1, answered before this ticket starts). A covered `key_share`
+   from a device of an admin in the state at its epoch is passed to `stateAtNext` as an upgrade
+   (its contents are P1b-09's); one from any other device → W10, not passed. A covered role change
+   or `key_share` held only as a withdrawn stub adds nothing to the state at `e+1`.
 6. **Withdrawals**: a version-2 deletion of a version-1 keyring record, from the same device, held
    over a stub → that stub's transition is never a candidate and the stub's W5 clears; held over a
    row → nothing changes, W22 naming the author device. Any other higher version or deletion of a
@@ -88,7 +100,12 @@ Read before starting:
 7. Records of a transition not applied, and records under its keys, are `superseded` (counted in
    integrity, never applied). A record no applied key opens at an epoch where the client holds an
    unapplied transition is `superseded`, not `invalid`.
-8. The writer's own transition is applied only once it is among the held entries with a `seq`
+8. **W20 classification**: a record other than an `epoch` record whose `keyringHead` names a held
+   `epoch` record of a transition the client skipped or superseded is `superseded` and flags its
+   author device (W20 warning with that `epoch` record's id and author). The W20 write block and
+   its exits are P1b-08e's. A record naming a pending transition's `epoch` record waits (its state
+   stays `pending`) until the decision.
+9. The writer's own transition is applied only once it is among the held entries with a `seq`
    (pulled back), by the same rule.
 
 ## Acceptance criteria
@@ -114,7 +131,12 @@ Read before starting:
 - [ ] Withdrawal over a stub: the transition is never a candidate; over a row: W22, applied state
       unchanged
 - [ ] A role change not covered by the applied rotation is superseded; a covered one is applied; a
-      leave changes nothing
+      leave changes nothing; a covered `key_share` from a non-admin → W10 and `historyFrom` stays;
+      a covered role change held only as a withdrawn stub does not change the state
+- [ ] A member's ordinary record naming a superseded `epoch` record is `superseded` with a W20
+      flag naming its author device; one naming a pending `epoch` record stays `pending`
+- [ ] `replayFrom` with a start state at epoch 3 applies the epoch-4 winner exactly as
+      `replayKeyring` does for the same entries
 - [ ] New e2e `e2e/keyring-concurrency.test.ts`: Alice and Bob (admins) each write a transition
       into `e+1` with P1b-08b's builders; Carol and a fresh device of Alice both apply the
       lower-`seq` one; the loser's records are superseded at both
@@ -123,8 +145,8 @@ Read before starting:
 
 ## Out of scope
 
-- From-join joiner admission, W17, W21 (P1b-08d); writer rule 5, W5b, W19, W20, W18 re-writes
-  (P1b-08e)
+- From-join joiner admission, W17, W21 (P1b-08d); writer rule 5, W5b, W19, the W20 block and its
+  exits, W18 re-writes (P1b-08e)
 - Server acceptance and tip rules (Phase 3); revocation records (P1b-10)
 - `docs/`, `packages/crypto/src/index.ts`, v1 code, `vectors.json`
 
@@ -137,3 +159,10 @@ _None._
 ### 2026-12-19 — Claude Opus 5.5 — Planner
 
 Split from P1b-08 (see its Log): replay for a member that replays from genesis.
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (review round 1)
+
+Plan review CHANGES REQUESTED at 28e5069: `replayFrom` with an explicit start state exported for
+P1b-08d (blocker 2, one copy of the winner rule); W20 classification moved here from P1b-08e;
+non-admin `key_share` → W10 and withdrawn-stub role changes / `key_share`s add nothing;
+`max_diff_lines` 600 → 950.

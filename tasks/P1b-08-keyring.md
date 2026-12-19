@@ -16,7 +16,7 @@ verify:
   - test -f packages/crypto/test/v2/keyring.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/keyring.test.ts
   - pnpm -F @moneta/crypto typecheck
-max_diff_lines: 600
+max_diff_lines: 950
 roadmap: []
 claimed_by:
 branch:
@@ -58,8 +58,13 @@ Read before starting:
    table plus `kind`: `membership { userId, serverName, action: add | remove | role, role,
 historyFrom? }`, `epoch { epoch, sealed: [{ userId, serverName, role, enc, ct }] }`,
    `key_share { userId, serverName, enc, ct }`, `member_list { members: [{ userId, serverName,
-role, historyFrom? }] }`. `role` ∈ `admin` | `member`; `enc` 32 bytes and `ct` 81 bytes as
-   canonical base64url without padding; `epoch` and `historyFrom` safe integers ≥ 0; ids in their
+role, historyFrom? }] }`. `role` ∈ `admin` | `member`; binary fields are canonical base64url
+   without padding; `enc` is 32 bytes everywhere; `ct` is 81 bytes in `epoch.sealed[]` (one
+   65-byte bundle + tag) but in `key_share` seals `list({ epoch, bundle })` (crypto-spec § Keyring
+   and epochs), so its length is `16 + 4 + 85·n` for n ≥ 1 items (each item `lp(lp(uint epoch,
+bundle))` = 85 bytes, plus the AEAD tag); any other `key_share` length is `bad_payload`, and the
+   only upper bound is the record size limit of pipeline step 1; `epoch` and `historyFrom` safe
+   integers ≥ 0; ids in their
    canonical form (`user_id` `u_<base32>`, `server_name` lowercase). Unknown or missing keys, a
    duplicate `(userId, serverName)` in `sealed` or `members` → `RecordError('bad_payload')`. Follow
    the hand-written exact-keys validator style of `records.ts` (no new dependency).
@@ -71,7 +76,8 @@ zero when absent)`; decode rejects any other flag value, a wrong length, and non
    with flag 0.
 4. **Seal and open.** `sealBundle(recipient, spaceId, epoch, bundle)` where `recipient` carries
    `userId`, `serverName`, `uekPub`, the `uek_binding` signature, `umkPub` and its trust. It throws
-   (`KeyringError` or `RecordError('untrusted_author')`, one documented code) unless the binding
+   `KeyringError` with code `untrusted_recipient` (a new error class in `keyring.ts`, the only
+   error API for this failure) unless the binding
    verifies under `umkPub` and the trust is `pinned` or `verified` (INVARIANT #13). Info =
    `spaceKeyInfo` (`moneta:space-key:v2`, space_id, epoch, user_id, server_name). `openBundle`
    decodes the result.
@@ -86,7 +92,8 @@ serverName, role, historyFrom? }`, keyed by `(userId, serverName)` (INVARIANT #1
    covered `key_share`. It returns the new state and the list of skipped role changes. A role
    change counts only if its author is an admin in the state at `e` (else it is W14 at the caller,
    not an input here: document the precondition and assert it).
-6. **Transition validity** `validateTransition(stateAtE, t)` (all or nothing, W10), with `t` =
+6. **Transition validity** `validateTransition(stateAtE, parent, t)` (all or nothing, W10), with
+   `parent` = the `ChainLink` of the applied `epoch` record of `e` and `t` =
    opened records of one candidate: membership records, optional `member_list`, the `epoch` record,
    and their envelopes. Valid only if: author's user is an admin in the state at `e`; each record
    belongs (same envelope `epoch` and `author_device_id` as the `epoch` record, lower `dev_seq`,
@@ -97,21 +104,27 @@ serverName, role, historyFrom? }`, keyed by `(userId, serverName)` (INVARIANT #1
    by `(userId, serverName)`, `role` exact, absent `historyFrom` = full history); the state keeps
    an admin and at most 6 users; `sealed` recipients are exactly the members of that state with
    their roles, one bundle each; the inner `epoch` equals the envelope `epoch` = `e + 1`; the
-   `keyringHead` equals `keyringHeadOf` the parent `epoch` record. Returns `{ valid: true, state,
+   `keyringHead` equals `keyringHeadOf(parent)`. Returns `{ valid: true, state,
 skipped }` or `{ valid: false, reason }` (one reason per failed rule, for W10 diagnostics).
-7. **Genesis validity** `validateGenesis(t)`: exactly one `membership add` of the author's own
-   user with role `admin`, a `member_list` equal to that one-admin state, and one `epoch` record
-   with inner and envelope `epoch` 0 and `keyringHead` null, checked against an empty state.
+7. **Genesis validity** `validateGenesis(t)`: every rule of requirement 6 against an empty state,
+   except the author-is-admin check (an empty state has no admin) and with `keyringHead` null
+   instead of a parent: the records belong to the transition, there is exactly one `membership
+add`, of the author's own user with role `admin`, a `member_list` equal to that one-admin
+   state, the `sealed` list is exactly the creator with role `admin`, one bundle, and the inner
+   and envelope `epoch` are 0.
 8. Never build a `ChainLink` or a signing input by hand: use `chainLinkOf` / `keyringHeadOf`
    (P1b-32, with `format` from P1b-33).
 
 ## Acceptance criteria
 
 - [ ] Payload round-trip for each kind; each malformation in requirement 1 (extra key, missing key,
-      unknown kind, `role: owner`, 31-byte `enc`, 80-byte `ct`, padded base64url, duplicate member)
-      → `bad_payload`; a `membership` under `K_pub` and an `epoch` under an `EK` → `bad_payload`
+      unknown kind, `role: owner`, 31-byte `enc`, 80-byte `sealed` `ct`, padded base64url,
+      duplicate member, a `key_share` `ct` of 104 bytes) → `bad_payload`; a one-epoch `key_share`
+      (`ct` 105 bytes) and a two-epoch one (190 bytes) parse; a `membership` under `K_pub` and an
+      `epoch` under an `EK` → `bad_payload`
 - [ ] `decodeBundle` rejects flag `0x02`, 64 bytes, and flag 0 with a non-zero HK byte
-- [ ] **Unsigned UEK:** `sealBundle` throws for a binding signed by another UMK, a tampered
+- [ ] **Unsigned UEK:** `sealBundle` throws `KeyringError('untrusted_recipient')` for a binding
+      signed by another UMK, a tampered
       `uekPub`, and an `untrusted` UMK; succeeds for `pinned` and `verified`; the recipient opens
       it, and opening with another `epoch` or `userId` in the info fails
 - [ ] **Server-added member:** a transition that adds a user, authored by a device of a user who is
@@ -130,7 +143,8 @@ skipped }` or `{ valid: false, reason }` (one reason per failed rule, for W10 di
       `skipped`); a last-admin self-demotion is `skipped`; a covered `key_share` clears
       `historyFrom`
 - [ ] Genesis: valid case; two `add`s, role `member`, non-null `keyringHead`, epoch 1, another
-      user's `add` → invalid
+      user's `add`, a `sealed` list with an extra user, a membership record from another device →
+      invalid
 - [ ] Unit tests for every export, failure paths included
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-08-keyring.md` passes
 
@@ -141,6 +155,10 @@ skipped }` or `{ valid: false, reason }` (one reason per failed rule, for W10 di
 - Opening `key_share` contents and `HK` edits (P1b-09); revocation (P1b-10)
 - Changing `docs/` — a spec gap is a question, never a guess
 - Exporting v2 from `packages/crypto/src/index.ts` (P1b-21 does that)
+- Zod: this ticket keeps the hand-written exact-keys validators of `records.ts` (`packages/crypto`
+  has no Zod; AGENTS.md asks for Zod at boundaries). Follow-up: Zod schemas for keyring payloads in
+  `packages/schema` with the Phase 2b `spec/` entries (INVARIANT #24), checked against these
+  validators
 - Touching v1 code under `packages/crypto/src/*.ts` or `vectors.json`
 
 ## Open questions
@@ -169,3 +187,11 @@ landing both first means the keyring files never need a records-format edit.
 format), no code. The executor continues on it after `git merge develop`, taking develop's version
 of this file in the conflict; if that branch is checked out in another worktree, use
 `task/P1b-08-keyring-wip` cut from develop instead.
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (review round 1)
+
+Plan review CHANGES REQUESTED at 28e5069. Fixed: `key_share` `ct` length (blocker 1), `parent`
+argument, genesis = requirement 6 minus the author check, one error API, `max_diff_lines` 600 →
+950 (the orchestrator chose a larger limit over a further split), Zod follow-up note. The part IDs
+P1b-08b … P1b-08e deviate from `tasks/README.md` (split parts get new IDs): the orchestrator kept
+them because P1b-08 had no code yet, so its own ID keeps part 1 and the suffixes show the order.

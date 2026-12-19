@@ -7,11 +7,14 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P1b-05, P1b-08]
+depends_on: [P1b-05, P1b-08, P1b-32]
 allowed_paths:
   - packages/crypto/src/v2/revocation.ts
   - packages/crypto/test/v2/revocation.test.ts
-allow_protected: []
+  - packages/crypto/src/v2/records.ts
+  - packages/crypto/test/v2/records-stub.test.ts
+allow_protected:
+  - packages/crypto/test/v2/records-stub.test.ts
 verify:
   - test -f packages/crypto/test/v2/revocation.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/revocation.test.ts
@@ -41,6 +44,13 @@ Read before starting:
 Implement exactly what P1b-01 accepted. If P1b-01 rejected the proposal, set this ticket to
 `done` with a Log line saying so.
 
+Revocation cutoff on records **and stubs** (crypto-spec § Integrity rule 2, client-verification
+pipeline step 2): a revoked device's record or stub is valid only at or below that space's
+`dev_seq` cutoff; above it → `revoked_device`. Add it to both `verifyRecord` and `verifyStub`
+(P1b-32) through one shared check, e.g. an optional revocation (with its cutoffs) in their
+contexts; a test covers a stub above the cutoff and one at it. Existing `records-stub.test.ts`
+cases change only if the new context field forces it.
+
 ## Acceptance criteria
 
 - [ ] Records from a revoked device past its cutoff are rejected
@@ -63,3 +73,11 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-19 — Claude Opus 5.5 — Planner
+
+Added the stub revocation-cutoff duty (crypto-spec rule 2 as merged by P1b-28 … P1b-30; P1b-32
+leaves it here). `depends_on` gains P1b-32 (it creates `verifyStub`); `allowed_paths` gains
+`records.ts` and `records-stub.test.ts`, the latter in `allow_protected` because the spec rule
+applies to the context P1b-32 defines (orchestrator allowance under the human's full-automation
+instruction).

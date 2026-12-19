@@ -2,7 +2,7 @@
 id: P1b-08b
 title: Space keyring writer: genesis, add/remove/rotation, role change, leave, withdrawal
 phase: 1b
-status: todo
+status: blocked
 size: M
 risk: high
 tier: A
@@ -66,7 +66,7 @@ Read before starting:
    the same result a rotation transition into `e+1` whose `seen` covers it. Refuses a demotion that
    leaves no admin in the writer's view.
 5. `buildLeave`: a standalone `membership remove` of the writer's own user under `EK_e`; not a
-   transition, no `epoch` record.
+   transition, no `epoch` record. Its `role` field follows the answer to Open question 1.
 6. `buildWithdrawal(record)`: a signed `deleted: true` version 2 of a version-1 keyring record,
    from the same device, under the newest applied epoch's `EK`; throws for any other version or
    device.
@@ -108,10 +108,27 @@ Read before starting:
 
 ## Open questions
 
-_None._
+1. **Which `role` does a leave carry?** The `membership` payload always has `role`
+   (crypto-spec § Keyring and epochs table), but § Roles and leaving does not say what a leave
+   (`action: remove` of the author's own user, outside a transition) puts there, nor whether a
+   reader checks it. The same gap exists for a transition's `remove` records.
+   - A. The leaver's current role in the state at `e`; a reader treats a leave (or `remove`) whose
+     `role` differs from that state as invalid (W14 for a leave, W10 for a transition). Strict and
+     deterministic; a writer must know its own current role.
+   - B. `role` is ignored for `remove` (any valid enum value); writers put `member`. Simpler, but a
+     signed field then carries no meaning, and readers may diverge if one later starts checking it.
+
+   Blocks requirement 5 only (and P1b-08c's leave recognition, which follows the answer). The
+   orchestrator decides (docs/ai-workflow.md § Autonomous decisions) or a spec ticket settles it;
+   then set this ticket `todo`.
 
 ## Log
 
 ### 2026-12-19 — Claude Opus 5.5 — Planner
 
 Split from P1b-08 (see its Log): the writer side of the keyring.
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (review round 1)
+
+Review nit 12: the spec does not say which `role` a leave carries; recorded as Open question 1
+with options instead of deciding, so this ticket is `blocked` on it.
