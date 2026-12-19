@@ -23,7 +23,7 @@ client gives them no weight: it reaches the same result whether the server check
 
 | From the server                               | Trusted because                                                                  | If it does not hold                                                   |
 | --------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Record envelope + ciphertext                  | Device signature, AAD binds every envelope field, AEAD                           | Record is `invalid`; never applied (W3)                               |
+| Record envelope + ciphertext                  | Device signature over `format` and the AAD (every other envelope field), AEAD    | Record is `invalid`; never applied (W3)                               |
 | `seq`, `updated_at`, `deleted_at`             | Not trusted: `seq` orders pulls and display (and picks a transition), rest hints | Never decides LWW or deletion; a dishonest transition pick shows W16  |
 | Missing or older records                      | `dev_seq` accounting, `seen`, `keyringHead`, version chain, checkpoints          | Space `incomplete`, then "server is withholding data" (W5)            |
 | A user's UMK / UEK (key directory)            | Pinned on first use or verified by SAS / QR; UEK signed by the UMK               | Changed UMK: key-change warning (W1); never seal to it (INVARIANT 13) |
@@ -54,21 +54,25 @@ sync.
    member at its `epoch` ([crypto-spec § Roles and leaving](crypto-spec.md#roles-and-leaving)). A
    stub with no row is checked for shape, certificate chain, signature and ordering only, not for
    membership at its `epoch`
-   ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2).
+   ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2). So is
+   a record with a `format` newer than the client supports at an epoch above the newest it applied:
+   it is held as `newer_format` (step 5) and its membership is checked when it is re-run after the
+   upgrade ([crypto-spec § Record format](crypto-spec.md#record-format)).
    Unknown certificate → fetch it once, then `invalid` (`unknown_device`). A revoked device's record
    is valid only at or below the revocation's `dev_seq` cutoff for that space
    ([crypto-spec § Device revocation](crypto-spec.md#device-revocation)); above it → `invalid`
    (`revoked_device`).
-3. **Signature** over `lp("moneta:record:v2", AAD, nonce, SHA-256(ct))`. Fail → `invalid`
+3. **Signature** over `lp("moneta:record:v2", format, AAD, nonce, SHA-256(ct))`. Fail → `invalid`
    (`bad_signature`).
 4. **Ordering rules.** `version` passes the rollback guard and the version chain; `dev_seq` is not a
    duplicate with different content. Lower than held → dropped silently (an old copy, not an
    attack). Same `(author_device_id, dev_seq)` with a different hash, or a `prev_hash` that is not the
    `record_hash` of that device's held `dev_seq − 1` → `invalid` (`equivocation`),
-   which also flags the author device.
-5. **Decrypt** with `EK_epoch`, then `HK_epoch`. A record no applied key opens, at an epoch where
-   the client holds a transition it did not apply, or a role change at `e` that an applied
-   transition into `e+1` does not cover → `superseded`
+   which also flags the author device. `format` plays no part in ordering.
+5. **Decrypt** with `EK_epoch`, then `HK_epoch`. A `format` newer than the client supports →
+   `newer_format`, not decrypted ([crypto-spec § Record format](crypto-spec.md#record-format)). A
+   record no applied key opens, at an epoch where the client holds a transition it did not apply,
+   or a role change at `e` that an applied transition into `e+1` does not cover → `superseded`
    ([crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions)), checked before
    `hidden`. A role change awaiting that transition is `verified`, not yet effective; a skipped
    role change ([crypto-spec § Epoch transitions](crypto-spec.md#epoch-transitions)) → `skipped`. No
@@ -82,14 +86,15 @@ sync.
 A record that would replace a held, verified row is checked completely before the row changes; a
 failure leaves the verified row in place.
 
-| State         | Meaning                                      | In derived tables | Shown                                  |
-| ------------- | -------------------------------------------- | ----------------- | -------------------------------------- |
-| `verified`    | Steps 1–6 passed                             | yes               | normally                               |
-| `pending_key` | Signed and valid, epoch key not received yet | no                | "waiting for keys" placeholder (chat)  |
-| `hidden`      | Valid, under `HK`, reader is from-join       | no                | hidden, or "hidden from me" (setting)  |
-| `superseded`  | Valid, lost a keyring conflict               | no                | not shown; author re-writes it (W18)   |
-| `skipped`     | Demotes last admin, or targets a non-member  | no                | badge on its author's device only      |
-| `invalid`     | Failed a check; reason kept                  | no                | counted in W3; details in a debug view |
+| State          | Meaning                                      | In derived tables | Shown                                  |
+| -------------- | -------------------------------------------- | ----------------- | -------------------------------------- |
+| `verified`     | Steps 1–6 passed                             | yes               | normally                               |
+| `pending_key`  | Signed and valid, epoch key not received yet | no                | "waiting for keys" placeholder (chat)  |
+| `hidden`       | Valid, under `HK`, reader is from-join       | no                | hidden, or "hidden from me" (setting)  |
+| `superseded`   | Valid, lost a keyring conflict               | no                | not shown; author re-writes it (W18)   |
+| `skipped`      | Demotes last admin, or targets a non-member  | no                | badge on its author's device only      |
+| `newer_format` | Valid, `format` newer than this app reads    | no                | badge "update to read it" (W23)        |
+| `invalid`      | Failed a check; reason kept                  | no                | counted in W3; details in a debug view |
 
 `pending_key` older than 7 days in a space where the client holds a later epoch becomes a W6
 ("some records could not be decrypted"). `invalid` records are kept 30 days for diagnostics, then
@@ -126,6 +131,7 @@ contact until resolved; **badge** marks one item; **silent** is logged (ids only
 | W20 | A member's non-`epoch` record names an `epoch` record the client skipped or superseded   | badge or blocking banner   | "Bob's device is on Alice's other membership branch"; blocks writes while it drops a member             |
 | W21 | A from-join joiner's admission superseded, no redo after a full resync                   | banner, blocking on write  | "Bob's invite lost to Alice's change; Bob has not re-added you, or your server has not delivered it"    |
 | W22 | A withdrawal of a keyring record the client holds as a row                               | banner                     | "Your server told Bob's device its change was refused but delivered it to you"; nothing changes         |
+| W23 | A verified record has a `format` newer than this app reads                               | badge; blocking on write   | "Written by a newer app version; update to read it"; above the applied epoch, blocks writes as W5b      |
 
 Rules for the UI:
 
@@ -179,5 +185,6 @@ that can, per request:
 | Record naming a skipped branch             | W20; blocks if it removes   |
 | Serve W20 author's checkpoint, withdrawal  | W20 block stays             |
 | Non-admin transition missing a `dev_seq`   | skipped at once, W10        |
+| Server changes a record's `format`         | W3                          |
 
 Each attack is a CI test (ROADMAP Phase 5′) and stays green from then on.
