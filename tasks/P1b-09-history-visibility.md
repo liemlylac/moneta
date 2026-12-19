@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P1b-08]
+depends_on: [P1b-08, P1b-08d]
 allowed_paths:
   - packages/crypto/src/v2/history.ts
   - packages/crypto/test/v2/history.test.ts
@@ -69,3 +69,8 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-19 — Claude Opus 5.5 — Planner
+
+`depends_on` gains P1b-08d: P1b-08 was split (see its Log), and the from-join joiner's admission
+this ticket builds on is in P1b-08d (which depends on P1b-08b and P1b-08c).

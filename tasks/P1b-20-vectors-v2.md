@@ -7,7 +7,19 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P1b-15, P1b-16, P1b-18, P1b-19, P1b-31]
+depends_on:
+  - P1b-08
+  - P1b-08b
+  - P1b-08c
+  - P1b-08d
+  - P1b-08e
+  - P1b-15
+  - P1b-16
+  - P1b-18
+  - P1b-19
+  - P1b-31
+  - P1b-32
+  - P1b-33
 allowed_paths:
   - packages/crypto/test/vectors-v2.json
   - packages/crypto/scripts/*
@@ -44,6 +56,10 @@ Read before starting:
    format: lp, HKDF labels, records, device cert, handle claim, cross-signature, HPKE seal,
    backup blob, escrow blob, pickle, SAS, DPoP thumbprint, SSO nonce, file key wrap.
 2. The test reads `test/vectors-v2.json` and checks every vector against the code.
+3. Records include the signed `format` field (P1b-33) and a `keyringHead` with `hash` (P1b-32).
+4. A keyring fixture (P1b-27 Open question 1): genesis, an add, a remove and a role change with its
+   rotation, with the bundles and `epoch` records; plus the round-3 #1 fixtures, a mutual demote of
+   the only two admins and a last-admin self-demote (P1b-27 Log, 2026-12-18).
 
 ## Acceptance criteria
 
@@ -66,3 +82,9 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-19 — Claude Opus 5.5 — Planner
+
+`depends_on` gains the keyring parts P1b-08 … P1b-08e and the records follow-ups P1b-32 (H2
+`keyringHead`) and P1b-33 (`format`), so the freeze covers them; requirements 3–4 added from
+P1b-27 Open question 1 and its 2026-12-18 Log.
