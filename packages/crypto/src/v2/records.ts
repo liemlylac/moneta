@@ -1,6 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { NONCE_LENGTH, open, seal, TAG_LENGTH } from './aead.js';
 import { ES256_SIGNATURE_LENGTH, verifyEs256, type DeviceKeyStore } from './device-keystore.js';
+import { base64url, fromBase64url } from './dpop.js';
 import { lp, pad, text, uint, unpad } from './encoding.js';
 import { deviceCertCodec, verifyObject, type DeviceCert, type UserRef } from './identity.js';
 import { label } from './kdf.js';
@@ -30,6 +31,7 @@ export interface RecordEnvelope extends RecordHeader {
 export interface KeyringHead {
   recordId: string;
   version: number;
+  hash: string;
 }
 
 export interface RecordInner {
@@ -88,12 +90,15 @@ export function recordAad(h: RecordHeader): Uint8Array {
   );
 }
 
+const signedFromHash = (aad: Uint8Array, nonce: Uint8Array, ciphertextHash: Uint8Array) =>
+  lp(label('moneta:record:v2'), aad, nonce, ciphertextHash);
+
 export function recordSigningInput(
   aad: Uint8Array,
   nonce: Uint8Array,
   ciphertext: Uint8Array,
 ): Uint8Array {
-  return lp(label('moneta:record:v2'), aad, nonce, sha256(ciphertext));
+  return signedFromHash(aad, nonce, sha256(ciphertext));
 }
 
 function validJson(value: unknown): boolean {
@@ -109,6 +114,12 @@ function validJson(value: unknown): boolean {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
+const validHash = (v: unknown) => {
+  if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(v)) return false;
+  const bytes = fromBase64url(v);
+  return bytes?.length === 32 && base64url(bytes) === v;
+};
+
 const hasExactKeys = (o: Record<string, unknown>, keys: string[]) =>
   Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 
@@ -123,11 +134,12 @@ function validInner(v: unknown): v is RecordInner {
   const validHead =
     keyringHead === null ||
     (isObject(keyringHead) &&
-      hasExactKeys(keyringHead, ['recordId', 'version']) &&
+      hasExactKeys(keyringHead, ['recordId', 'version', 'hash']) &&
       typeof keyringHead.recordId === 'string' &&
       UUID.test(keyringHead.recordId) &&
       typeof keyringHead.version === 'number' &&
-      inRange(keyringHead.version, 1, MAX_VERSION));
+      inRange(keyringHead.version, 1, MAX_VERSION) &&
+      validHash(keyringHead.hash));
   return (
     payload !== undefined &&
     validJson(payload) &&
@@ -164,10 +176,13 @@ export interface RecordAuthor extends UserRef {
   trust: UmkTrust;
 }
 
-export interface VerifyRecordContext {
+export interface AuthorContext {
   cert: DeviceCert;
   certSig: Uint8Array;
   author: RecordAuthor;
+}
+
+export interface VerifyRecordContext extends AuthorContext {
   canWrite(author: UserRef, epoch: number): boolean;
   keys: readonly Uint8Array[];
 }
@@ -175,6 +190,22 @@ export interface VerifyRecordContext {
 export interface VerifiedRecord {
   inner: RecordInner;
   keyIndex: number;
+}
+
+function verifyAuthorship(link: StubEnvelope, aad: Uint8Array, ctx: AuthorContext): void {
+  const signed = signedFromHash(aad, link.nonce, link.ciphertextHash);
+  if (!verifyEs256(ctx.cert.dskPub, signed, link.signature)) throw new RecordError('bad_signature');
+
+  const { cert, author } = ctx;
+  const certMatches =
+    cert.deviceId === link.authorDeviceId &&
+    cert.userId === author.userId &&
+    cert.serverName === author.serverName;
+  if (!certMatches || !verifyObject(deviceCertCodec, cert, ctx.certSig, author.umkPub).ok)
+    throw new RecordError('bad_device_cert');
+
+  if (author.trust !== 'verified' && author.trust !== 'pinned')
+    throw new RecordError('untrusted_author');
 }
 
 // Order fixed by crypto-spec § Records: signature, device cert, author UMK, write rights, AEAD.
@@ -186,24 +217,10 @@ export function verifyRecord(record: RecordEnvelope, ctx: VerifyRecordContext): 
   )
     throw new RecordError('malformed');
   const aad = recordAad(record);
+  verifyAuthorship(stubOf(record), aad, ctx);
 
-  const signingInput = recordSigningInput(aad, record.nonce, record.ciphertext);
-  if (!verifyEs256(ctx.cert.dskPub, signingInput, record.signature))
-    throw new RecordError('bad_signature');
-
-  const { cert, author } = ctx;
-  const certMatches =
-    cert.deviceId === record.authorDeviceId &&
-    cert.userId === author.userId &&
-    cert.serverName === author.serverName;
-  if (!certMatches || !verifyObject(deviceCertCodec, cert, ctx.certSig, author.umkPub).ok)
-    throw new RecordError('bad_device_cert');
-
-  if (author.trust !== 'verified' && author.trust !== 'pinned')
-    throw new RecordError('untrusted_author');
-
-  if (!ctx.canWrite({ userId: author.userId, serverName: author.serverName }, record.epoch))
-    throw new RecordError('no_write_rights');
+  const { userId, serverName } = ctx.author;
+  if (!ctx.canWrite({ userId, serverName }, record.epoch)) throw new RecordError('no_write_rights');
 
   for (const [keyIndex, key] of ctx.keys.entries()) {
     let plaintext: Uint8Array;
@@ -239,7 +256,7 @@ export function recordHash(
   ciphertextHash: Uint8Array,
 ): Uint8Array {
   if (ciphertextHash.length !== 32) throw new RecordError('malformed');
-  return sha256(lp(label('moneta:record:v2'), recordAad(header), nonce, ciphertextHash));
+  return sha256(signedFromHash(recordAad(header), nonce, ciphertextHash));
 }
 
 export interface ChainLink extends RecordHeader {
@@ -249,6 +266,34 @@ export interface ChainLink extends RecordHeader {
 
 export function chainLinkOf(record: RecordEnvelope): ChainLink {
   return { ...record, ciphertextHash: sha256(record.ciphertext) };
+}
+
+export function keyringHeadOf(link: ChainLink): KeyringHead {
+  const hash = base64url(recordHash(link, link.nonce, link.ciphertextHash));
+  return { recordId: link.recordId, version: link.version, hash };
+}
+
+export interface StubEnvelope extends ChainLink {
+  signature: Uint8Array;
+}
+
+export function stubOf(record: RecordEnvelope): StubEnvelope {
+  const { ciphertext, ...rest } = record;
+  return { ...rest, ciphertextHash: sha256(ciphertext) };
+}
+
+// crypto-spec § Integrity rule 2: a stub with no row is checked without membership at its epoch.
+export function verifyStub(stub: StubEnvelope, ctx: AuthorContext): ChainLink {
+  const aad = recordAad(stub);
+  if (
+    stub.nonce.length !== NONCE_LENGTH ||
+    stub.ciphertextHash.length !== 32 ||
+    stub.signature.length !== ES256_SIGNATURE_LENGTH
+  )
+    throw new RecordError('malformed');
+  verifyAuthorship(stub, aad, ctx);
+  const { signature: _signature, ...link } = stub;
+  return link;
 }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) =>

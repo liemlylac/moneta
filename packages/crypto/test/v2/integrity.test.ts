@@ -15,6 +15,7 @@ import {
 } from '../../src/v2/integrity.js';
 import {
   GENESIS_PREV_HASH,
+  keyringHeadOf,
   MAX_VERSION,
   RecordError,
   recordHash,
@@ -95,7 +96,12 @@ describe('assessSpace — dev_seq accounting', () => {
   it('counts stubs and hidden-from-me records as present', () => {
     const entries = chain(DEV_A, 3, (i) => ({ stub: i === 2 }));
     entries[0] = { link: entries[0]!.link, stub: false };
-    expect(assessSpace(entries).complete).toBe(true);
+    const { link } = entries[1]!;
+    expect(assessSpace(entries)).toMatchObject({
+      complete: false,
+      missing: [],
+      stubsOnTop: [{ recordId: link.recordId, version: 1, authorDeviceId: DEV_A, devSeq: 2 }],
+    });
   });
 
   it('accepts a gap at or below the purge floor only', () => {
@@ -167,7 +173,8 @@ describe('inflatedVersions', () => {
 });
 
 describe('missingKeyringHeads and writeAllowed', () => {
-  const head = { recordId: rid(50), version: 2 };
+  const [keyringV2] = chain(DEV_B, 1, () => ({ recordId: rid(50), version: 2 }));
+  const head = keyringHeadOf(keyringV2!.link);
 
   it('blocks writing when a held record references an unknown keyringHead', () => {
     const entries = chain(DEV_A, 2, () => ({ keyringHead: head }));
@@ -177,19 +184,17 @@ describe('missingKeyringHeads and writeAllowed', () => {
   });
 
   it('treats a stub or an unopened copy of the keyring record as not held', () => {
-    const [keyring] = chain(DEV_B, 1, () => ({ recordId: rid(50), version: 2 }));
     const referrer = chain(DEV_A, 1, () => ({ keyringHead: head }));
     for (const stub of [true, false])
-      expect(missingKeyringHeads([{ link: keyring!.link, stub }, ...referrer])).toEqual([head]);
+      expect(missingKeyringHeads([{ link: keyringV2!.link, stub }, ...referrer])).toEqual([head]);
   });
 
-  it('accepts the referenced version or a newer full record', () => {
+  it('accepts only the referenced record', () => {
+    const referrers = chain(DEV_A, 2, () => ({ keyringHead: head }));
+    expect(missingKeyringHeads([keyringV2!, ...referrers])).toEqual([]);
     for (const version of [2, 3]) {
-      const entries = [
-        ...chain(DEV_B, 1, () => ({ recordId: rid(50), version })),
-        ...chain(DEV_A, 2, () => ({ keyringHead: head })),
-      ];
-      expect(missingKeyringHeads(entries)).toEqual([]);
+      const [other] = chain(DEV_B, 1, () => ({ recordId: rid(50), version }));
+      expect(missingKeyringHeads([other!, ...referrers])).toEqual([head]);
     }
   });
 
