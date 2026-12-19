@@ -14,6 +14,7 @@ allowed_paths:
   - docs/server.md
   - docs/client-verification.md
   - tasks/P1b-31-record-format-version.md
+  - tasks/QUESTIONS.md
   - tasks/EDGE-CASES.md
 allow_protected:
   - docs/crypto-spec.md
