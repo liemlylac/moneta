@@ -63,6 +63,14 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
   like a stub with no row (no membership), held as `newer_format`, membership checked at the
   post-upgrade re-run. (a) would lose an honest joiner's newer-format records.
 
+### P1b-08e — 2026-12-20 (Log entry "Planner (autonomous decision)" on `task/P1b-08e-keyring-write-rules`)
+
+- **Open question 1 (removal exemption scope, EC-14) → A.** A room admin's removal of user B is
+  exempt only from W5b and rule-4 W5 blocks caused by B's devices alone; W16, W19, W20, W21 still
+  block it. B would let a server-steered fork (W16 depends on `seq`) or a W20 removal of B seal a
+  new epoch to U while B's removal of U is pending, silently dropping it. EC-10 stays (exit by
+  revoking B's device). Dissent: Analyst B preferred lifting W20 only.
+
 ## Answered
 
 ### P1b-28 round-2 S-1, S-2, S-3 — 2026-12-18: by the standing rule

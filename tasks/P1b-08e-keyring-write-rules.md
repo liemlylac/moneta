@@ -2,7 +2,7 @@
 id: P1b-08e
 title: Writer rule 5, W5b, W19, W20 and re-writes of superseded records
 phase: 1b
-status: blocked
+status: todo
 size: L
 risk: high
 tier: A
@@ -66,8 +66,9 @@ Read before starting:
 2. **Exits and badges** exactly as rule 5 states: a W5b block or rule-4 W5 caused by a device whose
    user is not a member in the applied state clears to a badge (returned separately, not a block);
    revocation alone clears neither, except the rule-3 W5 of a stub on top; a room admin's
-   transition removing that user is not blocked by blocks caused only by that user's devices
-   (`input.removingUsers`); the carve-out (a pending candidate's `epoch` record, or a stub above the
+   transition removing that user is not blocked by a W5b block or rule-4 W5 whose only causes are
+   that user's devices (`input.removingUsers` lifts only those; W16, W19, W20, W21 and W23 blocks
+   still apply to it — Open question 1, decided A); the carve-out (a pending candidate's `epoch` record, or a stub above the
    applied epoch by a device of an admin in the applied state) keeps its block in every case.
 3. **W20 block** (§ Concurrent transitions): P1b-08c already classifies a non-`epoch` record naming
    a skipped or superseded `epoch` record E as superseded and flags its author device; here it
@@ -130,8 +131,7 @@ Read before starting:
      Lets an admin remove a member who froze writes through W20; a removal is then written while
      a branch that drops someone is visible.
 
-   Blocking for requirement 2. The orchestrator decides (docs/ai-workflow.md § Autonomous
-   decisions) or a spec ticket settles it; then set this ticket `todo`.
+   **Decided A** (2026-12-20, autonomous; see Log). Requirement 2 updated.
 
 ## Log
 
@@ -152,3 +152,33 @@ classification moved to P1b-08c (this ticket keeps the block and its exits); `ma
 ### 2026-12-19 — Claude Opus 5.5 — Planner (review round 2)
 
 Review round 2: `size: L`.
+
+### 2026-12-20 — Claude Opus 5.5 — Planner (autonomous decision)
+
+**Open question 1 (removal exemption scope, EC-14) → A.** The exemption lifts only a W5b block
+(W23 above the applied epoch included, which blocks as W5b) and a rule-4 W5 whose only causes are
+the removed user's devices; W16, W19, W20 and W21 still block that removal. Judge and Analyst A
+chose A; Analyst B found full B unsafe and proposed a narrowed B for W20 only (dissent recorded).
+- Why not B: a W16 is caused partly by the server's `seq` order (crypto-spec.md:616-626), so
+  "only that user's devices" is not decidable from verified data, and an exempt removal written on
+  a forked branch deepens the fork for fresh devices (INVARIANT #27; choice order rule 2). W16 has
+  no exit on removal anyway ("keeps its branch and stops writing", :625-626); W19's remedy is a new
+  space (:658-666, client-verification.md:130); a W21 joiner is not a member of the winning branch.
+- Why not the W20-only variant: W20 exists to stop writes U can read while E (B's removal of U)
+  is unsettled (:633-640). Removing B seals e+2 to U, and W20 then clears for everyone (non-member
+  exit, :638): B's pending removal of U is dropped with nobody told (EC-15 shape) — choice order
+  rule 3. A is also reversible (loosening later needs no data migration; removals written under B
+  cannot be undone, rule 4) and the smaller change (rule 5).
+- Premises checked: crypto-spec.md:298-316 (block list :305, exemption :312-313 in the W5b
+  paragraph); :622-626 (W16); :633-641 (W20 block and exits keyed on E's author device);
+  :657-666 (accepted malicious-admin freeze, W19/W21); client-verification.md:116, :127, :130-132;
+  tasks/EDGE-CASES.md EC-10, EC-14, EC-15. Unverified, not decisive: whether a demotion
+  (`role`) record is itself a rule-5 write (it is a write by rule 5's wording); whether a fresh
+  device that holds only E's withdrawal classifies records naming E as W5b rather than W20.
+- Rejected: B (above). EC-10 stays as written (exit by revoking B's device, B's redo, or a
+  transition from an admin who does not hold the cause); a malicious admin freezing through W20
+  joins the accepted residual risk of EC-01.
+- Revisit if: honest W20 freezes from refused redos show up in practice; a spec ticket adds a W20
+  exit that never seals to U (e.g. a removal of B that also removes every user E dropped); or
+  demotion turns out not to be a write and EC-10 then has an exit to reuse.
+- Status `todo` (still waits on P1b-08d).
