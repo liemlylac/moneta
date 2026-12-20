@@ -2,7 +2,7 @@
 id: P1b-33
 title: Record format field in records.ts, bound by the signature
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -39,8 +39,8 @@ verify:
   - pnpm -F @moneta/demo test
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-33-record-format-code
 attempts: 0
 ---
 
