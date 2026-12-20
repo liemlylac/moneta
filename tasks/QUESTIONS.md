@@ -26,6 +26,14 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **Round-3 #1 → B.** Covered role changes apply one by one (promotions, then demotions); a
   demotion that would leave no admin is skipped. A was rejected: it freezes the space for good.
 
+### P1b-08e — 2026-12-20 (Log entry "Planner (autonomous decision)" on `develop`)
+
+- **OQ1 (EC-14) → B narrowed to W20.** A room admin's removal of user B is not blocked by W5b, the
+  rule-4 W5, or a W20 whose `epoch` record E comes from B's device; W16, W19 and W21 still block it.
+  A was rejected: a malicious or absent admin B whose redo the server refuses freezes the space for
+  good (EC-10). Unrestricted B was rejected: W16 has no non-member exit, so a removal on a
+  server-steered branch seals the next epoch to the dropped user and deepens the fork.
+
 ### P1b-30 — 2026-12-18 (Log entry "Planner (autonomous decision)" on `task/P1b-30-keyring-spec-stub-fixes`)
 
 - **Round-1 #2 → A.** A write block caused by a revoked or non-member device's record clears (badge
