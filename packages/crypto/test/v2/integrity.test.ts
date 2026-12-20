@@ -52,6 +52,7 @@ function chain(deviceId: string, count: number, opts: (i: number) => Opts = () =
       version: o.version ?? 1,
       devSeq,
       prevHash,
+      format: 1,
       nonce: randomBytes(24),
       ciphertextHash: sha256(randomBytes(40)),
     };

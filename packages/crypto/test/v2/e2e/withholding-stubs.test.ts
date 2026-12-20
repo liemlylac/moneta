@@ -47,8 +47,9 @@ const asStub = (record: rec.RecordEnvelope): HeldEntry => ({
   stub: true,
 });
 const asRow = (record: rec.RecordEnvelope): HeldEntry => {
-  const { inner } = rec.verifyRecord(record, { ...authorCtx, canWrite: () => true, keys: [ek] });
-  return { link: rec.chainLinkOf(record), stub: false, inner };
+  const reading = rec.verifyRecord(record, { ...authorCtx, canWrite: () => true, keys: [ek] });
+  if (reading.status !== 'verified') throw new Error(`not opened: ${reading.status}`);
+  return { link: rec.chainLinkOf(record), stub: false, inner: reading.inner };
 };
 
 describe('e2e: a server that serves the newest version only as a stub', () => {
