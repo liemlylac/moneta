@@ -2,7 +2,7 @@
 id: P1b-08b
 title: Space keyring writer: genesis, add/remove/rotation, role change, leave, withdrawal
 phase: 1b
-status: todo
+status: review
 size: M
 risk: high
 tier: A
@@ -20,9 +20,9 @@ verify:
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 550
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Opus 5.5
+branch: task/P1b-08b-keyring-writer
+attempts: 2
 ---
 
 ## Goal
@@ -80,26 +80,26 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] `buildGenesis` output is accepted by `validateGenesis`; `dev_seq` is consecutive and each
+- [x] `buildGenesis` output is accepted by `validateGenesis`; `dev_seq` is consecutive and each
       `prev_hash` passes `checkChainLink`
-- [ ] `buildTransition` add / remove / rotation outputs are accepted by `validateTransition`
+- [x] `buildTransition` add / remove / rotation outputs are accepted by `validateTransition`
       against the writer's state; the `epoch` record is last and opens under `kPub`, the others
       under the new `EK`
-- [ ] A from-join joiner's bundle opens with flag 0 and no `HK`; a full-history member's carries
+- [x] A from-join joiner's bundle opens with flag 0 and no `HK`; a full-history member's carries
       `HK` (fails if `HK` is sealed to a from-join member)
-- [ ] Each refusal in requirement 3 throws and returns no record; a recipient with an unsigned UEK
+- [x] Each refusal in requirement 3 throws and returns no record; a recipient with an unsigned UEK
       throws before any record is encrypted
-- [ ] `buildRoleChange` returns the role record and a rotation whose `seen` entry for the writer's
+- [x] `buildRoleChange` returns the role record and a rotation whose `seen` entry for the writer's
       device is ≥ the role record's `dev_seq`; demoting the last admin throws
-- [ ] `buildLeave` writes no `epoch` record; `buildWithdrawal` refuses version 2 input and another
+- [x] `buildLeave` writes no `epoch` record; `buildWithdrawal` refuses version 2 input and another
       device's record
-- [ ] `buildLinkedTransitions` gives two transitions with different space ids, both valid
-- [ ] New e2e `e2e/space-keyring.test.ts`: Alice creates a wallet (genesis), adds Bob (`all`) and
+- [x] `buildLinkedTransitions` gives two transitions with different space ids, both valid
+- [x] New e2e `e2e/space-keyring.test.ts`: Alice creates a wallet (genesis), adds Bob (`all`) and
       Carol (`from-join`), then removes Bob. Bob's keys open no record of the new epoch
       (`verifyRecord` → `bad_ciphertext`); Carol opens records under the new `EK` and holds no
       `HK`; Alice's and Carol's records verify
-- [ ] Unit tests for every export, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-08b-keyring-writer.md` passes
+- [x] Unit tests for every export, failure paths included
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-08b-keyring-writer.md` passes
 
 ## Out of scope
 
@@ -128,3 +128,18 @@ with options instead of deciding, so this ticket is `blocked` on it.
 
 Review round 2: the leave-role question moved to P1b-08 Open question 1 and was widened there
 (it also governs `validateTransition`); this ticket is back to `todo`, ordered after P1b-08.
+
+### 2026-12-20 — Claude Opus 5.5 — Executor
+
+Built `src/v2/keyring-writer.ts` (six builders, `KeyringWriteError`), unit tests and the e2e. Prior
+art: OpenMLS (MIT) `CommitBuilder` checks a staged commit with the receiver's own validation;
+matrix-rust-sdk (Apache-2.0) rotates Megolm sessions with no agreed membership. Chose OpenMLS's
+shape: plan the batch, judge it with P1b-08's validators, sign only if valid. No code taken.
+
+- Readings of mine: (1) `Add.history` is `all | from-join`; the writer sets `historyFrom = e+1`
+  (spaces.md step 3, EC-57), so the linked chat gets its own `e+1`; (2) keyring `schema_version`
+  1, `format` 1 (no new format); (3) withdrawal payload `null`, `deleted: true`; (4) `seen` = the
+  caller's plus own `dev_seq − 1`; (5) `keyringHead` = parent, null at genesis. OQ1 (a) A, (b) A.
+- "No admin left" cannot fire in `buildTransition`; tested through `buildRoleChange`.
+- Reviewer: placeholder `prev_hash` in planned headers (validators never read it); a role
+  change's record is signed before its rotation's recipients are checked.
