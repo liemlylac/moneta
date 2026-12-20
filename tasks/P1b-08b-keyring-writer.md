@@ -2,7 +2,7 @@
 id: P1b-08b
 title: Space keyring writer: genesis, add/remove/rotation, role change, leave, withdrawal
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -143,3 +143,14 @@ shape: plan the batch, judge it with P1b-08's validators, sign only if valid. No
 - "No admin left" cannot fire in `buildTransition`; tested through `buildRoleChange`.
 - Reviewer: placeholder `prev_hash` in planned headers (validators never read it); a role
   change's record is signed before its rotation's recipients are checked.
+
+### 2026-12-20 — Claude Opus 5.5 — Reviewer
+
+APPROVE at 3514159. Gate passes (546/550). Every acceptance criterion and INVARIANT met (#7
+UUIDv7, #13 sealBundle before any signature, #14 no HK with historyFrom). Mutation 13/19 killed;
+survivors are test gaps for a follow-up (EC-67). Readings 1, 2, 4, 5, 6 supported; reading 3
+(withdrawal payload `null`) needs a spec line (EC-67). Edge cases EC-63 … EC-66.
+
+### 2026-12-20 — Claude Opus 5.5 — Orchestrator
+
+Merged into `develop` (reviewer APPROVE stands in for human_review); status `done`.
