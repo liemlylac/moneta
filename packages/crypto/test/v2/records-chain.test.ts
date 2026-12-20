@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { randomBytes } from '@noble/hashes/utils.js';
-import { lp, text } from '../../src/v2/encoding.js';
+import { lp, text, uint } from '../../src/v2/encoding.js';
 import {
   chainLinkOf,
   checkChainLink,
@@ -25,7 +25,7 @@ const header: RecordHeader = {
 };
 
 function link(h: RecordHeader): ChainLink {
-  return { ...h, nonce: randomBytes(24), ciphertextHash: sha256(randomBytes(40)) };
+  return { ...h, format: 1, nonce: randomBytes(24), ciphertextHash: sha256(randomBytes(40)) };
 }
 
 function next(prev: ChainLink, change: Partial<RecordHeader> = {}): RecordHeader {
@@ -50,7 +50,7 @@ const code = (fn: () => unknown): string => {
 describe('recordHash', () => {
   it('is SHA-256 of the signed input', () => {
     const l = link(header);
-    const signed = lp(text('moneta:record:v2'), recordAad(l), l.nonce, l.ciphertextHash);
+    const signed = lp(text('moneta:record:v2'), uint(1), recordAad(l), l.nonce, l.ciphertextHash);
     expect(recordHash(l, l.nonce, l.ciphertextHash)).toEqual(sha256(signed));
   });
 
@@ -68,12 +68,20 @@ describe('recordHash', () => {
     expect(code(() => recordAad({ ...header, devSeq: 2, prevHash: new Uint8Array(31) }))).toBe(
       'malformed',
     );
-    expect(code(() => recordHash(header, randomBytes(24), new Uint8Array(31)))).toBe('malformed');
+    expect(
+      code(() => recordHash({ ...header, format: 1 }, randomBytes(24), new Uint8Array(31))),
+    ).toBe('malformed');
   });
 
   it('chainLinkOf hashes the ciphertext', () => {
     const ciphertext = randomBytes(64);
-    const env = { ...header, nonce: randomBytes(24), ciphertext, signature: new Uint8Array(64) };
+    const env = {
+      ...header,
+      format: 1,
+      nonce: randomBytes(24),
+      ciphertext,
+      signature: randomBytes(64),
+    };
     expect(chainLinkOf(env).ciphertextHash).toEqual(sha256(ciphertext));
   });
 });

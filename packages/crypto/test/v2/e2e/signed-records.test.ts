@@ -72,13 +72,15 @@ function readAs(
   trust: UmkTrust = 'pinned',
   served = author,
 ) {
-  return verifyRecord(record, {
+  const reading = verifyRecord(record, {
     cert: served.cert,
     certSig: served.certSig,
     author: { userId: author.userId, serverName: SERVER, umkPub: author.keys.umk.publicKey, trust },
     canWrite: (user, epoch) => epoch === 1 && writers.has(user.userId),
     keys: [ek],
   });
+  if (reading.status !== 'verified') throw new Error(`not opened: ${reading.status}`);
+  return reading;
 }
 
 const rejects = (fn: () => unknown) => {
@@ -139,7 +141,7 @@ describe('signed records end to end', () => {
     const resigned = await encryptRecord(h, inner({}), ek, bob.store);
     const replay = { ...resigned, nonce: r2v1.nonce, ciphertext: r2v1.ciphertext };
     replay.signature = await bob.store.sign(
-      recordSigningInput(recordAad(h), replay.nonce, replay.ciphertext),
+      recordSigningInput(1, recordAad(h), replay.nonce, replay.ciphertext),
     );
     expect(rejects(() => readAs(replay, bob))).toBe('bad_ciphertext');
   });

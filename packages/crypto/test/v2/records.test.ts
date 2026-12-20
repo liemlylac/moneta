@@ -116,9 +116,10 @@ describe('encryptRecord', () => {
     expect((record.ciphertext.length - 16) % 256).toBe(0);
     const plain = open(ek, record.nonce, record.ciphertext, recordAad(header));
     expect(JSON.parse(new TextDecoder().decode(unpad(plain)))).toEqual(inner);
-    expect(recordSigningInput(recordAad(header), record.nonce, record.ciphertext)).toHaveLength(
-      4 + 16 + 4 + recordAad(header).length + 4 + 24 + 4 + 32,
-    );
+    expect(record.format).toBe(1);
+    expect(
+      recordSigningInput(record.format, recordAad(header), record.nonce, record.ciphertext),
+    ).toHaveLength(4 + 16 + 4 + 8 + 4 + recordAad(header).length + 4 + 24 + 4 + 32);
   });
 
   it('uses a fresh nonce every time', async () => {
@@ -152,7 +153,7 @@ describe('encryptRecord', () => {
   it('accepts a null keyringHead and drops unknown inner keys', async () => {
     const extra = { ...inner, keyringHead: null, leak: 'x' } as RecordInner;
     const out = verifyRecord(await encryptRecord(header, extra, ek, store), ctx());
-    expect(out.inner).toEqual({ ...inner, keyringHead: null });
+    expect(out).toMatchObject({ inner: { ...inner, keyringHead: null } });
   });
 
   it('rejects a malformed header and a store returning a bad signature', async () => {
@@ -174,6 +175,7 @@ describe('encryptRecord', () => {
 describe('verifyRecord', () => {
   it('returns the inner and which key opened it', () => {
     expect(verifyRecord(record, ctx({ keys: [randomBytes(32), ek] }))).toEqual({
+      status: 'verified',
       inner,
       keyIndex: 1,
     });
@@ -223,8 +225,8 @@ describe('verifyRecord', () => {
     const aad = recordAad(header);
     for (const plain of [text('{}'), pad(text('not json')), pad(text('{"payload":1}'))]) {
       const { nonce, ciphertext } = seal(ek, plain, aad);
-      const signature = await store.sign(recordSigningInput(aad, nonce, ciphertext));
-      const garbage = { ...header, nonce, ciphertext, signature };
+      const signature = await store.sign(recordSigningInput(1, aad, nonce, ciphertext));
+      const garbage = { ...header, format: 1, nonce, ciphertext, signature };
       expect(code(() => verifyRecord(garbage, ctx()))).toBe('bad_payload');
     }
   });
