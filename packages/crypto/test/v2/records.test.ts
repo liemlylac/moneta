@@ -47,12 +47,14 @@ const header: RecordHeader = {
   devSeq: 7,
   prevHash: new Uint8Array(32).fill(7),
 };
+const HASH = 'A'.repeat(42) + 'E';
 const inner: RecordInner = {
   payload: { kind: 'tx', amount: 125_000, note: 'phở' },
   deleted: false,
   seen: { [cert.deviceId]: 6 },
-  keyringHead: { recordId: '01890a5d-ac96-774b-bcce-b302099a0003', version: 2 },
+  keyringHead: { recordId: '01890a5d-ac96-774b-bcce-b302099a0003', version: 2, hash: HASH },
 };
+const head = inner.keyringHead!;
 
 const ctx = (over: Partial<VerifyRecordContext> = {}): VerifyRecordContext => ({
   cert,
@@ -133,8 +135,13 @@ describe('encryptRecord', () => {
       { ...inner, deleted: 'no' },
       { ...inner, seen: { 'not-a-uuid': 1 } },
       { ...inner, seen: { [cert.deviceId]: 0 } },
-      { ...inner, keyringHead: { recordId: header.recordId, version: 0 } },
-      { ...inner, keyringHead: { recordId: header.recordId, version: 1, extra: 1 } },
+      { ...inner, keyringHead: { ...head, version: 0 } },
+      { ...inner, keyringHead: { ...head, extra: 1 } },
+      { ...inner, keyringHead: { recordId: head.recordId, version: 2 } },
+      { ...inner, keyringHead: { ...head, hash: `${head.hash}=` } },
+      { ...inner, keyringHead: { ...head, hash: 'A'.repeat(42) } },
+      { ...inner, keyringHead: { ...head, hash: 'A'.repeat(44) } },
+      { ...inner, keyringHead: { ...head, hash: 'A'.repeat(42) + 'F' } },
     ];
     for (const value of bad)
       await expect(encryptRecord(header, value as RecordInner, ek, store)).rejects.toMatchObject({
