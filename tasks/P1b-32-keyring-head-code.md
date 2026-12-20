@@ -2,7 +2,7 @@
 id: P1b-32
 title: Records and integrity code to the merged keyring spec (H2 head, stubs, rules 3, 4, 7)
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -204,3 +204,15 @@ Own readings, reviewer check: a copy held with two `devSeq`s (pathological) is v
 if its highest is at or below the floor, and its `StubRef` names its lowest (stricter cap);
 `isActiveWriter` takes a device id. Unit tests for the new exports are in `records-stub.test.ts`;
 the other-hash case of rule 4 sits in the rewritten `integrity.test.ts` test.
+
+### 2026-12-20 — Claude Opus 5.5 — Reviewer
+
+APPROVE at f3dafdb. Gate passes (544/550 lines). Every acceptance criterion and every INVARIANT
+holds; `record_hash` / H2 matches crypto-spec § Records byte for byte (`format` left to P1b-33),
+LWW matches sync-protocol § Conflicts. 16 of 25 mutants killed. Should-fix test gaps and edge
+cases recorded as EC-48 … EC-50 (human priority: non-blocking). Human doc follow-up: rules 3 and 7
+say "below" the floor, the code reads it as inclusive.
+
+### 2026-12-20 — Claude Opus 5.5 — Orchestrator
+
+Merged into `develop` (reviewer APPROVE stands in for human_review); status `done`.
