@@ -2,7 +2,7 @@
 id: P1b-18
 title: File keys wrapped per epoch
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -81,3 +81,13 @@ Spec readings I made (reviewer please check):
   (`malformed`) or above `RECORD_FORMAT` (`unsupported_format`). `format` is not in the AAD.
 - `encFile` has no AAD and no padding, as § Files writes none.
 - A wrapped key must be exactly 48 bytes, else `malformed`.
+
+### 2026-12-20 — Claude Opus 5.5 — Reviewer
+
+APPROVE at 648b8d9. Gate PASS. AAD bytes match crypto-spec § Files / § Encodings; all crypto via
+aead.ts; INVARIANTS #2/#3/#4/#8 hold. 15 mutations all caught. Readings 1–3 supported. Spec gap
+(nonce storage) and edge cases recorded as EC-60 … EC-62.
+
+### 2026-12-20 — Claude Opus 5.5 — Orchestrator
+
+Merged into `develop` (reviewer APPROVE stands in for human_review); status `done`.
