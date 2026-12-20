@@ -2,7 +2,7 @@
 id: P1b-18
 title: File keys wrapped per epoch
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
 max_diff_lines: 300
 roadmap:
   - File keys wrapped per epoch
-claimed_by:
-branch:
+claimed_by: claude-opus-5-5
+branch: task/P1b-18-file-keys
 attempts: 0
 ---
 
