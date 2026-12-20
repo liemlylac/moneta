@@ -2,7 +2,7 @@
 id: P1b-08b
 title: Space keyring writer: genesis, add/remove/rotation, role change, leave, withdrawal
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 550
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-08b-keyring-writer
 attempts: 0
 ---
 
