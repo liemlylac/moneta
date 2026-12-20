@@ -2,7 +2,7 @@
 id: P1b-18
 title: File keys wrapped per epoch
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -21,7 +21,7 @@ roadmap:
   - File keys wrapped per epoch
 claimed_by: claude-opus-5-5
 branch: task/P1b-18-file-keys
-attempts: 0
+attempts: 2
 ---
 
 ## Goal
@@ -43,8 +43,8 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Unwrapping under another record id or epoch fails
-- [ ] `scripts/ai/gate.sh tasks/P1b-18-file-keys.md` passes
+- [x] Unwrapping under another record id or epoch fails
+- [x] `scripts/ai/gate.sh tasks/P1b-18-file-keys.md` passes
 
 ## Out of scope
 
@@ -61,3 +61,23 @@ _None._
 ### 2026-12-13 — Claude — Planner
 
 Created from ROADMAP v2 (Phase 1b).
+
+### 2026-12-20 — claude-opus-5-5 — Executor
+
+Added `v2/files.ts`: `generateFileKey`, `encryptFile` / `decryptFile` (XChaCha20-Poly1305 under
+`fileKey`, empty AAD), `fileKeyAad` and `wrapFileKey` / `unwrapFileKey` under the record key `K`,
+all via `aead.ts`. Failures throw `FileError` (`malformed`, `unsupported_format`,
+`bad_ciphertext`). Tests cover every export and failure path, including another record id,
+space id or epoch, and check the spec formula directly.
+
+OSS comparison: Matrix attachments (AES-CTR + SHA-256, key in the event; Apache-2.0) and Signal
+attachments (AES-CBC + HMAC, key in the message; AGPL) also encrypt once under a per-file key
+carried in the message. Our AEAD drops the separate MAC; the AAD binding is stricter. No code reused.
+
+Spec readings I made (reviewer please check):
+
+- Version marker (P1b-31): § Record format says the referencing record's `format` selects this
+  encryption, so the blobs get no new marker; each function takes `format` and refuses `0`
+  (`malformed`) or above `RECORD_FORMAT` (`unsupported_format`). `format` is not in the AAD.
+- `encFile` has no AAD and no padding, as § Files writes none.
+- A wrapped key must be exactly 48 bytes, else `malformed`.
