@@ -2,7 +2,7 @@
 id: P1b-08
 title: Space keyring core: payloads, bundles, state at e+1, transition validity
 phase: 1b
-status: todo
+status: in-progress
 size: L
 risk: high
 tier: A
@@ -18,8 +18,8 @@ verify:
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 950
 roadmap: []
-claimed_by:
-branch: task/P1b-08-keyring-v2
+claimed_by: Claude Opus 5.5
+branch: task/P1b-08-keyring-v2-wip
 attempts: 0
 ---
 
