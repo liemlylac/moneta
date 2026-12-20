@@ -1,4 +1,6 @@
+import { text } from './encoding.js';
 import {
+  keyringHeadOf,
   MAX_VERSION,
   RecordError,
   recordHash,
@@ -24,7 +26,8 @@ export interface DevSeqGap {
   to: number;
 }
 
-export type VersionRef = KeyringHead;
+export type VersionRef = Pick<KeyringHead, 'recordId' | 'version'>;
+export type StubRef = VersionRef & { authorDeviceId: string; devSeq: number };
 
 export interface SpaceIntegrity {
   complete: boolean;
@@ -32,6 +35,8 @@ export interface SpaceIntegrity {
   inflated: VersionRef[];
   equivocating: string[];
   missingKeyringHeads: KeyringHead[];
+  stubsOnTop: StubRef[];
+  badgedStubs: StubRef[];
   newestEpoch: number;
 }
 
@@ -68,16 +73,19 @@ function byDevice(entries: readonly HeldEntry[]): Map<string, Map<number, ChainL
   return devices;
 }
 
-// Rule 7: the highest floor among valid checkpoints; a malformed one is skipped (INVARIANT #27).
+// Rule 7: the highest floor among valid checkpoints; a malformed one is skipped (INVARIANT #27),
+// and so is one device's floor that passes an active author's stub on top.
 export function purgeFloors(
   checkpoints: readonly CheckpointFloors[],
   isActiveMemberDevice: (deviceId: string) => boolean,
+  onTop: readonly StubRef[] = [],
 ): Record<string, number> {
   const result: Record<string, number> = {};
   for (const { authorDeviceId, floors } of checkpoints) {
     if (!isActiveMemberDevice(authorDeviceId) || !Object.values(floors).every(isCount)) continue;
     for (const [deviceId, floor] of Object.entries(floors))
-      result[deviceId] = Math.max(result[deviceId] ?? 0, floor);
+      if (!onTop.some((s) => s.authorDeviceId === deviceId && floor >= s.devSeq))
+        result[deviceId] = Math.max(result[deviceId] ?? 0, floor);
   }
   return result;
 }
@@ -109,39 +117,93 @@ function gaps(deviceId: string, present: Set<number>, highest: number, floor: nu
   return result;
 }
 
-// Rule 3: every held version above the first missing one lacks a valid version n − 1.
-export function inflatedVersions(entries: readonly HeldEntry[]): VersionRef[] {
-  const versions = new Map<string, Set<number>>();
-  for (const { link } of entries) {
-    if (!Number.isSafeInteger(link.version) || link.version < 1 || link.version > MAX_VERSION)
+// One copy per (recordId, version, authorDeviceId); it is a row if any entry of it is not a stub.
+type Copy = { authorDeviceId: string; devSeqs: number[]; row: boolean; valid: boolean };
+
+// Rule 3: a copy of version n > 1 is valid if version n − 1 has a valid copy, or if its own
+// dev_seq (every entry of it) is at or below its device's floor.
+function versionChains(entries: readonly HeldEntry[], floors: DevSeqMap) {
+  assertCounts(floors);
+  const records = new Map<string, Map<number, Map<string, Copy>>>();
+  for (const { link, stub } of entries) {
+    const { recordId, version, authorDeviceId, devSeq } = link;
+    if (!Number.isSafeInteger(version) || version < 1 || version > MAX_VERSION)
       throw new RecordError('malformed');
-    versions.set(link.recordId, (versions.get(link.recordId) ?? new Set()).add(link.version));
+    const versions = records.get(recordId) ?? new Map<number, Map<string, Copy>>();
+    const copies = versions.get(version) ?? new Map<string, Copy>();
+    const fresh: Copy = { authorDeviceId, devSeqs: [], row: false, valid: false };
+    const copy = copies.get(authorDeviceId) ?? fresh;
+    copy.devSeqs.push(devSeq);
+    copy.row ||= !stub;
+    records.set(recordId, versions.set(version, copies.set(authorDeviceId, copy)));
   }
-  const result: VersionRef[] = [];
-  for (const [recordId, held] of versions) {
-    let firstMissing = 1;
-    while (held.has(firstMissing)) firstMissing += 1;
-    for (const version of held) if (version > firstMissing) result.push({ recordId, version });
-  }
-  return result;
+  return [...records].map(([recordId, byVersion]) => {
+    const versions = [...byVersion].sort(([a], [b]) => a - b);
+    const valid = new Set<number>();
+    for (const [version, copies] of versions)
+      for (const copy of copies.values()) {
+        const floor = floors[copy.authorDeviceId] ?? 0;
+        copy.valid = version === 1 || valid.has(version - 1) || Math.max(...copy.devSeqs) <= floor;
+        if (copy.valid) valid.add(version);
+      }
+    return { recordId, versions };
+  });
 }
 
-// Rule 4: a keyringHead is held when an opened record of it at that version or newer is.
+export function inflatedVersions(
+  entries: readonly HeldEntry[],
+  floors: DevSeqMap = {},
+): VersionRef[] {
+  return versionChains(entries, floors).flatMap(({ recordId, versions }) =>
+    versions
+      .filter(([, copies]) => ![...copies.values()].some((c) => c.valid))
+      .map(([version]) => ({ recordId, version })),
+  );
+}
+
+// sync-protocol § Conflicts: on a version tie the bytewise-lower author_device_id wins.
+function lww(a: Copy, b: Copy): number {
+  const [x, y] = [text(a.authorDeviceId), text(b.authorDeviceId)];
+  const i = x.findIndex((v, j) => v !== y[j]);
+  return i === -1 ? x.length - y.length : (x[i] ?? 0) - (y[i] ?? 0);
+}
+
+// Rule 3: a stub is on top when it is the LWW winner among the valid copies at the highest
+// version its record has a valid copy of.
+export function stubsOnTop(entries: readonly HeldEntry[], floors: DevSeqMap = {}): StubRef[] {
+  return versionChains(entries, floors).flatMap(({ recordId, versions }) => {
+    const top = versions
+      .map(([version, copies]) => ({ version, valid: [...copies.values()].filter((c) => c.valid) }))
+      .filter((v) => v.valid.length > 0)
+      .at(-1);
+    const winner = top?.valid.sort(lww)[0];
+    if (!top || !winner || winner.row) return [];
+    const { authorDeviceId, devSeqs } = winner;
+    return [{ recordId, version: top.version, authorDeviceId, devSeq: Math.min(...devSeqs) }];
+  });
+}
+
+// Rule 4: a keyringHead is held only by the opened record with that record_hash.
 export function missingKeyringHeads(entries: readonly HeldEntry[]): KeyringHead[] {
-  const fullVersion = new Map<string, number>();
-  for (const { link, inner } of entries)
-    if (inner !== undefined)
-      fullVersion.set(link.recordId, Math.max(fullVersion.get(link.recordId) ?? 0, link.version));
+  const headKey = (h: KeyringHead) => `${h.recordId}:${String(h.version)}:${h.hash}`;
+  const held = new Set(
+    entries
+      .filter((e) => !e.stub && e.inner !== undefined)
+      .map((e) => headKey(keyringHeadOf(e.link))),
+  );
   const missing = new Map<string, KeyringHead>();
   for (const { inner } of entries) {
     const head = inner?.keyringHead;
-    if (head && (fullVersion.get(head.recordId) ?? 0) < head.version)
-      missing.set(`${head.recordId}:${String(head.version)}`, head);
+    if (head && !held.has(headKey(head))) missing.set(headKey(head), head);
   }
   return [...missing.values()];
 }
 
-export function assessSpace(entries: readonly HeldEntry[], floors: DevSeqMap = {}): SpaceIntegrity {
+export function assessSpace(
+  entries: readonly HeldEntry[],
+  floors: DevSeqMap = {},
+  isActiveWriter: (deviceId: string) => boolean = () => true,
+): SpaceIntegrity {
   assertCounts(floors);
   if (new Set(entries.map((e) => e.link.spaceId)).size > 1) throw new RecordError('malformed');
   const devices = byDevice(entries);
@@ -159,13 +221,18 @@ export function assessSpace(entries: readonly HeldEntry[], floors: DevSeqMap = {
   );
   const equivocating = [...devices].filter(([, seqs]) => findEquivocation(seqs)).map(([id]) => id);
   const heads = missingKeyringHeads(entries);
-  const inflated = inflatedVersions(entries);
+  const inflated = inflatedVersions(entries, floors);
+  const onTop = stubsOnTop(entries, floors);
+  const active = onTop.filter((s) => isActiveWriter(s.authorDeviceId));
   return {
-    complete: missing.length === 0 && heads.length === 0 && inflated.length === 0,
+    complete:
+      missing.length === 0 && heads.length === 0 && inflated.length === 0 && active.length === 0,
     missing,
     inflated,
     equivocating,
     missingKeyringHeads: heads,
+    stubsOnTop: active,
+    badgedStubs: onTop.filter((s) => !isActiveWriter(s.authorDeviceId)),
     newestEpoch: maxOf(entries.map((e) => e.link.epoch)),
   };
 }
@@ -187,10 +254,12 @@ export function seenFor(
   return seen;
 }
 
-// Rule 7: a checkpoint's floor is the highest dev_seq up to which the device is held gap-free.
+// Rule 7: a checkpoint's floor is the highest dev_seq up to which the device is held gap-free,
+// and stays below every stub on top whose author can still write.
 export function completeFloors(
   entries: readonly HeldEntry[],
   floors: DevSeqMap = {},
+  isActiveWriter: (deviceId: string) => boolean = () => true,
 ): Record<string, number> {
   assertCounts(floors);
   const result: Record<string, number> = { ...floors };
@@ -199,7 +268,10 @@ export function completeFloors(
     while (seqs.has(floor + 1)) floor += 1;
     if (floor > 0) result[deviceId] = floor;
   }
-  return result;
+  for (const { authorDeviceId, devSeq } of stubsOnTop(entries, floors))
+    if (isActiveWriter(authorDeviceId))
+      result[authorDeviceId] = Math.min(result[authorDeviceId] ?? 0, devSeq - 1);
+  return Object.fromEntries(Object.entries(result).filter(([, floor]) => floor > 0));
 }
 
 // Rule 6: right after applying a keyring change, else at most once a day per opened space.

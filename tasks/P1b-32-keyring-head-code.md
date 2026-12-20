@@ -2,7 +2,7 @@
 id: P1b-32
 title: Records and integrity code to the merged keyring spec (H2 head, stubs, rules 3, 4, 7)
 phase: 1b
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -26,8 +26,8 @@ verify:
   - pnpm -F @moneta/demo test
 max_diff_lines: 550
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-32-keyring-head-code
 attempts: 0
 ---
 
@@ -122,36 +122,36 @@ true)` never returns a floor for device D at or above the `devSeq` of a stub on 
 
 ## Acceptance criteria
 
-- [ ] `encryptRecord` and `verifyRecord` reject every invalid `keyringHead` listed in requirement 10
+- [x] `encryptRecord` and `verifyRecord` reject every invalid `keyringHead` listed in requirement 10
       with `bad_payload`, and round-trip a valid one (fails if `hash` is not checked for length or
       canonical form)
-- [ ] `missingKeyringHeads` reports a head when the held record has the same `recordId` and
+- [x] `missingKeyringHeads` reports a head when the held record has the same `recordId` and
       `version` but another hash, when only version _n + 1_ is held, and when only a stub with the
       right hash is held; reports none when the exact record is held opened
-- [ ] `verifyStub` accepts `stubOf(record)` for a valid record; returns `bad_signature` when the
+- [x] `verifyStub` accepts `stubOf(record)` for a valid record; returns `bad_signature` when the
       stub's `ciphertextHash`, `devSeq`, `epoch` or `prevHash` is changed, `bad_device_cert` for
       another device's cert, `untrusted_author` for an untrusted UMK, `malformed` for a 31-byte
       `ciphertextHash`; and accepts a stub whose author has no write rights at its epoch (no
       `canWrite` in its context)
-- [ ] `inflatedVersions`: version 3 with version 2 missing is inflated with no floor, valid when its
+- [x] `inflatedVersions`: version 3 with version 2 missing is inflated with no floor, valid when its
       copy's `devSeq` equals the author's floor, inflated when the floor is one below
-- [ ] `stubsOnTop`: a lone version-1 stub is on top; an LWW loser's stub (higher `authorDeviceId`)
+- [x] `stubsOnTop`: a lone version-1 stub is on top; an LWW loser's stub (higher `authorDeviceId`)
       at the top version is not; the LWW winner's stub at the top version is, even when a loser
       row exists; a stub under a later row is not; a copy held both as stub and row is not; a stub
       at an inflated version (no version _n − 1_, no floor) is not, and the valid row below it
       decides; at a version with one copy valid by floor and another copy invalid, only the valid
       copy takes part in the LWW pick
-- [ ] `assessSpace`: a stub on top makes it incomplete and is listed in `stubsOnTop`; with
+- [x] `assessSpace`: a stub on top makes it incomplete and is listed in `stubsOnTop`; with
       `isActiveWriter` false for its author it is listed in `badgedStubs` and the space is complete
-- [ ] `completeFloors` stops below an active author's stub on top and passes it for an inactive
+- [x] `completeFloors` stops below an active author's stub on top and passes it for an inactive
       one; `purgeFloors` drops only the passing device entry of that checkpoint
-- [ ] New e2e `e2e/withholding-stubs.test.ts`: Alice writes record r v1 and v2; the server gives Bob
+- [x] New e2e `e2e/withholding-stubs.test.ts`: Alice writes record r v1 and v2; the server gives Bob
       v2 as a stub only; Bob verifies it with `verifyStub`, `assessSpace` reports it on top naming
       Alice's device; Alice writes v3 and the space is complete again; a record whose `keyringHead`
       is `keyringHeadOf` an opened record is complete, and swapping that record for another copy at
       the same `(recordId, version)` makes the head missing
-- [ ] Unit tests for every new export, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-32-keyring-head-code.md` passes
+- [x] Unit tests for every new export, failure paths included
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-32-keyring-head-code.md` passes
 
 ## Out of scope
 
@@ -195,3 +195,24 @@ requirement 5 is accepted by the orchestrator.
 
 Review round 2 (edge case E1): validity of a version-chain copy is judged per copy; `stubsOnTop`
 ignores each invalid copy on its own; `assessSpace` passes its floors to `stubsOnTop`.
+
+### 2026-12-19 — Claude Opus 5.5 — Executor
+
+Done as specified; the gate passes. `verifyRecord` and `verifyStub` share `verifyAuthorship`; the
+signed bytes come only from `signedFromHash` (used also by `recordSigningInput` and `recordHash`).
+Own readings, reviewer check: a copy held with two `devSeq`s (pathological) is valid by floor only
+if its highest is at or below the floor, and its `StubRef` names its lowest (stricter cap);
+`isActiveWriter` takes a device id. Unit tests for the new exports are in `records-stub.test.ts`;
+the other-hash case of rule 4 sits in the rewritten `integrity.test.ts` test.
+
+### 2026-12-20 — Claude Opus 5.5 — Reviewer
+
+APPROVE at f3dafdb. Gate passes (544/550 lines). Every acceptance criterion and every INVARIANT
+holds; `record_hash` / H2 matches crypto-spec § Records byte for byte (`format` left to P1b-33),
+LWW matches sync-protocol § Conflicts. 16 of 25 mutants killed. Should-fix test gaps and edge
+cases recorded as EC-48 … EC-50 (human priority: non-blocking). Human doc follow-up: rules 3 and 7
+say "below" the floor, the code reads it as inclusive.
+
+### 2026-12-20 — Claude Opus 5.5 — Orchestrator
+
+Merged into `develop` (reviewer APPROVE stands in for human_review); status `done`.

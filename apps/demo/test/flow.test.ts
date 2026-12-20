@@ -212,6 +212,32 @@ describe('a member device writing an invalid payload', () => {
   });
 });
 
+describe('a record written by a newer app version', () => {
+  it('is shown as unreadable, not as a rejection', async () => {
+    const header: v2.RecordHeader = {
+      spaceId,
+      recordId: uuidv7(),
+      epoch: 1,
+      schemaVersion: 1,
+      authorDeviceId: bob.cert.deviceId,
+      version: 1,
+      devSeq: 1,
+      prevHash: v2.GENESIS_PREV_HASH,
+    };
+    const nonce = new Uint8Array(24).fill(1);
+    const ciphertext = new Uint8Array(272).fill(2);
+    const signed = v2.recordSigningInput(2, v2.recordAad(header), nonce, ciphertext);
+    const signature = await bob.store.sign(signed);
+    server.push({ ...header, format: 2, nonce, ciphertext, signature });
+    const view = readWallet(alice, server, spaceId);
+    expect(view.unreadable).toEqual([
+      { seq: expect.any(Number), recordId: header.recordId, format: 2 },
+    ]);
+    expect(view.rejections).toEqual([]);
+    expect(view.balance).toBe(BALANCE);
+  });
+});
+
 describe('server attack controls', () => {
   it('refuse impossible targets', () => {
     expect(() => {
