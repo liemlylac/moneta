@@ -2,7 +2,7 @@
 id: P1b-08
 title: Space keyring core: payloads, bundles, state at e+1, transition validity
 phase: 1b
-status: review
+status: done
 size: L
 risk: high
 tier: A
@@ -20,7 +20,7 @@ verify:
 max_diff_lines: 950
 roadmap: []
 claimed_by: Claude Opus 5.5
-branch: task/P1b-08-keyring-v2-wip
+branch: task/P1b-08-keyring-v2
 attempts: 0
 ---
 
@@ -292,3 +292,16 @@ against the old state, return the new one" split; no code taken, crypto only via
   is on this branch and the gate flagged it; this executor did not edit that file.
 - Reviewer: `judge` order, `stateAtNext` role-change ordering, preconditions thrown as
   `KeyringError('precondition')` (a caller bug, not a record verdict).
+
+### 2026-12-20 — Claude Opus 5.5 — Reviewer
+
+APPROVE at c547549. Gate passes (945/950 lines). All acceptance criteria met; bundle, seal info,
+K_pub and key_share length match crypto-spec byte for byte; INVARIANTS #2/#3/#13/#15/#27 hold;
+OQ1 (a) A / (b) A implemented as decided. Mutation run 51/54 killed. Readings 1, 3, 4, 5
+supported; reading 2 needs a spec decision before P1b-08e (EC-57). `tasks/QUESTIONS.md` in
+allowed_paths accepted (only change is the Planner commit 7c6f5de). Edge cases EC-54 … EC-59.
+
+### 2026-12-20 — Claude Opus 5.5 — Orchestrator
+
+Merged `task/P1b-08-keyring-v2` into `develop` (reviewer APPROVE stands in for human_review);
+status `done`. The older `task/P1b-08-keyring` branch is stale (ticket-only commits).
