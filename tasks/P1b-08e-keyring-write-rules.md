@@ -159,6 +159,7 @@ Review round 2: `size: L`.
 (W23 above the applied epoch included, which blocks as W5b) and a rule-4 W5 whose only causes are
 the removed user's devices; W16, W19, W20 and W21 still block that removal. Judge and Analyst A
 chose A; Analyst B found full B unsafe and proposed a narrowed B for W20 only (dissent recorded).
+
 - Why not B: a W16 is caused partly by the server's `seq` order (crypto-spec.md:616-626), so
   "only that user's devices" is not decidable from verified data, and an exempt removal written on
   a forked branch deepens the fork for fresh devices (INVARIANT #27; choice order rule 2). W16 has
