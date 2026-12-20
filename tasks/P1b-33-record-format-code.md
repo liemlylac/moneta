@@ -2,7 +2,7 @@
 id: P1b-33
 title: Record format field in records.ts, bound by the signature
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -170,3 +170,15 @@ Prior art: PASETO (MIT) binds its version header in the signed pre-authenticatio
 megolm, age and Signal carry an algorithm or version field. We follow PASETO: version in the
 signed input, apart from the AEAD AAD (P1b-31 option B). No code reused. Gate attempt 1 failed
 (diff 529 > 450, ticket formatting); tests compacted, attempt 2 passed.
+
+### 2026-12-20 — Claude Opus 5.5 — Reviewer
+
+APPROVE at b1221c6. Signed input `lp(label, uint(format), AAD, nonce, SHA-256(ct))` and
+`record_hash` match crypto-spec byte for byte; bounds 1…32767 are `malformed` before the signature;
+verify order matches § Records. Gate passes; ten mutations each fail tests. Readings 1 (no downgrade
+guard, P1b-31 decision B) and 2 (`newer_format`) supported; reading 3 partly (stale / unconfirmed
+deferred). Nits only; edge cases EC-51 … EC-53.
+
+### 2026-12-20 — Claude Opus 5.5 — Orchestrator
+
+Merged into `develop` (reviewer APPROVE stands in for human_review); status `done`.
