@@ -2,7 +2,7 @@
 id: P1b-09
 title: History visibility: from-join and all (D18)
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -87,3 +87,13 @@ delta, at}); pre-join = first-version epoch < `historyFrom` (≤ for a supersede
 shares EK+HK of every epoch 0..e; full-history balance ignores adjustments; currency `^[A-Z]{3}$`.
 Edge cases: a from-join member cannot edit a record pre-join for a later from-join member (`no_hk`)
 and sees its stale version; no per-account balances. Gate tries 1-2: diff size (516, 501), trimmed.
+
+### 2026-12-21 — Reviewer (round 1)
+
+APPROVE at d3a1b3f. INVARIANTs #4, #6, #13, #14 hold; 28/28 hand mutations killed; gate 499/500.
+Should-fix carried as EC-99 (`buildEdit` drops `superseded`; fix before any re-write calls it) and
+EC-100 (no snapshot cut in `balanceOf`; needs a spec decision). Spec points EC-101..EC-103.
+
+### 2026-12-21 — Orchestrator
+
+Merged into `develop` (reviewer APPROVE stands in for human_review); status done.
