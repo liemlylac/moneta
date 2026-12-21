@@ -2,7 +2,7 @@
 id: P1b-20
 title: vectors-v2.json and its test
 phase: 1b
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -29,7 +29,7 @@ verify:
   - test -f packages/crypto/test/v2/vectors-v2.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/vectors-v2.test.ts
   - pnpm -F @moneta/crypto typecheck
-max_diff_lines: 500
+max_diff_lines: 680
 roadmap:
   - `vectors-v2.json`
 claimed_by: Claude Opus 5.5
@@ -149,3 +149,9 @@ Branch `task/P1b-20-vectors-v2` from `develop` (b9f7162). **Blocked only on the 
   should list it once the file is final (a protected-file change, so not this ticket).
   UUIDv7 keeps module state, so `buildVectorsV2()` is reproducible once per process (true in
   vitest's per-file isolation and in the CLI).
+
+### 2026-12-21 — Orchestrator
+
+Open question 1 → A: `max_diff_lines` raised 500 → 680 (the keyring fixture of requirements 3–4 was
+added on 2026-12-19 without raising the limit; splitting would edit the frozen file twice). This is a
+diff budget, not a spec decision. Status review.
