@@ -76,7 +76,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 - [x] Device revocation records; `compromised` path rotates UMK/UEK (if the proposal is accepted)
 - [x] Withholding detection: `dev_seq` / `version` accounting, stubs, `seen`, checkpoints (if
       accepted)
-- [ ] Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
+- [x] Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
 - [ ] History visibility (D18): `EK`/`HK` per epoch, opening snapshot, balance adjustments,
       upgrade from-join → all; test that a from-join member cannot decrypt any pre-join version
 - [x] Backup blob under recovery key; device-link channel (ephemeral X25519 + QR secret)

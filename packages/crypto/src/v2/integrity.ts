@@ -237,11 +237,6 @@ export function assessSpace(
   };
 }
 
-// Rule 5: never write under an older epoch, nor while a held record references a missing keyring.
-export function writeAllowed(integrity: SpaceIntegrity, epoch: number): boolean {
-  return integrity.missingKeyringHeads.length === 0 && epoch >= integrity.newestEpoch;
-}
-
 // Rule 4: seen covers every device that has written in the space and is not revoked.
 export function seenFor(
   entries: readonly HeldEntry[],

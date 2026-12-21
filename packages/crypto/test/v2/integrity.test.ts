@@ -10,7 +10,6 @@ import {
   missingKeyringHeads,
   purgeFloors,
   seenFor,
-  writeAllowed,
   type HeldEntry,
 } from '../../src/v2/integrity.js';
 import {
@@ -173,15 +172,14 @@ describe('inflatedVersions', () => {
   });
 });
 
-describe('missingKeyringHeads and writeAllowed', () => {
+describe('missingKeyringHeads', () => {
   const [keyringV2] = chain(DEV_B, 1, () => ({ recordId: rid(50), version: 2 }));
   const head = keyringHeadOf(keyringV2!.link);
 
-  it('blocks writing when a held record references an unknown keyringHead', () => {
+  it('marks the space incomplete when a held record references an unknown keyringHead', () => {
     const entries = chain(DEV_A, 2, () => ({ keyringHead: head }));
     const result = assessSpace(entries);
     expect(result).toMatchObject({ complete: false, missingKeyringHeads: [head] });
-    expect(writeAllowed(result, 0)).toBe(false);
   });
 
   it('treats a stub or an unopened copy of the keyring record as not held', () => {
@@ -199,12 +197,10 @@ describe('missingKeyringHeads and writeAllowed', () => {
     }
   });
 
-  it('refuses to write under an epoch older than the newest seen', () => {
+  it('reports the newest epoch seen', () => {
     expect(assessSpace([]).newestEpoch).toBe(0);
     const result = assessSpace(chain(DEV_A, 3, (i) => ({ epoch: i === 2 ? 2 : 1 })));
     expect(result.newestEpoch).toBe(2);
-    expect(writeAllowed(result, 1)).toBe(false);
-    expect(writeAllowed(result, 2)).toBe(true);
   });
 });
 
