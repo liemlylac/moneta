@@ -2,7 +2,7 @@
 id: P1b-10
 title: Device revocation records and compromised-device key rotation
 phase: 1b
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -24,7 +24,7 @@ roadmap:
   - Device revocation records; `compromised` path rotates UMK/UEK (if the proposal is accepted)
 claimed_by: claude-opus-5-5
 branch: task/P1b-10-device-revocation
-attempts: 0
+attempts: 2
 ---
 
 ## Goal
@@ -56,13 +56,13 @@ cases change only if the new context field forces it.
 
 ## Acceptance criteria
 
-- [ ] Records from a revoked device past its cutoff are rejected
-- [ ] A stub from a revoked device above its space cutoff → `verifyStub` fails with
+- [x] Records from a revoked device past its cutoff are rejected
+- [x] A stub from a revoked device above its space cutoff → `verifyStub` fails with
       `revoked_device`; a stub at the cutoff is accepted; `verifyRecord` and `verifyStub` use one
       shared cutoff check
-- [ ] After a `compromised` rotation, the old UEK cannot open any new epoch key
-- [ ] Two conflicting UMK rotations produce a blocking-warning result
-- [ ] `scripts/ai/gate.sh tasks/P1b-10-device-revocation.md` passes
+- [x] After a `compromised` rotation, the old UEK cannot open any new epoch key
+- [x] Two conflicting UMK rotations produce a blocking-warning result
+- [x] `scripts/ai/gate.sh tasks/P1b-10-device-revocation.md` passes
 
 ## Out of scope
 
@@ -93,3 +93,19 @@ instruction).
 Review round 2: stub-cutoff acceptance criterion; the stale "if P1b-01 rejected" line replaced
 (the proposal is in crypto-spec § Device revocation); Context names rule 2, pipeline step 2 and
 P1b-32.
+
+### 2026-12-21 — claude-opus-5-5 — Executor
+
+`src/v2/revocation.ts`: `device_revocation` / `umk_rotation` codecs (labels `…:v2` are the version
+marker), `buildRevocationIndex` (UMK-verified, per user, strictest merge), `withinRevocationCutoff`,
+`rotateCompromised` (steps 1–2), `evaluateUmkRotations` (W1 / W1b). OSS compared: Keybase PUK
+rotation on revoke (BSD-3), Matrix cross-signing reset, TUF double-signed root rotation (Apache-2.0);
+the spec already matches TUF, nothing imported. Spec readings, reviewer please check:
+
+- a space missing from `cutoffs` means cutoff 0 (every record from the device there is invalid);
+- a revocation verifies under any UMK the caller passes for that user (old or rotated);
+- a chain of rotations from the pinned UMK (two compromises while offline) is W1b: the second
+  link is "not signed by the pinned UMK"; rotations ending at the pinned UMK are history, ignored;
+- a directory UMK other than the single rotation's `new_umk_pub` is W1b (`presented_mismatch`).
+
+Follow-up: steps 3–4 (recovery key, epochs) by callers; W2 directory check (cut for diff size).
