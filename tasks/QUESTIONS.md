@@ -26,6 +26,12 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **Round-3 #1 → B.** Covered role changes apply one by one (promotions, then demotions); a
   demotion that would leave no admin is skipped. A was rejected: it freezes the space for good.
 
+### P1b-10 — 2026-12-21 (Log entry "Planner (autonomous decision)" on `task/P1b-10-device-revocation`)
+
+- **OQ1 → A.** `revoked_device` is a `RecordError` code (client-verification step 2), and
+  `apps/demo/src/flow.ts` joined `allowed_paths` for its one `REJECTION_TEXT` entry. B was rejected:
+  a separate error class splits the rejection taxonomy callers map to `invalid`.
+
 ### P1b-08e — 2026-12-20 (Log entry "Planner (autonomous decision)" on `develop`)
 
 - **OQ1 (EC-14) → B narrowed to W20.** A room admin's removal of user B is not blocked by W5b, the

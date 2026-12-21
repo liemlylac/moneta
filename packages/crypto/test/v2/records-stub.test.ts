@@ -8,6 +8,11 @@ import { pad, text } from '../../src/v2/encoding.js';
 import { deviceCertCodec, generateUserKeys, signObject } from '../../src/v2/identity.js';
 import * as integrity from '../../src/v2/integrity.js';
 import * as rec from '../../src/v2/records.js';
+import {
+  buildRevocationIndex,
+  deviceRevocationCodec,
+  RevocationError,
+} from '../../src/v2/revocation.js';
 import { MemoryKeyStore } from '../../src/v2/testing/memory-keystore.js';
 
 const SPACE = '01890a5d-ac96-774b-bcce-b302099a0001';
@@ -101,6 +106,50 @@ describe('stubOf and verifyStub', () => {
       [{ ...stub, version: 0 }, authorCtx, 'malformed'],
     ];
     for (const [s, c, expected] of cases) expect(code(() => rec.verifyStub(s, c))).toBe(expected);
+  });
+});
+
+describe('revocation cutoff in verifyRecord and verifyStub', () => {
+  const revokedAt = (deviceId: string, devSeq: number, owner = user) => {
+    const revocation = {
+      ...owner,
+      deviceId,
+      reason: 'compromised' as const,
+      revokedAt: 1,
+      cutoffs: [{ spaceId: SPACE, devSeq }],
+    };
+    const signature = signObject(deviceRevocationCodec, revocation, umk.secretKey);
+    return buildRevocationIndex(owner, [umk.publicKey], [{ revocation, signature }]).index;
+  };
+  const stub = rec.stubOf(record);
+  const both = (revocation: ReturnType<typeof revokedAt>) => [
+    code(() => rec.verifyStub(stub, { ...authorCtx, revocation })),
+    code(() => rec.verifyRecord(record, { ...ctx, revocation })),
+  ];
+
+  it('accepts a stub and a record at the cutoff, rejects them at cutoff + 1', () => {
+    expect(header.devSeq).toBe(7);
+    expect(both(revokedAt(A, 7))).toEqual(['ok', 'ok']);
+    expect(both(revokedAt(A, 6))).toEqual(['revoked_device', 'revoked_device']);
+  });
+
+  it('ignores the revocation of another device', () => {
+    expect(both(revokedAt(B, 0))).toEqual(['ok', 'ok']);
+  });
+
+  it('checks the device cert before the cutoff', () => {
+    const otherCert = { ...cert, deviceId: B };
+    const certSig = signObject(deviceCertCodec, otherCert, umk.secretKey);
+    const revocation = revokedAt(A, 0);
+    const bad = { ...authorCtx, cert: otherCert, certSig, revocation };
+    expect(code(() => rec.verifyStub(stub, bad))).toBe('bad_device_cert');
+  });
+
+  it('refuses a revocation index built for another user', () => {
+    const revocation = revokedAt(A, 7, { userId: 'u_bob777', serverName: 'example.com' });
+    expect(() => rec.verifyStub(stub, { ...authorCtx, revocation })).toThrow(
+      new RevocationError('wrong_user'),
+    );
   });
 });
 
