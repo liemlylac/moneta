@@ -2,7 +2,7 @@
 id: P1b-20
 title: vectors-v2.json and its test
 phase: 1b
-status: todo
+status: blocked
 size: M
 risk: high
 tier: A
@@ -32,9 +32,9 @@ verify:
 max_diff_lines: 500
 roadmap:
   - `vectors-v2.json`
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Opus 5.5
+branch: task/P1b-20-vectors-v2
+attempts: 3
 ---
 
 ## Goal
@@ -75,7 +75,18 @@ Read before starting:
 
 ## Open questions
 
-_None._
+1. **The diff cannot fit `max_diff_lines: 500`.** The work is complete and every other gate
+   check passes, but the diff is 549 lines of code and data (620 with this ticket's update).
+   The limit dates from 2026-12-13; requirements 3–4 (keyring fixture, `format`, `keyringHead`)
+   were added on 2026-12-19 without raising it. The only way to cut ~90 lines is to drop
+   content of the freeze (the read-back checks, or parts of the keyring fixture).
+   - (A) Raise `max_diff_lines` to 650 for this ticket. Rule text: "max_diff_lines: 650 (requirements
+     3–4 added 2026-12-19)". The branch passes the gate as it is.
+   - (B) Split: P1b-20 keeps requirements 1–3; a new P1b-20b (allowed_paths the same three
+     files) adds requirement 4's keyring fixture to `vectors-v2.json` before the freeze.
+     Recommendation: (A). The JSON is data and half the diff; splitting means two edits to a file
+     that freezes at the end of Phase 1b, and the generator has to build the keyring anyway, since
+     the data records' `keyringHead` points at its epoch 5.
 
 ## Log
 
@@ -88,3 +99,53 @@ Created from ROADMAP v2 (Phase 1b).
 `depends_on` gains the keyring parts P1b-08 … P1b-08e and the records follow-ups P1b-32 (H2
 `keyringHead`) and P1b-33 (`format`), so the freeze covers them; requirements 3–4 added from
 P1b-27 Open question 1 and its 2026-12-18 Log.
+
+### 2026-12-21 — Claude Opus 5.5 — Executor
+
+Branch `task/P1b-20-vectors-v2` from `develop` (b9f7162). **Blocked only on the diff size**
+(Open question 1). Everything else is done:
+
+- `scripts/vectors-v2.ts` builds every vector with the real v2 modules. Fixed inputs: user n's
+  UMK seed / UEK / DSK = `0xn1` / `0xn2` / `0xn3` × 32; the DSK sits in a fixed-key
+  `DeviceKeyStore` (RFC 6979, so ES256 bytes reproduce). Randomness drawn inside the code (AEAD
+  nonces, HPKE ephemerals, EK/HK) is injected through `crypto.getRandomValues`: the i-th n-byte
+  draw is `SHA-256(lp("moneta:vectors-v2:random", uint(n), uint(i)))`. 16- and 48-byte draws
+  (UUIDv7, noble's scalar / inversion blinding) return zeros, so a library that blinds more
+  often cannot shift the nonces. Any other length throws. `Date.now` is fixed. No
+  `Math.random`. Nothing in `src` imports the script, and `writeVectorsV2` refuses to
+  overwrite an existing file (`wx`).
+- The script also reads its own output back with the real readers (`replayKeyring`,
+  `verifyRecord`, `openBundle`, `openBackup`, `restoreEscrow`, `unpickle`, `openKey`,
+  `unwrapFileKey` / `decryptFile`, `verifyObject`, `deriveSas` on B's side with the commitment,
+  `checkSsoNonce`). The results are part of the JSON. The test runs `buildVectorsV2()` and
+  compares it `toEqual` with the frozen file, so every byte is recomputed. It then asserts the
+  version markers (leading `0x02` on backup / escrow / pickle, escrow `v: 2`, the `…:v2` labels
+  of the four signed objects, HPKE `info` and file AAD, and each record's signing input starting
+  with `lp("moneta:record:v2", uint(format))`). Last, it checks the spec outcomes of the fixture.
+- Formats covered: lp (plus uint, list, optional, pad), the 5 HKDF labels, device cert and UEK
+  binding (per user), handle claim, cross-sign, UMK fingerprint, HPKE space-key seal, backup
+  blob, escrow (Argon2id output, key, blob), pickle, SAS (commitment, 6 bytes, emoji indices,
+  digits), DPoP thumbprint plus SSO nonce, file key wrap, and records. Records: 15 keyring
+  records at format 1, each with `keyringHead` (null only at genesis), plus data versions 1 / 2 / 3
+  at formats 1 / **2** / 1. Readers get `verified` / `newer_format` / `verified`, and version 2's
+  `prev_hash` is version 1's `record_hash` (stub fields given).
+- Keyring fixture: genesis (Alice) → add Bob (`all`) and Carol (`from-join`; her epoch-1 bundle
+  carries no HK) → remove Carol → promote Bob plus rotation → Alice and Bob demote each other
+  at epoch 3, and Alice's rotation covers both (Bob's is skipped) → Alice, now the last admin,
+  demotes herself, and the rotation skips it. The replay as Alice gives chain 0–5, Alice admin,
+  Bob member, two skipped role changes, no warnings. Bob's and Alice's self-demotion are
+  written past the writer's refusal (as an older or racing client would), with
+  `encryptRecord` and the `standalone` layout.
+- **EC-60 not decided here.** The file vector freezes only what the spec fixes: AAD bytes, the
+  `encFile` and `wrappedFileKey` ciphertexts, and their nonces as separate inputs. It freezes no
+  stored layout of the two nonces in an attachment payload.
+- Mutation check (local, reverted): little-endian `u32be`, `moneta:record:v3`, pickle byte
+  `0x03`, file AAD field order, `space-key:v1`, reversed emoji indices, and a reader-only change
+  to `openBackup`'s AAD each fail the test.
+- Packing: records sit in the JSON as one space-separated line each, in the field order named
+  by `records.layout`. This is a container for the fixture, not a spec encoding.
+- Edge cases for the backlog: `.prettierignore` protects `vectors.json` but not
+  `vectors-v2.json`. Prettier only re-indents it, so the data stays the same, but the freeze
+  should list it once the file is final (a protected-file change, so not this ticket).
+  UUIDv7 keeps module state, so `buildVectorsV2()` is reproducible once per process (true in
+  vitest's per-file isolation and in the CLI).
