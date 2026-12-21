@@ -26,7 +26,7 @@ roadmap:
   - Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
 claimed_by: Claude Opus 5.5
 branch: task/P1b-08e-keyring-write-rules
-attempts: 1
+attempts: 2
 ---
 
 ## Goal
@@ -66,9 +66,8 @@ Read before starting:
 2. **Exits and badges** exactly as rule 5 states: a W5b block or rule-4 W5 caused by a device whose
    user is not a member in the applied state clears to a badge (returned separately, not a block);
    revocation alone clears neither, except the rule-3 W5 of a stub on top; a room admin's
-   transition removing that user is not blocked by a W5b block or rule-4 W5 whose only causes are
-   that user's devices (`input.removingUsers` lifts only those; W16, W19, W20, W21 and W23 blocks
-   still apply to it — Open question 1, decided A); the carve-out (a pending candidate's `epoch` record, or a stub above the
+   transition removing that user is not blocked by blocks caused only by that user's devices
+   (`input.removingUsers`); the carve-out (a pending candidate's `epoch` record, or a stub above the
    applied epoch by a device of an admin in the applied state) keeps its block in every case.
 3. **W20 block** (§ Concurrent transitions): P1b-08c already classifies a non-`epoch` record naming
    a skipped or superseded `epoch` record E as superseded and flags its author device; here it
@@ -131,11 +130,10 @@ Read before starting:
      Lets an admin remove a member who froze writes through W20; a removal is then written while
      a branch that drops someone is visible.
 
-   **Two autonomous decisions conflict.** The first run (2026-12-20 14:41, on this branch) decided
-   **A**; a later run (2026-12-20 15:44, on `develop`) decided **B narrowed to W20** (`removingUsers`
-   also lifts a W20 block whose `epoch` record E comes from a device of the removed user). The
-   orchestrator's 2026-12-21 session instruction says to implement A; requirement 2 above is A.
-   The two differ in one line of `write-rules.ts` (see the 2026-12-21 Log entry).
+   **Decided 2026-12-20 (autonomous): B narrowed to W20** — see the Log entry "Planner (autonomous
+   decision)". Implement in requirement 2: `removingUsers` lifts W5b blocks, rule-4 W5 and a W20
+   block whose `epoch` record E comes from a device of the removed user; W16, W19 and W21 still
+   block the removal. It supersedes the branch's earlier A (orchestrator ruling, 2026-12-21).
 
 ## Log
 
@@ -219,11 +217,8 @@ Status `todo` (waits on P1b-08d).
 
 ### 2026-12-21 — Claude Opus 5.5 — Executor
 
-Merged `develop` (P1b-08d); conflicts only in `tasks/`: kept both OQ1 Log entries, took
-`develop`'s EDGE-CASES.md and QUESTIONS.md (the branch-only QUESTIONS entry would fail the gate
-scope; the A decision stays in this Log). **Conflict for the orchestrator:** `develop` decided OQ1
-as "B narrowed to W20" after this branch decided A; I implemented A as instructed. Switching to B′
-is one change in `w20()`: skip the block when `removing` holds E's author.
+Merged `develop` (P1b-08d); conflicts only in `tasks/` (kept both OQ1 Log entries, took
+`develop`'s EDGE-CASES.md and QUESTIONS.md). Implemented OQ1 as A, as then instructed.
 
 Done: `write-rules.ts` (`writeBlocks`, `writeBadges`, `rewriteTarget`, `redoAllowed`);
 `writeAllowed` removed. OSS check: Keybase team sigchains (BSD-3) refuse to use a stale key
@@ -246,3 +241,10 @@ Spec readings (reviewer, please check):
 
 Edge cases: a server that withholds the transition and every later record of its author leaves
 no rule-5 cause (only W5 from `seen` gaps); W19 omits the role when E's parent is not applied.
+
+### 2026-12-21 — Claude Opus 5.5 — Executor (OQ1 ruling)
+
+Orchestrator ruling: `develop`'s "B narrowed to W20" (4a5f400) is authoritative; the A entry above
+is superseded. Merged `develop` again. `w20()` now lifts a W20 whose E comes from a device of a
+user in `removingUsers`; W16, W19, W21 and W20 from another user's E still block (tests fail
+without the change: lifted removal, Mallory's record naming Bob's E, W16/W19/W21 with removals).

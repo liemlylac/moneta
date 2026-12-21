@@ -111,7 +111,7 @@ function evaluate(input: WriteInput): { blocks: WriteBlock[]; badges: WriteBadge
   const isAdmin = (u: UserRef) => memberOf(u)?.role === 'admin';
 
   // A carve-out cause blocks in every case; any other clears to a badge once its user is not a
-  // member, and never blocks a removal of that user (Open question 1, decided A).
+  // member, and never blocks a removal of that user (Open question 1, B narrowed to W20).
   const w5b = (cause: Entry, carveOut: boolean) => {
     const block = { code: 'W5b' as const, ...named(cause) };
     if (carveOut) blocks.push(block);
@@ -127,6 +127,8 @@ function evaluate(input: WriteInput): { blocks: WriteBlock[]; badges: WriteBadge
       (c) => c.record.authorDeviceId === authorDeviceId && c.record.devSeq > devSeq,
     );
     const cleared = redone || input.isRevoked(authorDeviceId) || !isAdmin(e.author);
+    const exempt = removing.has(K.memberKey(e.author)); // a removal of E's author
+    if (drops && !cleared && exempt) return;
     (drops && !cleared ? blocks : badges).push({ code: 'W20', ...named(cause, e) });
   };
 

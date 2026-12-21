@@ -180,11 +180,14 @@ describe('writeBlocks: W20', async () => {
   const named = await write(bob, bobDropsMallory.counters, 1, t1.ek, headOf(bobDropsMallory));
   const race = held([ra, alice], [bobDropsMallory, bob], [named, bob]);
 
-  it("B's record naming E, which drops Mallory, blocks C; removing B is not exempt (A)", () => {
+  it("B's record naming E, which drops Mallory, blocks C, except a removal of E's author B", async () => {
     expect(writeBlocks(input(race))).toEqual([
       { code: 'W20', deviceIds: [bob.w.deviceId], recordIds: [idOf(named), idOf(bobDropsMallory)] },
     ]);
-    expect([blocks(race, { removingUsers: [bob.user] }), badges(race)]).toEqual(['W20:bob', '']);
+    expect([blocks(race, { removingUsers: [bob.user] }), badges(race)]).toEqual(['', '']);
+    const byMallory = await write(mallory, START, 1, t1.ek, headOf(bobDropsMallory));
+    const other = held([ra, alice], [bobDropsMallory, bob], [byMallory, mallory]);
+    expect(blocks(other, { removingUsers: [mallory.user] })).toBe('W20:mallory,bob');
   });
 
   it("B's checkpoint, withdrawal or Alice's rotation does not clear it; revoking B does", async () => {
@@ -233,6 +236,8 @@ describe('writeBlocks: W16, W19, W21', async () => {
     const child = await write(alice, invalid.counters, 3, kPub, headOf(invalid), like(3));
     const res = writeBlocks(input(held([invalid, alice], [child, alice])));
     expect(brief(res)).toBe('W16:alice W19:alice');
+    const removing = { removingUsers: [alice.user, bob.user] };
+    expect(blocks(held([invalid, alice], [child, alice]), removing)).toBe('W16:alice W19:alice');
     expect(res.find((b) => b.code === 'W19')).toMatchObject({
       recordIds: [idOf(invalid)],
       role: 'admin',
@@ -275,7 +280,8 @@ describe('writeBlocks: W16, W19, W21', async () => {
     const ids = { deviceIds: [bob.w.deviceId], recordIds: [idOf(g)] };
     const extra = ['W21', 'W17', 'W10'].map((code) => ({ code, ...ids }));
     const keyring = { ...res, warnings: [...res.warnings, ...extra] } as Keyring;
-    expect(brief(writeBlocks(input(entries, {}, keyring)))).toBe('W21:bob');
+    const removing = { removingUsers: [bob.user] };
+    expect(brief(writeBlocks(input(entries, removing, keyring)))).toBe('W21:bob');
   });
 });
 
