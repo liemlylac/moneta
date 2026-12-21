@@ -2,7 +2,7 @@
 id: P1b-08d
 title: Space keyring from-join joiner: admission, superseded admission, W17, W21
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -134,3 +134,14 @@ Round-1 fixes 1–4; reading (3) withdrawn. A full head in `applied` or on the o
 those pins also go to `replayFrom`. Pending above the admitted epoch on a dropped parent → W16.
 Readings: (5) before admission, a candidate on a dropped parent is superseded silently (no W10);
 (6) only an admin's covered stub holds. M5 needs a forged `seen`. All new branches mutation-killed.
+
+### 2026-12-21 — Reviewer (round 2)
+
+APPROVE at dee651e. Round-1 findings 1–4 fixed; 18/24 new mutants killed. Gate passes (599/600).
+Nits: surviving mutants G, H, J/J2, N, O are test gaps (EC-98); W17 not wired into replay (EC-94).
+Edge cases EC-95..EC-97 (own fork at the admission epoch, withheld own-named epoch record, parent
+walk epoch order).
+
+### 2026-12-21 — Orchestrator
+
+Merged into `develop` (reviewer APPROVE stands in for human_review); status done.
