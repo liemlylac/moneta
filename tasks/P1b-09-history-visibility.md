@@ -2,7 +2,7 @@
 id: P1b-09
 title: History visibility: from-join and all (D18)
 phase: 1b
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -21,7 +21,7 @@ roadmap:
   - History visibility (D18): `EK`/`HK` per epoch, opening snapshot, balance adjustments, upgrade from-join → all; test that a from-join member cannot decrypt any pre-join version
 claimed_by: claude-opus-5.5
 branch: task/P1b-09-history-visibility
-attempts: 0
+attempts: 2
 ---
 
 ## Goal
@@ -49,10 +49,10 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] A from-join member cannot decrypt any pre-join version, including edits (INVARIANT #14)
-- [ ] Balance seen by a from-join member equals the full-history balance after edits/deletes
-- [ ] After upgrade to `all` the member reads full history
-- [ ] `scripts/ai/gate.sh tasks/P1b-09-history-visibility.md` passes
+- [x] A from-join member cannot decrypt any pre-join version, including edits (INVARIANT #14)
+- [x] Balance seen by a from-join member equals the full-history balance after edits/deletes
+- [x] After upgrade to `all` the member reads full history
+- [x] `scripts/ai/gate.sh tasks/P1b-09-history-visibility.md` passes
 
 ## Out of scope
 
@@ -74,3 +74,16 @@ Created from ROADMAP v2 (Phase 1b).
 
 `depends_on` gains P1b-08d: P1b-08 was split (see its Log), and the from-join joiner's admission
 this ticket builds on is in P1b-08d (which depends on P1b-08b and P1b-08c).
+
+### 2026-12-21 — claude-opus-5.5 — Executor
+
+`src/v2/history.ts`: edit key class (HK + EK adjustment, else `no_hk`), opening snapshot write and
+accept, one balance formula, canonical key_share plaintext, upgrade (key_share + covering rotation),
+`openKeyShare`; mutants checked by hand. Prior art: MLS Welcome gives the current epoch only, Matrix
+MSC3061 forwards old keys, Signal none; the spec mixes these, no code reused. No new format.
+Spec readings to confirm: snapshot is a separate record after the inviter applies its transition;
+payloads carry `kind` (`opening_snapshot` {balances, config}, `balance_adjustment` {currency,
+delta, at}); pre-join = first-version epoch < `historyFrom` (≤ for a superseded re-write); upgrade
+shares EK+HK of every epoch 0..e; full-history balance ignores adjustments; currency `^[A-Z]{3}$`.
+Edge cases: a from-join member cannot edit a record pre-join for a later from-join member (`no_hk`)
+and sees its stale version; no per-account balances. Gate tries 1-2: diff size (516, 501), trimmed.
