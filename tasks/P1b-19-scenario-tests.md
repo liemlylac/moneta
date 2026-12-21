@@ -2,7 +2,7 @@
 id: P1b-19
 title: End-to-end crypto scenario tests
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -18,8 +18,8 @@ verify:
 max_diff_lines: 500
 roadmap:
   - Scenario tests: register → link 2nd device → wallet → share with B → B verifies A →
-claimed_by:
-branch:
+claimed_by: claude-opus-5.5
+branch: task/P1b-19-scenario-tests
 attempts: 0
 ---
 
