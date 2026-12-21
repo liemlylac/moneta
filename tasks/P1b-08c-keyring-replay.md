@@ -18,7 +18,7 @@ verify:
   - test -f packages/crypto/test/v2/e2e/keyring-concurrency.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/keyring-replay.test.ts test/v2/e2e/keyring-concurrency.test.ts
   - pnpm -F @moneta/crypto typecheck
-max_diff_lines: 950
+max_diff_lines: 1400
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-08c-keyring-replay
@@ -185,3 +185,10 @@ Keybase sigchains (BSD); the spec fixes its own rule, nothing reused. Readings: 
 rows itself (envelope + author ctx in); an invalid own-chain pick is ignored; own fork W16 keeps the
 highest named chain; no purge floors (gap → pending), `hidden` = `pending`; `knownKeys` stands in
 for P1b-09 key_shares; `applied` input keeps earlier picks final.
+
+### 2026-12-21 — Orchestrator
+
+Review round 1: CHANGES REQUESTED at 01f4ce3 (picks matched by `record_id` instead of the full
+`keyringHead`; 25 surviving mutants). `max_diff_lines` raised 950 → 1400 for the fix and the missing
+failure-path tests. Readings 3, 5, 6 and the invalid own-genesis case stay as implemented (visible
+outcomes) and are tracked in `tasks/EDGE-CASES.md`.
