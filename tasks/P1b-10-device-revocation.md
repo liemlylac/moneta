@@ -2,7 +2,7 @@
 id: P1b-10
 title: Device revocation records and compromised-device key rotation
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -22,8 +22,8 @@ verify:
 max_diff_lines: 500
 roadmap:
   - Device revocation records; `compromised` path rotates UMK/UEK (if the proposal is accepted)
-claimed_by:
-branch:
+claimed_by: claude-opus-5-5
+branch: task/P1b-10-device-revocation
 attempts: 0
 ---
 
