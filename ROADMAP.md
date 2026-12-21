@@ -92,7 +92,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 - [ ] `vectors-v2.json`
 - [ ] E2E flow tests in `packages/crypto/test/v2/e2e/`, extended by every ticket that adds a step
       (started in P1b-23: identity, pinning, sealed space keys, pickle, DPoP, SSO nonce)
-- [ ] Scenario tests: register → link 2nd device → wallet → share with B → B verifies A →
+- [x] Scenario tests: register → link 2nd device → wallet → share with B → B verifies A →
       revoke B → B cannot read new epoch → recover on blank device; forged-author record rejected;
       rolled-back version rejected; server-added member ignored; hidden revocation detected;
       inflated `version` rejected; revoked device's later records rejected
