@@ -2,7 +2,7 @@
 id: P1b-10
 title: Device revocation records and compromised-device key rotation
 phase: 1b
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -13,6 +13,7 @@ allowed_paths:
   - packages/crypto/test/v2/revocation.test.ts
   - packages/crypto/src/v2/records.ts
   - packages/crypto/test/v2/records-stub.test.ts
+  - apps/demo/src/flow.ts
 allow_protected:
   - packages/crypto/test/v2/records-stub.test.ts
 verify:
@@ -62,7 +63,7 @@ cases change only if the new context field forces it.
       shared cutoff check
 - [x] After a `compromised` rotation, the old UEK cannot open any new epoch key
 - [x] Two conflicting UMK rotations produce a blocking-warning result
-- [ ] `scripts/ai/gate.sh tasks/P1b-10-device-revocation.md` passes
+- [x] `scripts/ai/gate.sh tasks/P1b-10-device-revocation.md` passes
 
 ## Out of scope
 
@@ -157,3 +158,10 @@ Gate attempt 1 (`GATE_BASE=develop`): scope, size (650 ≤ 800), lint, format, t
 verify commands pass; `pnpm typecheck` fails in `apps/demo/src/flow.ts` (Open question 1). Blocked
 rather than spending attempts: the fix is outside `allowed_paths`. ROADMAP box unticked again
 until the gate passes; AC1–AC4 are met by code and tests, AC5 is not.
+
+### 2026-12-21 — Planner (autonomous decision)
+
+Open question 1 → (A). Scope question only, no INVARIANT or vector involved: `apps/demo/src/flow.ts`
+added to `allowed_paths` for one `REJECTION_TEXT` entry, so `revoked_device` stays a `RecordError`
+code as client-verification step 2 names it; (B) would split the rejection taxonomy across two error
+classes. Entry added by the orchestrator, ROADMAP box re-ticked, gate re-run; status → review.

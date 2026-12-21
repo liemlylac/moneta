@@ -448,6 +448,7 @@ const REJECTION_TEXT: Record<v2.RecordErrorCode | 'unknown_device' | 'identity_c
   bad_payload: 'decrypted payload is invalid',
   rollback: 'older version than one already seen: rollback refused',
   equivocation: 'device history forked',
+  revoked_device: 'signed by a revoked device after its cutoff',
   unknown_device: 'signed by a device the server cannot show a certificate for',
   identity_changed: 'author’s identity key differs from the pinned one: compare the SAS again',
 };
