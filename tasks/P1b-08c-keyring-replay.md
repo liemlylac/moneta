@@ -2,7 +2,7 @@
 id: P1b-08c
 title: Space keyring replay: genesis pinning, concurrent transitions, superseded records
 phase: 1b
-status: todo
+status: review
 size: L
 risk: high
 tier: A
@@ -18,11 +18,11 @@ verify:
   - test -f packages/crypto/test/v2/e2e/keyring-concurrency.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/keyring-replay.test.ts test/v2/e2e/keyring-concurrency.test.ts
   - pnpm -F @moneta/crypto typecheck
-max_diff_lines: 950
+max_diff_lines: 1400
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Opus 5.5
+branch: task/P1b-08c-keyring-replay-fix1
+attempts: 1
 ---
 
 ## Goal
@@ -111,38 +111,38 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] A linear chain genesis → add → remove → rotation replays to the same states as P1b-08's
+- [x] A linear chain genesis → add → remove → rotation replays to the same states as P1b-08's
       `stateAtNext` applied in order
-- [ ] **Server-added member:** a transition (complete, all rows) authored by a non-admin member
+- [x] **Server-added member:** a transition (complete, all rows) authored by a non-admin member
       adding a user is skipped with W10 and the user is not in the state; a `membership add`
       outside any transition is W14 and changes nothing
-- [ ] **Removed member cannot open the new epoch:** replaying as the removed user yields no key for
+- [x] **Removed member cannot open the new epoch:** replaying as the removed user yields no key for
       the epoch that removed it
-- [ ] Two valid candidates for `e+1`: the lower `seq` is applied, the other superseded silently,
+- [x] Two valid candidates for `e+1`: the lower `seq` is applied, the other superseded silently,
       and a record under the superseded `EK` is `superseded`; both from one device → W9; the
       applied result does not change when the entries are given in another order
-- [ ] A candidate with a lower `seq` than the applied one, delivered later → W16, state unchanged; a
+- [x] A candidate with a lower `seq` than the applied one, delivered later → W16, state unchanged; a
       transition built on a skipped parent → W16
-- [ ] An incomplete lower-`seq` candidate (missing one `dev_seq`; or a stub in its range) holds the
+- [x] An incomplete lower-`seq` candidate (missing one `dev_seq`; or a stub in its range) holds the
       decision: nothing applied; W5 only with `fullResync`; once completed and valid it is applied
-- [ ] A non-admin's incomplete candidate is skipped at once and the next one is applied
-- [ ] A complete, invalid lowest-`seq` candidate is skipped (W10) and the next valid one applied
-- [ ] Genesis: two own records naming epochs on different chains → W16; a second `epoch = 0`
+- [x] A non-admin's incomplete candidate is skipped at once and the next one is applied
+- [x] A complete, invalid lowest-`seq` candidate is skipped (W10) and the next valid one applied
+- [x] Genesis: two own records naming epochs on different chains → W16; a second `epoch = 0`
       record → W15 and ignored; with no own records the first valid genesis by `seq` is pinned
-- [ ] Withdrawal over a stub: the transition is never a candidate; over a row: W22, applied state
+- [x] Withdrawal over a stub: the transition is never a candidate; over a row: W22, applied state
       unchanged
-- [ ] A role change not covered by the applied rotation is superseded; a covered one is applied; a
+- [x] A role change not covered by the applied rotation is superseded; a covered one is applied; a
       leave changes nothing; a covered `key_share` from a non-admin → W10 and `historyFrom` stays;
       a covered role change held only as a withdrawn stub does not change the state
-- [ ] A member's ordinary record naming a superseded `epoch` record is `superseded` with a W20
+- [x] A member's ordinary record naming a superseded `epoch` record is `superseded` with a W20
       flag naming its author device; one naming a pending `epoch` record stays `pending`
-- [ ] `replayFrom` with a start state at epoch 3 applies the epoch-4 winner exactly as
+- [x] `replayFrom` with a start state at epoch 3 applies the epoch-4 winner exactly as
       `replayKeyring` does for the same entries
-- [ ] New e2e `e2e/keyring-concurrency.test.ts`: Alice and Bob (admins) each write a transition
+- [x] New e2e `e2e/keyring-concurrency.test.ts`: Alice and Bob (admins) each write a transition
       into `e+1` with P1b-08b's builders; Carol and a fresh device of Alice both apply the
       lower-`seq` one; the loser's records are superseded at both
-- [ ] Unit tests for every export, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-08c-keyring-replay.md` passes
+- [x] Unit tests for every export, failure paths included
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-08c-keyring-replay.md` passes
 
 ## Out of scope
 
@@ -173,3 +173,38 @@ non-admin `key_share` → W10 and withdrawn-stub role changes / `key_share`s add
 Review round 2: `size: L`; `replayFrom` scope stated (transitions into `start.epoch + 1` and
 above, with the role changes and `key_share`s at `start.epoch` they cover); leave check refers to
 P1b-08 Open question 1.
+
+### 2026-12-21 — Claude Opus 5.5 — Executor
+
+Kept the interrupted draft's structure (271590a); fixed: an own-chain pick still incomplete now
+holds the decision (was: lowest-seq rival applied); rival `epoch` records at a `replayFrom` start
+were `bad_ciphertext`; `newer_format` read as a wrong key; v2 of an unjudged transition's record
+missed W22 / W10; v2 keyring payload without v1 was `applied`; null-parent `epoch` above 0 now W10.
+Gate attempt 1: diff size 954 > 950 only. OSS: Matrix state res v2 (Apache-2.0), MLS RFC 9420,
+Keybase sigchains (BSD); the spec fixes its own rule, nothing reused. Readings: replay trial-decrypts
+rows itself (envelope + author ctx in); an invalid own-chain pick is ignored; own fork W16 keeps the
+highest named chain; no purge floors (gap → pending), `hidden` = `pending`; `knownKeys` stands in
+for P1b-09 key_shares; `applied` input keeps earlier picks final.
+
+### 2026-12-21 — Orchestrator
+
+Review round 1: CHANGES REQUESTED at 01f4ce3 (picks matched by `record_id` instead of the full
+`keyringHead`; 25 surviving mutants). `max_diff_lines` raised 950 → 1400 for the fix and the missing
+failure-path tests. Readings 3, 5, 6 and the invalid own-genesis case stay as implemented (visible
+outcomes) and are tracked in `tasks/EDGE-CASES.md`.
+
+### 2026-12-21 — Claude Opus 5.5 — Executor (review round 1 fix)
+
+Branch `task/P1b-08c-keyring-replay-fix1` (from 5726e38, `develop` merged in, P1b-10's optional
+`revocation` needs no change here). Finding 1: earlier-run picks, own-chain picks, the own genesis
+pin and the `replayFrom` start batch are now matched by the whole `keyringHead`
+(`recordId:version:hash`); `ReplayInput.applied` is `ReadonlyMap<number, R.KeyringHead>` (P1b-08d
+consumes it) and `ownChain` returns heads. Regression tests force the `record_id` collision with a
+mocked `uuid`: applied path, own-chain path (own checkpoint stays applied) and the own genesis.
+Finding 2: one test per listed check; every listed line was mutated and rerun, all mutants killed
+(27, plus the three collision mutants). `classifyAt`'s `garbled` mark was redundant with `finish`'s
+(same key, same verdict, no mutant could tell them apart), so it was removed; the garbled test
+covers `finish`. Gate attempt 1: PASS (diff 1199). Reviewer: `ReplayResult.records` is still keyed
+by `recordId/version`, so two held records with one `record_id` share one verdict slot; decisions
+are unaffected (states are kept per row), the collision tests assert on the chain and warnings.
+Changing the result key is an API change for P1b-08d — left as is, flag for the orchestrator.
