@@ -22,7 +22,7 @@ max_diff_lines: 600
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-08d-keyring-joiner
-attempts: 1
+attempts: 0
 ---
 
 ## Goal
@@ -126,3 +126,11 @@ Review round 1: CHANGES REQUESTED at e48cbf3. Reviewer point H1 (does an applied
 final?) is answered by the spec, not a new decision: crypto-spec § Genesis pins "a from-join member:
 its admitting transition" after own-chain adoption, and § Concurrent transitions says an applied
 transition "stays final". `max_diff_lines` raised 500 → 600 for the fix and the missing tests.
+
+### 2026-12-21 — Claude Opus 5.5 — Executor (fix 1)
+
+Round-1 fixes 1–4; reading (3) withdrawn. A full head in `applied` or on the own chain (own-device
+`keyringHead`, parent links, revoked left out) holds the admission; a lower-seq admin rival → W16;
+those pins also go to `replayFrom`. Pending above the admitted epoch on a dropped parent → W16.
+Readings: (5) before admission, a candidate on a dropped parent is superseded silently (no W10);
+(6) only an admin's covered stub holds. M5 needs a forged `seen`. All new branches mutation-killed.

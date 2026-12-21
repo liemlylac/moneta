@@ -31,11 +31,13 @@ const sameSet = (want: ReadonlyMap<string, K.Member>, got: readonly Listed[], hi
     return m?.role === g.role && (!history || m.historyFrom === g.historyFrom);
   });
 
-function read(row: HeldRow, key: Uint8Array, keyClass: K.KeyClass) {
+const lost = (v?: Verdict) => v?.state === 'skipped' || v?.state === 'superseded';
+
+function read(row: HeldRow, keys: Uint8Array[], cls?: K.KeyClass) {
   try {
-    const r = R.verifyRecord(row.record, { ...row.ctx, canWrite: () => true, keys: [key] });
+    const r = R.verifyRecord(row.record, { ...row.ctx, canWrite: () => true, keys });
     if (r.status !== 'verified') return undefined;
-    return { inner: r.inner, payload: K.parseKeyringPayload(r.inner.payload, keyClass) };
+    return { inner: r.inner, payload: cls && K.parseKeyringPayload(r.inner.payload, cls) };
   } catch (e) {
     if (e instanceof R.RecordError && ['bad_ciphertext', 'bad_payload'].includes(e.code)) return;
     throw e;
@@ -69,8 +71,8 @@ export function admitJoiner(input: ReplayInput): JoinResult {
   const kPub = K.kPub(spaceId);
   const ers: Er[] = [];
   for (const { row } of [...entries].sort((a, b) => a.seq - b.seq)) {
-    const o = row && read(row, kPub, 'k_pub');
-    if (!row || o?.payload.kind !== 'epoch') continue;
+    const o = row && read(row, [kPub], 'k_pub');
+    if (!row || o?.payload?.kind !== 'epoch') continue;
     const { inner, payload } = o;
     const parent = inner.keyringHead ? headKey(inner.keyringHead) : '';
     ers.push({ row, inner, payload, head: headKey(R.keyringHeadOf(row.link)), parent });
@@ -80,6 +82,35 @@ export function admitJoiner(input: ReplayInput): JoinResult {
   const onTop = stubsOnTop(entries.map((e) => ({ link: e.link, stub: !e.row })));
   const held = (d: string, n: number) =>
     Array.from({ length: n }, (_, i) => byDev.get(d)?.has(i + 1)).every(Boolean);
+  const bundles = new Map<Er, K.Bundle | undefined>();
+  const bundleOf = (er: Er) => {
+    const sealed = mine(er);
+    if (sealed && !bundles.has(er))
+      try {
+        bundles.set(er, K.openBundle(uekSecret, spaceId, er.row.link.epoch, self, sealed));
+      } catch (e) {
+        if (!(e instanceof HpkeError || e instanceof K.KeyringError)) throw e;
+      }
+    return bundles.get(er);
+  };
+
+  // crypto-spec § Genesis: the chain the own user's records name, then what an earlier run applied.
+  const named = entries.flatMap(({ row }) => {
+    if (!row || !input.ownDevices.has(row.link.authorDeviceId)) return [];
+    if (input.isRevokedAbove(row.link.authorDeviceId, row.link.devSeq)) return [];
+    const at = ers.filter((c) => c.row.link.epoch === row.link.epoch);
+    const keys = () => at.flatMap((c) => bundleOf(c)?.ek ?? []);
+    const inner = ers.find((c) => c.row === row)?.inner ?? read(row, keys())?.inner;
+    const target = inner?.keyringHead && byHead.get(headKey(inner.keyringHead));
+    return target ? [target] : [];
+  });
+  named.sort((a, b) => b.row.link.epoch - a.row.link.epoch || a.row.seq - b.row.seq);
+  const pins = new Map<number, R.KeyringHead>();
+  for (let er = named[0]; er && !pins.has(er.row.link.epoch); er = byHead.get(er.parent))
+    pins.set(er.row.link.epoch, R.keyringHeadOf(er.row.link));
+  for (const [e, h] of input.applied ?? []) pins.set(e, h);
+  const pinned = (er: Er) =>
+    [pins.get(er.row.link.epoch)].some((pin) => pin && headKey(pin) === er.head);
 
   // The device's run of consecutive dev_seq at the epoch record's epoch just below it.
   const batchOf = (er: Er) => {
@@ -100,7 +131,8 @@ export function admitJoiner(input: ReplayInput): JoinResult {
     const admin = (u: UserRef) => roleIn(parent.payload.sealed, u) === 'admin';
     const lower = (c: Er) => c.row.seq < a.row.seq && c.row.link.epoch === x;
     const rival = ers.find((c) => lower(c) && c.parent === a.parent && admin(c.row.author));
-    if (rival) return { kind: 'superseded', rival };
+    // An applied or own-chain admission stays final (§ Concurrent transitions); W16 below.
+    if (rival && !pinned(a)) return { kind: 'superseded', rival };
     const skip = (reason: string) => ({ kind: 'skipped', reason }) as const;
     if (!admin(a.row.author)) return skip('author_not_admin');
     const { rows, stubs } = batchOf(a);
@@ -114,22 +146,16 @@ export function admitJoiner(input: ReplayInput): JoinResult {
     const seenHeld = Object.entries(seen).every(([d, n]) => held(d, n));
     if (stubs.length > 0 || adminStub || !held(dev, devSeq - 1) || !seenHeld)
       return { kind: 'pending', reason: 'incomplete' };
-    let bundle: K.Bundle;
-    try {
-      bundle = K.openBundle(uekSecret, spaceId, x, self, mine(a) as K.SealedEntry);
-    } catch (e) {
-      if (e instanceof HpkeError || e instanceof K.KeyringError)
-        return { kind: 'pending', reason: 'no_key' };
-      throw e;
-    }
+    const bundle = bundleOf(a);
+    if (!bundle) return { kind: 'pending', reason: 'no_key' };
     const shape = a.row.link.version === 1 && !a.inner.deleted && a.payload.epoch === x;
     if (!shape || x !== parent.row.link.epoch + 1) return skip('epoch_mismatch');
     const lists: K.MemberListPayload[] = [];
     for (const row of rows) {
-      const o = read(row, bundle.ek, 'ek');
+      const o = read(row, [bundle.ek], 'ek');
       if (!o || o.inner.deleted || row.link.version !== 1) return skip('not_in_transition');
-      if (o.payload.kind === 'member_list') lists.push(o.payload);
-      else if (o.payload.kind !== 'membership') return skip('bad_payload');
+      if (o.payload?.kind === 'member_list') lists.push(o.payload);
+      else if (o.payload?.kind !== 'membership') return skip('bad_payload');
     }
     const [list, ...extra] = lists;
     if (list === undefined || extra.length > 0) return skip('member_list_mismatch');
@@ -155,15 +181,20 @@ export function admitJoiner(input: ReplayInput): JoinResult {
 
   const candidates = ers
     .filter((er) => er.parent !== '' && mine(er))
-    .sort((a, b) => a.row.link.epoch - b.row.link.epoch);
-  const lost: [Er, Er][] = [];
+    .sort((a, b) => Number(pinned(b)) - Number(pinned(a)) || a.row.link.epoch - b.row.link.epoch);
+  const beaten: [Er, Er][] = [];
   let admitted: { win: Er; start: ReplayStart } | undefined;
   for (const a of candidates) {
+    const p = byHead.get(a.parent);
+    if (p && lost(verdicts.get(p.row))) {
+      settle(a, 'superseded', 'parent_not_applied');
+      continue;
+    }
     const o = judge(a);
     admitted = o.kind === 'valid' ? { win: a, start: o.start } : undefined;
     if (o.kind === 'valid') break;
     settle(a, o.kind, o.kind === 'superseded' ? 'lower_seq_rival' : o.reason);
-    if (o.kind === 'superseded') lost.push([a, o.rival]);
+    if (o.kind === 'superseded') beaten.push([a, o.rival]);
     if (o.kind === 'skipped') warn('W10', [a]);
     if (o.kind !== 'pending') continue;
     if (o.reason === 'incomplete' && fullResync) warn('W5', [a]);
@@ -171,16 +202,31 @@ export function admitJoiner(input: ReplayInput): JoinResult {
   }
 
   const { win, start } = admitted ?? {};
+  const winParent = win && byHead.get(win.parent);
   for (const c of win ? ers : []) {
-    if (c === win || c.row.link.epoch !== win?.row.link.epoch || verdicts.has(c.row)) continue;
-    settle(c, 'superseded', c.parent === win.parent ? undefined : 'other_parent');
-    if (c.parent !== win.parent) warn('W16', [c, win]);
+    const v = verdicts.get(c.row);
+    const atX = c.row.link.epoch === win?.row.link.epoch;
+    if (!win || c === win || !atX || (v && v.reason !== 'parent_not_applied')) continue;
+    const rival = c.row.seq < win.row.seq && roleIn(winParent?.payload.sealed ?? [], c.row.author);
+    const reason =
+      c.parent !== win.parent ? 'other_parent' : rival === 'admin' ? 'lower_seq_rival' : undefined;
+    settle(c, 'superseded', reason);
+    if (reason) warn('W16', [c, win]);
   }
   for (const a of win ? [] : candidates) if (!verdicts.has(a.row)) settle(a, 'pending', 'awaiting');
   const waiting = candidates.some((a) => verdicts.get(a.row)?.state === 'pending');
-  if (!win && fullResync && !waiting) for (const pair of lost) warn('W21', pair);
+  if (!win && fullResync && !waiting) for (const pair of beaten) warn('W21', pair);
   const none = { chain: [], records: new Map<string, Verdict>(), skippedRoleChanges: [] };
-  const res = start ? replayFrom(start, input) : { ...none, warnings: [] };
+  const res = start ? replayFrom(start, { ...input, applied: pins }) : { ...none, warnings: [] };
   for (const [row, v] of verdicts) res.records.set(idOf(row.link), v);
+  // replayFrom never sees the joiner's verdicts: a transition on a parent it dropped is W16.
+  const stateOf = (er?: Er) => er && res.records.get(idOf(er.row.link));
+  for (const c of [...ers].sort((a, b) => a.row.link.epoch - b.row.link.epoch)) {
+    const [p, v] = [byHead.get(c.parent), stateOf(c)];
+    if (!p || !lost(stateOf(p)) || v?.state !== 'pending' || v.reason) continue;
+    res.records.set(idOf(c.row.link), { state: 'superseded', reason: 'parent_not_applied' });
+    for (const row of batchOf(c).rows) res.records.set(idOf(row.link), { state: 'superseded' });
+    warn('W16', [c, p]);
+  }
   return { ...res, warnings: [...warnings, ...res.warnings] };
 }

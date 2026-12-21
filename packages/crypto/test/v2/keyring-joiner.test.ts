@@ -47,8 +47,12 @@ const space = { spaceId: SPACE, counters: START, seen: {} };
 const g = await W.buildGenesis(alice.w, space, alice.recipient);
 const t1 = await W.buildTransition(alice.w, view(g), add(bob, 'admin', 'all'));
 const adm = await W.buildTransition(alice.w, view(t1), add(carol, 'member'));
+const r3 = await W.buildTransition(alice.w, view(adm), {});
+const rot = await W.buildTransition(bob.w, view(t1, START), {});
+const byBob = await W.buildTransition(bob.w, view(t1, START), add(carol, 'member'));
 
 const idOf = (b: B, i = -1) => (b.records.at(i) as R.RecordEnvelope).recordId;
+const headOf = (b: B) => R.keyringHeadOf(R.chainLinkOf(b.records.at(-1) as R.RecordEnvelope));
 const verdict = (res: JoinResult, b: B, i = -1) => res.records.get(`${idOf(b, i)}/1`);
 const said = (v: Verdict | undefined) => (v ? [v.state, v.reason ?? []].flat().join(':') : 'none');
 // "<tip or -> <state[:reason] of each given record> <warning codes>", one line per outcome.
@@ -86,7 +90,6 @@ const members = [...adm.state.members.values()];
 describe('admitJoiner', () => {
   it('takes the member_list state and only EK of its epoch (INVARIANT #14), then replays on', async () => {
     const leave = await W.buildLeave(carol.w, view(adm, START));
-    const r3 = await W.buildTransition(alice.w, view(adm), {});
     const res = admit(held([adm, alice], [leave, carol], [r3, alice]));
     expect(said(verdict(res, leave))).toBe('applied:leave');
     expect(res.chain.map((c) => c.state)).toEqual([adm.state, r3.state]);
@@ -111,7 +114,7 @@ describe('admitJoiner', () => {
     );
   });
 
-  it("skips an inviter not admin in the parent's sealed; a non-admin's lower seq does not supersede", async () => {
+  it("skips an inviter not admin in the parent's sealed; a non-admin's lower seq or stub does not hold", async () => {
     const t1m = await W.buildTransition(alice.w, view(g), add(bob, 'member', 'all'));
     const forged = new Map(t1m.state.members);
     forged.set(K.memberKey(bob.user), { ...bob.user, role: 'admin' });
@@ -124,12 +127,42 @@ describe('admitJoiner', () => {
     expect(look(res, [byBob], [byBob, 0])).toBe(
       `${idOf(byAlice)} skipped:author_not_admin superseded W10`,
     );
+    const leave = rows(await W.buildLeave(bob.w, view(t1m, START)), bob).map(stub);
+    const seen = { [bob.w.deviceId]: 1 };
+    const covering = await W.buildTransition(alice.w, { ...view(t1m), seen }, add(carol, 'member'));
+    expect(look(admit([...base, ...leave, ...rows(covering, alice)]))).toBe(idOf(covering));
   });
 
   it('applies the lowest seq of two admissions on one parent, silently', async () => {
-    const byBob = await W.buildTransition(bob.w, view(t1, START), add(carol, 'member'));
     const res = admit(held([adm, alice], [byBob, bob]));
     expect(look(res, [byBob], [byBob, 0])).toBe(`${idOf(adm)} superseded superseded`);
+  });
+
+  it('keeps an applied or own-chain admission final over a lower-seq rival served late (W16)', async () => {
+    const leave = await W.buildLeave(carol.w, view(r3, START));
+    const entries = held([rot, bob], [adm, alice], [r3, alice], [leave, carol]);
+    const applied = new Map([[2, headOf(adm)]]);
+    const final = `${idOf(r3)} superseded:lower_seq_rival applied:leave W16`;
+    expect(look(admit(entries, { applied, ownDevices: new Set() }), [rot], [leave])).toBe(final);
+    expect(look(admit(entries), [rot], [leave])).toBe(final);
+    const other = new Map([[2, { ...headOf(adm), hash: headOf(r3).hash }]]);
+    const revoked = admit(entries, { isRevokedAbove: () => true });
+    const wrongHash = admit(entries, { ownDevices: new Set(), applied: other });
+    const dropped = '- superseded:lower_seq_rival superseded:parent_not_applied none';
+    for (const res of [revoked, wrongHash]) expect(look(res, [adm], [r3], [leave])).toBe(dropped);
+    const rotB = await W.buildTransition(bob.w, view(adm, START), {});
+    const above = admit(held([adm, alice], [rotB, bob], [r3, alice], [leave, carol]));
+    expect(look(above, [rotB])).toBe(`${idOf(r3)} superseded:lower_seq_rival W16`);
+    const twice = admit(held([byBob, bob], [adm, alice]), { applied, ownDevices: new Set() });
+    expect(look(twice, [byBob])).toBe(`${idOf(adm)} superseded:lower_seq_rival W16`);
+  });
+
+  it('supersedes a transition built on a rival the joiner superseded (W16)', async () => {
+    const onBob = await W.buildTransition(bob.w, view(byBob), add(dave, 'member'));
+    const res = admit(held([adm, alice], [byBob, bob], [onBob, bob]), { fullResync: true });
+    const want = `${idOf(adm)} superseded:parent_not_applied superseded W16`;
+    expect(look(res, [onBob], [onBob, 0])).toBe(want);
+    expect(res.warnings[0]?.recordIds).toEqual([idOf(onBob), idOf(byBob)]);
   });
 
   it('raises W16 for a competitor into the admitted epoch on another parent', async () => {
@@ -149,11 +182,16 @@ describe('admitJoiner', () => {
     expect(look(admit([...held(), ...leave, ...rows(covering, alice)]))).toBe(idOf(covering));
     const gap = (...ls: Held[]) => [...held(), ...ls, ...rows(covering, alice)];
     const cases = [noParent, [...held(), first, stub(row), epoch], gap(), gap(...leave.map(stub))];
+    const base = held();
+    const [f, , e] = rows(await forge(-1, (i) => ({ ...i, seen: {} }), kPub), alice);
+    cases.push([...base, f as HeldRow, e as HeldRow]);
     for (const entries of cases) {
       const last = (entries.at(-1) as HeldRow).record.recordId;
       expect(said(admit(entries).records.get(`${last}/1`))).toBe('pending:incomplete');
       expect(look(admit(entries, { fullResync: true }))).toBe('- W5');
     }
+    const onPending = admit([...held(), first, stub(row), epoch, ...rows(r3, alice)]);
+    expect(look(onPending, [r3])).toBe('- pending:awaiting');
     const wrongKey = admit(held([adm, alice]), { uekSecret: dave.uek.secretKey, fullResync: true });
     expect(look(wrongKey, [adm], [adm, 0])).toBe('- pending:no_key pending');
     const [last, ...rest] = held([adm, alice]).reverse() as [HeldRow, ...HeldRow[]];
