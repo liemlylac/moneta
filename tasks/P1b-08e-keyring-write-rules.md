@@ -2,7 +2,7 @@
 id: P1b-08e
 title: Writer rule 5, W5b, W19, W20 and re-writes of superseded records
 phase: 1b
-status: todo
+status: review
 size: L
 risk: high
 tier: A
@@ -24,9 +24,9 @@ verify:
 max_diff_lines: 800
 roadmap:
   - Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Opus 5.5
+branch: task/P1b-08e-keyring-write-rules
+attempts: 2
 ---
 
 ## Goal
@@ -88,27 +88,27 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] **Hidden revocation:** the server withholds A's `remove` of R (a gap) but serves its `epoch`
+- [x] **Hidden revocation:** the server withholds A's `remove` of R (a gap) but serves its `epoch`
       record: C gets a W5b block naming A's device and may not write under `e`
-- [ ] A stub at `e+1` by an admin's device blocks C's writes under `e`; the author's withdrawal
+- [x] A stub at `e+1` by an admin's device blocks C's writes under `e`; the author's withdrawal
       clears it; revoking that device does not
-- [ ] A member's record naming a bogus `keyringHead` blocks (W5b naming it); once an applied
+- [x] A member's record naming a bogus `keyringHead` blocks (W5b naming it); once an applied
       transition removes that member the block becomes a badge; A's removing transition itself is
       not blocked by it
-- [ ] W20: B's record naming E (which drops U) blocks C; B's checkpoint or withdrawal does not clear
+- [x] W20: B's record naming E (which drops U) blocks C; B's checkpoint or withdrawal does not clear
       it; an applied rotation from B's device with a higher `dev_seq` does; B demoted in the applied
       state does
-- [ ] W19 names the author of an invalid, skipped, all-rows transition that causes a W16
-- [ ] `rewriteTarget` returns `wait` when every newer epoch seals to a user the losing transition
+- [x] W19 names the author of an invalid, skipped, all-rows transition that causes a W16
+- [x] `rewriteTarget` returns `wait` when every newer epoch seals to a user the losing transition
       removed, and `HK` for a pre-join re-write; `redoAllowed` allows one redo, then one per newly
       applied epoch
-- [ ] Writing under an epoch below the newest applied → `stale_epoch`
-- [ ] New e2e `e2e/keyring-withholding.test.ts`: Alice removes Mallory; the server hides the
+- [x] Writing under an epoch below the newest applied → `stale_epoch`
+- [x] New e2e `e2e/keyring-withholding.test.ts`: Alice removes Mallory; the server hides the
       `remove` from Carol but serves a later record of Alice naming it; Carol's client refuses to
       write (W5b naming Alice's device), and after the server serves it Carol applies it, writes
       under the new epoch, and Mallory cannot open that record
-- [ ] Unit tests for every export, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-08e-keyring-write-rules.md` passes
+- [x] Unit tests for every export, failure paths included
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-08e-keyring-write-rules.md` passes
 
 ## Out of scope
 
@@ -133,7 +133,7 @@ Read before starting:
    **Decided 2026-12-20 (autonomous): B narrowed to W20** — see the Log entry "Planner (autonomous
    decision)". Implement in requirement 2: `removingUsers` lifts W5b blocks, rule-4 W5 and a W20
    block whose `epoch` record E comes from a device of the removed user; W16, W19 and W21 still
-   block the removal.
+   block the removal. It supersedes the branch's earlier A (orchestrator ruling, 2026-12-21).
 
 ## Log
 
@@ -156,6 +156,37 @@ classification moved to P1b-08c (this ticket keeps the block and its exits); `ma
 Review round 2: `size: L`.
 
 ### 2026-12-20 — Claude Opus 5.5 — Planner (autonomous decision)
+
+**Open question 1 (removal exemption scope, EC-14) → A.** The exemption lifts only a W5b block
+(W23 above the applied epoch included, which blocks as W5b) and a rule-4 W5 whose only causes are
+the removed user's devices; W16, W19, W20 and W21 still block that removal. Judge and Analyst A
+chose A; Analyst B found full B unsafe and proposed a narrowed B for W20 only (dissent recorded).
+
+- Why not B: a W16 is caused partly by the server's `seq` order (crypto-spec.md:616-626), so
+  "only that user's devices" is not decidable from verified data, and an exempt removal written on
+  a forked branch deepens the fork for fresh devices (INVARIANT #27; choice order rule 2). W16 has
+  no exit on removal anyway ("keeps its branch and stops writing", :625-626); W19's remedy is a new
+  space (:658-666, client-verification.md:130); a W21 joiner is not a member of the winning branch.
+- Why not the W20-only variant: W20 exists to stop writes U can read while E (B's removal of U)
+  is unsettled (:633-640). Removing B seals e+2 to U, and W20 then clears for everyone (non-member
+  exit, :638): B's pending removal of U is dropped with nobody told (EC-15 shape) — choice order
+  rule 3. A is also reversible (loosening later needs no data migration; removals written under B
+  cannot be undone, rule 4) and the smaller change (rule 5).
+- Premises checked: crypto-spec.md:298-316 (block list :305, exemption :312-313 in the W5b
+  paragraph); :622-626 (W16); :633-641 (W20 block and exits keyed on E's author device);
+  :657-666 (accepted malicious-admin freeze, W19/W21); client-verification.md:116, :127, :130-132;
+  tasks/EDGE-CASES.md EC-10, EC-14, EC-15. Unverified, not decisive: whether a demotion
+  (`role`) record is itself a rule-5 write (it is a write by rule 5's wording); whether a fresh
+  device that holds only E's withdrawal classifies records naming E as W5b rather than W20.
+- Rejected: B (above). EC-10 stays as written (exit by revoking B's device, B's redo, or a
+  transition from an admin who does not hold the cause); a malicious admin freezing through W20
+  joins the accepted residual risk of EC-01.
+- Revisit if: honest W20 freezes from refused redos show up in practice; a spec ticket adds a W20
+  exit that never seals to U (e.g. a removal of B that also removes every user E dropped); or
+  demotion turns out not to be a write and EC-10 then has an exit to reuse.
+- Status `todo` (still waits on P1b-08d).
+
+### 2026-12-20 — Claude Opus 5.5 — Planner (autonomous decision, second run on `develop`)
 
 **Open question 1 → B narrowed to W20.** Rule read for requirement 2: "A room admin's transition
 that removes that user is not blocked by blocks caused by that user's devices alone: a W5b block, a
@@ -183,3 +214,37 @@ W21 blocks, and every block with another cause, still block it."
   drop every user E dropped (Analyst B's stricter B′).
 
 Status `todo` (waits on P1b-08d).
+
+### 2026-12-21 — Claude Opus 5.5 — Executor
+
+Merged `develop` (P1b-08d); conflicts only in `tasks/` (kept both OQ1 Log entries, took
+`develop`'s EDGE-CASES.md and QUESTIONS.md). Implemented OQ1 as A, as then instructed.
+
+Done: `write-rules.ts` (`writeBlocks`, `writeBadges`, `rewriteTarget`, `redoAllowed`);
+`writeAllowed` removed. OSS check: Keybase team sigchains (BSD-3) refuse to use a stale key
+generation once a newer link is referenced, OpenMLS (MIT) refuses to send in an old epoch; neither
+handles a withholding server, so only the "block on evidence of a newer state" idea is reused.
+Every test was mutation-checked (each guard in `write-rules.ts` broken once; all caught).
+
+Spec readings (reviewer, please check):
+
+- No `integrity` input: a `keyringHead` names an `epoch` record, which every reader opens under
+  K_pub, so "lacks" = no held opened `epoch` record with that hash (a withdrawn one is a stub).
+- "Rule-4 W5" in rule 5's exits = the W5b from a lacking `keyringHead`; a `dev_seq` gap alone
+  never blocks.
+- A row above the applied epoch that the client cannot open (still `pending`) counts like a stub
+  (it may equally hide a transition); this also covers W23 above the applied epoch.
+- W19 from a held W12 needs `heldW12` and a skipped, complete, non-author-check candidate on the
+  applied parent; completeness is re-derived (rows, `seen`, own `dev_seq`). W16 stays beside W19.
+- `rewriteTarget` waits (W18) when HK is needed and the writer holds none; the removed users are
+  the losing E's parent state minus E's `sealed` (throws if that state is not applied).
+
+Edge cases: a server that withholds the transition and every later record of its author leaves
+no rule-5 cause (only W5 from `seen` gaps); W19 omits the role when E's parent is not applied.
+
+### 2026-12-21 — Claude Opus 5.5 — Executor (OQ1 ruling)
+
+Orchestrator ruling: `develop`'s "B narrowed to W20" (4a5f400) is authoritative; the A entry above
+is superseded. Merged `develop` again. `w20()` now lifts a W20 whose E comes from a device of a
+user in `removingUsers`; W16, W19, W21 and W20 from another user's E still block (tests fail
+without the change: lifted removal, Mallory's record naming Bob's E, W16/W19/W21 with removals).
