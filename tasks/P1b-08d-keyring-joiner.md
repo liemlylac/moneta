@@ -18,7 +18,7 @@ verify:
   - test -f packages/crypto/test/v2/e2e/keyring-joiner.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/keyring-joiner.test.ts test/v2/e2e/keyring-joiner.test.ts
   - pnpm -F @moneta/crypto typecheck
-max_diff_lines: 500
+max_diff_lines: 600
 roadmap: []
 claimed_by: Claude Opus 5.5
 branch: task/P1b-08d-keyring-joiner
@@ -119,3 +119,10 @@ and `no_key` hold as in P1b-08c (W5 after full resync); the covered admin stub u
 (4) W16 only for the applied admission. Open: EC-86 (records under a rival EK stay `pending`),
 EC-87, EC-89 (outside paths). Surviving mutants, forged input only: rival / parent epoch checks,
 admin-stub sub-conditions, `key_share` in a batch, genesis filter.
+
+### 2026-12-21 — Orchestrator
+
+Review round 1: CHANGES REQUESTED at e48cbf3. Reviewer point H1 (does an applied admission stay
+final?) is answered by the spec, not a new decision: crypto-spec § Genesis pins "a from-join member:
+its admitting transition" after own-chain adoption, and § Concurrent transitions says an applied
+transition "stays final". `max_diff_lines` raised 500 → 600 for the fix and the missing tests.
