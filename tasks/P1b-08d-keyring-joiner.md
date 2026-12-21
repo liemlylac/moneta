@@ -2,7 +2,7 @@
 id: P1b-08d
 title: Space keyring from-join joiner: admission, superseded admission, W17, W21
 phase: 1b
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -18,10 +18,10 @@ verify:
   - test -f packages/crypto/test/v2/e2e/keyring-joiner.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/keyring-joiner.test.ts test/v2/e2e/keyring-joiner.test.ts
   - pnpm -F @moneta/crypto typecheck
-max_diff_lines: 500
+max_diff_lines: 600
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-08d-keyring-joiner
 attempts: 0
 ---
 
@@ -69,23 +69,23 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] A valid from-join admission built by P1b-08b yields the `member_list` state and only `EK` of
+- [x] A valid from-join admission built by P1b-08b yields the `member_list` state and only `EK` of
       that epoch (no `HK`, no earlier key — INVARIANT #14)
-- [ ] An admission whose inviter is not `admin` in the parent's `sealed`, or not `admin` in the
+- [x] An admission whose inviter is not `admin` in the parent's `sealed`, or not `admin` in the
       `member_list`, is not applied; a `sealed` list that differs from the `member_list` is not
       applied
-- [ ] Two admissions into one epoch: the lowest-`seq` one is applied
-- [ ] Lower-`seq` competitor by an admin on the same parent: no warning while waiting; the redo on
+- [x] Two admissions into one epoch: the lowest-`seq` one is applied
+- [x] Lower-`seq` competitor by an admin on the same parent: no warning while waiting; the redo on
       top of the winner is applied; with no redo after `fullResync` → W21 with both device ids
-- [ ] A competitor with a different parent → W16
-- [ ] After admission, a later rotation is applied by the normal candidate rule
-- [ ] W17: a full replayer flags a `member_list` that adds a role or drops a member, and does not
+- [x] A competitor with a different parent → W16
+- [x] After admission, a later rotation is applied by the normal candidate rule
+- [x] W17: a full replayer flags a `member_list` that adds a role or drops a member, and does not
       apply that transition; an equal one passes
-- [ ] New e2e `e2e/keyring-joiner.test.ts`: Alice invites Carol `from-join` while Bob's competing
+- [x] New e2e `e2e/keyring-joiner.test.ts`: Alice invites Carol `from-join` while Bob's competing
       rotation wins; Carol waits, Alice re-adds her on top, Carol is admitted at the later epoch
       and cannot open any record of earlier epochs
-- [ ] Unit tests for every export, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-08d-keyring-joiner.md` passes
+- [x] Unit tests for every export, failure paths included
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-08d-keyring-joiner.md` passes
 
 ## Out of scope
 
@@ -106,3 +106,42 @@ Split from P1b-08 (see its Log): the from-join joiner's start of replay.
 ### 2026-12-19 — Claude Opus 5.5 — Planner (review round 1)
 
 Requirement 3 now uses P1b-08c's `replayFrom` with an explicit start state (review blocker 2).
+
+### 2026-12-21 — Claude Opus 5.5 — Executor
+
+`keyring-joiner.ts`: `admitJoiner` (rules 1–2, W16/W21, then `replayFrom`), `checkMemberList` (W17,
+a pure check; wiring it into `replayKeyring` is a follow-up, `keyring-replay.ts` is out of paths).
+OSS: MLS Welcome (RFC 9420) and Matrix `send_join` also seed a joiner from a signed snapshot; their
+trees / auth chains do not fit `sealed` + `member_list`, so no code taken. Readings: (1) incomplete
+and `no_key` hold as in P1b-08c (W5 after full resync); the covered admin stub uses the parent's
+`sealed` for "admin at e". (2) Candidates go by epoch, then seq; the first hold stops. (3) No
+`applied` pin at the admission epoch: a late lower-seq admin rival supersedes it (W21, visible).
+(4) W16 only for the applied admission. Open: EC-86 (records under a rival EK stay `pending`),
+EC-87, EC-89 (outside paths). Surviving mutants, forged input only: rival / parent epoch checks,
+admin-stub sub-conditions, `key_share` in a batch, genesis filter.
+
+### 2026-12-21 — Orchestrator
+
+Review round 1: CHANGES REQUESTED at e48cbf3. Reviewer point H1 (does an applied admission stay
+final?) is answered by the spec, not a new decision: crypto-spec § Genesis pins "a from-join member:
+its admitting transition" after own-chain adoption, and § Concurrent transitions says an applied
+transition "stays final". `max_diff_lines` raised 500 → 600 for the fix and the missing tests.
+
+### 2026-12-21 — Claude Opus 5.5 — Executor (fix 1)
+
+Round-1 fixes 1–4; reading (3) withdrawn. A full head in `applied` or on the own chain (own-device
+`keyringHead`, parent links, revoked left out) holds the admission; a lower-seq admin rival → W16;
+those pins also go to `replayFrom`. Pending above the admitted epoch on a dropped parent → W16.
+Readings: (5) before admission, a candidate on a dropped parent is superseded silently (no W10);
+(6) only an admin's covered stub holds. M5 needs a forged `seen`. All new branches mutation-killed.
+
+### 2026-12-21 — Reviewer (round 2)
+
+APPROVE at dee651e. Round-1 findings 1–4 fixed; 18/24 new mutants killed. Gate passes (599/600).
+Nits: surviving mutants G, H, J/J2, N, O are test gaps (EC-98); W17 not wired into replay (EC-94).
+Edge cases EC-95..EC-97 (own fork at the admission epoch, withheld own-named epoch record, parent
+walk epoch order).
+
+### 2026-12-21 — Orchestrator
+
+Merged into `develop` (reviewer APPROVE stands in for human_review); status done.

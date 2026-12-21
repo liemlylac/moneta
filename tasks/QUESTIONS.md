@@ -26,6 +26,20 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **Round-3 #1 → B.** Covered role changes apply one by one (promotions, then demotions); a
   demotion that would leave no admin is skipped. A was rejected: it freezes the space for good.
 
+### P1b-10 — 2026-12-21 (Log entry "Planner (autonomous decision)" on `task/P1b-10-device-revocation`)
+
+- **OQ1 → A.** `revoked_device` is a `RecordError` code (client-verification step 2), and
+  `apps/demo/src/flow.ts` joined `allowed_paths` for its one `REJECTION_TEXT` entry. B was rejected:
+  a separate error class splits the rejection taxonomy callers map to `invalid`.
+
+### P1b-08e — 2026-12-20 (Log entry "Planner (autonomous decision)" on `develop`)
+
+- **OQ1 (EC-14) → B narrowed to W20.** A room admin's removal of user B is not blocked by W5b, the
+  rule-4 W5, or a W20 whose `epoch` record E comes from B's device; W16, W19 and W21 still block it.
+  A was rejected: a malicious or absent admin B whose redo the server refuses freezes the space for
+  good (EC-10). Unrestricted B was rejected: W16 has no non-member exit, so a removal on a
+  server-steered branch seals the next epoch to the dropped user and deepens the fork.
+
 ### P1b-30 — 2026-12-18 (Log entry "Planner (autonomous decision)" on `task/P1b-30-keyring-spec-stub-fixes`)
 
 - **Round-1 #2 → A.** A write block caused by a revoked or non-member device's record clears (badge
@@ -63,7 +77,15 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
   like a stub with no row (no membership), held as `newer_format`, membership checked at the
   post-upgrade re-run. (a) would lose an honest joiner's newer-format records.
 
-### P1b-08e — 2026-12-20 (Log entry "Planner (autonomous decision)" on `task/P1b-08e-keyring-write-rules`)
+### P1b-08 — 2026-12-19 (Log entry "Planner (autonomous decision)" on `task/P1b-08-keyring-v2`)
+
+- **OQ1 (a) → A.** A `remove` record's `role` equals the target's role in the applied state at its
+  `epoch`; a mismatch makes a transition invalid (W10) or a leave ignored (W14). B (any value, never
+  compared) can never be tightened once honest records carry `member` on admin removals.
+- **OQ1 (b) → A.** `historyFrom` is absent on `remove` and `role` records (present → W10 / W14). B
+  keeps a hostile, verified `historyFrom` in stored data, a divergence trap for INVARIANT #14.
+
+### P1b-08e — 2026-12-20, first run (Log entry "Planner (autonomous decision)" on `task/P1b-08e-keyring-write-rules`)
 
 - **Open question 1 (removal exemption scope, EC-14) → A.** A room admin's removal of user B is
   exempt only from W5b and rule-4 W5 blocks caused by B's devices alone; W16, W19, W20, W21 still

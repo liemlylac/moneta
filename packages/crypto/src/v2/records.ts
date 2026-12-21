@@ -5,9 +5,12 @@ import { base64url, fromBase64url } from './dpop.js';
 import { lp, pad, text, uint, unpad } from './encoding.js';
 import { deviceCertCodec, verifyObject, type DeviceCert, type UserRef } from './identity.js';
 import { label } from './kdf.js';
+import { withinRevocationCutoff, type RevocationIndex } from './revocation.js';
 
 export const MAX_VERSION = 2 ** 31 - 1;
 const MAX_SCHEMA_VERSION = 32_767;
+export const RECORD_FORMAT = 1;
+const MAX_FORMAT = 32_767;
 export const GENESIS_PREV_HASH = new Uint8Array(32);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -23,6 +26,7 @@ export interface RecordHeader {
 }
 
 export interface RecordEnvelope extends RecordHeader {
+  format: number;
   nonce: Uint8Array;
   ciphertext: Uint8Array;
   signature: Uint8Array;
@@ -45,6 +49,7 @@ export type RecordErrorCode =
   | 'malformed'
   | 'bad_signature'
   | 'bad_device_cert'
+  | 'revoked_device'
   | 'untrusted_author'
   | 'no_write_rights'
   | 'bad_ciphertext'
@@ -90,15 +95,23 @@ export function recordAad(h: RecordHeader): Uint8Array {
   );
 }
 
-const signedFromHash = (aad: Uint8Array, nonce: Uint8Array, ciphertextHash: Uint8Array) =>
-  lp(label('moneta:record:v2'), aad, nonce, ciphertextHash);
+function signedFromHash(
+  format: number,
+  aad: Uint8Array,
+  nonce: Uint8Array,
+  ciphertextHash: Uint8Array,
+): Uint8Array {
+  if (!inRange(format, 1, MAX_FORMAT)) throw new RecordError('malformed');
+  return lp(label('moneta:record:v2'), uint(format), aad, nonce, ciphertextHash);
+}
 
 export function recordSigningInput(
+  format: number,
   aad: Uint8Array,
   nonce: Uint8Array,
   ciphertext: Uint8Array,
 ): Uint8Array {
-  return signedFromHash(aad, nonce, sha256(ciphertext));
+  return signedFromHash(format, aad, nonce, sha256(ciphertext));
 }
 
 function validJson(value: unknown): boolean {
@@ -164,9 +177,9 @@ export async function encryptRecord(
   };
   if (!validInner(canonical)) throw new RecordError('bad_payload');
   const { nonce, ciphertext } = seal(key, pad(text(JSON.stringify(canonical))), aad);
-  const signature = await store.sign(recordSigningInput(aad, nonce, ciphertext));
+  const signature = await store.sign(recordSigningInput(RECORD_FORMAT, aad, nonce, ciphertext));
   if (signature.length !== ES256_SIGNATURE_LENGTH) throw new RecordError('bad_signature');
-  return { ...header, nonce, ciphertext, signature };
+  return { ...header, format: RECORD_FORMAT, nonce, ciphertext, signature };
 }
 
 export type UmkTrust = 'verified' | 'pinned' | 'untrusted';
@@ -180,6 +193,7 @@ export interface AuthorContext {
   cert: DeviceCert;
   certSig: Uint8Array;
   author: RecordAuthor;
+  revocation?: RevocationIndex;
 }
 
 export interface VerifyRecordContext extends AuthorContext {
@@ -188,12 +202,21 @@ export interface VerifyRecordContext extends AuthorContext {
 }
 
 export interface VerifiedRecord {
+  status: 'verified';
   inner: RecordInner;
   keyIndex: number;
 }
 
+// crypto-spec § Record format: a valid record at a newer format is held, never decrypted.
+export interface NewerFormatRecord {
+  status: 'newer_format';
+  format: number;
+}
+
+export type RecordReading = VerifiedRecord | NewerFormatRecord;
+
 function verifyAuthorship(link: StubEnvelope, aad: Uint8Array, ctx: AuthorContext): void {
-  const signed = signedFromHash(aad, link.nonce, link.ciphertextHash);
+  const signed = signedFromHash(link.format, aad, link.nonce, link.ciphertextHash);
   if (!verifyEs256(ctx.cert.dskPub, signed, link.signature)) throw new RecordError('bad_signature');
 
   const { cert, author } = ctx;
@@ -204,12 +227,16 @@ function verifyAuthorship(link: StubEnvelope, aad: Uint8Array, ctx: AuthorContex
   if (!certMatches || !verifyObject(deviceCertCodec, cert, ctx.certSig, author.umkPub).ok)
     throw new RecordError('bad_device_cert');
 
+  if (ctx.revocation && !withinRevocationCutoff(ctx.revocation, author, link.spaceId, link))
+    throw new RecordError('revoked_device');
+
   if (author.trust !== 'verified' && author.trust !== 'pinned')
     throw new RecordError('untrusted_author');
 }
 
-// Order fixed by crypto-spec § Records: signature, device cert, author UMK, write rights, AEAD.
-export function verifyRecord(record: RecordEnvelope, ctx: VerifyRecordContext): VerifiedRecord {
+// Order fixed by crypto-spec § Records: signature, device cert (revocation cutoff), author UMK,
+// write rights, format, AEAD.
+export function verifyRecord(record: RecordEnvelope, ctx: VerifyRecordContext): RecordReading {
   if (
     record.nonce.length !== NONCE_LENGTH ||
     record.ciphertext.length < TAG_LENGTH ||
@@ -221,6 +248,7 @@ export function verifyRecord(record: RecordEnvelope, ctx: VerifyRecordContext): 
 
   const { userId, serverName } = ctx.author;
   if (!ctx.canWrite({ userId, serverName }, record.epoch)) throw new RecordError('no_write_rights');
+  if (record.format > RECORD_FORMAT) return { status: 'newer_format', format: record.format };
 
   for (const [keyIndex, key] of ctx.keys.entries()) {
     let plaintext: Uint8Array;
@@ -229,7 +257,7 @@ export function verifyRecord(record: RecordEnvelope, ctx: VerifyRecordContext): 
     } catch {
       continue;
     }
-    return { inner: parseInner(plaintext), keyIndex };
+    return { status: 'verified', inner: parseInner(plaintext), keyIndex };
   }
   throw new RecordError('bad_ciphertext');
 }
@@ -251,15 +279,16 @@ export function checkRollback(heldVersion: number | undefined, incoming: number)
 }
 
 export function recordHash(
-  header: RecordHeader,
+  header: RecordHeader & { format: number },
   nonce: Uint8Array,
   ciphertextHash: Uint8Array,
 ): Uint8Array {
   if (ciphertextHash.length !== 32) throw new RecordError('malformed');
-  return sha256(signedFromHash(recordAad(header), nonce, ciphertextHash));
+  return sha256(signedFromHash(header.format, recordAad(header), nonce, ciphertextHash));
 }
 
 export interface ChainLink extends RecordHeader {
+  format: number;
   nonce: Uint8Array;
   ciphertextHash: Uint8Array;
 }

@@ -131,7 +131,11 @@ Read before starting:
      Lets an admin remove a member who froze writes through W20; a removal is then written while
      a branch that drops someone is visible.
 
-   **Decided A** (2026-12-20, autonomous; see Log). Requirement 2 updated.
+   **Two autonomous decisions conflict.** The first run (2026-12-20 14:41, on this branch) decided
+   **A**; a later run (2026-12-20 15:44, on `develop`) decided **B narrowed to W20** (`removingUsers`
+   also lifts a W20 block whose `epoch` record E comes from a device of the removed user). The
+   orchestrator's 2026-12-21 session instruction says to implement A; requirement 2 above is A.
+   See Open question 2.
 
 ## Log
 
@@ -183,3 +187,32 @@ chose A; Analyst B found full B unsafe and proposed a narrowed B for W20 only (d
   exit that never seals to U (e.g. a removal of B that also removes every user E dropped); or
   demotion turns out not to be a write and EC-10 then has an exit to reuse.
 - Status `todo` (still waits on P1b-08d).
+
+### 2026-12-20 — Claude Opus 5.5 — Planner (autonomous decision, second run on `develop`)
+
+**Open question 1 → B narrowed to W20.** Rule read for requirement 2: "A room admin's transition
+that removes that user is not blocked by blocks caused by that user's devices alone: a W5b block, a
+rule-4 W5, or a W20 block whose `epoch` record E comes from one of that user's devices. W16, W19 and
+W21 blocks, and every block with another cause, still block it."
+
+- Why: W20 already clears once E's author "is not a member, or not an admin, in the applied state"
+  (crypto-spec.md:638-639), so the exemption only makes an existing exit reachable and adds no new
+  exposure to U. Under A that exit is unreachable when the server refuses B's redo (EC-10): demoting
+  or removing B are writes rule 5 blocks (:299-305), and only B's own UMK revokes B's devices
+  (identity-and-auth.md:159-160; P1b-30 round-2 amendment), so a malicious or absent admin B freezes
+  the space for good — the outcome P1b-30 round-1 #2 already rejected.
+- Rejected: A (permanent W20 freeze with no in-band exit); unrestricted B (W16 has no non-member
+  exit, :623-626, so a removal on a server-steered branch seals the next epoch to U, deepens the fork
+  and does not even unblock; W19 and W21 are recovered out of band, :657-666).
+- Premises checked: crypto-spec.md:299-315 (rule 5, exemption in the W5b paragraph), :550-556
+  (validity never reads rule 5, so honest clients cannot diverge), :610-618, :623-626, :632-641,
+  :645-656, :657-666; identity-and-auth.md:159-160; client-verification.md:131, :134.
+- Judge picked this; Analyst B proposed the same narrowing (B′); Analyst A favoured A. Dissent
+  recorded; the higher rule (no permanent freeze, same exposure as the existing exit) decides.
+- Follow-ups: EDGE-CASES EC-14 decided, EC-10 exit widened, new EC-68 (plain member freezes through
+  W20) and EC-69 (B's pending removal of U is dropped, as EC-15). A spec ticket rewords crypto-spec
+  rule 5 and client-verification W20 when docs are next touched.
+- Revisit if: a later spec change gives W16 a non-member exit, or a human wants the removal to also
+  drop every user E dropped (Analyst B's stricter B′).
+
+Status `todo` (waits on P1b-08d).

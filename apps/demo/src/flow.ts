@@ -448,6 +448,7 @@ const REJECTION_TEXT: Record<v2.RecordErrorCode | 'unknown_device' | 'identity_c
   bad_payload: 'decrypted payload is invalid',
   rollback: 'older version than one already seen: rollback refused',
   equivocation: 'device history forked',
+  revoked_device: 'signed by a revoked device after its cutoff',
   unknown_device: 'signed by a device the server cannot show a certificate for',
   identity_changed: 'author’s identity key differs from the pinned one: compare the SAS again',
 };
@@ -461,10 +462,18 @@ export interface Rejection {
   message: string;
 }
 
+// A valid record written by a newer app version: held, shown as unreadable, never decrypted.
+export interface UnreadableRecord {
+  seq: number;
+  recordId: string;
+  format: number;
+}
+
 export interface WalletView {
   transactions: HeldTransaction[];
   balance: number;
   rejections: Rejection[];
+  unreadable: UnreadableRecord[];
 }
 
 function verifyRow(
@@ -472,7 +481,7 @@ function verifyRow(
   server: DemoServer,
   state: WalletState,
   envelope: v2.RecordEnvelope,
-): HeldTransaction {
+): HeldTransaction | v2.NewerFormatRecord {
   const device = server.device(envelope.authorDeviceId);
   if (device === undefined) throw new RejectedRow('unknown_device');
   const authorUserId = device.cert.userId;
@@ -480,7 +489,7 @@ function verifyRow(
   if (identity.kind === 'unknown_user') throw new RejectedRow('untrusted_author');
   if (identity.kind === 'identity_changed') throw new RejectedRow('identity_changed');
   const { pinned } = identity;
-  const { inner } = v2.verifyRecord(envelope, {
+  const reading = v2.verifyRecord(envelope, {
     cert: device.cert,
     certSig: device.certSig,
     author: { userId: authorUserId, serverName: SERVER_NAME, ...pinned },
@@ -488,6 +497,8 @@ function verifyRow(
     keys: [state.key],
   });
   v2.checkRollback(state.held.get(envelope.recordId)?.version, envelope.version);
+  if (reading.status === 'newer_format') return reading;
+  const { inner } = reading;
   const tx = transactionSchema.safeParse(inner.payload);
   if (!tx.success || inner.deleted) throw new RejectedRow('bad_payload');
   return { recordId: envelope.recordId, version: envelope.version, authorUserId, tx: tx.data };
@@ -502,9 +513,14 @@ class RejectedRow extends Error {
 export function readWallet(client: DemoClient, server: DemoServer, spaceId: string): WalletView {
   const state = wallet(client, spaceId);
   const rejections: Rejection[] = [];
+  const unreadable: UnreadableRecord[] = [];
   for (const { seq, envelope } of server.rows(spaceId)) {
     try {
       const verified = verifyRow(client, server, state, envelope);
+      if ('status' in verified) {
+        unreadable.push({ seq, recordId: envelope.recordId, format: verified.format });
+        continue;
+      }
       state.held.set(verified.recordId, verified);
     } catch (e) {
       const code = e instanceof RejectedRow || e instanceof v2.RecordError ? e.code : undefined;
@@ -514,7 +530,7 @@ export function readWallet(client: DemoClient, server: DemoServer, spaceId: stri
   }
   const transactions = [...state.held.values()];
   const balance = transactions.reduce((sum, t) => sum + t.tx.amount, 0);
-  return { transactions, balance, rejections };
+  return { transactions, balance, rejections, unreadable };
 }
 
 export async function injectUnknownDeviceRecord(

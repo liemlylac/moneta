@@ -8,6 +8,11 @@ import { pad, text } from '../../src/v2/encoding.js';
 import { deviceCertCodec, generateUserKeys, signObject } from '../../src/v2/identity.js';
 import * as integrity from '../../src/v2/integrity.js';
 import * as rec from '../../src/v2/records.js';
+import {
+  buildRevocationIndex,
+  deviceRevocationCodec,
+  RevocationError,
+} from '../../src/v2/revocation.js';
 import { MemoryKeyStore } from '../../src/v2/testing/memory-keystore.js';
 
 const SPACE = '01890a5d-ac96-774b-bcce-b302099a0001';
@@ -46,7 +51,7 @@ describe('keyringHead (H2)', () => {
     const hash = base64url(rec.recordHash(link, link.nonce, link.ciphertextHash));
     expect(valid).toEqual({ recordId: R, version: 2, hash });
     const referrer = await rec.encryptRecord(header, { ...inner, keyringHead: valid }, ek, store);
-    expect(rec.verifyRecord(referrer, ctx).inner.keyringHead).toEqual(valid);
+    expect(rec.verifyRecord(referrer, ctx)).toMatchObject({ inner: { keyringHead: valid } });
   });
 
   it('verifyRecord rejects a signed record with an invalid keyringHead', async () => {
@@ -54,8 +59,10 @@ describe('keyringHead (H2)', () => {
     const verify = async (keyringHead: unknown) => {
       const plain = pad(text(JSON.stringify({ ...inner, keyringHead })));
       const { nonce, ciphertext } = seal(ek, plain, aad);
-      const signature = await store.sign(rec.recordSigningInput(aad, nonce, ciphertext));
-      return code(() => rec.verifyRecord({ ...header, nonce, ciphertext, signature }, ctx));
+      const signature = await store.sign(rec.recordSigningInput(1, aad, nonce, ciphertext));
+      return code(() =>
+        rec.verifyRecord({ ...header, format: 1, nonce, ciphertext, signature }, ctx),
+      );
     };
     expect(await verify(valid)).toBe('ok');
     const bad = [
@@ -102,9 +109,61 @@ describe('stubOf and verifyStub', () => {
   });
 });
 
+describe('revocation cutoff in verifyRecord and verifyStub', () => {
+  const revokedAt = (deviceId: string, devSeq: number, owner = user) => {
+    const revocation = {
+      ...owner,
+      deviceId,
+      reason: 'compromised' as const,
+      revokedAt: 1,
+      cutoffs: [{ spaceId: SPACE, devSeq }],
+    };
+    const signature = signObject(deviceRevocationCodec, revocation, umk.secretKey);
+    return buildRevocationIndex(owner, [umk.publicKey], [{ revocation, signature }]).index;
+  };
+  const stub = rec.stubOf(record);
+  const both = (revocation: ReturnType<typeof revokedAt>) => [
+    code(() => rec.verifyStub(stub, { ...authorCtx, revocation })),
+    code(() => rec.verifyRecord(record, { ...ctx, revocation })),
+  ];
+
+  it('accepts a stub and a record at the cutoff, rejects them at cutoff + 1', () => {
+    expect(header.devSeq).toBe(7);
+    expect(both(revokedAt(A, 7))).toEqual(['ok', 'ok']);
+    expect(both(revokedAt(A, 6))).toEqual(['revoked_device', 'revoked_device']);
+  });
+
+  it('ignores the revocation of another device', () => {
+    expect(both(revokedAt(B, 0))).toEqual(['ok', 'ok']);
+  });
+
+  it('checks the device cert before the cutoff', () => {
+    const otherCert = { ...cert, deviceId: B };
+    const certSig = signObject(deviceCertCodec, otherCert, umk.secretKey);
+    const revocation = revokedAt(A, 0);
+    const bad = { ...authorCtx, cert: otherCert, certSig, revocation };
+    expect(code(() => rec.verifyStub(stub, bad))).toBe('bad_device_cert');
+  });
+
+  it('refuses a revocation index built for another user', () => {
+    const revocation = revokedAt(A, 7, { userId: 'u_bob777', serverName: 'example.com' });
+    expect(() => rec.verifyStub(stub, { ...authorCtx, revocation })).toThrow(
+      new RevocationError('wrong_user'),
+    );
+  });
+});
+
 const held = (dev: string, devSeq: number, version: number, stub: boolean, recordId = R) => {
   const fill = new Uint8Array(32).fill(devSeq === 1 ? 0 : 1);
-  const link = { ...header, recordId, authorDeviceId: dev, version, devSeq, prevHash: fill };
+  const link = {
+    ...header,
+    recordId,
+    authorDeviceId: dev,
+    version,
+    devSeq,
+    prevHash: fill,
+    format: 1,
+  };
   const sealed = { nonce: randomBytes(24), ciphertextHash: randomBytes(32) };
   const opened = stub ? {} : { inner: { seen: {}, keyringHead: null } };
   return { link: { ...link, ...sealed }, stub, ...opened };

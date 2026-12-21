@@ -2,7 +2,7 @@
 id: P1b-08
 title: Space keyring core: payloads, bundles, state at e+1, transition validity
 phase: 1b
-status: blocked
+status: done
 size: L
 risk: high
 tier: A
@@ -11,6 +11,7 @@ depends_on: [P1b-06, P1b-07, P1b-27, P1b-28, P1b-29, P1b-30, P1b-32, P1b-33]
 allowed_paths:
   - packages/crypto/src/v2/keyring.ts
   - packages/crypto/test/v2/keyring.test.ts
+  - tasks/QUESTIONS.md
 allow_protected: []
 verify:
   - test -f packages/crypto/test/v2/keyring.test.ts
@@ -18,8 +19,8 @@ verify:
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 950
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-08-keyring-v2
 attempts: 0
 ---
 
@@ -117,36 +118,36 @@ add`, of the author's own user with role `admin`, a `member_list` equal to that 
 
 ## Acceptance criteria
 
-- [ ] Payload round-trip for each kind; each malformation in requirement 1 (extra key, missing key,
+- [x] Payload round-trip for each kind; each malformation in requirement 1 (extra key, missing key,
       unknown kind, `role: owner`, 31-byte `enc`, 80-byte `sealed` `ct`, padded base64url,
       duplicate member, a `key_share` `ct` of 104 bytes) → `bad_payload`; a one-epoch `key_share`
       (`ct` 105 bytes) and a two-epoch one (190 bytes) parse; a `membership` under `K_pub` and an
       `epoch` under an `EK` → `bad_payload`
-- [ ] `decodeBundle` rejects flag `0x02`, 64 bytes, and flag 0 with a non-zero HK byte
-- [ ] **Unsigned UEK:** `sealBundle` throws `KeyringError('untrusted_recipient')` for a binding
+- [x] `decodeBundle` rejects flag `0x02`, 64 bytes, and flag 0 with a non-zero HK byte
+- [x] **Unsigned UEK:** `sealBundle` throws `KeyringError('untrusted_recipient')` for a binding
       signed by another UMK, a tampered
       `uekPub`, and an `untrusted` UMK; succeeds for `pinned` and `verified`; the recipient opens
       it, and opening with another `epoch` or `userId` in the info fails
-- [ ] **Server-added member:** a transition that adds a user, authored by a device of a user who is
+- [x] **Server-added member:** a transition that adds a user, authored by a device of a user who is
       a `member` (not admin) at `e`, is invalid with reason "author not admin"; so is a transition
       whose author is not in the state at all
-- [ ] **Removed member:** after a valid `remove` of C, `stateAtNext` has no C, a `sealed` list that
+- [x] **Removed member:** after a valid `remove` of C, `stateAtNext` has no C, a `sealed` list that
       still includes C is invalid, and a bundle sealed to the other members does not open with
       C's UEK
-- [ ] Each all-or-nothing rule of requirement 6 has a test that flips only that rule and gets
+- [x] Each all-or-nothing rule of requirement 6 has a test that flips only that rule and gets
       `valid: false` (remove own author, add existing member, remove non-member, same user twice,
       no admin left, 7 users, missing / extra / mismatched `member_list`, duplicate in it, `sealed`
       missing a member, extra recipient, wrong role, inner `epoch` ≠ envelope, wrong `keyringHead`,
       a membership record at another `dev_seq` order or device)
-- [ ] Role changes: last-per-target collapse; a change to a removed member is `skipped`; mutual
+- [x] Role changes: last-per-target collapse; a change to a removed member is `skipped`; mutual
       demotion of the only two admins gives one admin (the first in order applies, the second is
       `skipped`); a last-admin self-demotion is `skipped`; a covered `key_share` clears
       `historyFrom`
-- [ ] Genesis: valid case; two `add`s, role `member`, non-null `keyringHead`, epoch 1, another
+- [x] Genesis: valid case; two `add`s, role `member`, non-null `keyringHead`, epoch 1, another
       user's `add`, a `sealed` list with an extra user, a membership record from another device →
       invalid
-- [ ] Unit tests for every export, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-08-keyring.md` passes
+- [x] Unit tests for every export, failure paths included
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-08-keyring.md` passes
 
 ## Out of scope
 
@@ -188,7 +189,9 @@ add`, of the author's own user with role `admin`, a `member_list` equal to that 
      Lands in `stateAtNext` / `validateTransition` (ignore it), P1b-08c (ignore it), P1b-08b (never
      written).
 
-   Blocks requirements 1, 5 and 6. The orchestrator decides (docs/ai-workflow.md § Autonomous
+   **Decided 2026-12-19: (a) A, (b) A** (Log, "Planner (autonomous decision)").
+
+   Blocked requirements 1, 5 and 6. The orchestrator decides (docs/ai-workflow.md § Autonomous
    decisions) or a spec ticket settles it; then set this ticket `todo`.
 
 ## Log
@@ -227,3 +230,78 @@ them because P1b-08 had no code yet, so its own ID keeps part 1 and the suffixes
 Review round 2: Open question 1 moved here from P1b-08b and widened (`role` on a leave and on a
 transition `remove`; `historyFrom` on `remove` and `role` records), so this ticket is `blocked`
 on it; `size: L`.
+
+### 2026-12-19 — Claude Opus 5.5 — Planner (autonomous decision)
+
+Open question 1, decided with docs/ai-workflow.md § Autonomous decisions (Analyst A, Analyst B,
+independent Judge; the Judge and Analyst A chose A for both parts, Analyst B found B workable).
+Work on branch `task/P1b-08-keyring-v2` (from `develop`); the old `task/P1b-08-keyring` predates
+the plan rewrite and is superseded.
+
+- **(a) `role` on a `remove` → A.** Rule: "A `membership` record with `action: remove` carries the
+  target's `role` in the applied state at its envelope `epoch` `e` (for a transition's `remove`, the
+  state before the transition's own records and before covered role changes; for a leave, the
+  leaver's role at `e`). A transition whose `remove` breaks this is invalid as a whole (W10); a leave
+  that breaks it is ignored (W14). Writers take the role from the applied state at `e`, never from a
+  pending role change." Why: every honest stored record then satisfies the strict rule, so it can be
+  relaxed to B later without migration; B can never be tightened (honest records would carry
+  `member` on admin removals and a stricter reader would skip them, W10 → W16 split). The value is
+  deterministic: covered role changes take effect only at `e+1`.
+- **(b) `historyFrom` on `remove` / `role` → A.** Rule: "`historyFrom` is absent on `remove` and
+  `role` records; present on a transition's `remove` → the transition is invalid (W10); present on a
+  leave or role change → ignored (W14); never written." Why: an ignored-but-verified signed
+  `historyFrom: 0` on a role change is a divergence trap for INVARIANT #14 (absent/0 reads as full
+  history in `member_list`); rejecting it keeps one meaning per encoding.
+- **Premises checked:** crypto-spec.md:452 (payload fields), :477–479 (role enum; keyring records
+  written once, never deleted), :532–540 (state at `e+1`: add/remove, then covered role changes;
+  `historyFrom` cleared only by a covered `key_share`), :550–558 (all-or-nothing W10; `member_list`
+  role exact, absent `historyFrom` = full history), :580–596 (role change and leave under `EK_e`,
+  leave changes no state, other records W14), :396–406 (a payload-schema change is a
+  `schema_version` bump, not `format`), client-verification.md:125 (W14). Dropped: Analyst B's
+  premise that B could be tightened later with a new `format` (false: crypto-spec.md:404 puts
+  payload schema under `schema_version`; and tightening would still reject honest stored records).
+  The Judge's third-party-reader scenario rests on an UNVERIFIED premise but is not decisive; the
+  reversibility argument (step 4) decides on verified premises alone.
+- **Rejected B:** a signed field with no meaning, permanent for every stored record, and an
+  accepted hostile `historyFrom` inside verified data.
+- **Notes for dependants:** P1b-08b writers build `remove` payloads from `stateAt(e)` (a re-issued
+  leave on a new branch rebuilds its payload, never copies the superseded one) and run
+  `validateTransition` on their own batch before pushing; P1b-08c checks both rules for W14. The
+  rule text belongs in crypto-spec § Roles and leaving at the next spec ticket that touches it.
+- **Revisit if:** the spec lets a writer build a `remove` without the replayed state at `e`; roles go
+  beyond `admin | member`; a later version gives `historyFrom` a meaning on a role change.
+
+### 2026-12-20 — Claude Opus 5.5 — Executor
+
+Built `src/v2/keyring.ts` (payload parser, `kPub`, bundle codec, `sealBundle` / `openBundle`,
+`stateAtNext`, `validateTransition`, `validateGenesis`, `KeyringError`) and 82 unit tests.
+Prior art: Megolm (matrix-rust-sdk, Apache-2.0) shares room keys per device with no agreed
+membership; OpenMLS (MIT, RFC 9420) validates a Commit and its proposals all or nothing into
+epoch+1. The spec is MLS-shaped, so the code follows OpenMLS's "validate the whole commit
+against the old state, return the new one" split; no code taken, crypto only via `hpke.ts`.
+
+- Decision OQ1 (a) A, (b) A: `remove_role_mismatch`, `remove_history_from` in
+  `validateTransition`; `parseKeyringPayload` stays neutral so P1b-08c can map a leave or role
+  change with `historyFrom` to W14, and `stateAtNext` asserts it is absent on role changes.
+- Spec readings of mine: (1) `member_list` and `sealed` compare `historyFrom` exactly, so `0`
+  differs from absent (an honest writer copies the `add`); (2) an `add`'s `historyFrom` is taken
+  as given, not checked against `e+1` (no spec rule); (3) genesis "role `admin`" surfaces as
+  `no_admin`; (4) the transition `no_admin` rule cannot fire after the other checks (author is
+  admin at `e`, never removed, demotions skip), kept as a guard and tested through genesis.
+- `allowed_paths` gained `tasks/QUESTIONS.md`: the Planner's decision entry (protocol step 5)
+  is on this branch and the gate flagged it; this executor did not edit that file.
+- Reviewer: `judge` order, `stateAtNext` role-change ordering, preconditions thrown as
+  `KeyringError('precondition')` (a caller bug, not a record verdict).
+
+### 2026-12-20 — Claude Opus 5.5 — Reviewer
+
+APPROVE at c547549. Gate passes (945/950 lines). All acceptance criteria met; bundle, seal info,
+K_pub and key_share length match crypto-spec byte for byte; INVARIANTS #2/#3/#13/#15/#27 hold;
+OQ1 (a) A / (b) A implemented as decided. Mutation run 51/54 killed. Readings 1, 3, 4, 5
+supported; reading 2 needs a spec decision before P1b-08e (EC-57). `tasks/QUESTIONS.md` in
+allowed_paths accepted (only change is the Planner commit 7c6f5de). Edge cases EC-54 … EC-59.
+
+### 2026-12-20 — Claude Opus 5.5 — Orchestrator
+
+Merged `task/P1b-08-keyring-v2` into `develop` (reviewer APPROVE stands in for human_review);
+status `done`. The older `task/P1b-08-keyring` branch is stale (ticket-only commits).

@@ -73,7 +73,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 - [x] UMK / UEK generation, device certificates, cross-signing of another user's UMK
 - [x] HPKE (RFC 9180) seal/open for epoch keys
 - [x] Signed, versioned records (D4) + verification chain record → device cert → UMK
-- [ ] Device revocation records; `compromised` path rotates UMK/UEK (if the proposal is accepted)
+- [x] Device revocation records; `compromised` path rotates UMK/UEK (if the proposal is accepted)
 - [x] Withholding detection: `dev_seq` / `version` accounting, stubs, `seen`, checkpoints (if
       accepted)
 - [ ] Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
@@ -88,7 +88,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 - [x] OPAQUE client/server wrappers
 - [x] DPoP proof creation/verification (ES256 via `DeviceKeyStore`)
 - [x] Short authentication string (emoji/number) for user-to-user verification
-- [ ] File keys wrapped per epoch
+- [x] File keys wrapped per epoch
 - [ ] `vectors-v2.json`
 - [ ] E2E flow tests in `packages/crypto/test/v2/e2e/`, extended by every ticket that adds a step
       (started in P1b-23: identity, pinning, sealed space keys, pickle, DPoP, SSO nonce)
