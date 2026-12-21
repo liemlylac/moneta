@@ -2,7 +2,7 @@
 id: P1b-19
 title: End-to-end crypto scenario tests
 phase: 1b
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -44,8 +44,8 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Every scenario in the ROADMAP list has a named test
-- [ ] `scripts/ai/gate.sh tasks/P1b-19-scenario-tests.md` passes
+- [x] Every scenario in the ROADMAP list has a named test
+- [x] `scripts/ai/gate.sh tasks/P1b-19-scenario-tests.md` passes
 
 ## Out of scope
 
@@ -67,3 +67,18 @@ Created from ROADMAP v2 (Phase 1b).
 
 `depends_on` gains P1b-08e: the "server-added member ignored" and "hidden revocation detected"
 scenarios need replay and writer rule 5, which P1b-08 now delivers across P1b-08 … P1b-08e.
+
+### 2026-12-21 — claude-opus-5.5 — Executor
+
+`test/v2/scenario.test.ts`: 7 story tests sharing one in-memory server (register + backup,
+QR link, genesis + tx, add Bob `all` / Carol `from-join` with snapshot + pre-join edit, SAS +
+cross-sign, remove Bob, recover on blank device) and 6 attack tests, all through the real v2
+modules. Mutation spot-checks (reverted) each failed a test: from-join HK, sealBundle trust,
+revocation cutoff, checkRollback, inflatedVersions, W5b carve-out, buildEdit key class, backup
+AAD owner, cert chain, record signature, SAS UMK binding, removal dropped. The replay `not_admin`
+check is backed by `validateTransition`: only removing both fails "server-added member".
+Readings: "server-added member" = a TOFU-pinned non-member's transition adding herself (skipped
+`author_not_admin`) plus a server-swapped / unpinned UEK refused (#13); "hidden revocation" =
+Bob's hidden `remove` (W5b), since the device-revocation omission check (W2) is a follow-up.
+Edge case for the reviewer: no exported writer seals older keys to an `all` joiner
+(`buildUpgrade` is from-join only), so Bob reads from epoch 1 on, not EK_0.
