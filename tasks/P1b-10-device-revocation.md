@@ -2,7 +2,7 @@
 id: P1b-10
 title: Device revocation records and compromised-device key rotation
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
