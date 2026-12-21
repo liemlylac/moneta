@@ -2,7 +2,7 @@
 id: P1b-08c
 title: Space keyring replay: genesis pinning, concurrent transitions, superseded records
 phase: 1b
-status: review
+status: done
 size: L
 risk: high
 tier: A
@@ -21,7 +21,7 @@ verify:
 max_diff_lines: 1400
 roadmap: []
 claimed_by: Claude Opus 5.5
-branch: task/P1b-08c-keyring-replay-fix1
+branch: task/P1b-08c-keyring-replay
 attempts: 1
 ---
 
