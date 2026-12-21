@@ -2,7 +2,7 @@
 id: P1b-08e
 title: Writer rule 5, W5b, W19, W20 and re-writes of superseded records
 phase: 1b
-status: review
+status: done
 size: L
 risk: high
 tier: A
@@ -248,3 +248,13 @@ Orchestrator ruling: `develop`'s "B narrowed to W20" (4a5f400) is authoritative;
 is superseded. Merged `develop` again. `w20()` now lifts a W20 whose E comes from a device of a
 user in `removingUsers`; W16, W19, W21 and W20 from another user's E still block (tests fail
 without the change: lifted removal, Mallory's record naming Bob's E, W16/W19/W21 with removals).
+
+### 2026-12-21 — Reviewer (round 1)
+
+APPROVE at 31474be. Gate 800/800; OQ1 (B narrowed to W20) checked; 29/36 mutants killed. Test gaps
+(rewriteTarget parent-state lookup, W19 completeness and heldW12 candidate) carried as EC-104;
+edge cases EC-105..EC-107.
+
+### 2026-12-21 — Orchestrator
+
+Merged into `develop` (reviewer APPROVE stands in for human_review); status done.
