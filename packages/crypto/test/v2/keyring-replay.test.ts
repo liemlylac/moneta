@@ -62,9 +62,8 @@ const add = (p: P, role: K.Role, history: W.Add['history']) => ({ ...p.user, rol
 
 const space = { spaceId: SPACE, counters: START, seen: {} };
 const g = await W.buildGenesis(alice.w, space, alice.recipient);
-const t1 = await W.buildTransition(alice.w, view(g), {
-  adds: [add(bob, 'admin', 'all'), add(carol, 'member', 'from-join')],
-});
+const bobCarol = { adds: [add(bob, 'admin', 'all'), add(carol, 'member', 'from-join')] };
+const t1 = await W.buildTransition(alice.w, view(g), bobCarol);
 const v1 = view(t1);
 const bobV1 = view(t1, START);
 const ra = await W.buildTransition(alice.w, v1, {});
@@ -73,9 +72,8 @@ const bobRemovesCarol = await W.buildTransition(bob.w, bobV1, { removes: [carol.
 const promoted = { ...carol.user, role: 'admin' as const };
 const carolAdmin = new Map(t1.state.members).set(K.memberKey(carol.user), promoted);
 const carolView = { ...view(t1, START), state: { epoch: 1, members: carolAdmin } };
-const carolAddsDave = await W.buildTransition(carol.w, carolView, {
-  adds: [add(dave, 'member', 'all')],
-});
+const addDave = { adds: [add(dave, 'member', 'all')] };
+const carolAddsDave = await W.buildTransition(carol.w, carolView, addDave);
 
 const base = () => [...rows(g, alice, 1), ...rows(t1, alice)];
 const held = (...parts: [B, P][]) => [...base(), ...parts.flatMap(([b, p]) => rows(b, p))];
@@ -112,11 +110,14 @@ describe('replayKeyring: linear chain and replayFrom', async () => {
     const full = replay(entries);
     const keys = new Map(full.chain.map((c) => [c.state.epoch, c.bundle as K.Bundle]));
     const io = { spaceId: SPACE, entries, self: alice.user, uekSecret: alice.uek.secretKey };
-    const input = { ...io, ownDevices: new Set<string>(), isRevokedAbove: () => false };
+    const none = { ownDevices: new Set<string>(), isRevokedAbove: () => false, fullResync: false };
+    const input = { ...io, ...none };
     const start = { applied: full.chain[3] as AppliedEpoch, keys };
-    const from = replayFrom(start, { ...input, fullResync: false });
+    const from = replayFrom(start, input);
     expect(from.chain.map((c) => c.record.recordId)).toEqual([idOf(t3), idOf(r4a)]);
     expect([states(from, r4a, r4b), verdict(from, g)]).toEqual(['applied superseded', undefined]);
+    const at4 = replayFrom({ ...start, applied: full.chain[4] as AppliedEpoch }, input);
+    expect([at4.chain.length, verdict(at4, r4b), codes(at4)]).toEqual([1, undefined, '']);
   });
 
   it('the removed member gets no key for the epoch that removed it', () => {
@@ -144,6 +145,27 @@ describe('replayKeyring: candidates', () => {
     const lost = states(res, ra, underRa);
     expect([tip(res), lost, codes(res)]).toEqual([idOf(rb), 'superseded superseded', '']);
     expect(tip(replay([...entries].reverse()))).toBe(idOf(rb));
+  });
+
+  it("holds for the own chain's incomplete transition, then applies it over a lower seq (W16)", async () => {
+    const mine = await W.buildTransition(alice.w, v1, { removes: [carol.user] });
+    const own = await write(alice, mine.counters, 2, mine.ek, headOf(mine));
+    const [remove, epoch] = rows(mine, alice, 20) as [HeldRow, HeldRow];
+    const lower = [...base(), ...rows(rb, bob, 10), epoch, ...rows(own, alice)];
+    const waits = replay(lower);
+    expect([waits.chain.length, states(waits, rb, mine), codes(waits)]).toEqual([
+      2,
+      'pending pending',
+      '',
+    ]);
+    const res = replay([...lower, remove]);
+    expect([tip(res), states(res, rb), codes(res)]).toEqual([idOf(mine), 'superseded', 'W16']);
+  });
+
+  it('throws on a row whose signature the caller did not verify', () => {
+    const [row] = rows(ra, alice, 20) as [HeldRow];
+    const forged = { ...row, record: { ...row.record, signature: new Uint8Array(64) } };
+    expect(() => replay([...base(), forged])).toThrow(R.RecordError);
   });
 
   it('two candidates from one device raise W9', async () => {
@@ -176,18 +198,12 @@ describe('replayKeyring: candidates', () => {
   it("a covered stub on top from an admin's device holds the decision; a member's does not", async () => {
     const seen = { [bob.w.deviceId]: 1, [carol.w.deviceId]: 1 };
     const rotation = await W.buildTransition(alice.w, { ...v1, seen }, {});
-    const [byBob, byCarol] = await Promise.all(
-      [bob, carol].map((p) => write(p, START, 1, t1.ek, null)),
-    );
-    const stubs = [...rows(byBob as B, bob), ...rows(byCarol as B, carol)].map(stub);
-    expect(states(replay([...base(), ...stubs, ...rows(rotation, alice)]), rotation)).toBe(
-      'pending',
-    );
-    const memberOnly = [
-      ...base(),
-      ...rows(byBob as B, bob),
-      stub(rows(byCarol as B, carol)[0] as HeldRow),
-    ];
+    const byBob = await write(bob, START, 1, t1.ek, null);
+    const byCarol = await write(carol, START, 1, t1.ek, null);
+    const stubs = [...rows(byBob, bob), ...rows(byCarol, carol)].map(stub);
+    const held1 = states(replay([...base(), ...stubs, ...rows(rotation, alice)]), rotation);
+    expect(held1).toBe('pending');
+    const memberOnly = [...base(), ...rows(byBob, bob), stub(rows(byCarol, carol)[0] as HeldRow)];
     expect(tip(replay([...memberOnly, ...rows(rotation, alice)]))).toBe(idOf(rotation));
   });
 
@@ -229,10 +245,8 @@ describe('replayKeyring: genesis', async () => {
   it('a revoked own device is not counted; a named head the client lacks pins nothing', () => {
     const isRevokedAbove = (d: string) => d === alice2.w.deviceId;
     const ownDevices = new Set([alice.w.deviceId, alice2.w.deviceId]);
-    const revoked = replay(held([g2, alice2], [t1b, alice2]), alice, {
-      ownDevices,
-      isRevokedAbove,
-    });
+    const opts = { ownDevices, isRevokedAbove };
+    const revoked = replay(held([g2, alice2], [t1b, alice2]), alice, opts);
     expect(w16(revoked)).toEqual([[idOf(t1b), idOf(g2)]]); // only t1b on a skipped parent, no own fork
     const knownKeys = new Map([[0, { ek: gd.ek, hk: gd.hk }]]);
     const noOwnGenesis = [...rows(gd, dave, 1), ...rows(t1, alice)];
@@ -251,12 +265,8 @@ describe('replayKeyring: withdrawals, roles, leaves, key shares, W20', () => {
     const [remove, epoch] = rows(t, alice, 10) as [HeldRow, HeldRow];
     const overStub = [...base(), stub(remove), epoch, ...rows(wd, alice)];
     const res = replay(overStub, alice, { fullResync: true });
-    expect([res.chain.length, states(res, t), v2(res, wd), codes(res)]).toEqual([
-      2,
-      'superseded',
-      'applied',
-      '',
-    ]);
+    const got = [res.chain.length, states(res, t), v2(res, wd), codes(res)];
+    expect(got).toEqual([2, 'superseded', 'applied', '']);
     const asRows = replay([...base(), remove, epoch, ...rows(wd, alice)]);
     expect([tip(asRows), v2(asRows, wd), codes(asRows)]).toEqual([idOf(t), 'skipped', 'W22']);
   });
@@ -267,33 +277,22 @@ describe('replayKeyring: withdrawals, roles, leaves, key shares, W20', () => {
     const result = [states(covered, role), covered.chain.at(-1)?.state];
     expect(result).toEqual(['applied', transition.state]);
     const lost = replay(held([role, alice], [rb, bob], [transition, alice]));
-    expect([tip(lost), states(lost, role, transition)]).toEqual([
-      idOf(rb),
-      'superseded superseded',
-    ]);
-    const demote = (p: P, target: P) => ({
-      kind: 'membership',
-      action: 'role',
-      ...target.user,
-      role: 'member',
-    });
-    const byAlice = await write(alice, t1.counters, 1, t1.ek, headOf(t1), demote(alice, bob));
-    const byBob = await write(bob, START, 1, t1.ek, headOf(t1), demote(bob, alice));
-    const rc = (p: P, b: B) => ({
-      author: p.user,
-      authorDeviceId: p.w.deviceId,
-      devSeq: 1 + (p === alice ? t1.counters.devSeq : 0),
-      payload: demote(p, p === alice ? bob : alice) as K.MembershipPayload,
-    });
-    const both = { roleChanges: [rc(alice, byAlice), rc(bob, byBob)], keyShares: [] };
+    const lostStates = states(lost, role, transition);
+    expect([tip(lost), lostStates]).toEqual([idOf(rb), 'superseded superseded']);
+    const demote = (t: P) => ({ kind: 'membership', action: 'role', ...t.user, role: 'member' });
+    const byAlice = await write(alice, t1.counters, 1, t1.ek, headOf(t1), demote(bob));
+    const byBob = await write(bob, START, 1, t1.ek, headOf(t1), demote(alice));
+    const rc = (p: P, t: P, devSeq: number) => {
+      const payload = demote(t) as K.MembershipPayload;
+      return { author: p.user, authorDeviceId: p.w.deviceId, devSeq, payload };
+    };
+    const both = { roleChanges: [rc(alice, bob, t1.counters.devSeq + 1), rc(bob, alice, 1)] };
     const seen = { [bob.w.deviceId]: 1 };
-    const rotation = await W.buildTransition(
-      alice.w,
-      { ...after(byAlice), seen, covered: both },
-      {},
-    );
+    const rv = { ...after(byAlice), seen, covered: { ...both, keyShares: [] } };
+    const rotation = await W.buildTransition(alice.w, rv, {});
     const crossed = replay(held([byAlice, alice], [byBob, bob], [rotation, alice]));
-    expect([states(crossed, byAlice, byBob, rotation), crossed.skippedRoleChanges.length]).toEqual([
+    const crossedStates = states(crossed, byAlice, byBob, rotation);
+    expect([crossedStates, crossed.skippedRoleChanges.length]).toEqual([
       'applied skipped applied',
       1,
     ]);

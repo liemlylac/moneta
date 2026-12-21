@@ -54,9 +54,9 @@ type Decision =
 const KINDS = new Set<unknown>(['membership', 'epoch', 'key_share', 'member_list']);
 const headKey = (h: R.KeyringHead) => `${h.recordId}:${String(h.version)}:${h.hash}`;
 const idOf = (l: R.ChainLink) => `${l.recordId}/${String(l.version)}`;
+const compare = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
 const keyList = (b: K.Bundle | undefined) => (b === undefined ? [] : b.hk ? [b.ek, b.hk] : [b.ek]);
 const lost = (v: Verdict | undefined) => v?.state === 'skipped' || v?.state === 'superseded';
-const NO_AT: At = { roleChanges: [], keyShares: [] };
 const isKeyring = (p: unknown) =>
   typeof p === 'object' && p !== null && KINDS.has(Reflect.get(p, 'kind'));
 
@@ -83,17 +83,18 @@ class Replayer {
   private readonly warnings: ReplayWarning[] = [];
   private readonly chain: AppliedEpoch[] = [];
   private readonly skipped: Rc[] = [];
+  private readonly bundles = new Map<Er, K.Bundle | undefined>();
   keys = new Map<number, K.Bundle>();
 
   constructor(readonly input: ReplayInput) {
-    this.entries = [...input.entries]
-      .sort((a, b) => a.seq - b.seq)
-      .map((h) => {
+    this.entries = input.entries
+      .map((h): Entry => {
         if ('stub' in h) return { seq: h.seq, link: h.stub, author: h.author };
         const { userId, serverName } = h.ctx.author;
         const row = { ...h, link: R.chainLinkOf(h.record), author: { userId, serverName } };
         return { seq: h.seq, link: row.link, author: row.author, row };
-      });
+      })
+      .sort((a, b) => a.seq - b.seq || compare(idOf(a.link), idOf(b.link)));
     this.rows = this.entries.flatMap((e) => (e.row ? [e.row] : []));
     for (const e of this.entries) {
       const dev = this.byDev.get(e.link.authorDeviceId) ?? new Map<number, Entry>();
@@ -103,7 +104,7 @@ class Replayer {
     const kPub = K.kPub(input.spaceId);
     for (const row of this.rows) {
       const o = this.open(row, [kPub]);
-      if (o === 'closed') continue;
+      if (o === 'closed' || o === 'newer') continue;
       const payload = o === 'garbled' ? undefined : parsed(o.inner.payload, 'k_pub');
       if (payload?.kind !== 'epoch') {
         this.reject(row, 'W10', 'bad_payload'); // only epoch records live under K_pub
@@ -113,19 +114,19 @@ class Replayer {
       this.ers.push(er);
       this.erOf.set(row, er);
       this.byHead.set(headKey(R.keyringHeadOf(row.link)), er);
-      this.keyring.add(row);
     }
+    for (const er of this.ers)
+      for (const r of [er.row, ...this.batchOf(er).rows]) this.keyring.add(r);
     this.onTop = stubsOnTop(this.entries.map((e) => ({ link: e.link, stub: !e.row })));
   }
 
   // verifyRecord again, with write rights left to replay; only a wrong key or a bad inner is mapped.
-  open(row: Row, keys: readonly Uint8Array[]): Opened | 'closed' | 'garbled' {
+  open(row: Row, keys: readonly Uint8Array[]): Opened | 'closed' | 'garbled' | 'newer' {
     if (keys.length === 0) return 'closed';
     try {
       const r = R.verifyRecord(row.record, { ...row.ctx, canWrite: () => true, keys });
-      return r.status === 'verified'
-        ? { inner: r.inner, key: keys[r.keyIndex] as Uint8Array }
-        : 'closed';
+      if (r.status !== 'verified') return 'newer';
+      return { inner: r.inner, key: keys[r.keyIndex] as Uint8Array };
     } catch (e) {
       if (e instanceof R.RecordError && e.code === 'bad_ciphertext') return 'closed';
       if (e instanceof R.RecordError && e.code === 'bad_payload') return 'garbled';
@@ -137,13 +138,14 @@ class Replayer {
   bundleFor(er: Er): K.Bundle | undefined {
     const { self, uekSecret, spaceId, knownKeys } = this.input;
     const mine = er.payload.sealed.find((s) => K.memberKey(s) === K.memberKey(self));
-    if (mine)
+    if (mine && !this.bundles.has(er))
       try {
-        return K.openBundle(uekSecret, spaceId, er.row.link.epoch, self, mine);
+        this.bundles.set(er, K.openBundle(uekSecret, spaceId, er.row.link.epoch, self, mine));
       } catch (e) {
         if (!(e instanceof HpkeError || e instanceof K.KeyringError)) throw e;
+        this.bundles.set(er, undefined);
       }
-    return knownKeys?.get(er.row.link.epoch);
+    return this.bundles.get(er) ?? knownKeys?.get(er.row.link.epoch);
   }
 
   mark(row: Row, state: RecordState, reason?: string) {
@@ -160,10 +162,8 @@ class Replayer {
     this.warn(code, [row.link]);
   }
 
-  private held(deviceId: string, upTo: number) {
-    return Array.from({ length: upTo }, (_, i) => i + 1).every((s) =>
-      this.byDev.get(deviceId)?.has(s),
-    );
+  private held(d: string, n: number) {
+    return Array.from({ length: n }, (_, i) => this.byDev.get(d)?.has(i + 1)).every(Boolean);
   }
 
   // The batch: the device's run of consecutive dev_seq at the epoch record's epoch just below it.
@@ -218,7 +218,6 @@ class Replayer {
       const o = this.open(row, [bundle.ek]);
       if (typeof o === 'string' || row.link.version !== 1 || o.inner.deleted)
         return invalid('not_in_transition');
-      this.keyring.add(row);
       const p = parsed(o.inner.payload);
       if (p?.kind !== 'membership' && p?.kind !== 'member_list') return invalid('bad_payload');
       records.push({ header: row.link, payload: p, key: o.key });
@@ -254,11 +253,8 @@ class Replayer {
       const { link } = row;
       if (link.epoch !== e || link.version !== 1 || this.erOf.has(row) || batch.has(row)) continue;
       const o = this.open(row, keyList(bundle));
-      if (o === 'closed') continue;
-      if (o === 'garbled') {
-        this.mark(row, 'invalid', 'bad_payload');
-        continue;
-      }
+      if (o === 'garbled') this.mark(row, 'invalid', 'bad_payload');
+      if (typeof o === 'string') continue;
       this.inners.set(row, o.inner);
       if (!isKeyring(o.inner.payload)) {
         this.mark(row, 'applied');
@@ -286,9 +282,7 @@ class Replayer {
   }
 
   private applyBatch(er: Er | undefined): Set<Row> {
-    if (!er) return new Set();
-    this.mark(er.row, 'applied');
-    const { rows } = this.batchOf(er);
+    const rows = er ? [er.row, ...this.batchOf(er).rows] : [];
     for (const row of rows) this.mark(row, 'applied');
     return new Set(rows);
   }
@@ -308,9 +302,10 @@ class Replayer {
         .filter((c) => headKey(c.inner.keyringHead as R.KeyringHead) === head)
         .map((c) => ({ c, d: this.decide(c, cur.state, cur.record, at) }));
       const isFinal = (c: Er) => c.row.link.recordId === final.get(e + 1);
-      const forced = decided.findIndex(({ c, d }) => d.kind === 'valid' && isFinal(c));
+      // An own-chain or earlier-run pick that may still be valid holds the decision (§ Genesis).
       const holds = ['valid', 'incomplete', 'no_key'];
-      const stop = forced >= 0 ? forced : decided.findIndex(({ d }) => holds.includes(d.kind));
+      const pinned = decided.findIndex(({ c, d }) => isFinal(c) && holds.includes(d.kind));
+      const stop = pinned >= 0 ? pinned : decided.findIndex(({ d }) => holds.includes(d.kind));
       const top = decided[stop];
       const winner = top?.d.kind === 'valid' ? { c: top.c, d: top.d } : undefined;
       for (const [i, { c, d }] of decided.entries()) {
@@ -318,11 +313,11 @@ class Replayer {
         else if (d.kind === 'not_admin' || d.kind === 'invalid') {
           this.settleBatch(c, 'skipped', d.kind === 'invalid' ? d.reason : 'author_not_admin');
           this.warn('W10', [c.row.link]);
-        } else if (i === stop && !winner) this.pend(c, d.kind);
-        else if (i < stop && winner) {
+        } else if (!winner) this.pend(c, d.kind === 'valid' ? 'awaiting_lower_seq' : d.kind);
+        else if (i < stop) {
           this.settleBatch(c, 'superseded', 'lower_seq_rival');
           this.warn('W16', [c.row.link, winner.c.row.link]);
-        } else if (i > stop) this.settleBatch(c, winner ? 'superseded' : 'pending');
+        } else if (i > stop) this.settleBatch(c, 'superseded');
       }
       const live = decided.filter(({ d }) => d.kind !== 'withdrawn').map(({ c }) => c.row.link);
       for (const dev of new Set(live.map((l) => l.authorDeviceId))) {
@@ -368,19 +363,14 @@ class Replayer {
     const byHeight = [...named.values()].sort(
       (a, b) => b.row.link.epoch - a.row.link.epoch || a.row.seq - b.row.seq,
     );
-    const tip = byHeight[0];
     const onChain = new Set<Er>();
-    for (let er = tip; er;) {
+    for (let er = byHeight[0]; er;) {
       onChain.add(er);
       chain.set(er.row.link.epoch, er.row.link.recordId);
       const h = er.inner.keyringHead;
       if (!h && er.row.link.epoch === 0) {
-        const off = byHeight.filter((n) => !onChain.has(n));
-        if (off.length > 0)
-          this.warn(
-            'W16',
-            [er, ...off].map((n) => n.row.link),
-          );
+        const off = byHeight.filter((n) => !onChain.has(n)).map((n) => n.row.link);
+        if (off.length > 0) this.warn('W16', [er.row.link, ...off]);
         return chain;
       }
       if (!h) return 'missing';
@@ -402,17 +392,20 @@ class Replayer {
       if (parent && lost(ps)) {
         this.settleBatch(c, 'superseded', 'parent_not_applied');
         this.warn('W16', [c.row.link, parent.row.link]);
-      } else if (ps?.state === 'applied') {
-        this.settleBatch(c, 'skipped', 'epoch_mismatch');
+      } else if (!h || ps?.state === 'applied') {
+        this.settleBatch(c, 'skipped', h ? 'epoch_mismatch' : 'keyring_head_mismatch');
         this.warn('W10', [c.row.link]);
       } else this.settleBatch(c, 'pending');
     }
     for (const row of this.rows) {
-      if (this.states.has(row) || row.link.epoch < startEpoch || this.withdrawal(row)) continue;
+      if (this.states.has(row) || this.erOf.has(row) || row.link.epoch < startEpoch) continue;
+      if (this.withdrawal(row)) continue;
       const x = row.link.epoch;
       const bundle = this.keys.get(x);
       const o = x <= top ? this.open(row, keyList(bundle)) : 'closed';
       if (o === 'garbled') this.mark(row, 'invalid', 'bad_payload');
+      else if (o === 'newer') this.mark(row, 'pending', 'newer_format');
+      else if (o !== 'closed' && isKeyring(o.inner.payload)) this.reject(row, 'W10');
       else if (o !== 'closed') {
         this.inners.set(row, o.inner);
         this.mark(row, 'applied');
@@ -435,10 +428,8 @@ class Replayer {
 
   // crypto-spec § Keyring and epochs, withdrawal bullet: a version > 1 of a keyring record.
   private withdrawal(row: Row): boolean {
-    const v1 = this.entries.filter(
-      (e) => e.link.recordId === row.link.recordId && e.link.version === 1,
-    );
-    const keyringV1 = v1.filter((e) => !e.row || this.keyring.has(e.row));
+    const v1 = (e: Entry) => e.link.recordId === row.link.recordId && e.link.version === 1;
+    const keyringV1 = this.entries.filter((e) => v1(e) && (!e.row || this.keyring.has(e.row)));
     if (row.link.version === 1 || keyringV1.length === 0) return false;
     const o = this.open(row, keyList(this.keys.get(row.link.epoch)));
     const sameDevice = keyringV1.every((e) => e.link.authorDeviceId === row.link.authorDeviceId);
@@ -476,24 +467,23 @@ export function replayKeyring(input: ReplayInput): ReplayResult {
   const pool = zero.filter(pinned);
   let genesis: { c: Er; d: Extract<Decision, { kind: 'valid' }> } | undefined;
   for (const c of pool) {
-    const d = r.decide(c, K.emptyKeyringState(), null, NO_AT);
+    const d = r.decide(c, K.emptyKeyringState(), null, { roleChanges: [], keyShares: [] });
     if (d.kind === 'valid') genesis = { c, d };
     else if (d.kind === 'incomplete' || d.kind === 'no_key') r.pend(c, d.kind);
     else continue;
     break;
   }
-  if (!genesis) {
-    r.finish(-1);
-    return r.result();
+  if (genesis) {
+    const { c, d } = genesis;
+    for (const other of r.ers.filter((x) => x.row.link.epoch === 0 && x !== c)) {
+      r.mark(other.row, 'skipped', 'W15');
+      r.warn('W15', [other.row.link]);
+    }
+    const { row, payload } = c;
+    const applied = { record: row.link, payload, state: d.next.state, bundle: d.bundle };
+    const final = new Map([...(own === 'missing' ? [] : own), ...(r.input.applied ?? [])]);
+    r.run({ applied, keys: new Map([[0, d.bundle]]) }, final);
   }
-  const { c, d } = genesis;
-  for (const other of r.ers.filter((x) => x.row.link.epoch === 0 && x !== c)) {
-    r.mark(other.row, 'skipped', 'W15');
-    r.warn('W15', [other.row.link]);
-  }
-  const applied = { record: c.row.link, payload: c.payload, state: d.next.state, bundle: d.bundle };
-  const final = new Map([...(own === 'missing' ? [] : own), ...(r.input.applied ?? [])]);
-  r.run({ applied, keys: new Map([[0, d.bundle]]) }, final);
-  r.finish(0);
+  r.finish(genesis ? 0 : -1);
   return r.result();
 }

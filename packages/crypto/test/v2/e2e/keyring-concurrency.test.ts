@@ -25,11 +25,10 @@ async function device(name: string, n: number, keys = generateUserKeys()) {
   return { user, keys, ctx, recipient, w: { store, deviceId, user } };
 }
 type D = Awaited<ReturnType<typeof device>>;
-const [alice, bob, carol, dave] = (await Promise.all(
-  ['alice', 'bob', 'carol', 'dave'].map((name, i) => device(name, i + 1)),
-)) as [D, D, D, D];
+const all = await Promise.all('alice bob carol dave'.split(' ').map((n, i) => device(n, i + 1)));
+const [alice, bob, carol, dave] = all as [D, D, D, D];
 const aliceFresh = await device('alice', 5, alice.keys);
-const recipients = [alice, bob, carol, dave].map((d) => d.recipient);
+const recipients = all.map((d) => d.recipient);
 
 const server: Held[] = [];
 const push = (b: { records: R.RecordEnvelope[] }, by: D) => {
@@ -45,9 +44,8 @@ it('Alice and Bob race into epoch 2: Carol and a fresh device of Alice both appl
   const space = { spaceId: SPACE, counters: start, seen: {} };
   const g = await W.buildGenesis(alice.w, space, alice.recipient);
   const member = (d: D, role: K.Role) => ({ ...d.user, role, history: 'all' as const });
-  const t1 = await W.buildTransition(alice.w, view(g), {
-    adds: [member(bob, 'admin'), member(carol, 'member')],
-  });
+  const bobCarol = { adds: [member(bob, 'admin'), member(carol, 'member')] };
+  const t1 = await W.buildTransition(alice.w, view(g), bobCarol);
   push(g, alice);
   push(t1, alice);
 
@@ -66,9 +64,8 @@ it('Alice and Bob race into epoch 2: Carol and a fresh device of Alice both appl
       ...{ isRevokedAbove: () => false, fullResync: true },
     });
   for (const reader of [replayAs(carol, [carol]), replayAs(aliceFresh, [alice, aliceFresh])]) {
-    expect(reader.chain.map((c) => c.record.recordId)).toEqual(
-      [g, t1, bobs].map((b) => b.records.at(-1)?.recordId),
-    );
+    const chain = [g, t1, bobs].map((b) => b.records.at(-1)?.recordId);
+    expect(reader.chain.map((c) => c.record.recordId)).toEqual(chain);
     expect(reader.chain.at(-1)?.state).toEqual(bobs.state);
     const states = alices.records.map((r) => reader.records.get(`${r.recordId}/1`)?.state);
     expect(states).toEqual(['superseded', 'superseded', 'superseded']);
