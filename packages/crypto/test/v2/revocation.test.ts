@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { p256 } from '@noble/curves/nist.js';
+import { concatBytes } from '@noble/hashes/utils.js';
+import { text, u32be, uint } from '../../src/v2/encoding.js';
 import { generateSpaceKey } from '../../src/v2/index.js';
 import {
   deviceCertCodec as certCodec,
@@ -20,6 +22,7 @@ import {
   withinRevocationCutoff,
   type DeviceRevocation,
   type SignedRevocation,
+  type UmkRotation,
 } from '../../src/v2/revocation.js';
 
 const user = { userId: 'u_abc234', serverName: 'example.com' };
@@ -51,6 +54,9 @@ const signed = (r: DeviceRevocation, secret = keys.umk.secretKey): SignedRevocat
 const indexOf = (...entries: SignedRevocation[]) =>
   buildRevocationIndex(user, [keys.umk.publicKey], entries).index;
 const link = (devSeq: number, authorDeviceId = LOST) => ({ authorDeviceId, devSeq });
+// crypto-spec § Composition: lp = u32be(len) ‖ field, repeated.
+const byHand = (...fields: Uint8Array[]) =>
+  concatBytes(...fields.flatMap((f) => [u32be(f.length), f]));
 
 describe('deviceRevocationCodec', () => {
   it('signs every field under the device-revoke label', () => {
@@ -64,14 +70,70 @@ describe('deviceRevocationCodec', () => {
       expect(verifyObject(revCodec, r, sig, keys.umk.publicKey).ok).toBe(false);
   });
 
+  it('encodes the fields in spec order, cutoffs as a counted list (known answer)', () => {
+    const cutoffs = [
+      { spaceId: SPACE, devSeq: 5 },
+      { spaceId: SPACE_2, devSeq: 0 },
+    ];
+    const r = rev({ reason: 'compromised', cutoffs });
+    const items = cutoffs.map((c) => byHand(text(c.spaceId), uint(c.devSeq)));
+    const cutoffList = concatBytes(u32be(2), byHand(...items));
+    const expected = byHand(
+      text('u_abc234'),
+      text('example.com'),
+      text(LOST),
+      text('compromised'),
+      uint(1_765_900_000_000),
+      cutoffList,
+    );
+    expect(revCodec.encode(r)).toEqual(expected);
+    expect(expected.subarray(0, 12)).toEqual(Uint8Array.of(0, 0, 0, 8, ...text('u_abc234')));
+  });
+
   it.each<[string, Partial<DeviceRevocation>]>([
     ['device id', { deviceId: 'nope' }],
     ['reason', { reason: 'lost' as DeviceRevocation['reason'] }],
     ['dev_seq', { cutoffs: [{ spaceId: SPACE, devSeq: 1.5 }] }],
+    ['negative dev_seq', { cutoffs: [{ spaceId: SPACE, devSeq: -1 }] }],
+    ['space id', { cutoffs: [{ spaceId: 'space', devSeq: 1 }] }],
     ['duplicate space', { cutoffs: [SPACE, SPACE].map((spaceId) => ({ spaceId, devSeq: 1 })) }],
+    ['revoked_at', { revokedAt: 1.5 }],
+    ['negative revoked_at', { revokedAt: -1 }],
     ['user id', { userId: 'Alice' }],
   ])('rejects a malformed %s', (_, o) => {
+    expect(revCodec.valid(rev(o))).toBe(false);
     expect(() => signObject(revCodec, rev(o), keys.umk.secretKey)).toThrow();
+  });
+});
+
+describe('umkRotationCodec', () => {
+  const [oldUmkPub, newUmkPub, newUekPub] = [1, 2, 3].map((n) => new Uint8Array(32).fill(n)) as [
+    Uint8Array,
+    Uint8Array,
+    Uint8Array,
+  ];
+  const rot = (o: Partial<UmkRotation> = {}): UmkRotation => ({
+    ...user,
+    oldUmkPub,
+    newUmkPub,
+    newUekPub,
+    ...o,
+  });
+
+  it('encodes old, new UMK and new UEK in spec order (known answer)', () => {
+    const expected = byHand(text('u_abc234'), text('example.com'), oldUmkPub, newUmkPub, newUekPub);
+    expect(umkRotationCodec.label).toBe('moneta:umk-rotate:v2');
+    expect(umkRotationCodec.encode(rot())).toEqual(expected);
+  });
+
+  it.each<[string, Partial<UmkRotation>]>([
+    ['old UMK length', { oldUmkPub: new Uint8Array(31) }],
+    ['new UMK length', { newUmkPub: new Uint8Array(33) }],
+    ['new UEK length', { newUekPub: new Uint8Array(31) }],
+    ['old UMK equal to the new one', { newUmkPub: oldUmkPub.slice() }],
+    ['server name', { serverName: 'Example.com' }],
+  ])('rejects a malformed %s', (_, o) => {
+    expect(umkRotationCodec.valid(rot(o))).toBe(false);
   });
 });
 
@@ -116,8 +178,10 @@ describe('buildRevocationIndex / isRevoked / withinRevocationCutoff', () => {
   });
 });
 
+const self = { ...user, umkPub: keys.umk.publicKey };
+
 describe('rotateCompromised', () => {
-  const out = rotateCompromised(user, keys, LOST, [certFor(PHONE)]);
+  const out = rotateCompromised(self, keys, LOST, [certFor(PHONE)]);
   const newUmk = out.keys.umk.publicKey;
   const recipient = (uekPub: Uint8Array) => ({
     ...user,
@@ -147,21 +211,33 @@ describe('rotateCompromised', () => {
   });
 
   it.each([
-    ['the revoked device kept', user, LOST, [certFor(LOST)]],
-    ['another user’s device', user, LOST, [certFor(PHONE, other)]],
-    ['a bad device id', user, 'x', []],
-    ['a bad user', { ...user, userId: 'bad' }, LOST, []],
+    ['the revoked device kept', self, LOST, [certFor(LOST)]],
+    ['another user’s device', self, LOST, [certFor(PHONE, other)]],
+    ['a device listed twice', self, LOST, [certFor(PHONE), certFor(PHONE)]],
+    ['a bad device id', self, 'x', []],
+    ['a bad user', { ...self, userId: 'bad' }, LOST, []],
   ])('rejects %s', (_, who, revoked, devices) => {
     expect(() => rotateCompromised(who, keys, revoked, devices)).toThrow(
       new RevocationError('malformed'),
     );
   });
+
+  it('rejects old keys that are not the user’s UMK pair', () => {
+    const stranger = generateUserKeys();
+    const wrongKeys = new RevocationError('wrong_keys');
+    expect(() => rotateCompromised(self, stranger, LOST, [])).toThrow(wrongKeys);
+    const mixed = {
+      ...keys,
+      umk: { publicKey: keys.umk.publicKey, secretKey: stranger.umk.secretKey },
+    };
+    expect(() => rotateCompromised(self, mixed, LOST, [])).toThrow(wrongKeys);
+  });
 });
 
 describe('evaluateUmkRotations', () => {
   const pin = { ...user, umkPub: keys.umk.publicKey };
-  const legit = rotateCompromised(user, keys, LOST, []);
-  const thief = rotateCompromised(user, keys, LOST, []);
+  const legit = rotateCompromised(self, keys, LOST, []);
+  const thief = rotateCompromised(self, keys, LOST, []);
   const legitNew = legit.keys.umk.publicKey;
   const repinned = { ...user, umkPub: legitNew };
   const reason = (r: string) => ({ status: 'blocked', warning: 'W1b', reason: r });
@@ -187,7 +263,9 @@ describe('evaluateUmkRotations', () => {
 
   it('blocks a changed UMK with no rotation, or one not from the pinned UMK', () => {
     expect(evaluateUmkRotations(pin, legitNew, [])).toEqual(reason('no_valid_rotation'));
-    const elsewhere = rotateCompromised(user, generateUserKeys(), LOST, []);
+    const elsewhereKeys = generateUserKeys();
+    const elsewherePin = { ...user, umkPub: elsewhereKeys.umk.publicKey };
+    const elsewhere = rotateCompromised(elsewherePin, elsewhereKeys, LOST, []);
     const rotations = [elsewhere.signedRotation];
     expect(evaluateUmkRotations(pin, elsewhere.keys.umk.publicKey, rotations)).toEqual(
       reason('not_from_pinned'),

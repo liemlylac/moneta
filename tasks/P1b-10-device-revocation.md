@@ -2,7 +2,7 @@
 id: P1b-10
 title: Device revocation records and compromised-device key rotation
 phase: 1b
-status: review
+status: blocked
 size: M
 risk: high
 tier: A
@@ -24,7 +24,7 @@ roadmap:
   - Device revocation records; `compromised` path rotates UMK/UEK (if the proposal is accepted)
 claimed_by: claude-opus-5-5
 branch: task/P1b-10-device-revocation
-attempts: 2
+attempts: 1
 ---
 
 ## Goal
@@ -62,7 +62,7 @@ cases change only if the new context field forces it.
       shared cutoff check
 - [x] After a `compromised` rotation, the old UEK cannot open any new epoch key
 - [x] Two conflicting UMK rotations produce a blocking-warning result
-- [x] `scripts/ai/gate.sh tasks/P1b-10-device-revocation.md` passes
+- [ ] `scripts/ai/gate.sh tasks/P1b-10-device-revocation.md` passes
 
 ## Out of scope
 
@@ -72,7 +72,17 @@ cases change only if the new context field forces it.
 
 ## Open questions
 
-_None._
+1. Adding `'revoked_device'` to `RecordErrorCode` (review round 1, finding 1; client-verification
+   pipeline step 2 names the code) breaks `pnpm typecheck` in `apps/demo/src/flow.ts:441`:
+   `REJECTION_TEXT` is an exhaustive `Record<v2.RecordErrorCode | …, string>`. That file is outside
+   `allowed_paths`.
+   - **(A)** (recommended) Add `apps/demo/src/flow.ts` to `allowed_paths` for one map entry:
+     `revoked_device: 'signed by a revoked device after its cutoff',`. No behaviour change in the
+     demo (it never passes a revocation yet); the code stays a `RecordError` as the spec names it.
+   - **(B)** Keep `revoked_device` out of `RecordErrorCode`: throw a separate `RevokedDeviceError`
+     from `verifyAuthorship`. Demo compiles untouched, but callers that map `RecordError` codes to
+     `invalid` (pipeline step 2) must catch a second class, and the code no longer matches the
+     spec's single rejection taxonomy.
 
 ## Log
 
@@ -116,3 +126,34 @@ Review round 1: CHANGES REQUESTED at 7781011 (cutoff not wired into `verifyRecor
 no encoding known-answer test). `max_diff_lines` raised 500 → 800 so the required `records.ts`
 wiring fits; rotation verdicts stay in this ticket. W2 (directory omits a held revocation) is not an
 acceptance criterion here; it goes to a follow-up ticket.
+
+### 2026-12-21 — claude-opus-5-5 — Executor (review round 1 fixes)
+
+Branch `task/P1b-10-device-revocation-wip` (from 3f798ac; the original branch is checked out in
+another worktree).
+
+1. `records.ts`: `AuthorContext.revocation?: RevocationIndex`; `verifyAuthorship` calls
+   `withinRevocationCutoff` after the device-cert check, before the trust check, so `verifyRecord`
+   and `verifyStub` share one cutoff check → `RecordError('revoked_device')`. No import cycle
+   (`revocation.ts` imports only `encoding` / `identity`). An index built for another user throws
+   `RevocationError('wrong_user')` (caller bug, not a record verdict). `records-stub.test.ts`:
+   new describe only (stub and record at cutoff accepted, cutoff + 1 rejected; other device's
+   revocation ignored; cert checked first; wrong-user index); existing cases untouched.
+2. Known-answer encoding tests for both codecs, built by hand from `u32be` per § Composition
+   (two cutoffs, so dropping the list count fails; distinct old/new UMK bytes, so a swap fails).
+3. Malformed tables: negative `dev_seq`, non-UUID space, `revoked_at` fractional / negative, UMK /
+   UEK lengths, old = new UMK; asserted on `codec.valid` (encode would throw anyway for negatives).
+4. `rotateCompromised(user: Pin, …)`: rejects duplicate remaining device ids (`malformed`); the
+   old signature is verified under `user.umkPub`, so old keys that are not the user's UMK pair (or
+   a secret that does not match its public half) throw `wrong_keys`. `rotation.oldUmkPub` comes
+   from the pin. Steps 3–4 (new recovery key, new epochs) stay out of scope: callers, follow-up.
+5. One-line comment on `buildRevocationIndex`: callers pass held ∪ directory revocations; W2 is a
+   follow-up ticket.
+
+Mutation check: each of the above (cutoff removed, `<=` → `<`, UMK swap, count dropped, each
+validity rule, duplicate check, key check) makes a test fail.
+
+Gate attempt 1 (`GATE_BASE=develop`): scope, size (650 ≤ 800), lint, format, tests and the ticket's
+verify commands pass; `pnpm typecheck` fails in `apps/demo/src/flow.ts` (Open question 1). Blocked
+rather than spending attempts: the fix is outside `allowed_paths`. ROADMAP box unticked again
+until the gate passes; AC1–AC4 are met by code and tests, AC5 is not.

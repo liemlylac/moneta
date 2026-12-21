@@ -5,6 +5,7 @@ import { base64url, fromBase64url } from './dpop.js';
 import { lp, pad, text, uint, unpad } from './encoding.js';
 import { deviceCertCodec, verifyObject, type DeviceCert, type UserRef } from './identity.js';
 import { label } from './kdf.js';
+import { withinRevocationCutoff, type RevocationIndex } from './revocation.js';
 
 export const MAX_VERSION = 2 ** 31 - 1;
 const MAX_SCHEMA_VERSION = 32_767;
@@ -48,6 +49,7 @@ export type RecordErrorCode =
   | 'malformed'
   | 'bad_signature'
   | 'bad_device_cert'
+  | 'revoked_device'
   | 'untrusted_author'
   | 'no_write_rights'
   | 'bad_ciphertext'
@@ -191,6 +193,7 @@ export interface AuthorContext {
   cert: DeviceCert;
   certSig: Uint8Array;
   author: RecordAuthor;
+  revocation?: RevocationIndex;
 }
 
 export interface VerifyRecordContext extends AuthorContext {
@@ -224,12 +227,15 @@ function verifyAuthorship(link: StubEnvelope, aad: Uint8Array, ctx: AuthorContex
   if (!certMatches || !verifyObject(deviceCertCodec, cert, ctx.certSig, author.umkPub).ok)
     throw new RecordError('bad_device_cert');
 
+  if (ctx.revocation && !withinRevocationCutoff(ctx.revocation, author, link.spaceId, link))
+    throw new RecordError('revoked_device');
+
   if (author.trust !== 'verified' && author.trust !== 'pinned')
     throw new RecordError('untrusted_author');
 }
 
-// Order fixed by crypto-spec § Records: signature, device cert, author UMK, write rights, format,
-// AEAD.
+// Order fixed by crypto-spec § Records: signature, device cert (revocation cutoff), author UMK,
+// write rights, format, AEAD.
 export function verifyRecord(record: RecordEnvelope, ctx: VerifyRecordContext): RecordReading {
   if (
     record.nonce.length !== NONCE_LENGTH ||

@@ -33,7 +33,7 @@ export type SignedRotation = { rotation: UmkRotation; oldSig: Uint8Array; newSig
 
 export class RevocationError extends Error {
   override readonly name = 'RevocationError';
-  constructor(readonly code: 'wrong_user' | 'malformed') {
+  constructor(readonly code: 'wrong_user' | 'wrong_keys' | 'malformed') {
     super(code);
   }
 }
@@ -90,6 +90,7 @@ export type RevokedDevice = { reason: RevocationReason; cutoffs: ReadonlyMap<str
 export type RevocationIndex = { user: UserRef; devices: ReadonlyMap<string, RevokedDevice> };
 
 // Several revocations of one device merge to the strictest: a held one is never loosened.
+// Callers pass held ∪ directory revocations; the directory-omission check (W2) is a follow-up.
 export function buildRevocationIndex(
   user: UserRef,
   umkPubs: readonly Uint8Array[],
@@ -147,26 +148,31 @@ export type CompromisedRotation = {
 // crypto-spec § Device revocation, compromised steps 1–2. The new recovery key and the new
 // epochs (steps 3–4) are written by the caller with recovery.ts and keyring-writer.ts.
 export function rotateCompromised(
-  user: UserRef,
+  user: Pin,
   oldKeys: UserKeys,
   revokedDeviceId: string,
   remainingDevices: readonly DeviceCert[],
 ): CompromisedRotation {
+  const deviceIds = remainingDevices.map((c) => c.deviceId);
   const foreign = remainingDevices.some(
     (c) => !sameUser(c, user) || c.deviceId === revokedDeviceId,
   );
-  if (!validUser(user) || !UUID.test(revokedDeviceId) || foreign)
+  const duplicate = new Set(deviceIds).size !== deviceIds.length;
+  if (!validUser(user) || !UUID.test(revokedDeviceId) || foreign || duplicate)
     throw new RevocationError('malformed');
   const keys = generateUserKeys();
   const ref = { userId: user.userId, serverName: user.serverName };
   const [newUmkPub, newUekPub] = [keys.umk.publicKey, keys.uek.publicKey];
-  const rotation: UmkRotation = { ...ref, oldUmkPub: oldKeys.umk.publicKey, newUmkPub, newUekPub };
+  const rotation: UmkRotation = { ...ref, oldUmkPub: user.umkPub, newUmkPub, newUekPub };
   const uekBinding: UekBinding = { ...ref, uekPub: newUekPub };
+  const oldSig = signObject(umkRotationCodec, rotation, oldKeys.umk.secretKey);
+  if (!verifyObject(umkRotationCodec, rotation, oldSig, user.umkPub).ok)
+    throw new RevocationError('wrong_keys');
   return {
     keys,
     signedRotation: {
       rotation,
-      oldSig: signObject(umkRotationCodec, rotation, oldKeys.umk.secretKey),
+      oldSig,
       newSig: signObject(umkRotationCodec, rotation, keys.umk.secretKey),
     },
     uekBinding,
