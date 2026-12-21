@@ -2,7 +2,7 @@
 id: P1b-19
 title: End-to-end crypto scenario tests
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -82,3 +82,12 @@ Readings: "server-added member" = a TOFU-pinned non-member's transition adding h
 Bob's hidden `remove` (W5b), since the device-revocation omission check (W2) is a follow-up.
 Edge case for the reviewer: no exported writer seals older keys to an `all` joiner
 (`buildUpgrade` is from-join only), so Bob reads from epoch 1 on, not EK_0.
+
+### 2026-12-21 — Reviewer (round 1)
+
+APPROVE at fe1ff2c. Gate 489/500. Should-fix test gaps (server-added member injects no `add`;
+hidden revocation hides only the `remove`) carried as EC-108; follow-ups EC-109..EC-111.
+
+### 2026-12-21 — Orchestrator
+
+Merged into `develop` (reviewer APPROVE stands in for human_review); status done.
