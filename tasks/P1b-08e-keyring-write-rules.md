@@ -2,7 +2,7 @@
 id: P1b-08e
 title: Writer rule 5, W5b, W19, W20 and re-writes of superseded records
 phase: 1b
-status: todo
+status: in-progress
 size: L
 risk: high
 tier: A
@@ -24,8 +24,8 @@ verify:
 max_diff_lines: 800
 roadmap:
   - Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-08e-keyring-write-rules
 attempts: 0
 ---
 
