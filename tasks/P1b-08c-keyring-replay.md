@@ -21,7 +21,7 @@ verify:
 max_diff_lines: 1400
 roadmap: []
 claimed_by: Claude Opus 5.5
-branch: task/P1b-08c-keyring-replay
+branch: task/P1b-08c-keyring-replay-fix1
 attempts: 1
 ---
 
@@ -192,3 +192,19 @@ Review round 1: CHANGES REQUESTED at 01f4ce3 (picks matched by `record_id` inste
 `keyringHead`; 25 surviving mutants). `max_diff_lines` raised 950 → 1400 for the fix and the missing
 failure-path tests. Readings 3, 5, 6 and the invalid own-genesis case stay as implemented (visible
 outcomes) and are tracked in `tasks/EDGE-CASES.md`.
+
+### 2026-12-21 — Claude Opus 5.5 — Executor (review round 1 fix)
+
+Branch `task/P1b-08c-keyring-replay-fix1` (from 5726e38, `develop` merged in, P1b-10's optional
+`revocation` needs no change here). Finding 1: earlier-run picks, own-chain picks, the own genesis
+pin and the `replayFrom` start batch are now matched by the whole `keyringHead`
+(`recordId:version:hash`); `ReplayInput.applied` is `ReadonlyMap<number, R.KeyringHead>` (P1b-08d
+consumes it) and `ownChain` returns heads. Regression tests force the `record_id` collision with a
+mocked `uuid`: applied path, own-chain path (own checkpoint stays applied) and the own genesis.
+Finding 2: one test per listed check; every listed line was mutated and rerun, all mutants killed
+(27, plus the three collision mutants). `classifyAt`'s `garbled` mark was redundant with `finish`'s
+(same key, same verdict, no mutant could tell them apart), so it was removed; the garbled test
+covers `finish`. Gate attempt 1: PASS (diff 1199). Reviewer: `ReplayResult.records` is still keyed
+by `recordId/version`, so two held records with one `record_id` share one verdict slot; decisions
+are unaffected (states are kept per row), the collision tests assert on the chain and warnings.
+Changing the result key is an API change for P1b-08d — left as is, flag for the orchestrator.

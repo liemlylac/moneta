@@ -17,7 +17,7 @@ export type ReplayInput = {
   uekSecret: Uint8Array;
   isRevokedAbove: (deviceId: string, devSeq: number) => boolean;
   fullResync: boolean;
-  applied?: ReadonlyMap<number, string>; // epoch → record_id an earlier run applied (final)
+  applied?: ReadonlyMap<number, R.KeyringHead>; // epoch → head an earlier run applied (final)
   knownKeys?: ReadonlyMap<number, K.Bundle>; // older keys a key_share gave (P1b-09)
 };
 
@@ -53,6 +53,7 @@ type Decision =
 
 const KINDS = new Set<unknown>(['membership', 'epoch', 'key_share', 'member_list']);
 const headKey = (h: R.KeyringHead) => `${h.recordId}:${String(h.version)}:${h.hash}`;
+const headOf = (c: Er) => headKey(R.keyringHeadOf(c.row.link));
 const idOf = (l: R.ChainLink) => `${l.recordId}/${String(l.version)}`;
 const compare = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
 const keyList = (b: K.Bundle | undefined) => (b === undefined ? [] : b.hk ? [b.ek, b.hk] : [b.ek]);
@@ -113,7 +114,7 @@ class Replayer {
       const er = { row, inner: (o as Opened).inner, payload };
       this.ers.push(er);
       this.erOf.set(row, er);
-      this.byHead.set(headKey(R.keyringHeadOf(row.link)), er);
+      this.byHead.set(headOf(er), er);
     }
     for (const er of this.ers)
       for (const r of [er.row, ...this.batchOf(er).rows]) this.keyring.add(r);
@@ -253,8 +254,7 @@ class Replayer {
       const { link } = row;
       if (link.epoch !== e || link.version !== 1 || this.erOf.has(row) || batch.has(row)) continue;
       const o = this.open(row, keyList(bundle));
-      if (o === 'garbled') this.mark(row, 'invalid', 'bad_payload');
-      if (typeof o === 'string') continue;
+      if (typeof o === 'string') continue; // finish() judges what this key does not open
       this.inners.set(row, o.inner);
       if (!isKeyring(o.inner.payload)) {
         this.mark(row, 'applied');
@@ -288,10 +288,11 @@ class Replayer {
   }
 
   // crypto-spec § Concurrent transitions, the one copy of the winner rule.
-  run(start: ReplayStart, final: ReadonlyMap<number, string>) {
+  run(start: ReplayStart, final: ReadonlyMap<number, R.KeyringHead>) {
     this.keys = new Map(start.keys);
     let cur = start.applied;
-    let batch = this.applyBatch(this.ers.find((c) => idOf(c.row.link) === idOf(cur.record)));
+    const startHead = headKey(R.keyringHeadOf(cur.record));
+    let batch = this.applyBatch(this.ers.find((c) => headOf(c) === startHead));
     this.chain.push(cur);
     for (;;) {
       const e = cur.state.epoch;
@@ -301,7 +302,8 @@ class Replayer {
         .filter((c) => c.row.link.epoch === e + 1 && c.inner.keyringHead)
         .filter((c) => headKey(c.inner.keyringHead as R.KeyringHead) === head)
         .map((c) => ({ c, d: this.decide(c, cur.state, cur.record, at) }));
-      const isFinal = (c: Er) => c.row.link.recordId === final.get(e + 1);
+      const pick = final.get(e + 1);
+      const isFinal = (c: Er) => pick !== undefined && headOf(c) === headKey(pick);
       // An own-chain or earlier-run pick that may still be valid holds the decision (§ Genesis).
       const holds = ['valid', 'incomplete', 'no_key'];
       const pinned = decided.findIndex(({ c, d }) => isFinal(c) && holds.includes(d.kind));
@@ -344,7 +346,7 @@ class Replayer {
   }
 
   // crypto-spec § Genesis: the chain its own user's records name, or null when none names one.
-  ownChain(): Map<number, string> | 'missing' {
+  ownChain(): Map<number, R.KeyringHead> | 'missing' {
     const { ownDevices, isRevokedAbove } = this.input;
     const named = new Map<string, Er>();
     for (const row of this.rows) {
@@ -357,16 +359,16 @@ class Replayer {
       if (!head) continue;
       const target = this.byHead.get(headKey(head));
       if (!target) return 'missing';
-      named.set(target.row.link.recordId, target);
+      named.set(headOf(target), target);
     }
-    const chain = new Map<number, string>();
+    const chain = new Map<number, R.KeyringHead>();
     const byHeight = [...named.values()].sort(
       (a, b) => b.row.link.epoch - a.row.link.epoch || a.row.seq - b.row.seq,
     );
     const onChain = new Set<Er>();
     for (let er = byHeight[0]; er;) {
       onChain.add(er);
-      chain.set(er.row.link.epoch, er.row.link.recordId);
+      chain.set(er.row.link.epoch, R.keyringHeadOf(er.row.link));
       const h = er.inner.keyringHead;
       if (!h && er.row.link.epoch === 0) {
         const off = byHeight.filter((n) => !onChain.has(n)).map((n) => n.row.link);
@@ -462,8 +464,10 @@ export function replayKeyring(input: ReplayInput): ReplayResult {
   const r = new Replayer(input);
   const own = r.ownChain();
   const zero = r.ers.filter((c) => c.row.link.epoch === 0 && c.inner.keyringHead === null);
+  const ownGenesis = own === 'missing' ? undefined : own.get(0);
   const pinned = (c: Er) =>
-    own !== 'missing' && (own.size === 0 || c.row.link.recordId === own.get(0));
+    own !== 'missing' &&
+    (ownGenesis === undefined ? own.size === 0 : headOf(c) === headKey(ownGenesis));
   const pool = zero.filter(pinned);
   let genesis: { c: Er; d: Extract<Decision, { kind: 'valid' }> } | undefined;
   for (const c of pool) {

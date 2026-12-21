@@ -1,6 +1,8 @@
 import { v7 as uuidv7 } from 'uuid';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { seal } from '../../src/v2/aead.js';
 import { publicKeyFromJwk } from '../../src/v2/device-keystore.js';
+import { pad, text } from '../../src/v2/encoding.js';
 import { deviceCertCodec, generateUserKeys, signObject } from '../../src/v2/identity.js';
 import { uekBindingCodec, type UserRef } from '../../src/v2/identity.js';
 import * as K from '../../src/v2/keyring.js';
@@ -9,6 +11,13 @@ import { replayFrom, replayKeyring, type Held, type HeldRow } from '../../src/v2
 import type { AppliedEpoch, ReplayInput, ReplayResult } from '../../src/v2/keyring-replay.js';
 import * as R from '../../src/v2/records.js';
 import { MemoryKeyStore } from '../../src/v2/testing/memory-keystore.js';
+
+// Lets a test reuse a record_id: it is client-chosen, so a rival can copy one.
+const ids = vi.hoisted(() => ({ queue: [] as (string | undefined)[] }));
+vi.mock('uuid', async (importOriginal) => {
+  const real = await importOriginal<{ v7: () => string }>();
+  return { ...real, v7: () => ids.queue.shift() ?? real.v7() };
+});
 
 const SPACE = '01890a5d-ac96-774b-bcce-b30200000c01';
 const START: W.Counters = { devSeq: 0, prevHash: R.GENESIS_PREV_HASH };
@@ -47,11 +56,19 @@ const view = (b: W.BuiltTransition, counters = b.counters): W.KeyringView => {
   const parent = R.chainLinkOf(b.records.at(-1) as R.RecordEnvelope);
   return { spaceId: SPACE, seen: {}, recipients, counters, state: b.state, parent, ek: b.ek };
 };
-type Spec = [epoch: number, key: Uint8Array, head: R.KeyringHead | null, payload?: unknown];
-const write = async (p: P, c: W.Counters, ...[epoch, key, head, payload = { n: 1 }]: Spec) => {
+type Over = { header?: Partial<R.RecordHeader>; deleted?: boolean };
+type Spec = [
+  epoch: number,
+  key: Uint8Array,
+  head: R.KeyringHead | null,
+  payload?: unknown,
+  o?: Over,
+];
+const write = async (p: P, c: W.Counters, ...[epoch, key, head, payload = { n: 1 }, o]: Spec) => {
   const h = { spaceId: SPACE, recordId: uuidv7(), epoch, schemaVersion: 1, version: 1 };
-  const header = { ...h, authorDeviceId: p.w.deviceId, devSeq: c.devSeq + 1, prevHash: c.prevHash };
-  const inner = { payload, deleted: false, seen: {}, keyringHead: head };
+  const own = { authorDeviceId: p.w.deviceId, devSeq: c.devSeq + 1, prevHash: c.prevHash };
+  const header = { ...h, ...own, ...o?.header };
+  const inner = { payload, deleted: o?.deleted ?? false, seen: {}, keyringHead: head };
   const record = await R.encryptRecord(header, inner, key, p.w.store);
   const link = R.chainLinkOf(record);
   const prevHash = R.recordHash(link, link.nonce, link.ciphertextHash);
@@ -89,6 +106,20 @@ const verdict = (res: ReplayResult, b: B, i = -1, v = 1) =>
 const states = (res: ReplayResult, ...bs: B[]) => bs.map((b) => verdict(res, b)?.state).join(' ');
 const codes = (res: ReplayResult) => res.warnings.map((w) => w.code).join(' ');
 const tip = (res: ReplayResult) => res.chain.at(-1)?.record.recordId;
+const tipHead = (res: ReplayResult, i = -1) => {
+  const link = res.chain.at(i)?.record;
+  return link && R.keyringHeadOf(link);
+};
+const kPub = K.kPub(SPACE);
+// The same header signed again over another inner: what a device that misbehaves can write.
+async function reseal(b: B, p: P, key: Uint8Array, change: Partial<R.RecordInner>, i = -1) {
+  const record = b.records.at(i) as R.RecordEnvelope;
+  const opened = R.verifyRecord(record, { ...p.ctx, canWrite: () => true, keys: [key] });
+  if (opened.status !== 'verified') throw new Error('newer format');
+  const { format: _f, nonce: _n, ciphertext: _c, signature: _s, ...header } = record;
+  const resealed = await R.encryptRecord(header, { ...opened.inner, ...change }, key, p.w.store);
+  return { records: b.records.map((r) => (r === record ? resealed : r)) };
+}
 
 describe('replayKeyring: linear chain and replayFrom', async () => {
   const t2 = await W.buildTransition(alice.w, v1, { removes: [bob.user] });
@@ -177,7 +208,7 @@ describe('replayKeyring: candidates', () => {
   it('a lower-seq rival delivered after the decision raises W16 and changes nothing', () => {
     const late = [...base(), ...rows(ra, alice, 20)];
     expect(tip(replay(late))).toBe(idOf(ra));
-    const applied = new Map([[2, idOf(ra)]]);
+    const applied = new Map([[2, headOf(ra)]]);
     const res = replay([...late, ...rows(rb, bob, 10)], alice, { applied });
     expect([tip(res), states(res, rb), codes(res)]).toEqual([idOf(ra), 'superseded', 'W16']);
   });
@@ -330,5 +361,213 @@ describe('replayKeyring: withdrawals, roles, leaves, key shares, W20', () => {
     const onPending = await write(carol, START, 1, t1.ek, headOf(bobRemovesCarol));
     const waits = [...base(), ...rows(bobRemovesCarol, bob).slice(1), ...rows(onPending, carol)];
     expect(states(replay(waits), onPending)).toBe('pending');
+  });
+});
+
+describe('replayKeyring: picks are whole keyring heads, never a record_id', async () => {
+  const removeBob = await W.buildTransition(alice.w, v1, { removes: [bob.user] });
+  ids.queue = [idOf(removeBob)];
+  const rival = await W.buildTransition(bob.w, bobV1, {}); // same record_id, other record
+  const lower = [...base(), ...rows(rival, bob, 10), ...rows(removeBob, alice, 20)];
+  const bobIn = (res: ReplayResult) => res.chain.at(-1)?.state.members.has(K.memberKey(bob.user));
+
+  it('an earlier-run pick holds against a lower-seq rival that copies its record_id (W16)', () => {
+    expect([rival.records.length, idOf(rival)]).toEqual([1, idOf(removeBob)]);
+    const res = replay(lower, carol, { applied: new Map([[2, headOf(removeBob)]]) });
+    expect([tipHead(res), bobIn(res), codes(res)]).toEqual([headOf(removeBob), false, 'W16']);
+  });
+
+  it('an own-chain pick holds against that rival; the own checkpoint stays applied', async () => {
+    const mine = await write(carol, START, 2, removeBob.ek, headOf(removeBob));
+    const res = replay([...lower, ...rows(mine, carol)], carol);
+    const got = [tipHead(res), bobIn(res), states(res, mine), codes(res)];
+    expect(got).toEqual([headOf(removeBob), false, 'applied', 'W16']);
+  });
+
+  it('the own genesis is pinned by head, not by a lower-seq genesis that copies its record_id', async () => {
+    ids.queue = [...Array<undefined>(g.records.length - 1), idOf(g)];
+    const copy = await W.buildGenesis(alice2.w, space, alice.recipient);
+    const res = replay([...rows(copy, alice2, 1), ...rows(g, alice), ...rows(t1, alice)]);
+    expect([idOf(copy), tipHead(res, 0), codes(res)]).toEqual([idOf(g), headOf(g), 'W15']);
+  });
+});
+
+describe('replayKeyring: every check has a failure path', () => {
+  const member = (t: P, action: string, role: K.Role, more = {}) => ({
+    ...{ kind: 'membership', action, ...t.user, role, ...more },
+  });
+  const rejected = (res: ReplayResult, b: B, i = -1, v = 1) => [verdict(res, b, i, v), codes(res)];
+
+  it('W14s a role change by a member, a leave for someone else or with historyFrom; W10s one under HK', async () => {
+    const cases: [unknown, Uint8Array, string][] = [
+      [member(carol, 'role', 'admin'), t1.ek, 'W14'],
+      [member(bob, 'remove', 'member'), t1.ek, 'W14'],
+      [member(carol, 'remove', 'member', { historyFrom: 1 }), t1.ek, 'W14'],
+      [member(carol, 'remove', 'member'), t1.hk, 'W10'],
+    ];
+    for (const [payload, key, code] of cases) {
+      const b = await write(carol, START, 1, key, headOf(t1), payload);
+      expect(rejected(replay(held([b, carol])), b)).toEqual([
+        { state: 'invalid', reason: code },
+        code,
+      ]);
+    }
+  });
+
+  it('W10s a non-epoch payload under K_pub', async () => {
+    const b = await write(
+      alice,
+      t1.counters,
+      1,
+      kPub,
+      headOf(t1),
+      member(carol, 'remove', 'member'),
+    );
+    const bad = { state: 'invalid', reason: 'bad_payload' };
+    expect(rejected(replay(held([b, alice])), b)).toEqual([bad, 'W10']);
+  });
+
+  it('a version 2 over a stub retires it only when deleted and from the same device', async () => {
+    const t = await W.buildTransition(alice.w, v1, { removes: [carol.user] });
+    const [remove, epoch] = rows(t, alice, 10) as [HeldRow, HeldRow];
+    const over = { recordId: remove.record.recordId, version: 2 };
+    const byBob = await write(bob, START, 1, t1.ek, headOf(t1), null, {
+      header: over,
+      deleted: true,
+    });
+    const kept = await write(alice, t.counters, 1, t1.ek, headOf(t1), { n: 2 }, { header: over });
+    for (const [b, p] of [
+      [byBob, bob],
+      [kept, alice],
+    ] as const) {
+      const res = replay([...base(), stub(remove), epoch, ...rows(b, p)]);
+      expect(verdict(res, t)).toEqual({ state: 'pending', reason: 'incomplete' });
+    }
+  });
+
+  it('skips a deleted epoch record, a deleted batch record and a batch record of another kind', async () => {
+    const deleted = await reseal(ra, alice, kPub, { deleted: true });
+    expect(rejected(replay(held([deleted, alice])), ra)).toEqual([
+      { state: 'skipped', reason: 'not_in_transition' },
+      'W10',
+    ]);
+    const ek = bobRemovesCarol.ek;
+    const changes: [Partial<R.RecordInner>, string][] = [
+      [{ deleted: true }, 'not_in_transition'],
+      [{ payload: { n: 1 } }, 'bad_payload'],
+      [
+        { payload: { kind: 'key_share', ...carol.user, enc: 'A'.repeat(43), ct: 'A'.repeat(140) } },
+        'bad_payload',
+      ],
+    ];
+    for (const [change, reason] of changes) {
+      const b = await reseal(bobRemovesCarol, bob, ek, change, 0);
+      expect(rejected(replay(held([b, bob])), b)).toEqual([{ state: 'skipped', reason }, 'W10']);
+    }
+  });
+
+  it("a gap in the author's own dev_seq or in another device's seen keeps a transition pending", async () => {
+    const withheld = await write(alice, t1.counters, 1, t1.ek, headOf(t1));
+    const afterGap = await W.buildTransition(alice.w, { ...v1, counters: withheld.counters }, {});
+    const gap = await reseal(afterGap, alice, kPub, { seen: {} });
+    const unheld = await W.buildTransition(alice.w, { ...v1, seen: { [carol.w.deviceId]: 1 } }, {});
+    for (const b of [gap, unheld]) {
+      const res = replay(held([b, alice]));
+      expect([verdict(res, b), res.chain.length]).toEqual([
+        { state: 'pending', reason: 'incomplete' },
+        2,
+      ]);
+    }
+  });
+
+  it('a withdrawn candidate does not count towards W9', async () => {
+    const t = await W.buildTransition(alice.w, v1, { removes: [carol.user] });
+    const wd = await W.buildWithdrawal(
+      alice.w,
+      { ...v1, counters: t.counters },
+      t.records[0] as R.RecordEnvelope,
+    );
+    const next = await W.buildTransition(alice.w, { ...v1, counters: wd.counters }, {});
+    const [remove, epoch] = rows(t, alice, 10) as [HeldRow, HeldRow];
+    const res = replay([...base(), stub(remove), epoch, ...rows(wd, alice), ...rows(next, alice)]);
+    expect([tip(res), states(res, t), codes(res)]).toEqual([idOf(next), 'superseded', '']);
+  });
+
+  it('an own record naming an epoch record whose parent is not below it pins nothing', async () => {
+    const sideways = await reseal(ra, alice, kPub, { keyringHead: headOf(rb) });
+    const mine = await write(alice, ra.counters, 2, ra.ek, headOf(sideways));
+    expect(replay(held([sideways, alice], [rb, bob], [mine, alice])).chain).toEqual([]);
+  });
+
+  it('W10s an epoch record with no parent above 0 or naming an applied record of another epoch', async () => {
+    const cases: [R.KeyringHead | null, string][] = [
+      [null, 'keyring_head_mismatch'],
+      [headOf(g), 'epoch_mismatch'],
+    ];
+    for (const [keyringHead, reason] of cases) {
+      const b = await reseal(ra, alice, kPub, { keyringHead });
+      expect(rejected(replay(held([b, alice])), b)).toEqual([{ state: 'skipped', reason }, 'W10']);
+    }
+  });
+
+  it('W10s a later version that turns an ordinary record into a keyring record', async () => {
+    const plain = await write(carol, START, 1, t1.ek, headOf(t1));
+    const header = { recordId: idOf(plain), version: 2 };
+    const leave = member(carol, 'remove', 'member');
+    const v2 = await write(carol, plain.counters, 1, t1.ek, headOf(t1), leave, { header });
+    const res = replay(held([plain, carol], [v2, carol]));
+    expect(rejected(res, v2, -1, 2)).toEqual([{ state: 'invalid', reason: 'W10' }, 'W10']);
+  });
+
+  it('withdrawals over a row: another device, a non-deletion or a version 3 are W10', async () => {
+    const { role } = await W.buildRoleChange(alice.w, v1, carol.user, 'admin');
+    const at = (version: number, deleted: boolean) => ({
+      header: { recordId: idOf(role), version },
+      deleted,
+    });
+    const cases: [P, W.Counters, Over][] = [
+      [bob, START, at(2, true)],
+      [alice, role.counters, at(2, false)],
+      [alice, role.counters, at(3, true)],
+    ];
+    for (const [p, c, over] of cases) {
+      const b = await write(p, c, 1, t1.ek, headOf(t1), null, over);
+      const v = over.header?.version;
+      const res = replay(held([role, alice], [b, p]));
+      expect(rejected(res, b, -1, v)).toEqual([{ state: 'invalid', reason: 'W10' }, 'W10']);
+    }
+  });
+
+  it('a record no held key opens is invalid where the client holds HK, garbled is invalid, newer waits', async () => {
+    const junk = await write(carol, START, 1, new Uint8Array(32).fill(7), headOf(t1));
+    const opaque = { state: 'invalid', reason: 'bad_ciphertext' };
+    expect(verdict(replay(held([junk, carol])), junk)).toEqual(opaque);
+
+    const plain = await write(carol, START, 1, t1.ek, headOf(t1));
+    const record = plain.records[0] as R.RecordEnvelope;
+    const aad = R.recordAad(record);
+    const { nonce, ciphertext } = seal(t1.ek, pad(text('not json')), aad);
+    const sign = (format: number, n: Uint8Array, c: Uint8Array) =>
+      carol.w.store.sign(R.recordSigningInput(format, aad, n, c));
+    const garbled = { ...record, nonce, ciphertext, signature: await sign(1, nonce, ciphertext) };
+    const newer = {
+      ...record,
+      format: 2,
+      signature: await sign(2, record.nonce, record.ciphertext),
+    };
+    const got = [garbled, newer].map((r) =>
+      verdict(replay(held([{ records: [r] }, carol])), plain),
+    );
+    expect(got).toEqual([
+      { state: 'invalid', reason: 'bad_payload' },
+      { state: 'pending', reason: 'newer_format' },
+    ]);
+  });
+
+  it('an incomplete first genesis holds the pin; a later valid genesis is not taken', async () => {
+    const gd = await W.buildGenesis(dave.w, space, dave.recipient);
+    const [first, ...rest] = rows(g, alice, 1) as [HeldRow, ...HeldRow[]];
+    const res = replay([stub(first), ...rest, ...rows(gd, dave)], dave, { ownDevices: new Set() });
+    expect([res.chain, verdict(res, g)]).toEqual([[], { state: 'pending', reason: 'incomplete' }]);
   });
 });
