@@ -2,7 +2,7 @@
 id: P1b-09
 title: History visibility: from-join and all (D18)
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
 max_diff_lines: 500
 roadmap:
   - History visibility (D18): `EK`/`HK` per epoch, opening snapshot, balance adjustments, upgrade from-join → all; test that a from-join member cannot decrypt any pre-join version
-claimed_by:
-branch:
+claimed_by: claude-opus-5.5
+branch: task/P1b-09-history-visibility
 attempts: 0
 ---
 
