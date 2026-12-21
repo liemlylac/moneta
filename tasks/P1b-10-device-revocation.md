@@ -19,7 +19,7 @@ verify:
   - test -f packages/crypto/test/v2/revocation.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/revocation.test.ts
   - pnpm -F @moneta/crypto typecheck
-max_diff_lines: 500
+max_diff_lines: 800
 roadmap:
   - Device revocation records; `compromised` path rotates UMK/UEK (if the proposal is accepted)
 claimed_by: claude-opus-5-5
@@ -109,3 +109,10 @@ the spec already matches TUF, nothing imported. Spec readings, reviewer please c
 - a directory UMK other than the single rotation's `new_umk_pub` is W1b (`presented_mismatch`).
 
 Follow-up: steps 3–4 (recovery key, epochs) by callers; W2 directory check (cut for diff size).
+
+### 2026-12-21 — Orchestrator
+
+Review round 1: CHANGES REQUESTED at 7781011 (cutoff not wired into `verifyRecord` / `verifyStub`;
+no encoding known-answer test). `max_diff_lines` raised 500 → 800 so the required `records.ts`
+wiring fits; rotation verdicts stay in this ticket. W2 (directory omits a held revocation) is not an
+acceptance criterion here; it goes to a follow-up ticket.
