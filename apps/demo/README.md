@@ -17,14 +17,15 @@ Open the URL Vite prints (default http://localhost:5173). For a static build:
 1. **Generate Alice's keys + device** — UMK (Ed25519), UEK (X25519) and a P-256 device key in a
    `MemoryKeyStore`; the device certificate is signed by the UMK.
 2. **Create wallet** — a space with one random 32-byte epoch key that stays on Alice's client.
-   **Add transaction** — integer đồng, UUIDv7 record id, padded and encrypted with
+   **Add transaction** — VND, USD, EUR or JPY
+   as an integer in the currency's smallest unit (one balance per currency, no conversion), UUIDv7 record id, padded and encrypted with
    XChaCha20-Poly1305 under the full AAD, signed by the device key. **Edit** writes version 2.
 3. **Generate Bob's keys + device.**
 4. **Share with Bob** — Alice checks Bob's UEK is signed by the UMK she pinned, then seals the
    epoch key to it with HPKE (RFC 9180).
 5. **Open the shared wallet** — Bob opens the sealed key and verifies every record: signature →
    device certificate → author's pinned UMK → membership → AEAD, then the rollback guard. Both
-   sides show the same balance.
+   sides show the same balances.
 6. **Compare SAS** — both clients derive 7 emoji / 3 × 4 digits from an ephemeral exchange bound
    to both UMKs; a match marks the other user verified.
 

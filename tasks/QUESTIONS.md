@@ -30,6 +30,25 @@ that feature starts: the largest allowed difference, and whether the app refuses
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P3-24 and P3-31 — 2026-12-22 — small, decided by the orchestrator alone
+
+- **P3-24, ownership check → B.** Enforced for every controller in role-based bootstrap, which
+  production must use; `createApp` without a role selection still accepts undecorated test fixtures.
+  Keeps existing tests unchanged.
+- **P3-24, `generic` prefixes → A.** An explicit list, so a forgotten prefix fails startup.
+- **P3-31, `EmailHash` → B.** Canonical unpadded base64url, the form the spec uses for hash bytes in JSON.
+- **P3-31, outbox → B.** Ids carry the source partition, `ack(id)` needs no lease token (delivery is
+  idempotent), and `purgeProcessed` takes a partition (INVARIANT #22).
+
+### P3-23 and P3-26 — 2026-12-22 — small, decided by the orchestrator alone
+
+- **P3-23, default request-error logger → A.** The same ticket moves it to `logEvent`, so no second
+  logging path stays open; it may change the log assertions of `errors.test.ts`.
+- **P3-26, CIDR parser → A.** `ipaddr.js` 2.5.0 (MIT) becomes a direct dependency of `apps/api`.
+- **P3-26, final root dot → B.** Refused in entries and request hosts: one spelling per host.
+- **P3-26, 6to4 → A.** `2002::/16` is blocked by default; a purpose can still allow it by CIDR.
+- **P3-26, vendor endpoints → A.** All five checked against vendor sources; listed in the ticket.
+
 ### Client questions of plan-5 — 2026-12-22 — small, decided by the orchestrator alone
 
 - **P5-32, signed offline retries → A.** Never rewrite a sealed chain link; re-encrypt only unsealed
@@ -82,6 +101,22 @@ Researched in Synapse, Matrix Authentication Service (MAS) and synapse-s3-storag
 - **S1 → A.** A `push_refusals` table keeps the refusal reason. B can lose an edit silently.
 - **S2 → B.** Outbound calls are counted in metrics, not logged (#3 as written).
 - **R5** is recorded in P2b-05d and waits for its answer.
+- **Q8 → A.** A linked space counts as a chat when its genesis is applied and it holds no ledger or
+  personal record; B withholds every add until somebody writes. **Q9 → A.** An invite never makes a
+  link trusted. **Q10 → A.** Role changes are mirrored. **Q11 → A.** A restore confirms its pair after
+  the device certificate is uploaded.
+- **T1, escrow setup interrupted twice.** Pairs get an id and the cloud value names its pair; the
+  server keeps up to 3 pending pairs, never dropping the one the cloud value names.
+- **T2, wrong attempts.** Charged when a check starts, so an abandoned exchange counts.
+- **T3, last writes of a removed user.** One closing `checkpoint` per removal keeps the evidence that
+  lets a fresh device notice a withheld transaction.
+- **T4, who may retire a wallet's chat link.** Only a wallet admin; anyone else's change is ignored for
+  removals and warned about (W24).
+- **Q12 → A.** At the cap every pepper is deleted and the counter is set to cap − 1, so a new setup can
+  be confirmed but one wrong attempt ends it. B leaves an unmetered check.
+- **Q13 → A.** An admin's device re-writes a link that a non-admin deleted, before the 90-day purge
+  can hide it. B lets a member silently keep reading the chat. Rest: EC-185.
+- Revisit if: closing checkpoints pile up in a space with many removals.
 
 ### plan-3 — 2026-12-22 (Log entries "Planner (review round 1)" on `task/plan-3a-3b-keystore-web`)
 
