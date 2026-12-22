@@ -2,7 +2,7 @@
 id: P3-27
 title: Outbound HTTP client: connect-time IP check, no redirects, limits, back-off
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -28,8 +28,8 @@ verify:
   - pnpm lint
 max_diff_lines: 700
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-27-outbound-client
 attempts: 0
 ---
 
