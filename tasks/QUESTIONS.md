@@ -40,6 +40,15 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **P3-31, outbox → B.** Ids carry the source partition, `ack(id)` needs no lease token (delivery is
   idempotent), and `purgeProcessed` takes a partition (INVARIANT #22).
 
+### P3-23 and P3-26 — 2026-12-22 — small, decided by the orchestrator alone
+
+- **P3-23, default request-error logger → A.** The same ticket moves it to `logEvent`, so no second
+  logging path stays open; it may change the log assertions of `errors.test.ts`.
+- **P3-26, CIDR parser → A.** `ipaddr.js` 2.5.0 (MIT) becomes a direct dependency of `apps/api`.
+- **P3-26, final root dot → B.** Refused in entries and request hosts: one spelling per host.
+- **P3-26, 6to4 → A.** `2002::/16` is blocked by default; a purpose can still allow it by CIDR.
+- **P3-26, vendor endpoints → A.** All five checked against vendor sources; listed in the ticket.
+
 ### Client questions of plan-5 — 2026-12-22 — small, decided by the orchestrator alone
 
 - **P5-32, signed offline retries → A.** Never rewrite a sealed chain link; re-encrypt only unsealed
