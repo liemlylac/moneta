@@ -2,7 +2,7 @@
 id: DEMO-02
 title: Demo server speaks the v1 wire protocol and v2 payloads
 phase: demo
-status: blocked
+status: review
 size: M
 risk: medium
 tier: B
@@ -23,7 +23,7 @@ verify:
   - pnpm -F @moneta/demo test
   - pnpm -F @moneta/demo typecheck
   - pnpm -F @moneta/demo build
-max_diff_lines: 380
+max_diff_lines: 560
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/DEMO-02-demo-wire-protocol
@@ -114,4 +114,8 @@ Implemented all requirements; blocked on diff size only (Open questions). Readin
   record the demo pushes.
 
 The built app was loaded from a static server: the malformed attack, JSON panel and restore worked.
-EC-34 is fixed, EC-206 added.
+EC-34 is fixed, EC-209 added.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (small decision)
+
+Size question → A: `max_diff_lines: 560`. EC-209 is renumbered EC-209, develop already uses 206 to 208.
