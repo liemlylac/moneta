@@ -2,7 +2,7 @@
 id: P3-20
 title: Config assembly: root schema, loadConfig(), example file check
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: low
 tier: B
@@ -24,8 +24,8 @@ verify:
   - pnpm lint
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-20-config-assembly
 attempts: 0
 ---
 
