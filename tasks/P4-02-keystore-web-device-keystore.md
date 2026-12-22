@@ -14,9 +14,9 @@ allowed_paths:
   - packages/keystore-web/test/web-keystore.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/keystore-web exec vitest run test/web-keystore.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/keystore-web test
-  - pnpm -F @moneta/keystore-web typecheck
+  - pnpm -F @moneta/keystore-web --fail-if-no-match exec vitest run test/web-keystore.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/keystore-web --fail-if-no-match test
+  - pnpm -F @moneta/keystore-web --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 450
 roadmap: []
@@ -40,6 +40,7 @@ Read before starting:
 - `packages/crypto/src/device-keystore.ts` — `DeviceKeyStore`, `PublicKeyJwk`, `KeyStoreError`, `jwkFromPublicKey`, `verifyEs256`
 - `packages/crypto/src/testing/memory-keystore.ts` and `packages/crypto/test/device-keystore.test.ts` — the behaviours this implementation must match
 - `packages/keystore-web/src/idb-store.ts` (P4-01)
+- `docs/sync-protocol.md` § Client storage (logout wipes everything)
 - Verify against MDN / the WebCrypto spec (do not rely on memory): ECDSA output is IEEE P1363 raw
   `r ‖ s`; `generateKey` with `extractable: false` still allows `exportKey('jwk')` of the public key
   through the key pair's `publicKey` (always extractable); AES-GCM IV is 12 bytes and must never repeat.
@@ -65,18 +66,28 @@ Read before starting:
 4. `securityLevel()` returns `'software'`.
 5. No private key bytes are reachable: `exportKey` of the private signing key and of the wrap key
    rejects; the instance has no property exposing them.
-6. Platform crypto is used only through `globalThis.crypto.subtle`; `Math.random` is not used.
+6. Platform crypto is used only through `globalThis.crypto.subtle`, plus
+   `globalThis.crypto.getRandomValues` (the platform CSPRNG) for the wrap IVs; `Math.random` is not
+   used.
+7. `wipe()`: logout wipes everything, device keys included (`docs/sync-protocol.md` § Client
+   storage). It clears the whole keystore store (`store.clear()`: signing key, wrap key and every
+   record kept there, the pickle included); afterwards this instance throws `KeyStoreError` from
+   `sign`, `publicKey`, `wrap` and `unwrap`, and a failed clear rejects, never resolves.
 
 ## Acceptance criteria
 
 - [ ] Signature verifies with `verifyEs256(publicKeyFromJwk(jwk), data, sig)` from `@moneta/crypto`, is 64 bytes, and does not verify for other data
 - [ ] After closing and reopening the store, `publicKey()` is unchanged and an old `wrap` output still `unwrap`s
+- [ ] After `wipe()`, close and reopen: `publicKey()` throws, an old `wrap` output does not `unwrap`,
+      no earlier record is readable and `generateSigningKey()` returns a different key; the old
+      instance throws; a failing `clear` rejects
 - [ ] `generateSigningKey()` twice rejects the second call and leaves the first key intact; two
       parallel calls on an empty store: one resolves, one rejects, one key remains
 - [ ] `publicKey()` has exactly the keys `kty`, `crv`, `x`, `y`
 - [ ] `unwrap` failure paths above; two `wrap` calls of the same plaintext differ (IV)
 - [ ] `crypto.subtle.exportKey('pkcs8', …)` and `('raw', …)` reject for the stored private and wrap keys
 - [ ] Ordering under concurrency: two parallel `open()` calls on an empty store end with one wrap key (no lost-key race)
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P4-02-keystore-web-device-keystore.md` passes
 
 ## Out of scope
@@ -108,3 +119,8 @@ Created from ROADMAP Phase 4 (software only). Tier A / human review: key storage
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Cross-tab race handled with `putIfAbsent`; the public JWK is stripped to the four members of `PublicKeyJwk`; the stricter overwrite rule versus `MemoryKeyStore` is stated. The ROADMAP Phase 4 box stays with P4-04, the last ticket of that group.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 13: explicit `wipe()` with a reopen test (EC-130 closed); `crypto.getRandomValues` allowed
+for wrap IVs. Finding 9 applied.

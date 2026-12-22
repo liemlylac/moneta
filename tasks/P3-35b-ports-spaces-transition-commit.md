@@ -1,0 +1,88 @@
+---
+id: P3-35b
+title: Spaces port and the atomic transition step of the space commit (memory + conformance)
+phase: 3
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P3-35]
+allowed_paths:
+  - apps/api/src/storage/ports/records.ts
+  - apps/api/src/storage/ports/spaces.ts
+  - apps/api/src/storage/storage.ts
+  - apps/api/src/storage/memory/records.ts
+  - apps/api/src/storage/memory/spaces.ts
+  - apps/api/src/storage/memory/index.ts
+  - apps/api/test/storage/conformance/spaces.ts
+  - apps/api/test/storage/memory-spaces.test.ts
+allow_protected: []
+verify:
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory-spaces.test.ts test/storage/memory-records.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
+  - pnpm lint
+max_diff_lines: 500
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+One atomic space-partition operation checks the tip the caller decided against, allocates `seq`,
+stores the batch, applies the winning transition (epoch, members) and writes its outbox entries, so
+membership can never disagree with the stored records.
+
+## Context
+
+Read before starting:
+
+- `AGENTS.md` — INVARIANTS #14, #22, #27
+- `docs/sync-protocol.md` § Push (tip, competitors, transition batches), § Before genesis
+- `docs/server.md` § Storage ports (rules 2 and 3: CAS, outbox with the authoritative write)
+- `apps/api/src/storage/ports/records.ts`, `memory/records.ts` (P3-35), `ports/outbox.ts` (P3-31)
+
+## Requirements
+
+1. `Records.commit` gains `transition?: { epoch, members }` (`members` = the transition's `sealed`
+   list: user, server, role). It is checked under the same `expectedRevision` as the items and applied
+   in the same atomic unit: epoch 0 only together with `create`; `current + 1` replaces epoch and
+   members and bumps the revision; `current` (a competitor at the tip's epoch) stores the items and
+   changes neither, the lowest `seq` having already won; any other epoch is a `conflict` and nothing
+   is written. A transition commit implies `requireAll`. The epoch never decreases.
+2. The same unit appends one outbox entry per member added, removed or changed (`OutboxWriter`).
+3. `Spaces` port: `get(spaceId)` → `{ revision, epoch, kind, parentSpaceId?, members }` read as one
+   consistent snapshot. There is no other write to epoch or members.
+4. The memory adapter takes an internal test hook `onStep(step)` with the steps `seq_allocated`,
+   `items_stored`, `transition_applied`, `before_outbox`; a throw at any step leaves no trace. The
+   conformance harness receives the hook from the adapter under test.
+
+## Acceptance criteria
+
+- [ ] Two competing transitions into the same next epoch from one revision: one commits, one is
+      `stale`; re-submitted against the new revision it is stored and changes neither epoch nor
+      members; both submission orders are tested and both run concurrently
+- [ ] A stale decision: an ordinary push decided before a member removal gets `stale` and stores
+      nothing
+- [ ] A transition with a refused item writes nothing (records, epoch, members, outbox)
+- [ ] Failure injected at each step: no row, stub, refusal, `seq`, revision, member or outbox change,
+      and the same commit succeeds afterwards
+- [ ] One outbox entry per changed member, none for unchanged members or competitors
+- [ ] Every export of this ticket has a test, failure paths included
+- [ ] `scripts/ai/gate.sh tasks/P3-35b-ports-spaces-transition-commit.md` passes
+
+## Out of scope
+
+- Signature, role and keyring checks (3f); the outbox consumer; Postgres (P3-38b)
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Split out of P3-35 for review finding 3 (atomic tip check, batch, transition and outbox).

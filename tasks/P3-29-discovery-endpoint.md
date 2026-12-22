@@ -14,8 +14,8 @@ allowed_paths:
   - apps/api/test/discovery.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/discovery.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/discovery.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 400
 roadmap: []
@@ -72,6 +72,7 @@ Read before starting:
 - [ ] `discovery_extra: { serverKey: 'x' }` fails startup
 - [ ] Served while `disabled: true`
 - [ ] With `roles: [sync]` (no `generic`) the path is 404; with `all` it is mounted by the `generic` module
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-29-discovery-endpoint.md` passes
 
 ## Out of scope
@@ -90,6 +91,9 @@ _None._
   would break "use another server" in the web client.
 - Revisit if: the human wants discovery limited to configured origins.
 
+- These routes are not in the generated client catalogue. P2b-15b documents discovery, health and
+  the root redirect (302) in `docs/server.md` and `spec/`; until Phase 2b ends they are provisional.
+
 ## Log
 
 ### 2026-12-22 — Claude — Planner
@@ -99,3 +103,8 @@ Created from ROADMAP Phase 3a. Depends on P2b-13 for the DTO.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Mounts through `modules/generic` (allowed path), uses the P3-24 path constants and the P2b-13 capability names, and the `@moneta/protocol` dependency comes from P3-39. The ROADMAP box 3a is ticked by P3-32.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 7: discovery, health and the root redirect are documented by P2b-15b; provisional until
+Phase 2b ends.

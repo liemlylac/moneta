@@ -23,8 +23,8 @@ allowed_paths:
   - apps/api/test/storage/memory-keys-media.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/storage/memory-keys-media.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory-keys-media.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 650
 roadmap: []
@@ -74,6 +74,7 @@ Read before starting:
 - [ ] `UserSpaces.add` twice / `remove` of a missing entry are no-ops; `list` is stable under concurrent adds (cursor test)
 - [ ] `putEscrow` stores and returns the escrow OPAQUE record as opaque bytes, separate from the login record of `Users`; replacing the escrow rotates `pepper` and resets the attempt counter
 - [ ] to-device `read` after `delete(upToId)` returns only newer entries
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-34-ports-keys-userspaces-media.md` passes
 
 ## Out of scope
@@ -93,3 +94,7 @@ Created from ROADMAP Phase 3b. Separate from P3-33 so the two can be reviewed (a
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Depends on P2b-05c (its client-api sections are cited); `putEscrow` carries the escrow OPAQUE record.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 8: already ordered after P3-33; the chain is P3-31, P3-35, P3-35b, P3-33, P3-34. Finding 9 applied.

@@ -7,7 +7,7 @@ size: S
 risk: high
 tier: A
 human_review: required
-depends_on: [P2b-15]
+depends_on: [P2b-15b]
 allowed_paths:
   - docs/server.md
   - docs/configuration.md
@@ -30,7 +30,8 @@ attempts: 0
 `docs/server.md` and `docs/configuration.md` define `error_reporting` as a fifth outbound purpose,
 so a Sentry-compatible client can be wired through the outbound client (INVARIANT #26) instead of
 sending HTTP on its own. This is a spec change, so it is its own ticket with a human review.
-It waits for P2b-15 so it does not collide with the Phase 2b documentation tickets.
+It waits for P2b-15b (after P2b-15) so it does not collide with the Phase 2b documentation tickets,
+which also edit `docs/server.md`.
 
 ## Context
 
@@ -51,7 +52,8 @@ Read before starting:
    apply (https, connect-time IP check, no redirects, size and time limits).
 2. `docs/configuration.md` § `outbound`: list `error_reporting` among the purposes, and § `observability`: say the
    event is sent through the outbound client, never directly, and that the DSN host is allowed
-   automatically.
+   automatically. Say a report carries an error class, a code and code locations only, never
+   exception text, breadcrumbs or request data.
 3. `docs/configuration.md` § `server`, `request_id_header`: change "into logs" to say the id is
    echoed in the response and available to handlers, and is never logged (INVARIANT #3 allows no
    request-id log field). This keeps P3-25 consistent with the docs.
@@ -78,3 +80,8 @@ _None._
 
 Created from the orchestrator's decision to drop Sentry from P3-23 (INVARIANT #26: it would send HTTP
 outside the outbound client). Not needed by the Phase 6 slice; do it last.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 6: the spec text states what a report may carry. Finding 8: now after P2b-15b, which also
+edits `docs/server.md`.

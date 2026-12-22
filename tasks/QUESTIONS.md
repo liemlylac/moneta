@@ -51,7 +51,7 @@ Orchestrator decisions after the plan review of tickets P3-16 … P3-38 and P4-0
   P3-28 keeps the `parseFloat` ban (INVARIANT #6) in its new `no-restricted-globals` block, with
   a test. Revisit if: `apps/api` moves off decorators.
 - **D7 → one owner per injection.** P3-20 owns `ConfigModule` / `CONFIG`; P3-22 the
-  `ServerKeyModule`; P3-31 `StorageModule` / `STORAGE` and `createStorage(config, { role })`;
+  `ServerKeyModule`; P3-31 `StorageModule` / `STORAGE` and `createStorage(config, { roles, mayMigrate })`;
   P3-32 creates the storage at boot and registers the `server_name` lock in `startupChecks`;
   P3-37 runs migrations inside the postgres factory; P3-30 owns the module composition list.
   Workspace dependencies `@moneta/crypto`, `@moneta/schema`, `@moneta/observability` are declared
@@ -64,8 +64,29 @@ Orchestrator decisions after the plan review of tickets P3-16 … P3-38 and P4-0
   available to every gate run.
 - **Splits and extras (planner).** P3-19 split into P3-19 + P3-19b, P3-37 into P3-37 + P3-37b;
   new P3-39 (protocol dependency), P3-40 / P3-41 (error reporting), P3-42 (protocol constants,
-  drift test). The ROADMAP box 3a is ticked by P3-32 and 3b by P3-38 only. Revisit if: the
+  drift test). The ROADMAP box 3a is ticked by P3-45
+  and 3b by P3-38b only. Revisit if: the
   ordering of the group's last ticket changes.
+
+### plan-3 round 2 — 2026-12-22 (Log entries "Planner (review round 2)" on `task/plan-3a-3b-keystore-web-fix2`)
+
+Orchestrator decisions on the second plan review (13 findings).
+
+- **Proxy.** The server resolves and validates the destination itself and sends `CONNECT` to that
+  address; TLS keeps the host name (P3-27).
+- **Record order.** Full `(version, author_device_id)` last-write-wins, exact retry by nonce,
+  version-1 and same-device conflicts refused; one atomic space commit for records, transition and
+  outbox; `push_refusals` keeps a refusal stable (P3-35, P3-35b, P3-36, P3-38, P3-38b).
+- **Vault.** Saves are conditional on a revision (P4-03, P4-05). Logout wipes device keys too (P4-02).
+- **Logs.** Constant messages, error class and code only; no access or outbound log line, metrics
+  instead (P3-23, P3-27, P3-41, P3-43). Revisit if: INVARIANT #3 is widened (open question on
+  `develop`).
+- **Boot diagnostic.** A `ConfigError` (dotted key paths, never values) is still written to stderr
+  before the server starts (P3-30). Revisit if: #3 is meant to cover command-line diagnostics too.
+- **Unversioned routes.** Specified by P2b-15b; provisional until Phase 2b ends.
+- **Config caps.** Only the keys P2b-05b changes wait for it (P3-45), not all of P3-18 / P3-19,
+  because P2b-05b is blocked behind the human question P2b-05d. Revisit if: the whole config
+  sections should wait.
 
 ### P2b-05a — 2026-12-22 (Log entry "Planner (autonomous decision)" on `develop`)
 

@@ -19,8 +19,8 @@ allowed_paths:
   - moneta.example.yaml
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/config/schema.test.ts test/config/example.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/config/schema.test.ts test/config/example.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 450
 roadmap: []
@@ -73,6 +73,7 @@ Read before starting:
 - [ ] `loadConfig` of two files applies the merge order (shared first, instance last)
 - [ ] `ConfigModule.forRoot(config)` makes `@Inject(CONFIG)` resolve to that object in a test app
       built with `createApp({ modules })`; two apps get independent configs
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-20-config-assembly.md` passes
 
 ## Out of scope
@@ -93,3 +94,7 @@ Created from ROADMAP Phase 3a.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Tier C to B (Nest module). Added `ConfigModule` / `CONFIG` as the single owner of config injection (P3-24, P3-25, P3-29 and the boot read it from here). Depends on P3-19b. The ROADMAP box 3a is ticked by P3-32.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 9: `--fail-if-no-match` on verify; export tests required.

@@ -19,8 +19,8 @@ allowed_paths:
 allow_protected: []
 verify:
   - docker compose up -d --wait postgres
-  - pnpm -F @moneta/api exec vitest run --config vitest.pg.config.ts test/storage/postgres/accounts.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run --config vitest.pg.config.ts test/storage/postgres/accounts.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 700
 roadmap: []
@@ -59,6 +59,7 @@ Read before starting:
       reuse race, escrow attempt-counter race, quota race
 - [ ] Revoking a device twice appends the outbox entry once, in the same transaction as the revocation
 - [ ] `grep -rn "from 'pg'\|drizzle-orm" apps/api/src` matches only under `storage/postgres/`
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-37b-postgres-adapter-accounts-b.md` passes
 
 ## Out of scope
@@ -74,3 +75,7 @@ _None._
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Split out of P3-37 (diff size).
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 9: `--fail-if-no-match` on verify; export tests required.
