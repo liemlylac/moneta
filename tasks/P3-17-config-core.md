@@ -7,7 +7,7 @@ size: M
 risk: medium
 tier: B
 human_review: optional
-depends_on: [P3-16]
+depends_on: [P3-16, P4-01]
 allowed_paths:
   - apps/api/package.json
   - apps/api/src/config/load.ts
@@ -25,8 +25,8 @@ allowed_paths:
   - pnpm-lock.yaml
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/config --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/config --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 600
 roadmap: []
@@ -70,7 +70,9 @@ Read before starting:
    the key path. `signing_key_path` and `opaque_server_setup_path` are NOT resolved: they point
    at files the server may create (declare this in the code through the list, not a regex).
 4. `errors.ts`: `ConfigError` whose message lists each failing key as a dotted path with the
-   reason, and never the value of a secret-bearing key.
+   reason, and never the value of a secret-bearing key. A YAML syntax error is reported as file, line,
+   column and the parser's error code only, never its message or code frame (test: a syntax error on
+   the line after a password).
 5. Sections as Zod `.strict()` schemas with the defaults of the docs: `server` (every key of
    `docs/configuration.md § server`; `server_name` canonicalised and validated as above;
    `public_base_url` defaults to `https://<server_name>` and must be `https:`), `instance`
@@ -93,6 +95,7 @@ federation_reader | federation_sender`, `listen`, `heartbeat_interval`, `logging
       rejected (no other restriction: the spec does not ban `localhost` or an IP literal, so a
       local or CI server may use them)
 - [ ] `outbound.blocked_ip_ranges` given by the operator only adds ranges
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-17-config-core.md` passes
 
 ## Out of scope
@@ -123,3 +126,7 @@ Created from ROADMAP Phase 3a.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Dropped the `localhost` / IP-literal rejection for `server_name` (not in the spec). The `server_name` placement question became a recorded decision.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 8: after P4-01, which also changes `pnpm-lock.yaml`.

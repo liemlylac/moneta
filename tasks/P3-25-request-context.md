@@ -13,8 +13,8 @@ allowed_paths:
   - apps/api/test/request-context.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/request-context.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/request-context.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 350
 roadmap: []
@@ -62,6 +62,7 @@ Read before starting:
       id is in the response header and in no log output (capture the sink during a request)
 - [ ] `disabled: true` → 503 body with `disabled_message` and `Retry-After`; health and a fixture
       route at `DISCOVERY_PATH` still answer; any other route gets the 503
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-25-request-context.md` passes
 
 ## Out of scope
@@ -90,3 +91,7 @@ Created from ROADMAP Phase 3a.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Request id no longer goes into logs. Maintenance exemptions come from P3-24 constants; added `RequestContextModule`.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 9: `--fail-if-no-match` on verify; export tests required.

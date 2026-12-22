@@ -4,6 +4,7 @@ import { ContactPayload, MESSAGE_BODY_MAX_LENGTH, MessagePayload } from '../src/
 const recordId = '01890a5d-ac96-774b-bcce-b302099a8057';
 const umkPub = 'A'.repeat(43);
 const sentAt = 1_765_800_000_000;
+const attachment = { id: recordId, wrappedFileKey: 'A'.repeat(96), mimeType: 'a/b', size: 1 };
 
 describe('MessagePayload', () => {
   it('accepts a minimal message and defaults attachments to []', () => {
@@ -22,7 +23,7 @@ describe('MessagePayload', () => {
       body: 'see this',
       replyTo: recordId,
       mentions: [{ userId: 'u_abc234', serverName: 'example.com' }],
-      attachments: [{ id: recordId, wrappedFileKey: 'k', nonce: 'n', mimeType: 'image/png' }],
+      attachments: [attachment],
       txRef: recordId,
     };
     expect(MessagePayload.parse(full)).toEqual(full);
@@ -33,7 +34,7 @@ describe('MessagePayload', () => {
       kind: 'message',
       sentAt,
       body: '',
-      attachments: [{ id: recordId, wrappedFileKey: 'k', nonce: 'n', mimeType: 'image/png' }],
+      attachments: [attachment],
     };
     expect(MessagePayload.parse(msg).body).toBe('');
   });
@@ -71,9 +72,7 @@ describe('MessagePayload', () => {
         kind: 'message',
         sentAt,
         body: 'x',
-        attachments: [
-          { id: recordId, wrappedFileKey: 'k', nonce: 'n', mimeType: 'image/png', url: 'http://x' },
-        ],
+        attachments: [{ ...attachment, url: 'http://x' }],
       }),
     ).toThrow();
   });

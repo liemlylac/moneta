@@ -140,6 +140,13 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
 
+  {
+    files: ['apps/api/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
+    },
+  },
+
   // Tests are allowed to be loud and to build raw fixtures.
   {
     files: ['**/test/**/*.ts', '**/*.test.ts'],

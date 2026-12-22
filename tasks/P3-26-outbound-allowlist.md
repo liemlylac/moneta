@@ -16,8 +16,8 @@ allowed_paths:
   - apps/api/test/outbound/ip-ranges.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/outbound/allowlist.test.ts test/outbound/ip-ranges.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/outbound/allowlist.test.ts test/outbound/ip-ranges.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 450
 roadmap: []
@@ -51,7 +51,7 @@ Read before starting:
    IDNA-normalised (A-labels); IP literals never match a name entry; an empty list means the
    purpose is off.
 2. `OutboundPolicy` built from `config.outbound`: `purposes` is closed — asking for an undeclared
-   purpose throws `UnknownPurposeError`; `check(purpose, url)` returns `{ ok: true, host, port }` or
+   purpose throws `UnknownPurposeError`; `check(purpose, url)` returns `{ ok: true, host, port, entry }` (`entry` = the allow-list entry that matched, as configured or derived; P3-27 uses it as the metrics label) or
    `{ ok: false, reason }` with reason in `purpose_disabled | scheme | host_not_allowed | port | credentials_in_url | fragment`.
    Only `https:` URLs without userinfo.
 3. `withDerivedHosts(config)` adds provider hosts automatically, as `docs/server.md` § Outbound
@@ -71,12 +71,14 @@ Read before starting:
 ## Acceptance criteria
 
 - [ ] Matcher table test: exact, wildcard vs bare domain, `"*"`, port, uppercase, punycode vs Unicode, trailing dot, IP literal against a name entry, empty list
+- [ ] A wildcard match returns the wildcard entry, not the host, as `entry`
 - [ ] `check` rejects `http:`, `user:pw@host`, fragments, undeclared purposes (throws)
 - [ ] Range test covers every built-in range at both edges, IPv4-mapped `::ffff:127.0.0.1`, `::1`, `fe80::`, `fc00::`, `64:ff9b::7f00:1`, and a public address on each side of every range
 - [ ] `allow_private_networks: [10.0.0.0/8]` lets `10.1.2.3` through for that purpose only
 - [ ] `withDerivedHosts`: Google and Apple native enabled add their key hosts to `sso`; disabled add
       none; a browser provider adds its issuer host; a captcha provider adds its verify host;
       `captcha.provider: none` adds none
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-26-outbound-allowlist.md` passes
 
 ## Out of scope
@@ -97,3 +99,8 @@ Created from ROADMAP Phase 3a. Tier A / human review: it is the SSRF boundary of
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Named the derived provider hosts and required a vendor-documentation source for each.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 6: `check` also returns the matched allow-list entry, so outbound metrics never label by
+the real host.

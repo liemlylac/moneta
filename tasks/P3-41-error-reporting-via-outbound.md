@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P3-40, P3-27, P3-23, P3-32]
+depends_on: [P3-40, P3-27, P3-23, P3-32, P3-43, P3-37]
 allowed_paths:
   - apps/api/package.json
   - apps/api/src/telemetry/error-reporting.ts
@@ -24,9 +24,9 @@ allow_protected:
   - apps/api/test/config/core-sections.test.ts
   - apps/api/test/outbound/allowlist.test.ts
 verify:
-  - pnpm -F @moneta/api exec vitest run test/telemetry-error-reporting.test.ts test/boot-error-reporting.test.ts test/config test/outbound --passWithNoTests=false
-  - pnpm -F @moneta/api test
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/telemetry-error-reporting.test.ts test/boot-error-reporting.test.ts test/config test/outbound --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match test
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 500
 roadmap: []
@@ -38,7 +38,7 @@ attempts: 0
 ## Goal
 
 When `observability.error_reporting.dsn` is set, errors are reported to a Sentry-compatible
-endpoint, scrubbed, and sent only through `OutboundClient` under the `error_reporting` purpose
+endpoint as class, code and code locations only (no free text), and sent only through `OutboundClient` under the `error_reporting` purpose
 (INVARIANT #26). With `dsn: null` nothing is initialised.
 
 ## Context
@@ -71,18 +71,27 @@ Read before starting:
    `outboundClient.request({ purpose: 'error_reporting', expectedPath, … })`. A refusal or failure of
    the call is dropped by the transport as "not delivered" through the SDK's own contract (a
    reporting failure must not crash a request); it is counted, not retried here.
-3. `boot.ts` calls it after the outbound client exists. No `fetch`, `undici` or `node:http` import
+3. The event is built from an allow-list, after `scrubEvent`: exception `type` = the class and
+   `value` = the code from `describeError` (P3-23) for the error and each `cause`; stack frames
+   keep file, function, line and column, parsed only after the `name: message` header is removed
+   (a stack that does not start with it is dropped whole); no message, breadcrumbs
+   (`maxBreadcrumbs: 0` and `beforeBreadcrumb` returns `null`), `extra`, `contexts`, `tags`,
+   `user` or `request`. A dropped or refused report increments a counter (P3-43); nothing is logged.
+4. `boot.ts` calls it after the outbound client exists. No `fetch`, `undici` or `node:http` import
    anywhere new (P3-28 lint stays green).
 
 ## Acceptance criteria
 
 - [ ] With a `dsn`, a captured error is delivered by a test double of `OutboundClient` with purpose
-      `error_reporting`, the envelope path and a scrubbed payload (a planted key-like field and a
-      fake request body are absent)
+      `error_reporting` and the envelope path
+- [ ] A 43-character base64url secret pushed through the exception message (also multi-line, shaped
+      like a stack frame), a breadcrumb, a `cause` chain, `name`, `code` and custom properties is
+      absent from the serialized envelope bytes handed to `OutboundClient`
 - [ ] With `dsn: null` the SDK init is not called
 - [ ] The DSN host is allowed automatically; another host for that purpose is refused
 - [ ] A refused or failing outbound call does not throw into the caller
 - [ ] No new direct HTTP import (lint) and no socket opened by the SDK (test with a connection counter)
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-41-error-reporting-via-outbound.md` passes
 
 ## Out of scope
@@ -99,3 +108,8 @@ _None._
 
 Created from the orchestrator's decision to drop Sentry from P3-23 and wire it later through the
 outbound client. Low priority for the Phase 6 slice; do it after P3-40.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 6: reports carry class and code only, with a secret-injection test on the serialized
+envelope; drops are counted, not logged. Finding 8: after P3-37 (`apps/api/package.json`, lockfile).

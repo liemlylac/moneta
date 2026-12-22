@@ -20,8 +20,8 @@ allowed_paths:
   - apps/api/test/config/sections-identity.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/config/sections-identity.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/config/sections-identity.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 600
 roadmap: []
@@ -65,10 +65,13 @@ Read before starting:
 - [ ] Each rejection above has a failing-input test with the dotted path in the error
 - [ ] `registration.captcha.provider: turnstile` without `site_key` fails
 - [ ] `escrow.max_pin_attempts` fails as an unknown key; `escrow.max_password_attempts: 0` and `101` fail
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-18-config-sections-identity.md` passes
 
 ## Out of scope
 
+- `sessions.max_devices_per_user`: its documented default (20) contradicts the protocol cap of 5
+  until P2b-05b corrects it; P3-45 adds the key with the corrected default and bound
 - Behaviour behind any key (registration, SSO, escrow flows are 3c tickets)
 - The root schema and the example file (P3-20)
 
@@ -93,3 +96,8 @@ Created from ROADMAP Phase 3a.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Open question moved to Decisions.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 12: `sessions.max_devices_per_user` moved to P3-45 (depends on P2b-05b), so this ticket
+never encodes the stale default and does not wait for the blocked P2b-05d chain.

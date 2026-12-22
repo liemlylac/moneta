@@ -7,7 +7,7 @@ size: S
 risk: medium
 tier: B
 human_review: optional
-depends_on: [P3-22, P3-23, P3-24, P3-25, P3-27]
+depends_on: [P3-22, P3-23, P3-24, P3-25, P3-27, P3-43]
 allowed_paths:
   - apps/api/src/main.ts
   - apps/api/src/boot.ts
@@ -15,9 +15,9 @@ allowed_paths:
   - apps/api/test/boot.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/boot.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api test
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/boot.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match test
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 300
 roadmap: []
@@ -39,7 +39,7 @@ Read before starting:
 - `AGENTS.md` — INVARIANTS #3, #25
 - `docs/server.md` § Configuration (several `--config` files merged in order), § Declaring which instance does what
 - `docs/configuration.md` § Per-instance file (default port 8080, bind)
-- `apps/api/src/config/index.ts` (P3-20), `telemetry/*` (P3-23), `server-key/*` (P3-22), `roles/*` (P3-24), `request-context/*` (P3-25), `outbound/*` (P3-27)
+- `apps/api/src/config/index.ts` (P3-20), `telemetry/*` (P3-23), `server-key/*` (P3-22), `roles/*` (P3-24), `request-context/*` (P3-25), `outbound/*` (P3-27), `metrics/*` (P3-43)
 
 ## Requirements
 
@@ -47,11 +47,16 @@ Read before starting:
    one required), `loadConfig`, install log sink, `loadServerKey`, then `createApp({ logger,
 modules })` where `modules` is the one composition list of the slice: `ConfigModule.forRoot(config)`
    (P3-20), `ServerKeyModule.forRoot(store)` (P3-22), `RequestContextModule` (P3-25),
-   `OutboundModule` (P3-27) and `buildRoleModules(config)` (P3-24); register the access log, and
+   `MetricsModule.forRoot(registry)` (P3-43), `OutboundModule` (P3-27) and `buildRoleModules(config)` (P3-24); register the request counter (P3-43,
+   `registerRequestCounter(app)`), and
    listen on `instance.listen`. Returns `{ app, port, close() }`. This is the only place that
    composes modules; later tickets (P3-32 for storage) add their entry here.
-2. Boot order and failure behaviour: a `ConfigError` or key error prints one scrubbed message via
-   `safeLog` and rejects before any socket is opened; `main.ts` turns that into exit code 1.
+2. Boot order and failure behaviour: a `ConfigError` or key error rejects before any socket is
+   opened. `main.ts` logs `boot.failed` with the error class and code (P3-23 `logEvent`), writes the
+   `ConfigError` text (dotted key paths and reasons, never values) to `process.stderr` as the
+   operator's command-line diagnostic, and exits with code 1. `main.ts` also installs
+   `uncaughtException` / `unhandledRejection` handlers that log `process.uncaught` with class and
+   code only and exit 1, so Node never prints exception text.
 3. `close()` drains in-flight requests and releases the port (used by tests).
 4. A hook list `startupChecks` (array of async functions `(ctx: BootContext) => Promise<void>`,
    where `BootContext = { config }` and later tickets extend it) run after config and before
@@ -62,8 +67,11 @@ modules })` where `modules` is the one composition list of the slice: `ConfigMod
 
 - [ ] Boot with the fixture config from P3-20 on port 0 answers health, and `close()` frees the port
 - [ ] Missing `--config` and a bad config file each reject before listening (port never bound — assert with a probe)
-- [ ] A failing startup check prevents listening and its message is scrubbed
+- [ ] A failing startup check prevents listening; a 43-character secret in its error text reaches no
+      log line
+- [ ] A request produces no log line and moves the request counter
 - [ ] No `process.env` read anywhere in `apps/api/src` (grep test)
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-30-boot-wiring.md` passes
 
 ## Out of scope
@@ -85,3 +93,9 @@ to the role bootstrap and its own test.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Boot now owns the module composition list (config, server key, request context, outbound, roles); depends on P3-27 instead of "if merged". `startupChecks` and the storage wiring are owned by P3-32.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 6: no access log, request counter instead; boot and process errors log constant messages.
+The `ConfigError` key paths still go to stderr as a command-line diagnostic (recorded in
+`tasks/QUESTIONS.md`).

@@ -7,7 +7,7 @@ size: S
 risk: low
 tier: C
 human_review: optional
-depends_on: [P3-16, P2b-10]
+depends_on: [P3-16, P2b-10, P3-17]
 allowed_paths:
   - apps/api/package.json
   - apps/api/test/protocol-dependency.test.ts
@@ -15,8 +15,8 @@ allowed_paths:
 allow_protected: []
 verify:
   - pnpm install --frozen-lockfile=false
-  - pnpm -F @moneta/api exec vitest run test/protocol-dependency.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/protocol-dependency.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 60
 roadmap: []
@@ -64,3 +64,7 @@ _None._
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Created: the review found no ticket declaring `@moneta/protocol` for `apps/api`.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 8: after P3-17, which also edits `apps/api/package.json` and the lockfile.

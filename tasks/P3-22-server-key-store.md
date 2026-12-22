@@ -13,8 +13,8 @@ allowed_paths:
   - apps/api/test/server-key.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/server-key.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/server-key.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 350
 roadmap: []
@@ -53,7 +53,8 @@ Read before starting:
    file that does not decode → fail startup with the path, never regenerate silently (a
    regenerated key is a W7 warning on every client).
 3. `old_signing_keys` entries are parsed with the P3-21 decoders; `expired_at` must be an ISO
-   date; a retired key whose public key equals the current public key is an error, and so are two retired
+   date; each entry's `key_id` must equal `serverKeyId(key)` of the decoded key, else startup fails
+   naming the id; a retired key whose public key equals the current public key is an error, and so are two retired
    entries with the same public key (compare the public keys, not the 8-byte ids).
 4. The key store never logs or returns the seed; `toJSON`/`inspect` of the object show only ids.
 5. `server-key.module.ts`: `SERVER_KEY` injection token and a global
@@ -66,6 +67,7 @@ Read before starting:
 - [ ] First start creates the file (mode 0600) and a second `loadServerKey` returns the same id
 - [ ] A corrupt file fails startup and the file is unchanged
 - [ ] Two concurrent first starts end with one key on disk and the same id for both (exclusive create)
+- [ ] An `old_signing_keys` entry whose `key_id` is not `serverKeyId(key)` fails startup
 - [ ] Retired key parsing: valid, bad prefix, same public key as the current key, two retired
       entries with one public key
 - [ ] A reader that opens the file while another starter is mid-create never sees a partial seed
@@ -73,6 +75,7 @@ Read before starting:
       pause between write and link)
 - [ ] `ServerKeyModule.forRoot(store)` makes `@Inject(SERVER_KEY)` resolve to the store
 - [ ] The seed does not appear in `JSON.stringify`, `util.inspect` or any thrown error text
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-22-server-key-store.md` passes
 
 ## Out of scope
@@ -101,3 +104,7 @@ Created from ROADMAP Phase 3a.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Atomic first write (temp file + link), retired keys compared by public key, and the `ServerKeyModule` token so later tickets inject the store.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Added the `key_id == serverKeyId(key)` check for `old_signing_keys`.

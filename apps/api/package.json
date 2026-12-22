@@ -1,0 +1,30 @@
+{
+  "name": "@moneta/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "dev": "tsc --outDir dist && node dist/src/main.js"
+  },
+  "dependencies": {
+    "@moneta/crypto": "workspace:*",
+    "@moneta/observability": "workspace:*",
+    "@moneta/schema": "workspace:*",
+    "@nestjs/common": "^12.7.4",
+    "@nestjs/core": "^12.7.4",
+    "@nestjs/platform-fastify": "^12.7.4",
+    "fastify": "^5.12.10",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@swc/core": "^1.16.32",
+    "@types/node": "^22.7.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.6.0",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

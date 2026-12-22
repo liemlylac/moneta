@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P2b-05a]
+depends_on: [P2b-05a, P2b-05d]
 allowed_paths:
   - docs/client-api.md
   - docs/architecture.md
@@ -55,7 +55,7 @@ Read before starting:
 - `AGENTS.md` — INVARIANTS #11, #12, #15, #16, #19, #23, #24, #26
 - `docs/server.md` § Worker roles (role ↔ prefix table), § What the server is trusted for
 - `docs/identity-and-auth.md` § Discovery document, § Identity, § Login, § After login, § DPoP,
-  § Devices, and the rules P2b-05a wrote (§ Sessions without a device certificate, login identity)
+  § Devices, and the rules P2b-05a and P2b-05d wrote (login identity, § Sessions without a device certificate)
 - `docs/crypto-spec.md` § Device certificate, § Device revocation, § Device link (line 131: the
   link channel rides the to-device inbox), § Recovery key, § Recovery-key escrow (incl. the pepper
   transport P2b-05a wrote), § SAS and QR, § SSO nonce binding, § JSON forms
@@ -96,7 +96,7 @@ Read before starting:
      the device-link channel uses it (crypto-spec:131), with no separate rendezvous endpoint.
    - **Devices:** the 5-device protocol cap (identity-and-auth § Devices); the DPoP key of a
      device is its certificate's `dsk_pub`; where the first certificate is registered follows
-     P2b-05a Q4.
+     P2b-05d.
 3. Fix `docs/configuration.md` contradictions with the protocol: `sessions.max_devices_per_user`
    default `20` vs the protocol cap of 5 devices; the example's `max_pin_attempts` vs the table's
    `max_password_attempts`; `limits.max_members_per_space` default `100` vs the protocol cap of 6

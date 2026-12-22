@@ -18,9 +18,9 @@ allowed_paths:
   - apps/api/test/role-ownership.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/roles.test.ts test/role-ownership.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api test
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/roles.test.ts test/role-ownership.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match test
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 550
 roadmap: []
@@ -76,7 +76,9 @@ Read before starting:
    fixtures of P3-20.
 5. Boot check: a controller whose route does not match its declared role's prefixes (or is not an
    unversioned `generic` route), or a route owned by two roles, fails startup with both names. A
-   role with no HTTP surface (`background`) mounts no controllers.
+   role with no HTTP surface (`background`, `federation_sender`) mounts no controllers. `Role` is
+   the worker-role list (all nine); `HTTP_ROLES` is exported as the subset that owns a route prefix,
+   and `ROLE_PREFIXES` is keyed by it.
 6. A request to a prefix whose role is not enabled on this instance returns 404 with the
    documented `not_found` error body, not 500.
 
@@ -88,6 +90,7 @@ Read before starting:
 - [ ] The health, discovery and root paths are accepted for `generic` and refused for any other role
 - [ ] A route-table test lists every registered route and asserts each belongs to exactly one role
 - [ ] `federation_*` roles are rejected unless `outbound.federation.allow` is non-empty
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-24-role-bootstrap.md` passes
 
 ## Out of scope
@@ -108,6 +111,9 @@ _None._
   `server_name` delegation need stable, unversioned URLs); this ticket makes that an explicit,
   tested exemption of the `generic` role rather than leaving it unmodelled.
 
+- Specification of these unversioned routes (INVARIANT #24): P2b-15b adds them to `docs/server.md`
+  and `spec/`. Until Phase 2b ends they are provisional; this ticket does not wait for it.
+
 ## Log
 
 ### 2026-12-22 — Claude — Planner
@@ -119,3 +125,8 @@ mechanical form of INVARIANT #23.
 
 Added `health/` to the allowed paths, the unversioned-route exemption (health, discovery, root),
 `buildRoleModules(config)` as the composition entry point, and the provisional-copy note for P3-42.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 7: the unversioned routes are documented by P2b-15b, provisional until then. Finding 10:
+worker roles and HTTP-owning roles are separate exports.
