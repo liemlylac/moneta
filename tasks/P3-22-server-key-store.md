@@ -2,7 +2,7 @@
 id: P3-22
 title: Server key store: load or generate the Ed25519 key, retired keys
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: medium
 tier: B
@@ -18,8 +18,8 @@ verify:
   - pnpm lint
 max_diff_lines: 350
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-22-server-key-store
 attempts: 0
 ---
 
