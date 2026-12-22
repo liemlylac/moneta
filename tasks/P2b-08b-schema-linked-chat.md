@@ -2,7 +2,7 @@
 id: P2b-08b
 title: Zod payload for the linked_chat record kind
 phase: 2b
-status: blocked
+status: in-progress
 size: S
 risk: medium
 tier: B
@@ -12,7 +12,9 @@ allowed_paths:
   - packages/schema/src/payload.ts
   - packages/schema/src/index.ts
   - packages/schema/test/linked-chat.test.ts
-allow_protected: []
+  - packages/schema/test/payload-v2.test.ts
+allow_protected:
+  - packages/schema/test/payload-v2.test.ts
 verify:
   - pnpm -F @moneta/schema exec vitest run test/linked-chat.test.ts --passWithNoTests=false
   - pnpm -F @moneta/schema typecheck
@@ -52,14 +54,7 @@ attempts: 1
 
 ## Open questions
 
-1. Requirement 1 adds `linked_chat` to `RECORD_KINDS`, but the existing
-   `packages/schema/test/payload-v2.test.ts` pins the exact kind list (line 57) and types its
-   `fixtures` as a record over every kind (line 30), so `typecheck` and `test` fail. The ticket does
-   not allow editing that file. How should it proceed?
-   - (A, recommended) Add the file to `allowed_paths` and `allow_protected`, then add one
-     `linked_chat` fixture and one word to the pinned list.
-   - (B) Add the payload to `RecordPayload` only, not to `RECORD_KINDS`, and amend requirement 1.
-     No test edit, but `RECORD_KINDS` then disagrees with crypto-spec § Record kinds.
+_None._ Question 1 is answered in the last Log entry.
 
 ## Log
 
@@ -75,3 +70,9 @@ P2b-17 can stack on a green head. With the edit of option A applied temporarily,
 passed except the two scope checks on that file. Seven mutations of the new rule were each caught.
 `chatSpaceId` is checked for form only: trust in the link (the author is admin of both spaces) is a
 client rule and stays out of the schema.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (small decision)
+
+Question 1 → A. The pinned list exists to make a new kind a deliberate edit, and this ticket is that
+edit: add the `linked_chat` fixture and the one word, nothing else in that file. B would make
+`RECORD_KINDS` disagree with crypto-spec § Record kinds.
