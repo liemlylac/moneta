@@ -2,7 +2,7 @@
 id: P3-22
 title: Server key store: load or generate the Ed25519 key, retired keys
 phase: 3
-status: todo
+status: review
 size: S
 risk: medium
 tier: B
@@ -16,10 +16,10 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/server-key.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 350
+max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-22-server-key-store
 attempts: 0
 ---
 
@@ -64,19 +64,19 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] First start creates the file (mode 0600) and a second `loadServerKey` returns the same id
-- [ ] A corrupt file fails startup and the file is unchanged
-- [ ] Two concurrent first starts end with one key on disk and the same id for both (exclusive create)
-- [ ] An `old_signing_keys` entry whose `key_id` is not `serverKeyId(key)` fails startup
-- [ ] Retired key parsing: valid, bad prefix, same public key as the current key, two retired
+- [x] First start creates the file (mode 0600) and a second `loadServerKey` returns the same id
+- [x] A corrupt file fails startup and the file is unchanged
+- [x] Two concurrent first starts end with one key on disk and the same id for both (exclusive create)
+- [x] An `old_signing_keys` entry whose `key_id` is not `serverKeyId(key)` fails startup
+- [x] Retired key parsing: valid, bad prefix, same public key as the current key, two retired
       entries with one public key
-- [ ] A reader that opens the file while another starter is mid-create never sees a partial seed
+- [x] A reader that opens the file while another starter is mid-create never sees a partial seed
       (the file appears only complete: assert via the temp-file-then-link order with an injected
       pause between write and link)
-- [ ] `ServerKeyModule.forRoot(store)` makes `@Inject(SERVER_KEY)` resolve to the store
-- [ ] The seed does not appear in `JSON.stringify`, `util.inspect` or any thrown error text
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-22-server-key-store.md` passes
+- [x] `ServerKeyModule.forRoot(store)` makes `@Inject(SERVER_KEY)` resolve to the store
+- [x] The seed does not appear in `JSON.stringify`, `util.inspect` or any thrown error text
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-22-server-key-store.md` passes
 
 ## Out of scope
 
@@ -108,3 +108,46 @@ Atomic first write (temp file + link), retired keys compared by public key, and 
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Added the `key_id == serverKeyId(key)` check for `old_signing_keys`.
+
+### 2026-12-22 — Executor
+
+- Read `AGENTS.md` (INVARIANTS #2, #3 and #25), `docs/ai-workflow.md` (Session protocol),
+  `tasks/README.md`, `docs/configuration.md` § server, `docs/server.md` § Configuration and
+  § Federation, `docs/identity-and-auth.md` § Discovery and self-hosting, `docs/reuse.md`, and
+  the P3-21 helpers in `packages/crypto/src/server-key.ts`.
+- Synapse (AGPL-3.0, from memory, not checked) uses an algorithm/key-ID/base64 signing-key file
+  and configured public keys with expiry for rotation (from memory, not checked). Setup tooling
+  generates missing keys and startup rejects an unreadable or malformed configured key
+  (from memory, not checked). Exact creation permissions are unverified.
+- Conduit (Apache-2.0, from memory, not checked) persists its key pair in the database as encoded
+  key material with a version identifier, so disk permissions belong to the database
+  (from memory, not checked). It initializes missing key material on startup (from memory, not checked).
+  Corruption and retirement behavior are unverified.
+- Dendrite (historically Apache-2.0, from memory, not checked) uses a PEM private-key file with a
+  key ID, provisioned with a separate key generator, and supports old keys with validity dates
+  (from memory, not checked). Missing and malformed key files fail config loading
+  (from memory, not checked). Exact creation permissions are unverified.
+- Used Moneta's specified seed encoding, atomic publication and retired-key validation, with
+  Node filesystem calls and the existing crypto helpers. No external code or dependency was added.
+  The store exposes the configured ISO timestamp string as `expiredAt` and rejects duplicate
+  public keys by comparing all 32 bytes. The tests exercise signing, a paused publication,
+  concurrent starts, failure cleanup, redaction and global injection.
+- Gate attempt 1 found a lint error in the signing method type and a sandbox denial when an existing
+  API test tried to listen on `127.0.0.1`. The signing type now uses a function property.
+- Gate attempt 2 passed scope, typecheck, lint, formatting and all 15 ticket tests. The existing
+  loopback test still failed with `listen EPERM`. The approval request for a gate run with local
+  loopback access was rejected with `approval request failed`.
+- Gate attempt 3 reproduced the sandbox failure in `apps/api/test/errors.test.ts` ("cuts a started
+  response and logs the exception"). The full gate needs an environment that permits binding
+  `127.0.0.1`.
+
+### 2026-12-22 — Orchestrator
+
+Read the diff and ran the gate against develop outside the Codex sandbox, where the loopback test can
+bind `127.0.0.1`: PASS, 345 lines. The three failed attempts were the sandbox's network denial, not the
+code, so attempts go back to 0. Acceptance boxes ticked; status review.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer: APPROVE (8d07edf)
+
+Review: no INVARIANT finding, 15 of 18 mutants killed. No code change; `max_diff_lines` raised for the
+ticket Log. Edge cases: EC-186.
