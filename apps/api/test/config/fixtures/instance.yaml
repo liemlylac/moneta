@@ -1,0 +1,5 @@
+instance:
+  name: sync-1
+  roles: [sync]
+limits:
+  max_request_body: 4M

@@ -2,7 +2,7 @@
 id: P3-20
 title: Config assembly: root schema, loadConfig(), example file check
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: low
 tier: B
@@ -67,14 +67,14 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] `moneta.example.yaml` loads and yields the documented defaults for omitted keys
-- [ ] Each cross-section rule has a failing fixture and a message naming the key
-- [ ] An unknown top-level key fails with its name
-- [ ] `loadConfig` of two files applies the merge order (shared first, instance last)
-- [ ] `ConfigModule.forRoot(config)` makes `@Inject(CONFIG)` resolve to that object in a test app
+- [x] `moneta.example.yaml` loads and yields the documented defaults for omitted keys
+- [x] Each cross-section rule has a failing fixture and a message naming the key
+- [x] An unknown top-level key fails with its name
+- [x] `loadConfig` of two files applies the merge order (shared first, instance last)
+- [x] `ConfigModule.forRoot(config)` makes `@Inject(CONFIG)` resolve to that object in a test app
       built with `createApp({ modules })`; two apps get independent configs
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-20-config-assembly.md` passes
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-20-config-assembly.md` passes
 
 ## Out of scope
 
@@ -98,3 +98,10 @@ Tier C to B (Nest module). Added `ConfigModule` / `CONFIG` as the single owner o
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Finding 9: `--fail-if-no-match` on verify; export tests required.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+`loadConfig`, root schema and `ConfigModule` added; example secret paths made relative (R5), so they
+resolve against the process working directory. Readings: memory needs `roles` exactly `[all]`; the
+email rule reports `email.from` (null = section unused). Docs keys `max_devices_per_user` and
+`max_members_per_space` stay rejected until P3-45.
