@@ -17,7 +17,7 @@ const fields = {
   epoch: counter,
   device_id: id,
   author_device_id: id,
-  timestamp: z.iso.datetime({ offset: true }),
+  timestamp: z.union([counter, z.iso.datetime({ offset: true })]),
 } satisfies Record<SafeLogField, z.ZodType<string | number>>;
 const levels = z.enum(['debug', 'info', 'warn', 'error']);
 const messages = z.enum(LOG_MESSAGES);

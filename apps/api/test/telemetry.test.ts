@@ -1,6 +1,8 @@
 import { resetLogSink, setLogSink, type LogSink } from '@moneta/observability';
 import { afterEach, expect, it, vi } from 'vitest';
+import { HttpException } from '@nestjs/common';
 import { createApp } from '../src/app.js';
+import { ConfigError } from '../src/config/errors.js';
 import { logEvent } from '../src/telemetry/log-event.js';
 import { describeError, LOG_MESSAGES } from '../src/telemetry/messages.js';
 import { installLogSink, MonetaLogger } from '../src/telemetry/moneta-logger.js';
@@ -24,6 +26,8 @@ it('describes known errors and falls back for foreign errors and accessor codes'
     expect(describeError(value)).toEqual({ errorClass: 'Error', code: 'unknown' });
   }
   expect(getter).not.toHaveBeenCalled();
+  expect(describeError(new HttpException(SECRET, 400)).errorClass).toBe('HttpException');
+  expect(describeError(Object.create(ConfigError.prototype)).errorClass).toBe('ConfigError');
 });
 
 it('uses a fixed event catalog and validates each context field independently', () => {
@@ -44,6 +48,7 @@ it('uses a fixed event catalog and validates each context field independently', 
       timestamp: '2026-02-31T00:00:00Z',
     },
   });
+  logEvent('info', 'boot.stopped', { context: { timestamp: 1798000000000 } });
   // @ts-expect-error Untyped callers also have their level validated.
   logEvent(SECRET, 'boot.started');
   expect(sink.mock.calls).toEqual([
@@ -55,6 +60,7 @@ it('uses a fixed event catalog and validates each context field independently', 
       },
     ],
     [{ level: 'warn', message: 'framework.event', context: {} }],
+    [{ level: 'info', message: 'boot.stopped', context: { timestamp: 1798000000000 } }],
   ]);
 });
 
@@ -116,6 +122,8 @@ it('emits no access log for a request even at debug level', async () => {
   const app = await createApp({ logger: new MonetaLogger({ ...config, level: 'debug' }) });
   try {
     expect(sink).toHaveBeenCalled();
+    // A real pino logger has a level and writes to stdout past the sink.
+    expect(app.getHttpAdapter().getInstance().log).not.toHaveProperty('level');
     sink.mockClear();
     expect((await app.inject('/_moneta/health')).statusCode).toBe(200);
     expect(sink).not.toHaveBeenCalled();
