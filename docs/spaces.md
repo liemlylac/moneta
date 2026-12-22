@@ -16,11 +16,12 @@ space = { space_id (UUIDv7), kind, home_server, parent_space_id? }
 | ---------- | ----------------------------------------------------------------------- |
 | `personal` | One member (the user's devices): contacts, settings, read markers, pins |
 | `ledger`   | A wallet: transactions, categories, budgets, snapshots, adjustments     |
-| `chat`     | A DM (2 members) or a group chat; a wallet's chat has `parent_space_id` |
+| `chat`     | A DM (2 members) or a group chat; a wallet's chat is linked to it       |
 
-- A wallet's chat is a separate `chat` space linked to the wallet. The client applies every wallet
-  membership change to the linked chat in the same operation (revoke from the wallet = revoke from
-  its chat, new epoch in both).
+- A wallet's chat is a separate `chat` space. The wallet names it in a signed
+  [`linked_chat` record](#the-wallets-chat-linked_chat), and the client mirrors wallet membership
+  changes to it (revoke from the wallet = revoke from its chat, new epoch in both). `parent_space_id`
+  is a server-side listing hint only.
 - Separate spaces let chat sync newest-first while the ledger syncs fully, without a plaintext
   per-record type column. `kind` is visible to the server per space — accepted metadata.
 - Server-side the data is `spaces`, `space_members` (access-control index), `user_spaces` (per-user
@@ -41,11 +42,61 @@ space = { space_id (UUIDv7), kind, home_server, parent_space_id? }
   at most 30 devices write in a space. Clients reject a `membership add` beyond the cap as invalid;
   the server refuses it too. Raising a cap is a protocol version change.
 
+### The wallet's chat (`linked_chat`)
+
+A `linked_chat` record in the wallet's `ledger` space names the wallet's chat
+([payload](#wallet-payloads)). It is always under `EK`, never `HK`. A record is **live** when its
+winning verified copy is not a deletion.
+
+1. A client takes the wallet → chat link only from the winning verified `linked_chat` record (or the
+   one it keeps under rule 8), never from the server's `parentSpaceId`, which stays a listing hint
+   ([sync-protocol § Listing spaces](sync-protocol.md#listing-spaces)).
+2. The link is **trusted** only if the record's author is an `admin` in the wallet's applied state
+   **and** in the named chat's applied state, and the client uses the named space neither as a wallet nor as
+   its personal space: it has applied its genesis (a from-join member: its verified admitting
+   transition) and holds no verified record in it of a `ledger`-only or `personal`-only kind.
+3. An add is mirrored only over a trusted link, and only if every chat member is already a wallet
+   member before the change. Else the client adds to the wallet only and says so
+   ([client-verification W24](client-verification.md#warning-catalogue)).
+4. A removal is applied to the named chat in the same operation over a trusted link. Over an
+   untrusted link (rule 8 has its own cases) the client removes nobody from the chat by itself: it
+   names the chat and asks its user, if they are an `admin` there. Whenever the chat keeps the removed
+   user, the client warns that they can still read it (W24). A half-finished operation is retried at
+   the next sync.
+5. While two live `linked_chat` records name different chats, adds are withheld with a warning (W24)
+   and rule 4 applies to each of them.
+6. A promotion is mirrored like an add (rule 3), for a user who is already in the chat; a demotion like
+   a removal (rule 4), never leaving the chat without an admin.
+7. With a `from-join` invite, the inviting client writes the next version of `linked_chat` under
+   `EK_{e+1}`, so the joiner can read it, but only if the link is trusted and its user is an `admin`
+   of the chat: an invite never makes a link trusted or untrusted. Otherwise it writes none and says
+   that the joiner holds no chat link (W24). An admin of both spaces may re-write an untrusted link
+   after confirming the chat by name.
+8. Only a wallet admin's version retires or replaces the link; a deletion by a wallet admin retires
+   it. A winning version, deletion included, by an author who is not an `admin` in the wallet's applied
+   state retires and replaces nothing and names no chat (an author later demoted or removed included):
+   - a device that held a trusted link keeps using it for removals (rule 4), also across a rebuild
+     ([sync-protocol § Client storage](sync-protocol.md#client-storage)), and shows W24. If its user is
+     an `admin` of both spaces, it writes the next version of the record, naming the held chat, at its
+     next sync; versions from several devices converge by the normal
+     [conflict rule](sync-protocol.md#conflicts). It writes none, and keeps W24, while a stub shows a
+     version by a wallet `admin` newer than the one it holds: that admin may have changed the link;
+   - a device that never held it cannot know the chat's name: on every removal it shows W24, saying
+     that the chat link was changed by a non-admin and the removed user may still read the chat, and
+     lists as candidates the chats its user administers whose `parentSpaceId` hint names this wallet,
+     for the user to pick. The hint never causes a removal by itself.
+
+A wallet with no `linked_chat` record at all has no chat. Residual risk, accepted: if no device of
+an admin of both spaces that holds the link is online for 90 days after a non-admin deletes it, the
+deletion is purged, and a fresh device sees no link and does not warn at a removal (EC-185).
+
+Whoever can set a trusted link can already add anyone to that chat, so the link grants nothing new.
+
 ## Wallets
 
 - Money is an integer in the currency's smallest unit (INVARIANT #6).
 - Wallet payloads (Zod in `packages/schema`): transaction, category, budget, wallet meta,
-  `opening_snapshot`, `balance_adjustment`.
+  `opening_snapshot`, `balance_adjustment`, `linked_chat`.
 - Balance per currency (and per account, if accounts exist) is computed on the client from records,
   by the same formula for every member.
 - Revoking a member starts a new epoch; the confirmation screen says plainly that it does not claw
@@ -65,6 +116,7 @@ are safe integers in the smallest unit; every time is a `time` in milliseconds.
 | `budget`             | `categoryId?` (absent = whole wallet), `amount`, `currency`, `period` (`weekly` \| `monthly`)                                                                        |
 | `opening_snapshot`   | `balances`, `config` (below)                                                                                                                                         |
 | `balance_adjustment` | `currency`, `delta`, `at`                                                                                                                                            |
+| `linked_chat`        | `chatSpaceId` (`uuid`): [the wallet's chat](#the-wallets-chat-linked_chat)                                                                                           |
 
 - Lengths count UTF-16 code units. An attachment is the object of
   [crypto-spec § Files](crypto-spec.md#files). `categoryId` is the `record_id` of a `category`.
@@ -114,7 +166,8 @@ When no from-join member exists nothing is written under `HK_e`; it costs nothin
 **Edits to pre-join records** while a from-join member exists: the editing client encrypts the new
 version under `HK_current` (unreadable to the joiner, still current for revocation) and writes a
 **balance adjustment** under `EK_current` containing only `{ currency, delta, at }`. Deleting a
-pre-join transaction works the same: hidden version + adjustment.
+pre-join transaction works the same: hidden version + adjustment. `linked_chat` is the exception:
+every version is under `EK` ([the wallet's chat](#the-wallets-chat-linked_chat)).
 
 - Balance = opening snapshot + transactions after the join + adjustments.
 - The joiner trusts the snapshot's author (signature verified; the author must be an admin). A wrong
@@ -135,7 +188,7 @@ D16.
 - Payload `message`: `{ body, sentAt, replyTo?, mentions?, attachments[], txRef? }`. `sentAt` (ms) is set
   by the author and shown as the message time; display order stays by `seq`
   ([client-verification](client-verification.md#what-the-client-takes-from-the-server)). `txRef` links a
-  transaction in the parent wallet; it resolves only for people who can read that wallet.
+  transaction in the [linked wallet](#the-wallets-chat-linked_chat); it resolves only for people who can read that wallet.
 - DMs only between accepted contacts ([identity-and-auth § Contacts](identity-and-auth.md#contacts)).
 - Sync: chat spaces pull newest-first with backward pagination; ledgers keep the full forward sync.
   Search runs on a local FTS table, as for transactions.
