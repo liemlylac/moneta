@@ -2,7 +2,7 @@
 id: P3-17
 title: Config core: YAML load and merge, durations, sizes, secret paths, server/instance/outbound sections
 phase: 3
-status: review
+status: done
 size: M
 risk: medium
 tier: B
@@ -212,3 +212,7 @@ Confirmed in the installed source (`composer.js:139`, `parser.js:178`; no option
 deletes both variables before parsing; it reads no setting from them (INVARIANT #25). Also fixed: a key
 without a value is refused by position, never by name, and a name that becomes an IPv4 address only
 through URL parsing is refused, because `server_name` is permanent. The rest is EC-174.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `deaca54` (fix delta). Remaining edge cases: EC-174.
