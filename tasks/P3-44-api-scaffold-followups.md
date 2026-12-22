@@ -2,7 +2,7 @@
 id: P3-44
 title: Follow-ups to the API scaffold: dev script, error envelope, failure-path tests
 phase: 3
-status: todo
+status: review
 size: M
 risk: low
 tier: B
@@ -27,9 +27,9 @@ verify:
   - pnpm lint
 max_diff_lines: 420
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-44-api-scaffold-followups
+attempts: 2
 ---
 
 ## Goal
@@ -66,14 +66,14 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] `test/dev-script.test.ts` starts the dev command's loader on a small entry that imports
+- [x] `test/dev-script.test.ts` starts the dev command's loader on a small entry that imports
       `@moneta/observability` and uses constructor injection, and it runs
-- [ ] 400 (malformed JSON, bad URL), 404, 413, 415 and 500 all answer the documented envelope; none
+- [x] 400 (malformed JSON, bad URL), 404, 413, 415 and 500 all answer the documented envelope; none
       contains the URL, body or exception text; the 500 reaches the logger
 
-- [ ] The failure and export tests of requirement 1 pass
-- [ ] `pnpm -F @moneta/api --fail-if-no-match test` passes
-- [ ] `scripts/ai/gate.sh tasks/P3-44-api-scaffold-followups.md` passes
+- [x] The failure and export tests of requirement 1 pass
+- [x] `pnpm -F @moneta/api --fail-if-no-match test` passes
+- [x] `scripts/ai/gate.sh tasks/P3-44-api-scaffold-followups.md` passes
 
 ## Out of scope
 
@@ -94,3 +94,7 @@ Created for review findings 7 and 9 (the P3-16 branch already exists, so its tic
 Extended with the P3-16 review findings 1-3. P3-17 now depends on this ticket: both edit
 `apps/api/package.json`, and P3-17 is the first to import a workspace package.
 `internal_error` is new to the error table; endpoints may add codes (sync-protocol § Errors).
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Loader: `@swc-node/register` (MIT, same `@swc/core` as the tests, reads tsconfig decorators, maps `.js` to `.ts`; uses `module.register`). Rejected: `@oxc-node/core` (MIT, fewer dependencies but a second compiler), `ts-node` (MIT, slower release pace), `tsx` (no metadata, removed). Readings: 413/414/415 and other 4xx outside the table keep their status with `malformed_request`; other non-table statuses become 500 `internal_error`. Without an injected logger (also `logger: false`) only exception class and code are logged; an injected logger gets the raw exception and must redact it (P3-23). Review: `frameworkErrors` replaces the Nest adapter's one, so its built-in security-header hook would skip these two errors. Throwers of 429/503 must set `Retry-After`. Follow-up, not listed in requirement 4: socket-level client errors and Fastify's 503 while closing still use Fastify's own bodies. Gate: the first two runs failed only on diff size; tests were compacted.
