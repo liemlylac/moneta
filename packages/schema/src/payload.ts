@@ -14,6 +14,7 @@ export const Currency = z.string().regex(/^[A-Z]{3}$/, 'expected three uppercase
 const Uint = z.number().int().nonnegative();
 // record.ts owns the canonical lowercase uuid form.
 const CanonicalUuid = KeyringHead.shape.recordId;
+const UuidV7 = CanonicalUuid.regex(/^.{14}7.{4}[89ab]/, 'expected a UUIDv7');
 
 export const Attachment = z.strictObject({
   id: CanonicalUuid,
@@ -88,6 +89,12 @@ export const BalanceAdjustmentPayload = z.strictObject({
   at: Uint,
 });
 
+export const LinkedChatPayload = z.strictObject({
+  kind: z.literal('linked_chat'),
+  chatSpaceId: UuidV7,
+});
+
+export type LinkedChatPayload = z.infer<typeof LinkedChatPayload>;
 export type Attachment = z.infer<typeof Attachment>;
 export type TransactionPayload = z.infer<typeof TransactionPayload>;
 export type OpeningSnapshotPayload = z.infer<typeof OpeningSnapshotPayload>;

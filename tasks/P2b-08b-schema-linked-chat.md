@@ -2,7 +2,7 @@
 id: P2b-08b
 title: Zod payload for the linked_chat record kind
 phase: 2b
-status: in-progress
+status: done
 size: S
 risk: medium
 tier: B
@@ -44,9 +44,9 @@ attempts: 1
 
 ## Acceptance criteria
 
-- [ ] Unit tests: valid payload, unknown key, missing id, UUIDv4, upper case, and dispatch through
+- [x] Unit tests: valid payload, unknown key, missing id, UUIDv4, upper case, and dispatch through
       `RecordPayload`
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-08b-schema-linked-chat.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-08b-schema-linked-chat.md` passes
 
 ## Out of scope
 
@@ -76,3 +76,8 @@ client rule and stays out of the schema.
 Question 1 → A. The pinned list exists to make a new kind a deliberate edit, and this ticket is that
 edit: add the `linked_chat` fixture and the one word, nothing else in that file. B would make
 `RECORD_KINDS` disagree with crypto-spec § Record kinds.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Applied option A: brought the code over from the wip branch and added the one fixture and one word to
+`payload-v2.test.ts`. The P2b-17 rules in `payload.ts` are unchanged.

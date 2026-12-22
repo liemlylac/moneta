@@ -34,6 +34,7 @@ const fixtures: Record<(typeof s.RECORD_KINDS)[number], object> = {
   budget,
   opening_snapshot: snapshot,
   balance_adjustment: adjustment,
+  linked_chat: { kind: 'linked_chat', chatSpaceId: id },
   message: { kind: 'message', body: 'hi', sentAt: at, attachments: [] },
   contact: { kind: 'contact', ...who, umkPub: b64(32), verified: true, pinnedAt: at },
   cross_sign: { kind: 'cross_sign', ...signed({ ...who, umkPub: b64(32) }) },
@@ -55,7 +56,7 @@ const code = (i: number) =>
 describe('RecordPayload', () => {
   it('lists exactly the kinds of crypto-spec § Record kinds', () => {
     const table =
-      'transaction category wallet_meta budget opening_snapshot balance_adjustment message contact cross_sign device_revocation umk_rotation checkpoint membership key_share member_list epoch';
+      'transaction category wallet_meta budget opening_snapshot balance_adjustment linked_chat message contact cross_sign device_revocation umk_rotation checkpoint membership key_share member_list epoch';
     expect([...s.RECORD_KINDS].sort()).toEqual(table.split(' ').sort());
   });
 

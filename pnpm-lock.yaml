@@ -295,6 +295,9 @@ importers:
       '@moneta/crypto':
         specifier: workspace:*
         version: link:../crypto
+      '@moneta/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@moneta/schema':
         specifier: workspace:*
         version: link:../schema
