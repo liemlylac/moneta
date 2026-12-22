@@ -2,7 +2,7 @@
 id: P4-01
 title: packages/keystore-web scaffold and IndexedDB key-value store
 phase: 4
-status: todo
+status: in-progress
 size: S
 risk: medium
 tier: B
@@ -28,8 +28,8 @@ verify:
   - pnpm lint
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P4-01-keystore-web-scaffold
 attempts: 0
 ---
 
