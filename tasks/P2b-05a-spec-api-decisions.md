@@ -150,7 +150,9 @@ certificate in the key directory.
 
 - **(A)** Rule text: "A session whose DPoP key has no registered device certificate may call only:
   its own device-certificate upload; escrow registration and check; the to-device inbox for its
-  own user (which carries the device-link channel); logout. It may upload the UMK, UEK binding
+  own user (which carries the device-link channel); backup-blob download for its own user and a
+  read of its own key-directory entry (both needed by recovery-key and escrow restore; the blob is
+  useless without the recovery key or escrow password plus `pepper`); logout. It may upload the UMK, UEK binding
   and backup blob only while the account has no UMK yet (first registration). Once a UMK exists,
   the user's keys change only through a `umk_rotation` signed by the old and the new UMK, and a
   backup-blob put needs a session with a certified device. Everything else returns `forbidden`
