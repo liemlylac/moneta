@@ -134,7 +134,7 @@ cors:
 | `public_base_url`   | `https://<server_name>`                     | Where clients reach the API. Change it freely to move hosts.                                                                  |
 | `web_client_url`    | `null`                                      | If set, `GET /` on the API host redirects there. The API never serves the web client itself (INVARIANT #18).                  |
 | `serve_discovery`   | `true`                                      | Serve `/.well-known/moneta/server` on this host. Turn off when `server_name`'s own web server serves it.                      |
-| `discovery_extra`   | `{}`                                        | Extra keys merged into the discovery document (e.g. a support URL). _published_                                               |
+| `discovery_extra`   | `{}`                                        | Extra top-level keys in the discovery document (e.g. a support URL); clients ignore them. _published_                         |
 | `admin_contact`     | `null`                                      | Shown in errors when the server is disabled or full. _published_                                                              |
 | `disabled`          | `false`                                     | Maintenance switch: every client request except discovery and health returns `503` with `disabled_message`. _reloadable_      |
 | `disabled_message`  | `"This server is temporarily unavailable."` | _reloadable_                                                                                                                  |
@@ -268,8 +268,8 @@ with `Retry-After`.
 | -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `max_request_body`         | `2M`    | Every endpoint except media upload. Also set on the reverse proxy.                                                                               |
 | `max_record_size`          | `64K`   | Ciphertext of one record after padding.                                                                                                          |
-| `max_records_per_push`     | `500`   |                                                                                                                                                  |
-| `max_pull_page`            | `500`   | Upper bound for `limit` on pull.                                                                                                                 |
+| `max_records_per_push`     | `500`   | At most the protocol ceiling `MAX_PUSH_RECORDS = 500`.                                                                                           |
+| `max_pull_page`            | `500`   | Upper bound for `limit` on pull; at most the protocol ceiling `MAX_PULL_LIMIT = 500`.                                                            |
 | `max_ephemeral_size`       | `1K`    | One ephemeral event.                                                                                                                             |
 | `max_spaces_per_user`      | `500`   |                                                                                                                                                  |
 | `max_members_per_space`    | `100`   | Wallet and group-chat size; each epoch seals one key per member.                                                                                 |

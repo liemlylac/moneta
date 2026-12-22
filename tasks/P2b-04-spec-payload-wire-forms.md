@@ -2,7 +2,7 @@
 id: P2b-04
 title: Spec the JSON forms of records, payloads, wire entries and discovery
 phase: 2b
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -205,11 +205,11 @@ autonomous decision (`docs/ai-workflow.md`) chose it and is logged here.
 
 ## Acceptance criteria
 
-- [ ] Every item's recommended rule is written in the named file; an alternative only with the
+- [x] Every item's recommended rule is written in the named file; an alternative only with the
       written request or logged autonomous decision that chose it
-- [ ] Nothing contradicts `vectors-v2.json` or INVARIANTS #1, #4, #5, #8; no new byte encoding
-- [ ] Every new rule that is a security check says what the client shows when it fails
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-04-spec-payload-wire-forms.md` passes
+- [x] Nothing contradicts `vectors-v2.json` or INVARIANTS #1, #4, #5, #8; no new byte encoding
+- [x] Every new rule that is a security check says what the client shows when it fails
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-04-spec-payload-wire-forms.md` passes
 - [ ] Human (or, per `docs/ai-workflow.md`, a different-vendor reviewer) approves
 
 ## Out of scope
@@ -244,3 +244,31 @@ days) or `false` on a deletion (never purged). Clients never trust `deleted_at` 
 so no wrong data is shown; the cost is an early purge of a live record (W5 gap after the purge
 for a fresh client) or a kept tombstone. Proposed: readers compare the hint, when the server
 returns `deletedAt`, with `inner.deleted` and badge a mismatch naming the author device.
+
+### 2026-12-22 — Claude Opus 5.5 — Executor
+
+Wrote the recommended rule of items 1–16; no alternative taken. Gate passed on attempt 1.
+
+Readings I made where the ticket left a detail open (reviewer, please check):
+
+- `checkpoint` is always under `EK` (every member, from-join included, needs it for accounting),
+  even when the device's checkpoint record predates a from-join member.
+- `dev_seq` and `seq` ≥ 1 in JSON, but a revocation cutoff may be 0 (vectors-v2 has one).
+- Push result: `results[i]` answers `records[i]`; outcomes `row`, `stub`, `refused_stub`,
+  `refused`; `reason` is an error code. `unknown_format` is HTTP 422; a pull page that fails its
+  own schema is retried, then W5.
+- Discovery: `captcha` = `{ provider, siteKey? }`; `discovery_extra` cannot override defined keys.
+- `opening_snapshot` caps: 100 balances, 200 categories, 100 budgets; the inviter refuses a
+  from-join invite past a cap or `max_record_size`. `walletMeta` is absent when none exists.
+  Payload text lengths count UTF-16 code units (as Zod `max`).
+- Attachment `id` is a `uuid`. The `contact` payload (P2b-02 code) is now written in
+  identity-and-auth § Contacts so the Record kinds table can point at it.
+- EDGE-CASES: the 16-character status cells cannot hold `fixed P2b-04 (spec)` without re-padding the
+  whole table (≈ 180 diff lines), so EC-60 / EC-102 read `fixed P2b-04` with "Fixed in the spec
+  by P2b-04" in the row; EC-67 / EC-103 note their fixed half and stay `open`. Added EC-121, EC-122
+  (item 16) and EC-123 (unknown `schema_version` is `bad_payload`, not re-read after an upgrade),
+  EC-124 (malformed entry without a parseable `seq` has no `records_rejected` key).
+- vectors-v2.json `records.inners` carry placeholder payloads without `kind`; they test the crypto
+  layer only (`validInner`) and are not payloads of the v2 set, so nothing there contradicts the
+  vectors. `fileKeyWrap` stores nonce and ciphertext apart; the 72-byte JSON form is their
+  concatenation, the same bytes.

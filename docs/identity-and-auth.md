@@ -12,14 +12,22 @@ D9. Self-hosting is a first-class target: any client build works against any com
 
   ```jsonc
   {
-    "server_name": "example.com",
-    "api_base": "https://moneta.example.com", // may differ: delegation
+    "serverName": "example.com",
+    "apiBase": "https://moneta.example.com", // may differ: delegation
     "versions": ["v1"],
     "capabilities": ["sso.google", "sso.apple", "chat", "history.from_join"],
-    "registration": { "enabled": true, "requiresToken": false, "requiresEmailVerification": true },
-    "server_key": "ed25519:…",
+    "registration": {
+      "enabled": true,
+      "requiresToken": false,
+      "requiresEmailVerification": true,
+      "captcha": { "provider": "turnstile", "siteKey": "…" },
+    },
+    "terms": { "required": true, "documents": [{ "name": "Terms", "url": "https://…" }] },
+    "serverKey": "ed25519:<43 chars>",
   }
   ```
+
+  Fields: [§ Discovery document](#discovery-document).
 
 - **Versioned API** under `/_moneta/client/v1/…`. A client refuses a server outside its supported
   range with a clear message; it supports the current and the previous API version.
@@ -38,6 +46,30 @@ D9. Self-hosting is a first-class target: any client build works against any com
   serves is login / SSO pages.
 - Clients default to the public instance (`moneta.liemlylac.com`, provisional); "use another server"
   is one tap away. The default comes from client configuration, never from code.
+
+### Discovery document
+
+JSON forms per [crypto-spec § JSON forms](crypto-spec.md#json-forms), camelCase keys:
+
+| Key            | Form                                                                                                                                                                                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `serverName`   | `server_name`                                                                                                                                                                                                                                                             |
+| `apiBase`      | An `https://` URL; a client refuses any other scheme with a clear message                                                                                                                                                                                                 |
+| `versions`     | List of `v<N>` (`^v[1-9][0-9]*$`), the API versions served                                                                                                                                                                                                                |
+| `capabilities` | List of strings from the registry below; clients ignore unknown capabilities                                                                                                                                                                                              |
+| `registration` | `{ enabled, requiresToken, requiresEmailVerification, captcha }`, booleans from [`configuration.md`](configuration.md#registration); `captcha` = `{ provider, siteKey? }`, `provider` `none` \| `hcaptcha` \| `turnstile` \| `recaptcha`, `siteKey` present unless `none` |
+| `terms`        | `{ required, documents: [{ name, url }] }` from [`configuration.md § terms`](configuration.md#terms) (`require_at_registration`, `documents`)                                                                                                                             |
+| `serverKey`    | `ed25519:` + base64url of the 32-byte public key; a change for a known `server_name` is W7 ([client-verification](client-verification.md#warning-catalogue))                                                                                                              |
+
+| Capability          | Meaning                                          |
+| ------------------- | ------------------------------------------------ |
+| `sso.google`        | Google sign-in is configured                     |
+| `sso.apple`         | Apple sign-in is configured                      |
+| `chat`              | `chat` spaces and the `messages` role are served |
+| `history.from_join` | From-join history visibility is supported (D18)  |
+
+The top level is open: other keys (from `server.discovery_extra`, which cannot override the keys
+above) are ignored by clients.
 
 ## Identity
 
@@ -71,7 +103,9 @@ D14.
 - Anyone who finds you by username (or holds your invite) can send a **contact request** with a
   short optional note (rate-limited). You accept or ignore.
 - A request is server-mediated (the server sees who asked whom); the accepted contact list itself is
-  stored E2EE in your `personal` space.
+  stored E2EE in your `personal` space, one `contact` record per contact:
+  `{ kind: "contact", userId, serverName, umkPub, verified, pinnedAt }` (`umkPub` 32 bytes,
+  `verified` boolean, `pinnedAt` a `time`).
 - Only accepted contacts can open a DM with you or invite you to a wallet.
 - **Block**: enforced by the server for delivery (requests, invites, messages).
 

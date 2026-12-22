@@ -47,6 +47,9 @@ with its reason. The pull cursor advances past both, so a server that injects ga
 sync.
 
 1. **Shape.** Envelope fields parse (Zod); sizes within limits. Fail → `invalid` (`malformed`).
+   A pull page is parsed first, then each entry on its own; an entry that fails its schema or
+   whose `spaceId` is not the requested space is `malformed`, and the cursor still advances to
+   `nextSeq` ([sync-protocol § Record entries](sync-protocol.md#record-entries)).
 2. **Author.** `author_device_id` has a certificate chaining to a UMK the client holds for a member
    of the space at that `epoch`. A record of a transition into `e+1` is checked against the state at
    `e` (a from-join member's admitting transition as in crypto-spec § Epoch transitions), and
