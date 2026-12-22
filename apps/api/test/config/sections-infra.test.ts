@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { MAX_PULL_LIMIT, MAX_PUSH_RECORDS } from '../../src/config/ceilings.js';
+import { MAX_PULL_LIMIT, MAX_PUSH_RECORDS, MAX_RECORD_SIZE } from '../../src/config/ceilings.js';
 import { configErrorFromZod } from '../../src/config/errors.js';
 import * as limits from '../../src/config/sections/limits.js';
 import * as rateLimits from '../../src/config/sections/rate-limits.js';
@@ -73,6 +73,16 @@ describe('limits section', () => {
       mau_stats_only: false,
       mau_reserved_emails: [],
     });
+  });
+});
+
+describe('limits.max_record_size', () => {
+  it('accepts the protocol ceiling and rejects more', () => {
+    const parsed = limits.limitsSchema.parse({ max_record_size: '64K' });
+    expect(parsed.max_record_size).toBe(MAX_RECORD_SIZE);
+    expect(MAX_RECORD_SIZE).toBe(65_536);
+    const result = limits.limitsSchema.safeParse({ max_record_size: '65K' });
+    expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual(['max_record_size']);
   });
 });
 

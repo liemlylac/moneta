@@ -2,7 +2,7 @@
 id: P3-48
 title: Apply the SSO, reserved-name and S3 credential decisions to the config
 phase: 3
-status: in-progress
+status: blocked
 size: S
 risk: low
 tier: B
@@ -26,7 +26,7 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/config
 max_diff_lines: 240
 roadmap: []
-claimed_by: codex
+claimed_by: Claude Sonnet 5.6
 branch: task/P3-48-config-decisions
 attempts: 0
 ---
@@ -65,10 +65,23 @@ The config and its documentation match the decisions in `tasks/QUESTIONS.md` § 
 
 ## Open questions
 
-_None._
+1. Requiring both `media.s3` credentials (requirement 1) breaks `moneta.example.yaml`: it uses
+   `driver: s3` with no credentials, so it no longer loads and 3 tests of `example.test.ts` fail.
+   The file is not in `allowed_paths`.
+   - (A) Add `moneta.example.yaml` to `allowed_paths`; give its `s3` block, and the docs full example,
+     an `access_key_id` and a `secret_access_key_path: secrets/s3_secret_access_key`; update the
+     secret-file count in `example.test.ts` from 3 to 4. Recommended.
+   - (B) Add `moneta.example.yaml` to `allowed_paths` and switch both examples to `driver: local`.
 
 ## Log
 
 ### 2026-12-22 — Claude Opus 5.6 — Planner
 
 Created from the human's answers of 2026-12-22 (`tasks/QUESTIONS.md` § Answered).
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Blocked on open question 1 (checked by making both credentials required and running `test/config`).
+Done and committed: requirements 2 and 4, and requirement 3 except the S3 parts (endpoint names, `*`,
+`max_password_attempts`, record ceiling). Left: requirement 1 and the S3 parts of requirement 3.
+Reading: an entry made only of `*` (`**` too) is refused, as it reserves every name like `*`.
