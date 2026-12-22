@@ -2,7 +2,7 @@
 id: P3-21
 title: Server signing key primitives in packages/crypto (Ed25519 generate, encode, sign, verify)
 phase: 3
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -55,12 +55,12 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Round trip: encode → decode returns the same bytes; decode rejects wrong prefix, 42/44
+- [x] Round trip: encode → decode returns the same bytes; decode rejects wrong prefix, 42/44
       characters, padding, `+` / `/` alphabet, uppercase hex in the id
-- [ ] A fixed seed produces a fixed public key and id (frozen expectation inside the test, taken from RFC 8032 test vector 1)
-- [ ] Verify fails for a flipped message bit, a flipped signature bit and a wrong key
-- [ ] `vectors-v2.json` is untouched
-- [ ] `scripts/ai/gate.sh tasks/P3-21-crypto-server-key.md` passes
+- [x] A fixed seed produces a fixed public key and id (frozen expectation inside the test, taken from RFC 8032 test vector 1)
+- [x] Verify fails for a flipped message bit, a flipped signature bit and a wrong key
+- [x] `vectors-v2.json` is untouched
+- [x] `scripts/ai/gate.sh tasks/P3-21-crypto-server-key.md` passes
 
 ## Out of scope
 
@@ -82,3 +82,17 @@ the diff is a new file plus one export line.
 ### 2026-12-22 — Claude — Planner (coordination note)
 
 P3-21 and P4-03 each add export lines to `packages/crypto/src/index.ts`; merge them one after the other (a trivial rebase), do not run them as simultaneous branches off the same base.
+
+### 2026-12-22 — P3-21 — Executor
+
+Added seven server key functions through the crypto entry point. Seed import copies the input
+so clearing the caller's buffer leaves the pair intact. Verification uses Noble's RFC 8032 mode
+(`zip215: false`) and checks byte lengths before calling the verifier.
+
+Discovery carries only the public key. The tests check lowercase ID output separately and
+reject discovery text containing an uppercase ID. The decoder also rejects noncanonical
+base64url by re-encoding the bytes. The fixed expectations use [RFC 8032 §7.1, test 1](https://www.rfc-editor.org/rfc/rfc8032.html#section-7.1)
+and the first eight bytes of SHA-256 of that public key.
+
+The gate passed on the first run against `task/plan-3a-3b-keystore-web`, including 21 focused
+tests and all 504 crypto tests. Verified that `vectors-v2.json` is unchanged.
