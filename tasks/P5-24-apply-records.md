@@ -55,6 +55,8 @@ Commit verified winners without replacing good data on failure.
 12. When `chooseWinner` returns `equal`, compare `record_hash` with the held copy: the same hash is a
     duplicate, another hash keeps the held copy and stores the new one as evidence. When the guard
     exists but no copy is held (a resync that kept `record_versions`), apply the copy.
+13. Filter entries one by one before `indexLinks`, which throws on a foreign or malformed link. Give
+    offending links to `assessSpace` as evidence, never back to `indexLinks` as held.
 
 ### npm dependencies
 
@@ -94,3 +96,7 @@ Finding 5: membership and version-chain criteria. Revocation index required (fin
 ### 2026-12-22 — Claude Opus 5.6 — Planner (from the P5-09 review)
 
 Requirement 12 added: treating `equal` as a no-op would silently lose a record after a resync.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (from the P5-11 review)
+
+Requirement 13 added.
