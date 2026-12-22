@@ -2,7 +2,7 @@
 id: P3-23
 title: Logging wired through @moneta/observability
 phase: 3
-status: review
+status: done
 size: S
 risk: medium
 tier: B

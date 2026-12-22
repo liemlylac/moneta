@@ -2,7 +2,7 @@
 id: P3-22
 title: Server key store: load or generate the Ed25519 key, retired keys
 phase: 3
-status: review
+status: done
 size: S
 risk: medium
 tier: B
