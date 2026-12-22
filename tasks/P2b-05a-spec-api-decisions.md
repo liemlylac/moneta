@@ -2,7 +2,7 @@
 id: P2b-05a
 title: Spec the client API design decisions (login identity, pepper, contact note, sessions, genesis, DTO strictness, seen)
 phase: 2b
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -77,7 +77,7 @@ Q4 a new `### Sessions without a device certificate` in identity-and-auth; Q5 a 
 
 ## Acceptance criteria
 
-- [ ] Every Open question answered (human or autonomous decision recorded in Log and
+- [x] Every Open question answered (human or autonomous decision recorded in Log and
       `tasks/QUESTIONS.md`), and its rule written in the named file
 - [ ] No answer breaks an INVARIANT or changes `vectors-v2.json`
 - [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-05a-spec-api-decisions.md` passes
@@ -442,3 +442,17 @@ For the Planner / reviewer:
   and a vector in `vectors-v2.json` before the Phase 1b freeze (Q2); `createEscrow` takes the
   server's `pepper` instead of drawing it, as does the password change (R4, `escrow.ts`); P2b-06
   member-churn test (Q7). `linked_chat` needs no keyring change; its schema is P2b-08b.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (clarification of the decision round)
+
+Q8–Q11 are gaps in my own decision text, not new design choices, so I closed them without a second
+analyst round. The reviewer should attack them as decisions.
+
+- **Q8 → A.** B withholds every add until somebody writes a message, for no security: whoever makes a
+  link trusted is already an admin of the named space.
+- **Q9 → A.** B lets an invite adopt a link a plain member planted.
+- **Q10 → A.** Keeps the behaviour the spec had (all membership changes mirrored).
+- **Q11 → A.** Needs nothing from P2b-05d; a crash is recovered by the next restore.
+- **Rule 4 changed.** As first decided, a plain member could plant a `linked_chat` naming another chat
+  the admin runs, and the admin's next wallet removal would also remove the person from that chat.
+  Over an untrusted link the client now asks instead of acting.

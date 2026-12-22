@@ -204,7 +204,8 @@ The server draws `pepper`. It leaves the server only as `sealed_pepper`
 - A pending pair does not expire. A newer setup replaces it.
 - A restore checks the active record, then the pending one if there is one, both under the same cap
   of 10 wrong attempts. If the pending pair's `pepper` is the one that opens `escrow_blob`, the
-  client confirms that pair. A crash between steps 3 and 4 is thus recovered.
+  client confirms that pair, after it has uploaded its device certificate. A crash before the
+  confirm leaves the pending pair, which the next restore finds.
 - Once the account has a UMK, setup and password change need a session of a certified device.
 
 #### Pepper transport

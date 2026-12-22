@@ -52,22 +52,27 @@ winning verified copy is not a deletion.
    from the server's `parentSpaceId`, which stays a listing hint
    ([sync-protocol § Listing spaces](sync-protocol.md#listing-spaces)).
 2. The link is **trusted** only if the record's author is an `admin` in the wallet's applied state
-   **and** in the named chat's applied state, and the named space is a chat by its verified use
-   (what counts as verified use is open: P2b-05a Q8).
+   **and** in the named chat's applied state, and the client uses the named space neither as a wallet nor as
+   its personal space: it has applied its genesis and holds no verified record in it of a
+   `ledger`-only or `personal`-only kind.
 3. An add is mirrored only over a trusted link, and only if every chat member is already a wallet
    member before the change. Else the client adds to the wallet only and says so
    ([client-verification W24](client-verification.md#warning-catalogue)).
-4. A removal is always applied to every chat that a held `linked_chat` names and in which this
-   client's user is `admin`, trusted link or not. Where it cannot, the client warns that the removed
-   user can still read the chat (W24). A half-finished operation is retried at the next sync.
+4. A removal is applied to the named chat in the same operation over a trusted link. Over an
+   untrusted link the client removes nobody from the chat by itself: it names the chat and asks its
+   user, if they are an `admin` there. Whenever the chat keeps the removed user, the client warns that
+   they can still read it (W24). A half-finished operation is retried at the next sync.
 5. While two live `linked_chat` records name different chats, adds are withheld with a warning (W24)
-   and removals are applied to both.
-6. With a `from-join` invite, the inviting client writes the next version of `linked_chat` under
-   `EK_{e+1}`, so the joiner can read it (over an untrusted link: P2b-05a Q9). Any admin of both
-   spaces may rewrite an untrusted link.
+   and rule 4 applies to each of them.
+6. A promotion is mirrored like an add (rule 3), for a user who is already in the chat; a demotion like
+   a removal (rule 4), never leaving the chat without an admin.
+7. With a `from-join` invite, the inviting client writes the next version of `linked_chat` under
+   `EK_{e+1}`, so the joiner can read it, but only if the link is trusted and its user is an `admin`
+   of the chat: an invite never makes a link trusted or untrusted. Otherwise it writes none and says
+   that the joiner holds no chat link (W24). An admin of both spaces may re-write an untrusted link
+   after confirming the chat by name.
 
 Whoever can set a trusted link can already add anyone to that chat, so the link grants nothing new.
-How role changes are mirrored is open: P2b-05a Q10.
 
 ## Wallets
 
