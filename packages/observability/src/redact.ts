@@ -2,7 +2,7 @@
  * Leak barrier for logs and crash reports.
  *
  * INVARIANT #3 in AGENTS.md: logs may only contain `record_id`, `space_id`, `seq`, `epoch`,
- * `device_id`, `author_device_id`, `timestamp` (v1 code: `wallet_id`, `key_version`).
+ * `device_id`, `author_device_id`, `timestamp`.
  * No keys, no ciphertext, no plaintext.
  *
  * There are TWO modes, for two different jobs — do not mix them up:
@@ -27,9 +27,6 @@ export const SAFE_LOG_FIELDS = [
   'device_id',
   'author_device_id',
   'timestamp',
-  // v1 names, while packages/schema is still v1 (ROADMAP Phase 2b retires them).
-  'wallet_id',
-  'key_version',
 ] as const;
 
 export type SafeLogField = (typeof SAFE_LOG_FIELDS)[number];

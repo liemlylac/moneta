@@ -15,7 +15,7 @@ allow_protected:
   - eslint.config.js
 verify:
   - pnpm lint
-  - pnpm -F @moneta/api exec vitest run test/lint --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/lint --passWithNoTests=false
 max_diff_lines: 150
 roadmap: []
 claimed_by:
@@ -83,3 +83,7 @@ human review.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 The new `no-restricted-globals` block keeps the `parseFloat` ban (it would otherwise replace it), restricts only `src/`, and the lint test works without a real file.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 9: `--fail-if-no-match` on verify.

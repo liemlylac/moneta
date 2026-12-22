@@ -20,8 +20,8 @@ allowed_paths:
   - apps/api/test/config/sections-infra-b.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/config/sections-infra-b.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/config/sections-infra-b.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 500
 roadmap: []
@@ -63,6 +63,7 @@ Read before starting:
       content)
 - [ ] Secret fields are in `secretPaths`; a test asserts every key ending `_secret`, `_password`
       or `_key` in any schema of this ticket is listed there
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-19b-config-sections-infra-b.md` passes
 
 ## Out of scope
@@ -78,3 +79,7 @@ _None._
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Split out of P3-19 (diff size).
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 9: `--fail-if-no-match` on verify; export tests required.

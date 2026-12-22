@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P3-31, P2b-05b, P2b-11]
+depends_on: [P3-31, P3-35b, P2b-05b, P2b-11]
 allowed_paths:
   - apps/api/src/storage/ports/users.ts
   - apps/api/src/storage/ports/devices.ts
@@ -20,8 +20,9 @@ allowed_paths:
   - apps/api/test/storage/memory-users-devices.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/storage/memory-users-devices.test.ts test/storage/memory.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory-users-devices.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 650
 roadmap: []
@@ -75,6 +76,7 @@ revoked`; every call carries the `userId` it is partitioned by, so an adapter ca
 - [ ] Concurrent `create` of one `userId`: one wins; `setOpaqueRecord` with a stale version fails `conflict`
 - [ ] Revoked device: `isRevoked` true, `register` of the same `deviceId` fails, families revoked, outbox entry appended exactly once even when `revoke` is called twice
 - [ ] No port method accepts or returns plaintext password material (type-level: only `Uint8Array` opaque records)
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-33-ports-users-devices.md` passes
 
 ## Out of scope
@@ -96,3 +98,7 @@ asks the Planner, never guesses.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 `rotate` takes the `userId`; fixed the identity-and-auth citation (refresh tokens are in § DPoP); the e-mail address is deliberately left to an additive 3c port method.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 8: after P3-35b (`storage.ts`, `memory/index.ts`). Records go first because this ticket waits for P2b-05b.

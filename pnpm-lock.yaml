@@ -113,6 +113,9 @@ importers:
         specifier: ^3.23.0
         version: 3.25.76
     devDependencies:
+      '@moneta/crypto':
+        specifier: workspace:*
+        version: link:../crypto
       '@types/node':
         specifier: ^22.7.0
         version: 22.20.1
