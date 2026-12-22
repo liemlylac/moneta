@@ -2,7 +2,7 @@
 id: P5-10
 title: Authenticate signed rows and stubs before replay
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
