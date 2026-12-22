@@ -2,7 +2,7 @@
 id: P3-24
 title: Role-based bootstrap: one Nest module group per role, run in all mode
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -24,8 +24,8 @@ verify:
   - pnpm lint
 max_diff_lines: 550
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-24-role-bootstrap
 attempts: 0
 ---
 
