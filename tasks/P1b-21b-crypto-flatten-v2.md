@@ -2,7 +2,7 @@
 id: P1b-21b
 title: Move crypto v2 to src/ and drop the v2 namespace
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: medium
 tier: A
@@ -26,8 +26,8 @@ verify:
   - pnpm lint
 max_diff_lines: 800
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-21b-crypto-flatten-v2
 attempts: 0
 ---
 
