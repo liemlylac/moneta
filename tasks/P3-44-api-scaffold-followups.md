@@ -1,15 +1,23 @@
 ---
 id: P3-44
-title: Follow-ups to the API scaffold: failure-path tests, package-filtered verify, provisional routes note
+title: Follow-ups to the API scaffold: dev script, error envelope, failure-path tests
 phase: 3
 status: todo
-size: S
+size: M
 risk: low
-tier: C
+tier: B
 human_review: optional
 depends_on: [P3-16]
 allowed_paths:
   - apps/api/README.md
+  - apps/api/package.json
+  - apps/api/tsconfig.json
+  - apps/api/src/app.ts
+  - apps/api/src/main.ts
+  - apps/api/src/errors/*
+  - apps/api/test/errors.test.ts
+  - apps/api/test/dev-script.test.ts
+  - pnpm-lock.yaml
   - apps/api/test/app-factory.test.ts
 allow_protected: []
 verify:
@@ -17,7 +25,7 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match test
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 120
+max_diff_lines: 420
 roadmap: []
 claimed_by:
 branch:
@@ -27,7 +35,9 @@ attempts: 0
 ## Goal
 
 P3-16 was implemented before the review asked for failure-path tests of every export and for verify
-commands that cannot pass when the package is missing. This closes both without changing P3-16.
+commands that cannot pass when the package is missing. Its review then found that the dev script
+breaks as soon as `src` imports a workspace package and that only 404 answers in the documented error
+form. This ticket closes all of it before other server tickets build on the scaffold.
 
 ## Context
 
@@ -43,15 +53,31 @@ Read before starting:
 2. README: the health route is provisional until P2b-15b writes it into the spec at the end of
    Phase 2b.
 
+3. `dev` script: the workspace packages export TypeScript source, so plain `node dist/main.js` fails
+   with `ERR_MODULE_NOT_FOUND` once `src` imports one. Run the app through a loader that resolves
+   TypeScript source and emits decorator metadata (compare the maintained options, e.g. the swc
+   register hook; `tsx` emits no decorator metadata), and drop dependencies that end up unused.
+4. One global exception filter answers every error with the body of `docs/sync-protocol.md` § Errors
+   (`code`, `message`, `retryable`) and the status and code of its table: a fixed message per code,
+   never text from the exception or the request. An unknown exception is a 500 with a code of its own
+   (`internal_error`, `retryable: true`); it is passed to the injected logger, never swallowed. Fastify
+   errors raised before Nest (bad URL, over-long parameter, malformed or too large body, unsupported
+   media type) use the same envelope and do not echo the URL.
+
 ## Acceptance criteria
 
-- [ ] The three failure and export tests above pass
+- [ ] `test/dev-script.test.ts` starts the dev command's loader on a small entry that imports
+      `@moneta/observability` and uses constructor injection, and it runs
+- [ ] 400 (malformed JSON, bad URL), 404, 413, 415 and 500 all answer the documented envelope; none
+      contains the URL, body or exception text; the 500 reaches the logger
+
+- [ ] The failure and export tests of requirement 1 pass
 - [ ] `pnpm -F @moneta/api --fail-if-no-match test` passes
 - [ ] `scripts/ai/gate.sh tasks/P3-44-api-scaffold-followups.md` passes
 
 ## Out of scope
 
-- Changing source files or existing tests
+- Changing existing tests; configuration, port and bind address (P3-30); log format (P3-23)
 
 ## Open questions
 
@@ -62,3 +88,9 @@ _None._
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Created for review findings 7 and 9 (the P3-16 branch already exists, so its ticket is not edited).
+
+### 2026-12-22 — Claude Opus 5.6 — Planner
+
+Extended with the P3-16 review findings 1-3. P3-17 now depends on this ticket: both edit
+`apps/api/package.json`, and P3-17 is the first to import a workspace package.
+`internal_error` is new to the error table; endpoints may add codes (sync-protocol § Errors).

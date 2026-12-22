@@ -7,7 +7,7 @@ size: M
 risk: medium
 tier: B
 human_review: optional
-depends_on: [P3-16, P4-01]
+depends_on: [P3-16, P3-44, P4-01]
 allowed_paths:
   - apps/api/package.json
   - apps/api/src/config/load.ts

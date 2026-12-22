@@ -2,7 +2,7 @@
 id: P3-21
 title: Server signing key primitives in packages/crypto (Ed25519 generate, encode, sign, verify)
 phase: 3
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -96,3 +96,8 @@ and the first eight bytes of SHA-256 of that public key.
 
 The gate passed on the first run against `task/plan-3a-3b-keystore-web`, including 21 focused
 tests and all 504 crypto tests. Verified that `vectors-v2.json` is unchanged.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `3a97063`; orchestrator confirmed. RFC 8032 vector matches, strict verification rejects s+L,
+small-order and non-canonical points. Follow-ups: EC-144, and `key_id` check in P3-22.

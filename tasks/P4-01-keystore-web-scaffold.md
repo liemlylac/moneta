@@ -2,7 +2,7 @@
 id: P4-01
 title: packages/keystore-web scaffold and IndexedDB key-value store
 phase: 4
-status: review
+status: done
 size: S
 risk: medium
 tier: B
@@ -129,3 +129,9 @@ The missing dependencies were an incomplete worktree install, not a ticket probl
 
 Both stores copy byte views and refuse extractable secret/private keys; `StoredValue` bars nesting.
 Added tests, 14/14 mutations detected; compacted this ticket's tests for `max_diff_lines`.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+Round 1 CHANGES REQUESTED at `25477b9` (byte views persisted their whole backing buffer; extractable
+keys accepted; transaction failures untested). Round 2 APPROVE at `a37b964`, 18/18 mutants killed;
+orchestrator confirmed. Follow-up in P4-05: run-time guard for values that bypass the types.

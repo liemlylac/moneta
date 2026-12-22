@@ -2,7 +2,7 @@
 id: P3-16
 title: Scaffold apps/api (NestJS + Fastify) with app factory and health endpoint
 phase: 3
-status: review
+status: done
 size: M
 risk: low
 tier: B
@@ -147,3 +147,9 @@ belongs to this ticket.
 Re-ran the gate (PASS). Live check outside the sandbox on 127.0.0.1:18080: health answers 200
 `{"status":"ok"}` and an unknown path answers the JSON 404. Port 8080 itself was taken on this
 machine by another container, so `pnpm -F @moneta/api dev` was not run as is.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `c2d0409`; orchestrator confirmed. 13/13 mutants killed. Follow-ups moved to P3-44: the dev
+script fails once `src` imports a workspace package, router errors echo the URL to the sender, and
+errors other than 404 lack the documented envelope.

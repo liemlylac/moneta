@@ -43,11 +43,15 @@ Read before starting:
    reads and writes in one `readwrite` transaction; writes only when `matches` returns `true`.
    `matches` is synchronous; if it throws, the transaction aborts and the call rejects with that error.
 2. The memory twin has the same semantics.
+3. Run-time guard for values that bypass the types, on every write of both stores: bytes only as
+   `Uint8Array` (a `DataView`, another typed array or an `ArrayBuffer` is a `TypeError`; today a
+   `DataView` is stored empty), and no bytes or `CryptoKey` nested inside a JSON value.
 
 ## Acceptance criteria
 
 - [ ] Both stores: match writes and returns `true`; no match writes nothing and returns `false`
 - [ ] Two IndexedDB connections replacing the same expected value concurrently: exactly one `true`
+- [ ] Each refused value of requirement 3 rejects and leaves the stored value unchanged
 - [ ] A throwing predicate and a failed write reject and leave the old value
 - [ ] `pnpm -F @moneta/keystore-web --fail-if-no-match test` passes (all P4-01 tests included)
 - [ ] Every export of this ticket has a test, failure paths included
@@ -66,3 +70,7 @@ _None._
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Created for review findings 5 and 9 (the P4-01 branch already exists, so its ticket is not edited).
+
+### 2026-12-22 — Claude Opus 5.6 — Planner
+
+Requirement 3 added from the P4-01 round-2 review.
