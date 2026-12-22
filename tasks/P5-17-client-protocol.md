@@ -2,7 +2,7 @@
 id: P5-17
 title: Link the shared transport contracts once
 phase: 5
-status: todo
+status: review
 size: S
 risk: low
 tier: B
@@ -20,8 +20,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 190
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.6
+branch: task/P5-17-client-protocol
 attempts: 0
 ---
 
@@ -50,11 +50,11 @@ Use `@moneta/protocol`, `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses 
 
 ## Acceptance criteria
 
-- [ ] A malformed entry does not invalidate a valid page and an invalid page fails.
-- [ ] Verify frozen offline install and all four endpoint IDs.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-17-client-protocol.md` passes.
+- [x] A malformed entry does not invalidate a valid page and an invalid page fails.
+- [x] Verify frozen offline install and all four endpoint IDs.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] No cross-module flow changes. Verify the isolated contract in the focused suite.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-17-client-protocol.md` passes.
 
 ## Out of scope
 
@@ -70,3 +70,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Serialize lockfile updates with other workspace setup tickets, including P2b, P3 and P4. Regenerate offline on the merged base. Stop and report any cache miss.
+
+### 2026-12-22 — Claude Opus 5.6 — Executor
+
+Added the workspace dependency and a test that imports the package root. The lockfile gains only that link.
