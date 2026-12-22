@@ -2,7 +2,7 @@
 id: P5-86
 title: Define the user-scoped durable trust store
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -17,11 +17,11 @@ verify:
   - test -s packages/sync-core/test/trust-store.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/trust-store.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 520
+max_diff_lines: 700
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-86-trust-store
-attempts: 1
+attempts: 0
 ---
 
 ## Goal
@@ -88,3 +88,8 @@ about 60 more lines would drop validation or tests. Readings, for the reviewer:
 
 Size question → A: `max_diff_lines` 400 → 520. Splitting a small trust store, or dropping its
 validation tests, costs more than the 70 lines.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (after review of ebe73bd)
+
+CHANGES REQUESTED: findings 1-6 and 9 accepted. `max_diff_lines: 700` for the missing conformance cases.
+The port states that a corrupt stored row throws and is never read as absent.
