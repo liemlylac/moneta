@@ -1,0 +1,115 @@
+export type JsonValue =
+  null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+export type StoredValue = Uint8Array | CryptoKey | JsonValue;
+
+export interface KeyValueStore {
+  get<T extends StoredValue = StoredValue>(key: string): Promise<T | undefined>;
+  put(key: string, value: StoredValue): Promise<void>;
+  putIfAbsent(key: string, value: StoredValue): Promise<boolean>;
+  delete(key: string): Promise<void>;
+  clear(): Promise<void>;
+}
+
+export class KeyStoreUnavailableError extends Error {
+  readonly code = 'KEYSTORE_UNAVAILABLE';
+
+  constructor(cause: unknown) {
+    super('Cannot open IndexedDB key store', { cause });
+    this.name = 'KeyStoreUnavailableError';
+  }
+}
+
+function openDatabase(dbName: string, storeName: string): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(dbName, 1);
+    let blocked = false;
+    request.onblocked = () => {
+      blocked = true;
+      reject(new Error('Database upgrade blocked'));
+    };
+    request.onerror = () => {
+      reject(request.error ?? new Error('Open failed'));
+    };
+    request.onupgradeneeded = () => {
+      if (blocked) request.transaction?.abort();
+      else request.result.createObjectStore(storeName);
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      if (blocked || !db.objectStoreNames.contains(storeName)) {
+        db.close();
+        reject(new Error('Object store unavailable'));
+        return;
+      }
+      db.onversionchange = () => {
+        db.close();
+      };
+      resolve(db);
+    };
+  });
+}
+
+export async function openIdbStore({
+  dbName,
+  storeName = 'keys',
+}: {
+  dbName: string;
+  storeName?: string;
+}): Promise<KeyValueStore & { close(): void }> {
+  let db: IDBDatabase;
+  try {
+    db = await openDatabase(dbName, storeName);
+  } catch (cause) {
+    throw new KeyStoreUnavailableError(cause);
+  }
+
+  function transact<T>(
+    mode: IDBTransactionMode,
+    run: (store: IDBObjectStore) => () => T,
+  ): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, mode);
+      tx.onabort = () => {
+        reject(tx.error ?? new Error('Transaction aborted'));
+      };
+      const result = run(tx.objectStore(storeName));
+      tx.oncomplete = () => {
+        resolve(result());
+      };
+    });
+  }
+
+  function write(run: (store: IDBObjectStore) => void) {
+    return transact('readwrite', (store) => {
+      run(store);
+      return () => undefined;
+    });
+  }
+
+  return {
+    get<T extends StoredValue>(key: string) {
+      return transact('readonly', (store) => {
+        const request = store.get(key);
+        return () => request.result as T | undefined;
+      });
+    },
+    put: (key, value) => write((store) => store.put(value, key)),
+    putIfAbsent: (key, value) =>
+      transact('readwrite', (store) => {
+        let duplicate = false;
+        const request = store.add(value, key);
+        request.onerror = (event) => {
+          if (request.error?.name === 'ConstraintError') {
+            duplicate = true;
+            event.preventDefault();
+          }
+        };
+        return () => !duplicate;
+      }),
+    delete: (key) => write((store) => store.delete(key)),
+    clear: () => write((store) => store.clear()),
+    close: () => {
+      db.close();
+    },
+  };
+}

@@ -2,7 +2,7 @@
 id: P4-01
 title: packages/keystore-web scaffold and IndexedDB key-value store
 phase: 4
-status: in-progress
+status: review
 size: S
 risk: medium
 tier: B
@@ -30,7 +30,7 @@ max_diff_lines: 450
 roadmap: []
 claimed_by: codex
 branch: task/P4-01-keystore-web-scaffold
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -69,18 +69,18 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Put/get/delete/clear round trip for bytes and for a non-extractable `CryptoKey` (get returns a
+- [x] Put/get/delete/clear round trip for bytes and for a non-extractable `CryptoKey` (get returns a
       usable key that cannot be exported — assert `exportKey` rejects). If `fake-indexeddb` cannot
       clone a `CryptoKey` in the test environment, the Log records the exact failure and the test
       keeps the key by reference in the memory twin only; persistence of a real `CryptoKey` across
       a reload is then proved by the real-browser run in P4-04, not here
-- [ ] `putIfAbsent` race: two parallel calls on one key, exactly one returns `true`, and the stored
+- [x] `putIfAbsent` race: two parallel calls on one key, exactly one returns `true`, and the stored
       value is the winner's (both stores)
-- [ ] Two stores with different `dbName` are isolated; data survives closing and reopening the store
-- [ ] `createMemoryStore` is importable from `@moneta/keystore-web/testing` and absent from the main entry (export-surface test)
-- [ ] Open failure throws `KeyStoreUnavailableError` with the `code`, and nothing is written to memory instead
-- [ ] No `console.*`; no decrypted data is ever stored by this layer (types accept only `Uint8Array | CryptoKey | JsonValue`)
-- [ ] `scripts/ai/gate.sh tasks/P4-01-keystore-web-scaffold.md` passes
+- [x] Two stores with different `dbName` are isolated; data survives closing and reopening the store
+- [x] `createMemoryStore` is importable from `@moneta/keystore-web/testing` and absent from the main entry (export-surface test)
+- [x] Open failure throws `KeyStoreUnavailableError` with the `code`, and nothing is written to memory instead
+- [x] No `console.*`; no decrypted data is ever stored by this layer (types accept only `Uint8Array | CryptoKey | JsonValue`)
+- [x] `scripts/ai/gate.sh tasks/P4-01-keystore-web-scaffold.md` passes
 
 ## Out of scope
 
@@ -100,3 +100,27 @@ Created from ROADMAP Phase 4 (software only; hardware deferred by the human on 2
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Added the `memory-store` and `testing` files to the allowed paths, `putIfAbsent` for cross-tab races, and replaced the dangling P4-02 note with a defined fallback.
+
+### 2026-12-22 — Executor — Blocked
+
+Implemented the IndexedDB store and testing-only memory twin. Both clone values.
+Each database uses one fixed store name. Review transaction completion and duplicate
+handling across connections. Non-extractable keys survived simulated reopen.
+
+Compared [idb](https://github.com/jakearchibald/idb) (ISC, typed promises and upgrade
+callbacks) and [idb-keyval](https://github.com/jakearchibald/idb-keyval) (Apache-2.0,
+compact API with atomic update). Native IndexedDB gives direct control over blocked
+opens, add conflicts and commit completion without a runtime dependency.
+[fake-indexeddb](https://github.com/dumbmatter/fakeIndexedDB) (Apache-2.0) provides
+structured cloning and transactions in tests. Browser validation remains in P4-04.
+
+Gate attempt 1 failed workspace lint. All 14 package tests and package typecheck
+passed. Turbo replayed cached crypto checks. Direct crypto typecheck reported
+TS2307 for @noble/curves, @noble/hashes, @noble/ciphers and uuid. Stopped per
+missing-dependency instruction. Restore workspace dependencies before retrying.
+
+### 2026-12-22 — Orchestrator
+
+The missing dependencies were an incomplete worktree install, not a ticket problem. After
+`pnpm install --ignore-scripts` the full gate passed against `task/plan-3a-3b-keystore-web`
+(attempt 2, no code change). Status set to `review`.
