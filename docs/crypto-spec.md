@@ -210,10 +210,10 @@ change:
 
 - A pending pair does not expire.
 - **An attempt is charged when it starts.** The server atomically adds 1 to the account's one counter
-  before it answers a check start. A check start that finds the counter at
-  `escrow.max_password_attempts` is refused and not charged; the server deletes every `pepper` and
+  before it answers a check start. A check start that finds the counter at or
+  above `escrow.max_password_attempts` is refused and not charged; the server deletes every `pepper` and
   sets the counter to `escrow.max_password_attempts − 1`. An abandoned
-  exchange stays charged. A finished check of the active pair, or a confirm, resets the counter to 0;
+  exchange stays charged. A check is finished once the server has verified its last message. A finished check of the active pair, or a confirm, resets the counter to 0;
   a finished check of a pending pair only takes back its own charge. Registering a pair resets nothing.
 - When the attempt that reaches the cap is wrong or abandoned, the server deletes every `pepper` at
   the latest at the next check start, and answers no further check in between.
@@ -439,7 +439,8 @@ schema_version, format, nonce, SHA-256(ciphertext), signature)` — about 200 by
 
    **Closing checkpoint.** It keeps the evidence of a removed user's writes. Right after a device
    applies a transition that removes a user, and before any other write in that space, it writes one
-   extra `checkpoint` record, with a new `record_id`, never updated afterwards. Its `seen` still lists
+   extra `checkpoint` record, with a new `record_id`, never updated afterwards. When its push is
+   refused and redone (rule 8), it keeps the same removed devices in `seen`. Its `seen` still lists
    the devices of the users that transition removes, at the highest `dev_seq` the device holds. Its
    `floors` leave those devices out. The device that wrote the transition always writes it; another
    device only if it holds a higher `dev_seq` for one of those devices than every closing checkpoint

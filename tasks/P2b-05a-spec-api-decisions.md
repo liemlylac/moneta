@@ -604,3 +604,15 @@ version of the record whose winner is the non-admin's.
 
 For the reviewer: a device that was offline while a wallet admin deleted the link, and then sees only
 a later non-admin version, still holds the link and restores it.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer (round 3, f8a608e): APPROVE
+
+Gate passed; vectors unchanged; all e3dce19 findings resolved. Edge cases and two wording fixes named.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (small decisions, folded in after the APPROVE)
+
+- The cap test is "at or above": a cap lowered below the counter must not allow unlimited checks.
+- Only a check whose last message the server verified counts as finished.
+- A redone closing checkpoint keeps the removed devices in `seen`.
+- A device does not re-write a held chat link while a stub shows a newer version by a wallet admin.
+- Accepted as edge cases: EC-200 (one escrow pair across two cloud stores), EC-201 (a second live link).

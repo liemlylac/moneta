@@ -79,7 +79,8 @@ winning verified copy is not a deletion.
      ([sync-protocol § Client storage](sync-protocol.md#client-storage)), and shows W24. If its user is
      an `admin` of both spaces, it writes the next version of the record, naming the held chat, at its
      next sync; versions from several devices converge by the normal
-     [conflict rule](sync-protocol.md#conflicts);
+     [conflict rule](sync-protocol.md#conflicts). It writes none, and keeps W24, while a stub shows a
+     version by a wallet `admin` newer than the one it holds: that admin may have changed the link;
    - a device that never held it cannot know the chat's name: on every removal it shows W24, saying
      that the chat link was changed by a non-admin and the removed user may still read the chat, and
      lists as candidates the chats its user administers whose `parentSpaceId` hint names this wallet,
