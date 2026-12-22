@@ -3,9 +3,10 @@
 The leak barrier for logs and crash reports. It exists because of INVARIANT #3 in `AGENTS.md`:
 
 > Never log keys, never log ciphertext, never log plaintext payloads.
-> Logs may only contain: `record_id`, `wallet_id`, `seq`, `key_version`, `device_id`, `timestamp`.
+> Logs may only contain `record_id`, `space_id`, `seq`, `epoch`, `device_id`, `author_device_id`,
+> and `timestamp`.
 
-With E2EE, a single log line that accidentally prints `walletKey` means that user's data is gone —
+With E2EE, a single log line that accidentally prints `spaceKey` means that user's data is gone —
 and there is no way to detect it after the event reaches Sentry. So the rules are written once
 here, with tests, instead of being duplicated across three apps and drifting apart.
 
@@ -17,10 +18,10 @@ Hermes, and those three platforms use three different SDKs. It only defines
 
 | Function                        | Mechanism                                            | Used for                                              |
 | ------------------------------- | ---------------------------------------------------- | ----------------------------------------------------- |
-| `redactContext()` / `safeLog()` | **allowlist** — only the six fields above pass       | App logging. The default path.                        |
+| `redactContext()` / `safeLog()` | **allowlist** — only the seven fields above pass     | App logging. The default path.                        |
 | `scrubEvent()` / `scrubValue()` | **denylist** — blocks by field name and string shape | Third-party SDK events, where the stack trace matters |
 
-The denylist is best-effort: it blocks anything with a suspicious name (`walletKey`, `ciphertext`,
+The denylist is best-effort: it blocks anything with a suspicious name (`spaceKey`, `ciphertext`,
 `amount`), strings that look like long base64/hex, BIP39 recovery codes, and every `Uint8Array`.
 But it **cannot guarantee** full coverage — `{ total: 125000 }` carries no signal to detect. That
 is why app logging must go through `safeLog()`. ESLint blocks `console.*` in `packages/**` and
@@ -47,7 +48,7 @@ Logging:
 ```ts
 import { logger } from '@moneta/observability';
 
-logger.info('record pushed', { wallet_id: walletId, record_id: recordId, seq });
+logger.info('record pushed', { space_id: spaceId, record_id: recordId, seq });
 // unknown fields are rejected by TypeScript at compile time, and dropped by redactContext at runtime
 ```
 

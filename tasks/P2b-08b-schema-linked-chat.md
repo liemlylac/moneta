@@ -1,0 +1,61 @@
+---
+id: P2b-08b
+title: Zod payload for the linked_chat record kind
+phase: 2b
+status: todo
+size: S
+risk: medium
+tier: B
+human_review: optional
+depends_on: [P2b-05a, P2b-08]
+allowed_paths:
+  - packages/schema/src/payload.ts
+  - packages/schema/src/index.ts
+  - packages/schema/test/linked-chat.test.ts
+allow_protected: []
+verify:
+  - pnpm -F @moneta/schema exec vitest run test/linked-chat.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/schema typecheck
+max_diff_lines: 160
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+`linked_chat` (P2b-05a decision R2) validates like every other ledger record kind.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS #14, #27
+- `docs/spaces.md` § Spaces and § Wallet payloads; `docs/crypto-spec.md` § Record kinds (after P2b-05a)
+- `packages/schema/src/payload.ts` (`RecordPayload`, `RECORD_KINDS`, after P2b-08)
+
+## Requirements
+
+1. `LinkedChatPayload`: strict `{ kind: "linked_chat", chatSpaceId }`, `chatSpaceId` a canonical
+   lowercase UUIDv7. Add it to `RecordPayload` and `RECORD_KINDS`.
+2. Trust in the link (admin of both spaces) is a client rule and stays out of the schema; say so in
+   the Log.
+
+## Acceptance criteria
+
+- [ ] Unit tests: valid payload, unknown key, missing id, UUIDv4, upper case, and dispatch through
+      `RecordPayload`
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-08b-schema-linked-chat.md` passes
+
+## Out of scope
+
+- Mirroring logic (Phase 5 client tickets)
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Claude Opus 5.6 — Planner
+
+Created from the P2b-05a decision round, separate from P2b-08 so that ticket need not wait for the spec.
