@@ -11,6 +11,19 @@ gives a recommendation; "OK" means accept it.
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P2b-05a — 2026-12-22 (Log entry "Planner (autonomous decision)" on `develop`)
+
+- **Q1 → A.** OPAQUE login client identity `login:<canonical email>`; `userId` only in login finish.
+  B makes login start an email → `user_id` → username oracle.
+- **Q2 → A.** Pepper sealed under `HKDF(session_key, "moneta:escrow-pepper:v2")`, `0x02` marker;
+  vector in `vectors-v2.json` before the Phase 1b freeze. B exposes it to TLS terminators and logs.
+- **Q3 → B.** No contact-request note in v1; A′ (UMK-signed) behind a capability later.
+- **Q4 → A.** Uncertified sessions get the listed allow-list; B deadlocks fresh-device restore.
+- **Q5 → B.** No `POST spaces`; the first accepted genesis push creates the space.
+- **Q6 → B.** Open response bodies (unknown keys stripped, never persisted); signed and encrypted
+  objects stay closed. Judge dissented (A).
+- **Q7 → A.** `seen` / `floors` list only member devices; B lets throwaway churn freeze a space.
+
 ### P1b-21 Q4 — 2026-12-22 (Log entry "Orchestrator" on `task/P1b-21-retire-v1-crypto`)
 
 - **→ A.** `max_diff_lines` 700 → 1 000: 644 of 993 lines are whole-file v1 deletions and 183 are

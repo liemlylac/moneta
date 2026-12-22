@@ -2,7 +2,7 @@
 id: P2b-05a
 title: Spec the client API design decisions (login identity, pepper, contact note, sessions, genesis, DTO strictness, seen)
 phase: 2b
-status: blocked
+status: todo
 size: M
 risk: high
 tier: A
@@ -214,3 +214,53 @@ Q7(A) reworded so readers never cap the count under either answer (N1); Q4(A) li
 by an uncertified session to an account without a UMK and drops the devices list (N2); Q3 gains
 the DSK-signed variant and names the signer in each option (N3); architecture.md (accepted
 leakage, e.g. Q1 B) and configuration.md (limits) added to the allowed docs (N4).
+
+### 2026-12-22 — Claude Opus 5.5 — Planner (autonomous decision)
+
+No human answer on Q1–Q7. Analysts A and B and an independent judge (Sonnet 5.5) ran in
+parallel; the orchestrator re-opened every decisive premise below. No option breaks an INVARIANT
+or `vectors-v2.json`.
+
+- **Q1 → A** (unanimous). B lets anyone who knows an email get its `user_id` at login start, then
+  link it to a username through lookup, against "never searchable" (identity-and-auth.md:49-50,
+  55-57). Spec must pin the canonical email form (NFKC, trim, lowercase) and say an email change
+  re-registers OPAQUE with the password. Follow-up: `opaque.ts:24-34` takes a separate login client
+  identity. Revisit if: a login-by-username flow is added.
+- **Q2 → A** (judge A; Analyst A holds with caveats; Analyst B says B also holds). B hands the
+  pepper to every TLS terminator or body-logging proxy; with a cloud-account compromise that is the
+  brute-force pair crypto-spec.md:178-179 promises never exists outside the server. The sealed
+  form carries the `0x02` version marker. Its vector goes into `vectors-v2.json` **before** the
+  Phase 1b freeze (ROADMAP Phase 1b still has two open boxes), so no second vector file and no
+  human ruling (QUESTIONS.md "Ephemeral-event vector") is needed. Revisit if: Phase 1b freezes first
+  (then B, with escrow answers redacted from every log).
+- **Q3 → B** (judge B, Analyst B; Analyst A preferred A′). A adds an HPKE-plus-signature encoding
+  and vector for a feature the slice does not need, and a stranger's note is only as authentic as
+  the first-use UMK the server supplies (identity-and-auth.md:63-65). B is reversible behind a
+  capability. Spec drops "short optional note" (identity-and-auth.md:71-72). Revisit if: product
+  wants request messages (then A′: UMK-signed, label disjoint from other UMK labels, cap in bytes).
+- **Q4 → A** (unanimous). B deadlocks a fresh device: no UMK → no certificate → no session → no
+  escrow check, blob or device-link inbox (crypto-spec.md:130, 176-178). Residuals EC-121, EC-122.
+  Revisit if: login can carry a certificate.
+- **Q5 → B** (judge B, Analyst B; Analyst A chose A). A adds a pending state, a 24 h purge task and
+  a re-create path for offline clients; B is one insert-if-absent in the space partition
+  (server.md:216) with `user_spaces` through the outbox (server.md:219-221), and a competing
+  genesis already loses (sync-protocol.md:122). Analyst A's "push cannot be routed before `kind`
+  exists" is false: the client picks `sync/*` or `messages/*` itself (server.md:58-60). Spec edits:
+  server.md:58 drops "create" from `spaces/*`; rule 1 names the first genesis push. Residual EC-123.
+  Revisit if: spaces need reserving or quota checks before a genesis can be built.
+- **Q6 → B** (both analysts; judge chose A — dissent recorded). Under #27 a client acts only on
+  declared, verified fields, so extra response keys gain a server nothing, while A makes every
+  field addition on any compatible server break installed clients, and clients have no way to ask
+  for a capability (identity-and-auth.md:18, 26 only advertise). Every object inside a ciphertext
+  or signed object stays closed (P2b-04 item 1); clients parse responses with a stripping schema
+  and never persist unknown keys. Revisit if: a server-added field is found steering a client.
+- **Q7 → A** (judge A, Analyst B; Analyst A: "no as worded"). B lets a room admin with throwaway
+  accounts grow `seen` until no record fits `max_record_size` (configuration.md:270), freezing the
+  space for good, against the cap rationale at spaces.md:39-41. Analyst A's objection (a removed
+  device drops out of `floors`, so a fresh client sees honest purged gaps as W5 for ever) is only
+  partly true: a W5 caused by a device whose user is not a member clears to a badge
+  (crypto-spec.md:306-310), and a gap above the floor is W5 (:329). Residual EC-124. Revisit if:
+  readers need a removed user's tail writes accounted for.
+
+Follow-ups for the Planner: `packages/crypto` OPAQUE login identity (Q1); sealed pepper + vector in
+`vectors-v2.json` before the freeze (Q2); P2b-06 member-churn test for Q7.
