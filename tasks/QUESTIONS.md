@@ -30,6 +30,16 @@ that feature starts: the largest allowed difference, and whether the app refuses
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P3-24 and P3-31 — 2026-12-22 — small, decided by the orchestrator alone
+
+- **P3-24, ownership check → B.** Enforced for every controller in role-based bootstrap, which
+  production must use; `createApp` without a role selection still accepts undecorated test fixtures.
+  Keeps existing tests unchanged.
+- **P3-24, `generic` prefixes → A.** An explicit list, so a forgotten prefix fails startup.
+- **P3-31, `EmailHash` → B.** Canonical unpadded base64url, the form the spec uses for hash bytes in JSON.
+- **P3-31, outbox → B.** Ids carry the source partition, `ack(id)` needs no lease token (delivery is
+  idempotent), and `purgeProcessed` takes a partition (INVARIANT #22).
+
 ### Client questions of plan-5 — 2026-12-22 — small, decided by the orchestrator alone
 
 - **P5-32, signed offline retries → A.** Never rewrite a sealed chain link; re-encrypt only unsealed
