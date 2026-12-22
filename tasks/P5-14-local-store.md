@@ -2,7 +2,7 @@
 id: P5-14
 title: Define atomic per-space storage and a memory reference adapter
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -53,11 +53,11 @@ Use `@moneta/crypto`. Tooling uses `typescript`, `vitest`, `@types/node`. Use th
 
 ## Acceptance criteria
 
-- [ ] Test rollback on callback failure, concurrent increments, mutation of returned byte arrays, duplicate record IDs across spaces, multiple queued versions, and no cursor without committed evidence.
-- [ ] Missing malformed IDs are representable without inventing trusted IDs.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-14-local-store.md` passes.
+- [x] Test rollback on callback failure, concurrent increments, mutation of returned byte arrays, duplicate record IDs across spaces, multiple queued versions, and no cursor without committed evidence.
+- [x] Missing malformed IDs are representable without inventing trusted IDs.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] No cross-module flow changes. Verify the isolated contract in the focused suite.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-14-local-store.md` passes.
 
 ## Out of scope
 
@@ -73,3 +73,15 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 The focused command runs with src as Vitest root while the original package config collects only test/. P5-01 adds normal discovery. Work on typed internal inputs only. Leave the v1 stubs and package entry point untouched.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Added `LocalStore`, `checkCommit`, `MemoryLocalStore`, `localStoreConformance`. Readings:
+
+- `transact` takes a synchronous callback, so no database transaction spans crypto; verify and sign
+  outside and pass `expectedRevision`. Every commit adds 1 to `revision`, a no-op one included.
+- `checkCommit` refuses foreign-space copies and a removed or lowered version guard, `dev_seq`
+  counter or applied head. The author tie-break of a guard is left to the pipeline: a superseded
+  winner must stay replaceable.
+- A listener runs in its own microtask: its error is uncaught, never reported as a failed commit.
+- Receipt, retry, redo and `badges` fields serve P5-25/31/33/36, which may not edit these types.
