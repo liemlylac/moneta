@@ -2,7 +2,7 @@
 id: P3-24
 title: Role-based bootstrap: one Nest module group per role, run in all mode
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: medium
 tier: B
@@ -84,14 +84,14 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] `roles: [all]` mounts every module group; `roles: [sync]` mounts only `sync` (no health,
+- [x] `roles: [all]` mounts every module group; `roles: [sync]` mounts only `sync` (no health,
       discovery or root unless `generic` is on)
-- [ ] A fixture controller with a mismatched prefix makes `createApp` throw naming controller and role
-- [ ] The health, discovery and root paths are accepted for `generic` and refused for any other role
-- [ ] A route-table test lists every registered route and asserts each belongs to exactly one role
-- [ ] `federation_*` roles are rejected unless `outbound.federation.allow` is non-empty
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-24-role-bootstrap.md` passes
+- [x] A fixture controller with a mismatched prefix makes `createApp` throw naming controller and role
+- [x] The health, discovery and root paths are accepted for `generic` and refused for any other role
+- [x] A route-table test lists every registered route and asserts each belongs to exactly one role
+- [x] `federation_*` roles are rejected unless `outbound.federation.allow` is non-empty
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-24-role-bootstrap.md` passes
 
 ## Out of scope
 
@@ -168,3 +168,31 @@ resolve either ownership question, and no external code was copied.
 
 Small questions, decided by the orchestrator alone: see Decisions. The options are in the commit
 before this one. Back to in-progress, attempts 0.
+
+### 2026-12-22 — Executor
+
+Read AGENTS.md (#18, #22, #23), the workflow and ticket README, server worker roles and
+instance scaling, configuration's server and per-instance sections, architecture D21, and
+P2b-10 requirement 2. Inspected the app, health controller, config module, and installed Nest
+router source. Startup checks effective handler paths before registration, including module prefixes.
+Repeated roles are deduplicated. In mixed lists, `all` expands to local roles and explicit
+federation entries still require the allow-list.
+
+- NestJS (MIT) supports dynamic modules with one bootstrap. Separate entry points move role selection
+  into deployment commands and require more bootstrap targets — from memory, not checked.
+- Synapse uses `worker_app`, listener resources and proxy routing to split work — from memory, not
+  checked. No Synapse code was reused and its licensing was not verified.
+
+D21 and the ticket select config-driven dynamic modules independently of the comparison.
+
+The first gate run found diff-size and lint failures. Fixed both across the next two runs.
+On attempt 3, scope, typecheck, lint, format, and all 14 targeted tests passed. Both full test
+commands failed on the same existing `errors.test.ts` case with `listen EPERM` on
+`127.0.0.1`. The approval request for a loopback-capable rerun failed. Status is blocked
+after three attempts. The remaining check requires an environment that permits loopback TCP.
+
+### 2026-12-22 — Orchestrator
+
+Read the diff and ran the gate against develop outside the Codex sandbox, where the loopback test can
+bind `127.0.0.1`: PASS, 548 lines. The three failed attempts were the sandbox's network denial, not the
+code, so attempts go back to 0. Acceptance boxes ticked; status review.
