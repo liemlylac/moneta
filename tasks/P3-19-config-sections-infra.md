@@ -115,4 +115,4 @@ Done; 2 failed gate runs (diff size, typecheck), test tables trimmed to fit. Own
 
 ### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
 
-APPROVE at 6dde9c3, confirmed by the orchestrator. Keys, defaults, redis precedence and secretPaths verified. 8/8 mutants killed. Edge case EC-169.
+APPROVE at 6dde9c3, confirmed by the orchestrator. Keys, defaults, redis precedence and secretPaths verified. 8/8 mutants killed. Edge case EC-178.

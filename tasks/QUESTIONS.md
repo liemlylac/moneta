@@ -4,16 +4,13 @@ Questions that block tickets. Answer in chat (e.g. "Q3: B"). The answer is then 
 spec or ticket it concerns, and the question is moved to **Answered** with the date. Each question
 gives a recommendation; "OK" means accept it.
 
+**Who decides (human, 2026-12-22).** Technical questions are not asked: research existing projects
+online, choose, and record the choice under **Decided without the human** (`docs/ai-workflow.md`
+§ Autonomous decisions). Only business questions (what the product allows or means to a user, e.g. a
+negative budget) are asked. The technical entries still listed under **Open** wait for the
+orchestrator, not for the human.
+
 ## Open
-
-### INVARIANT #3 and operational logs — 2026-12-22 — does not block
-
-#3 allows only ids, `seq`, `epoch` and a timestamp in logs. Read strictly, the server may not log an
-HTTP status, a route or an outbound purpose. Applied for now: metrics only, no such log lines.
-
-- **(A) recommended:** extend #3 with `method`, `route` (template), `status`, `duration_ms`,
-  `purpose`, `reason` (an error code). None carries user data.
-- **(B):** keep #3 as is.
 
 ### P5-32 and P5-34 — 2026-12-22 — signed retries and opening balances
 
@@ -66,19 +63,29 @@ never judged invalid". It follows from "held fully as rows"; P1b-36 implements i
 Cost to weigh in that spec ticket: after the purge most old transitions need a floor, so an honestly
 invalid one then blocks writes (W5, visible) instead of being skipped.
 
-### Config sections — 2026-12-22 — three gaps in `docs/configuration.md` (does not block)
+### Online exchange rates — 2026-12-22 — business, deferred until after the demo
 
-- **`sso.browser_providers[]` with `discover: false`:** the endpoint keys have no names. Built as
-  `authorization_endpoint`, `token_endpoint`, `jwks_uri` (OpenID Connect Discovery names). OK?
-- **`usernames.reserved` "patterns allowed":** no syntax given. (A, recommended) `*` wildcards only;
-  (B) regular expressions, as in `registration.allowed_emails`. Needed before the username claim ticket.
-- **`media.s3` credentials:** the table reads as required, the full example omits them. Built as
-  optional. (A, recommended) required; (B) optional. Needed before the S3 ticket.
+The human decided that a rate may not differ too much from the online reference. Still to ask when
+that feature starts: the largest allowed difference, and whether the app refuses or only warns.
 
 ## Decided without the human
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+### Config gaps — 2026-12-22 (tickets P3-18, P3-19b; built by P3-48)
+
+Researched in Synapse, Matrix Authentication Service (MAS) and synapse-s3-storage-provider.
+
+- **SSO endpoints with `discover: false`:** `authorization_endpoint`, `token_endpoint`, `jwks_uri`, as
+  built. Synapse uses the same names and needs `jwks_uri` when the `openid` scope is used, which
+  Moneta always needs: it validates the ID token (INVARIANT #19). No `userinfo_endpoint`.
+- **`usernames.reserved`:** a name, or a pattern where `*` matches any run of characters. MAS has
+  separate literal, prefix, suffix, substring and regex lists; `*` covers the first four in one list
+  and cannot cause a slow regular expression. Revisit if: an operator needs a real regex.
+- **`media.s3` credentials:** both required. synapse-s3-storage-provider lets them be omitted because
+  its SDK can find them elsewhere (environment, instance role); INVARIANT #25 forbids settings from
+  the environment. Revisit if: instance roles are supported by an explicit config key.
 
 ### P3-17 — 2026-12-22 (Log entry on `task/P3-17-config-core`)
 
@@ -290,6 +297,16 @@ Orchestrator decisions on the second plan review (13 findings).
   keeps a hostile, verified `historyFrom` in stored data, a divergence trap for INVARIANT #14.
 
 ## Answered
+
+### Logs, budgets and exchange rates — answered 2026-12-22
+
+- **INVARIANT #3 → A, tightened.** The server never logs user data, passwords, secrets or tokens;
+  `method`, `route`, `status`, `duration_ms`, `purpose` and `reason` are allowed. `AGENTS.md` amended;
+  P3-47 builds it.
+- **Budgets (EC-158):** never negative. Zero is allowed ("spend nothing").
+- **Exchange rates (EC-158):** never negative. Zero is refused too: it would turn an amount into nothing.
+  P2b-17 builds both rules.
+- **Online exchange rates:** deferred. Currency units and encrypted transactions come first, for the demo.
 
 ### P2b-05d — answered 2026-12-22 — a device's first login contradicts an INVARIANT
 

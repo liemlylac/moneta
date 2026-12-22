@@ -42,8 +42,11 @@ the v1 code — new work targets v2.
    `DeviceKeyStore`.
 
 3. **Never log keys, never log ciphertext, never log plaintext payloads.**
+   Never log user data, passwords, secrets or tokens either.
    Logs may only contain: `record_id`, `space_id`, `seq`, `epoch`, `device_id` /
-   `author_device_id`, timestamp (v1 code: `wallet_id`, `key_version`).
+   `author_device_id`, timestamp (v1 code: `wallet_id`, `key_version`), and the operational fields
+   `method`, `route` (the template, never the URL), `status`, `duration_ms`, `purpose`, `reason`
+   (an error code, never free text).
 
 4. **The AAD is mandatory.** Every record encryption uses the length-prefixed
    `AAD = space_id, record_id, epoch, schema_version, author_device_id, version, dev_seq, prev_hash`

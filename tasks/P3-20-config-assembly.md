@@ -108,4 +108,4 @@ email rule reports `email.from` (null = section unused). Docs keys `max_devices_
 
 ### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
 
-APPROVE at 2fec4b8, confirmed by the orchestrator. 7/7 mutants killed; no secret value reaches an error message. Follow-ups: P3-46, EC-171.
+APPROVE at 2fec4b8, confirmed by the orchestrator. 7/7 mutants killed; no secret value reaches an error message. Follow-ups: P3-46, EC-180.

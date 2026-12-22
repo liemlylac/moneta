@@ -7,7 +7,7 @@ size: M
 risk: medium
 tier: B
 human_review: optional
-depends_on: [P2b-08, P2b-10]
+depends_on: [P2b-08, P2b-10, DEMO-03]
 allowed_paths:
   - apps/demo/src/*
   - apps/demo/test/wire.test.ts

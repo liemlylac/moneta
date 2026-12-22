@@ -112,4 +112,4 @@ Added `terms.block_until_accepted` (default `false`). Re-checked every row of th
 
 ### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
 
-APPROVE at 95d5260, confirmed by the orchestrator. Documented keys and defaults complete after the block_until_accepted fix. 8/9 mutants killed. Edge cases EC-167, EC-168.
+APPROVE at 95d5260, confirmed by the orchestrator. Documented keys and defaults complete after the block_until_accepted fix. 8/9 mutants killed. Edge cases EC-176, EC-177.
