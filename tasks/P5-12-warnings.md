@@ -2,7 +2,7 @@
 id: P5-12
 title: Define structured client warning events
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -16,11 +16,11 @@ verify:
   - test -s packages/sync-core/src/local/warnings.test.ts
   - pnpm -F @moneta/sync-core exec vitest run --root src local/warnings.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 500
+max_diff_lines: 580
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-12-warnings
-attempts: 1
+attempts: 0
 ---
 
 ## Goal
@@ -100,3 +100,8 @@ Code and tests are complete; 34 hand mutations all fail the suite. Readings, all
 ### 2026-12-22 — Claude Opus 5.6 — Planner (small decision)
 
 Size question → A: `max_diff_lines: 500`. The reducer and its types are read together.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (after review of 11245c4)
+
+CHANGES REQUESTED: findings 1-3 accepted. A block is lifted only by its own cause: W5b and W20 carry the
+record id of their cause, which is part of the key. `max_diff_lines: 580`.
