@@ -2,7 +2,7 @@
 id: P5-04
 title: Describe record visibility in the skeleton views
 phase: 5
-status: todo
+status: in-progress
 size: S
 risk: low
 tier: C
@@ -18,8 +18,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 190
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P5-04-item-label
 attempts: 0
 ---
 
