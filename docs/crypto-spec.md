@@ -58,7 +58,8 @@ cert_sig    = UMK.sign("moneta:device-cert:v2" || lp(device_cert))
 
 `security_level` ∈ `strongbox` · `secure-enclave` · `tee` · `os-keychain` · `software`, shown to the
 user in the device list. A record, ephemeral event sender or DPoP key without a valid cert chaining
-to the author's UMK is rejected by clients.
+to the author's UMK is rejected by clients; the one exception for DPoP at the server is a
+[provisional session](identity-and-auth.md#sessions-without-a-device-certificate).
 
 ### Device revocation
 
@@ -116,7 +117,8 @@ SSO accounts have no password at all. Both work only because keys never came fro
 
 ## Recovery
 
-A new device gets `{UMK, UEK}` in exactly one of three ways.
+A new device gets `{UMK, UEK}` in exactly one of three ways, and then certifies itself
+([identity-and-auth § Sessions without a device certificate](identity-and-auth.md#sessions-without-a-device-certificate)).
 
 ### Device link (preferred)
 
@@ -125,7 +127,7 @@ A new device gets `{UMK, UEK}` in exactly one of three ways.
 2. A logged-in device scans it, runs X25519 with `eph_pub_new`, and derives the channel key with
    HKDF over the shared secret and the QR `secret` (the QR authenticates the channel).
 3. Over that channel the old device sends `{UMK, UEK}` and receives the new device's `dsk_pub`,
-   which it signs into a device certificate.
+   which it signs into a device certificate and sends back; the new device uploads it.
 
 The server only relays opaque messages through the `keys` role's to-device inbox.
 
@@ -231,7 +233,8 @@ change:
   session).
 - Residual risk: several setups interleaved with crashes can leave a cloud value whose pair is gone.
   It is visible (the two bullets above), and the recovery key still works.
-- Once the account has a UMK, setup and password change need a session of a certified device.
+- Setup, password change and confirm need a session of a certified device
+  ([identity-and-auth](identity-and-auth.md#sessions-without-a-device-certificate)).
 
 #### Pepper transport
 

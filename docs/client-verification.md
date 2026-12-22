@@ -27,6 +27,7 @@ client gives them no weight: it reaches the same result whether the server check
 | `seq`, `updated_at`, `deleted_at`             | Not trusted: `seq` orders pulls and display (and picks a transition), rest hints | Never decides LWW or deletion; a dishonest transition pick shows W16  |
 | Missing or older records                      | `dev_seq` accounting, `seen`, `keyringHead`, version chain, checkpoints          | Space `incomplete`, then "server is withholding data" (W5)            |
 | A user's UMK / UEK (key directory)            | Pinned on first use or verified by SAS / QR; UEK signed by the UMK               | Changed UMK: key-change warning (W1); never seal to it (INVARIANT 13) |
+| Own keys, read before certification           | Not trusted: `UMK` / `UEK` come from the device link or the backup blob          | A mismatch: nothing is uploaded                                       |
 | Device certificates                           | Signed by the owner's UMK                                                        | Certificate rejected; records from that device `invalid`              |
 | Device revocations                            | UMK-signed `device_revocation`; a held one cannot be "un-revoked"                | Directory answer missing a held revocation: server fault (W2)         |
 | Space member list (`spaces/*/members`)        | Not trusted: members are the replay of signed `membership` records               | Mismatch with the signed state: W4                                    |
@@ -36,7 +37,7 @@ client gives them no weight: it reaches the same result whether the server check
 | Presence, last active                         | Server-asserted                                                                  | Shown as approximate; never feeds a decision                          |
 | Ephemeral `from_device_id`                    | Server-stamped, bound by the AEAD; unsigned by design                            | AEAD fails → dropped silently                                         |
 | Push notification                             | Carries nothing; only a "go and pull" signal                                     | Nothing to verify; content always comes from a verified pull          |
-| Device-link relay, to-device inbox            | Payloads are HPKE-sealed and signed end to end                                   | Dropped; the link or share fails visibly to the user who started it   |
+| Device-link relay, to-device inbox            | Sealed and signed end to end; a device link by its QR channel, not a signature   | Dropped; the link or share fails visibly to the user who started it   |
 | Escrow password check, lockout                | Trusted for availability only; the key still needs the escrow blob to open       | A lying server can lock out, not read                                 |
 | Discovery, server metadata, `server_name` key | TOFU per server, warning on change                                               | W7                                                                    |
 

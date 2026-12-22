@@ -180,7 +180,85 @@ build time, and a self-hosted domain cannot be listed. The web client may add We
 
 Login gives a session, not keys. Keys come from device link, the escrow password, or the recovery key
 ([crypto-spec § Recovery](crypto-spec.md#recovery)). Registration order: account → recovery key
-shown and confirmed → escrow password set → keys uploaded (UMK/UEK public, device cert, backup blob).
+shown and confirmed → [first upload](#sessions-without-a-device-certificate) → escrow password set.
+Escrow setup needs a certified device, so a crash before it leaves no escrow; the device offers the
+setup again and asks for the recovery key.
+
+### Sessions without a device certificate
+
+A **provisional session** is a login or registration whose DPoP key has no certificate yet
+(INVARIANT #12). The server accepts only these calls from it and refuses every other one:
+
+- refresh its tokens, and log out;
+- upload its first certificate, or, on an account with no UMK, the first upload;
+- download the backup blob;
+- read its own public keys;
+- use its own to-device inbox: read and delete only what is addressed to it, and send only to
+  devices of its own user;
+- run the escrow check ([crypto-spec § Recovery-key
+  escrow](crypto-spec.md#recovery-key-escrow-on-by-default));
+- after a `device_limit_reached` refusal, deactivate one device ([below](#at-the-device-cap)).
+
+Clients accept no record and no signed object signed by its key until it is certified. The first
+certificate is signed by the UMK, so it is accepted.
+
+A provisional session ends 1 hour after its login, and at every password change or reset. The user
+then logs in again.
+
+**First certificate.** The server accepts it only if it verifies under the account's current UMK,
+names this user and this server, carries this session's DPoP key as `dsk_pub`, neither its
+`device_id` nor its key was revoked or deactivated, and neither is registered already (the identical
+repeat below excepted). The session is then an ordinary one. A revoked or deactivated key is refused
+outright; it never gets a provisional session.
+
+**First upload.** UMK public key, UEK public key with its UMK signature, backup blob and first
+certificate go in one call, stored all or nothing. It is refused once the account has a UMK, so a
+provisional session never replaces a UMK, UEK or backup blob. A repeat identical to what was stored
+succeeds, for this call and for the first certificate.
+
+**Own public keys.** The read returns the UMK public key, the UEK public key with its signature and
+the `umk_rotation`s: no devices and no revocations. It has a shape of its own, not that of a key
+directory, so a client never takes it for one and it never raises W2.
+
+**What the client does.**
+
+1. It creates a UMK only if the read reports none and it holds no escrow cloud value for this user.
+   After a login (not a registration) it first tells the user that the account has no keys and asks.
+   With a cloud value and no UMK it stops and reports a server error.
+2. Otherwise it gets `UMK` and `UEK` through [crypto-spec § Recovery](crypto-spec.md#recovery). If
+   the read reports a `UMK` or `UEK` other than theirs, it uploads nothing and says that the
+   server's keys do not match.
+3. It stores the keys ([crypto-spec § Keys at rest](crypto-spec.md#keys-at-rest-on-the-client)) and
+   the signed certificate (for a first upload, also the backup blob) **before** it uploads, and a
+   retry repeats those bytes.
+
+After a crash the client repeats from the login with the keys it stored. Without them it gets them
+again; on an account still without a UMK it starts over with a new recovery key and says that an
+earlier one opens nothing. Keys stored for a first upload that was never accepted are discarded when
+the account has another UMK; the client then restores as a new device.
+
+#### At the device cap
+
+A certificate for this session's key that passes every check above proves possession of the UMK. If
+five devices are active, the server refuses it with `device_limit_reached`, and only this refusal
+carries the active devices' certificates and last activity.
+
+1. The client offers only devices whose certificate verifies under its UMK. The user picks one, and
+   _retired_ or _compromised_; the client stores that choice.
+2. The session deactivates that device and retries. Each refusal allows one deactivation.
+3. Deactivation is not revocation: the server rejects that key and frees the slot, and the
+   certificate stays in the key directory, so the device's records still verify.
+4. Once certified, the client pulls every space of the user in full, then writes the signed
+   `device_revocation` with those cutoffs
+   ([crypto-spec § Device revocation](crypto-spec.md#device-revocation)); _compromised_ runs that
+   whole procedure. A W5 caused only by stubs on top of that device does not hold it back, since the
+   revocation clears it. While a space is otherwise incomplete (W5) or holds a rejected record, the
+   client writes none yet, says that the device is not revoked (and, for _compromised_, that the keys
+   are unchanged), and offers to revoke anyway, naming the spaces where later records of that device
+   would be lost. Never before the pull: a space missing from the cutoffs voids all the device's
+   records there.
+
+A certified device that sees a deactivated device with no revocation offers to revoke it.
 
 ## DPoP
 
@@ -199,9 +277,11 @@ D8. Every authenticated call carries a DPoP proof (RFC 9449) signed by the devic
 - Each device has a `device_id`, a `DSK`, a device certificate signed by the UMK and a
   `security_level` (`strongbox`, `secure-enclave`, `tee`, `os-keychain`, `software`).
 - The device list shows every device with its security level and last activity; any device can
-  revoke another, which also removes its certificate from the key directory.
-- **At most 5 active devices per user.** A client refuses to sign a sixth device certificate until
-  one is revoked; the server rejects registering a sixth active device.
+  revoke another, which frees its slot. The certificate stays in the key directory beside the
+  revocation, so records up to the cutoffs still verify.
+- **At most 5 active devices per user.** A client that sees five refuses to sign a sixth device
+  certificate until one is revoked; the server rejects registering a sixth active device. A device
+  that restores cannot see them: [§ At the device cap](#at-the-device-cap).
 - A new device certificate on the user's own account shows a banner on every other device of that
   user, with one tap to revoke it as compromised
   ([client-verification W8](client-verification.md#warning-catalogue)).
