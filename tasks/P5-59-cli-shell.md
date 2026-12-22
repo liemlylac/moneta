@@ -2,7 +2,7 @@
 id: P5-59
 title: Run scripted commands with isolated software devices
 phase: 5′
-status: todo
+status: review
 size: M
 risk: high
 tier: A
@@ -21,11 +21,11 @@ verify:
   - pnpm -F @moneta/cli exec vitest run test/cli-shell.test.ts --passWithNoTests=false
   - pnpm -F @moneta/cli build
   - pnpm -F @moneta/cli typecheck
-max_diff_lines: 400
+max_diff_lines: 500
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P5-59-cli-shell
+attempts: 1
 ---
 
 ## Goal
@@ -57,12 +57,12 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`. Tooling uses
 
 ## Acceptance criteria
 
-- [ ] Run a subprocess with valid and invalid input, multiple actors and injected W3.
-- [ ] Assert JSON output fields, exit status and redaction.
-- [ ] Missing session binding fails visibly.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-59-cli-shell.md` passes.
+- [x] Run a subprocess with valid and invalid input, multiple actors and injected W3.
+- [x] Assert JSON output fields, exit status and redaction.
+- [x] Missing session binding fails visibly.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] No cross-module flow changes. Verify the isolated contract in the focused suite.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-59-cli-shell.md` passes.
 
 ## Out of scope
 
@@ -78,3 +78,28 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+`runCli` (`dispatch.ts`) and `main(factory)`; 19 mutations of the sources each failed the suite.
+Readings for the reviewer: results, warnings and errors share stdout, told apart by `type`; a warning
+does not fail the run, a malformed one does; warnings carry only the INVARIANT #3 ids (no `userId`);
+test mode (`--test-mode`, the only argument) is a counting clock, keys stay random; no binding ships,
+so `dist/main.js` alone says `no_session`; `start` does not build first, so Vite cannot pollute
+stdout; a command's `result` schema must be closed, it is the redaction boundary. No README (size).
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (after review of 8b377f3; small decisions)
+
+- Finding 1 accepted, with 2, 3 and 7. `max_diff_lines: 500`.
+- Warning ids end at W24 (P2b-05a).
+- Warnings stay id-only: CLI output ends up in CI logs, so INVARIANT #3 applies to it. The binding
+  ticket maps contact and server warnings to the ids it has. Revisit if: the hostile suites cannot tell
+  who is affected.
+- "Deterministic test mode" means the clock only; keys and ids stay random.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor (review findings)
+
+Findings 1, 2, 3, 7 and W24 done; gate passed on run 2 (run 1: one lint error). Every named mutation
+fails the suite. Readings: `main()` exits 1 at once on an uncaught error, without `close()` (sessions
+and their keys are in memory only); `dist/main` without extension runs; the separate
+`unhandledRejection` handler is tested with `--unhandled-rejections=none`.
