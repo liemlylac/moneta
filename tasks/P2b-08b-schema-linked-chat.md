@@ -2,7 +2,7 @@
 id: P2b-08b
 title: Zod payload for the linked_chat record kind
 phase: 2b
-status: review
+status: done
 size: S
 risk: medium
 tier: B
