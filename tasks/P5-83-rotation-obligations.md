@@ -1,0 +1,90 @@
+---
+id: P5-83
+title: Derive required new epochs from verified state
+phase: 5
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P5-01, P5-08, P5-19, P5-21, P5-86]
+allowed_paths:
+  - packages/sync-core/src/sync/obligations.ts
+  - packages/sync-core/test/obligations.test.ts
+allow_protected: []
+verify:
+  - test -s packages/sync-core/test/obligations.test.ts
+  - pnpm -F @moneta/sync-core exec vitest run test/obligations.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/sync-core typecheck
+max_diff_lines: 420
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+A pure function that lists every transition this client must write or ask for.
+
+## Context
+
+- `docs/crypto-spec.md` § Device revocation, Epoch transitions, Roles and leaving, Concurrent transitions, Other keyring rules
+- `docs/sync-protocol.md` § Push (the rotation over a skipped tip)
+- Logs of P5-19 and P5-21
+
+## Requirements
+
+1. `deriveObligations(spaceView, directoryEvidence, stored, now)` returns `{ id, spaceId, trigger, action: rotate | remove, subjectUser?, actor: self | ask_admin }`, using only verified records, verified signed objects, stored obligations and local times. A non-admin never gets `actor: self`.
+2. Leave: a current member's verified leave written since their latest add gives `remove`; the last admin's leave gives nothing until another admin exists.
+3. Own `umk_rotation` or compromised revocation: rotate each space where admin, `ask_admin` elsewhere. The same for a member's valid rotation or compromised revocation seen by this client.
+4. Own retired revocation: rotate where this user is admin. See Open questions for the rest.
+5. Chat only: rotate when the applied epoch is older than an injected interval (default 7 days, from local apply time).
+6. W4 after a full resync with a tip this client skipped: rotate on top of the applied epoch only when it is the tip's parent or another record at the tip's epoch; otherwise nothing.
+7. Own role change left uncovered by the applied transition: rotate while still admin; a skipped one never.
+8. A `umk_rotation` or compromised trigger is done only when the applied `epoch` record is from the batch (`batchId`) this device built after storing the obligation. A retired trigger records the applied epoch at first sight and is done once an applied transition above it comes from a non-revoked own device. Several triggers of a space merge into one rotation, which satisfies only those stored before it was built.
+9. `id` names the event, not the kind of event: `spaceId`, `trigger` and the evidence: a leave: the
+   `record_id` of the leave record; a UMK rotation: the new UMK public key; a revocation: the revoked
+   `device_id`; periodic: the applied `epoch` record it replaces; W4 and role changes: the `record_id` of
+   the tip or role record. A done obligation stays stored with a done marker and the same `id` is never
+   derived again; a later event has another `id` and is derived.
+10. An `ask_admin` item is done when an applied transition above its `observedEpoch` meets the trigger as
+    far as a non-admin can verify it (the leaver is gone; the epoch is sealed to the new UEK).
+
+- Keep exports internal to sync-core until P5-58 publishes them through `src/index.ts`.
+- Validate inputs with Zod; cryptography only through `@moneta/crypto`; no keys, payloads or ciphertext in logs.
+
+## Acceptance criteria
+
+- [ ] A table test per trigger, each with its negative case (non-admin, not yet due, already satisfied, left then re-added, last admin).
+- [ ] Another admin's later transition does not satisfy a rotation trigger (it may seal to the old UEK).
+- [ ] Deriving again with the returned state stored gives no duplicate.
+- [ ] A batch this device sealed before the trigger was stored, applied afterwards, does not satisfy a `umk_rotation` or compromised trigger.
+- [ ] A done trigger derived again (restart, full resync) yields nothing.
+- [ ] After a done obligation each second event derives a new one: the user is re-added and leaves
+      again; the same user rotates the UMK again; a second device is revoked as compromised; the next
+      periodic interval passes. An `id` without the evidence fails this test.
+- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths.
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-83-rotation-obligations.md` passes.
+
+## Out of scope
+
+- Server implementation, UI, new endpoints or record kinds, changes to existing tests, specs or vectors.
+
+## Open questions
+
+Out of this ticket's scope, not blocking: after a `retired` revocation, who starts a new epoch in a space where the revoking user is no admin? crypto-spec says a revocation starts an epoch, but also that for `retired` "the above is enough" and names no writer. This ticket derives nothing there. See `tasks/QUESTIONS.md`.
+
+## Log
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 2, derivation. The retired case for other admins is an open question and outside this scope.
+
+### 2026-12-22 — Claude — Planner (review round 2)
+
+Finding 2: a batch sealed before the trigger was known cannot satisfy it; done markers are kept.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (review round 3)
+
+Obligations had no identity, so a done marker could suppress a later event of the same kind for good.

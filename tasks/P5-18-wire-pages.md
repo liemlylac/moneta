@@ -1,0 +1,83 @@
+---
+id: P5-18
+title: Decode untrusted pages and encode push batches
+phase: 5
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P5-17]
+allowed_paths:
+  - packages/sync-core/src/sync/wire-pages.ts
+  - packages/sync-core/test/wire-pages.test.ts
+  - packages/sync-core/test/e2e/wire-pages.test.ts
+allow_protected: []
+verify:
+  - test -s packages/sync-core/test/wire-pages.test.ts && test -s packages/sync-core/test/e2e/wire-pages.test.ts
+  - pnpm -F @moneta/sync-core exec vitest run test/wire-pages.test.ts test/e2e/wire-pages.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/sync-core typecheck
+max_diff_lines: 400
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+Decode untrusted pages and encode push batches.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS and Code conventions
+- `ROADMAP.md` § Phase 5
+- `docs/sync-protocol.md` § Cursor, Pull and Record entries
+- `docs/sync-protocol.md` § Push and Push result
+- `docs/sync-protocol.md` § The offline queue and Errors
+- `packages/crypto/src/index.ts` and `packages/sync-core/src/index.ts`
+- Read the contracts and Logs of `P5-17` before starting.
+
+## Requirements
+
+1. Implement decodePage(raw, spaceId, limits) and encodeBatch using PullPage, parsePullEntry, decodeRecord, decodeStub, PushRequest and encodePushRecord.
+2. Enforce protocol and configured caps.
+3. Keep malformed entries as individual rejections and server hints separate.
+4. Propagate whole-page failures to the retry coordinator.
+5. Use the published @moneta/protocol registry, Zod schemas and codecs for every wire boundary in scope. Do not define parallel DTOs or new endpoints.
+6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
+7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+8. `limits.maxRecordSize` is injected and defaults to 65536 bytes (`docs/configuration.md` `max_record_size`). An entry whose ciphertext is longer is a per-entry malformed rejection, decided before any verification or decryption; its siblings and `nextSeq` are kept.
+
+### npm dependencies
+
+Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses `typescript`, `vitest`, `@types/node`. Use the existing workspace versions offline.
+
+## Acceptance criteria
+
+- [ ] Round-trip a signed row and stub through JSON.
+- [ ] Corrupt one entry, insert a foreign space and retain following entries and nextSeq.
+- [ ] Reject a broken page or an oversized batch.
+- [ ] A page with one entry of 65537 ciphertext bytes rejects only that entry, keeps the others and `nextSeq`, and never calls a decrypt or verify spy for it; 65536 passes; a raised injected limit admits it.
+- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-18-wire-pages.md` passes.
+
+## Out of scope
+
+- Server implementation, platform UI and cryptographic primitive changes.
+- No changes to existing tests, specs or frozen vectors.
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Moneta — Planner
+
+Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Edge case and EC-143: over-limit entries are rejected one by one before decryption. Publishing the server limit is asked in QUESTIONS.md.

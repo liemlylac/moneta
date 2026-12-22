@@ -1,0 +1,80 @@
+---
+id: P5-59
+title: Run scripted commands with isolated software devices
+phase: 5′
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P5-01]
+allowed_paths:
+  - apps/cli/package.json
+  - apps/cli/src/main.ts
+  - apps/cli/README.md
+  - apps/cli/vite.config.ts
+  - apps/cli/src/dispatch.ts
+  - apps/cli/test/cli-shell.test.ts
+allow_protected: []
+verify:
+  - test -s apps/cli/test/cli-shell.test.ts
+  - pnpm -F @moneta/cli exec vitest run test/cli-shell.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/cli build
+  - pnpm -F @moneta/cli typecheck
+max_diff_lines: 400
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+Run scripted commands with isolated software devices.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS and Code conventions
+- `ROADMAP.md` § Phase 5′ and Phase 6
+- `docs/architecture.md` § Components and Decision index
+- `docs/client-verification.md` § Warning catalogue
+- `docs/identity-and-auth.md` § DPoP and Devices
+- `packages/crypto/src/index.ts` and `packages/sync-core/src/index.ts`
+- Read the contracts and Logs of `P5-01` before starting.
+
+## Requirements
+
+1. Implement the Node runner and command dispatch with an injectable session factory, separate MemoryKeyStore per actor, explicit software level and Zod-validated input via stdin.
+2. Expose a deterministic test mode, structured JSON warning channel and nonzero failure exit.
+3. Keep secrets off argv, logs and output.
+4. Wire the actual start script using Vite build for Node and node dist/main.js.
+5. Configure a Vite Node SSR build with workspace source bundled, and add the build script.
+6. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+
+### npm dependencies
+
+Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`. Tooling uses `typescript`, `vitest`, `@types/node`, `vite`. Use the existing workspace versions offline.
+
+## Acceptance criteria
+
+- [ ] Run a subprocess with valid and invalid input, multiple actors and injected W3.
+- [ ] Assert JSON output fields, exit status and redaction.
+- [ ] Missing session binding fails visibly.
+- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-59-cli-shell.md` passes.
+
+## Out of scope
+
+- Physical devices, hardware keys, production credentials and styled UI.
+- No changes to existing tests, specs or frozen vectors.
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Moneta — Planner
+
+Software scope only. Dependencies refer to the working v2 plan.
