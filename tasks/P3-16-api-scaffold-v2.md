@@ -2,7 +2,7 @@
 id: P3-16
 title: Scaffold apps/api (NestJS + Fastify) with app factory and health endpoint
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: low
 tier: B
@@ -30,8 +30,8 @@ verify:
   - pnpm lint
 max_diff_lines: 500
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-16-api-scaffold-v2
 attempts: 0
 ---
 
