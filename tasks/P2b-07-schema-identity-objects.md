@@ -2,7 +2,7 @@
 id: P2b-07
 title: Zod schemas for signed identity objects, backup blob and personal-space kinds
 phase: 2b
-status: review
+status: done
 size: M
 risk: medium
 tier: B
@@ -116,3 +116,8 @@ Readings for review:
 All eight targeted tests passed. Substituting z.unknown() for the three wrappers in the e2e
 calls failed all three truncated-signature checks. Restored the schemas and confirmed the full
 gate passed against develop on the first run.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `5a11259`; orchestrator confirmed. Gate passes, sizes and fields match crypto-spec and
+crypto, real backup and escrow output parses. Edge cases: EC-145..EC-147.
