@@ -2,7 +2,7 @@
 id: DEMO-03
 title: Demo wallet with several currencies in their own units
 phase: demo
-status: review
+status: done
 size: M
 risk: medium
 tier: B
@@ -63,7 +63,7 @@ encrypted transactions first, for the demo.
       `0` and an unsafe value are refused
 - [x] Alice adds VND and USD; Bob decrypts, verifies and sees the same two balances
 - [x] An unsupported currency inside a validly signed record is `bad_payload` and the rest still reads
-- [ ] The orchestrator opens the build in the browser pane and both currencies work
+- [x] The orchestrator opens the build in the browser pane and both currencies work
 
 - [x] Every new or changed export has a unit test, failure paths included
 - [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/DEMO-03-currency-units.md` passes
@@ -91,3 +91,7 @@ Created from the human's answers of 2026-12-22 (`tasks/QUESTIONS.md` § Answered
   currency, so it can move a record to another currency.
 - Review: the browser check (last acceptance box before the gate items) is the orchestrator's.
   Gate passed on the first run.
+
+### 2026-12-22 — Claude Opus 5.6 — Reviewer (orchestrator)
+
+APPROVE at c44d82c. Browser check: Alice adds 45000 VND, 12.34 and -0.29 USD; Bob sees the same VND 45,000 and USD 12.05; `1.5` VND is refused; a flipped byte is rejected and the balances stay. Known: Edit writes the form values, currency included.
