@@ -2,7 +2,7 @@
 id: P2b-05a
 title: Spec the client API design decisions (login identity, pepper, contact note, sessions, genesis, DTO strictness, seen)
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -36,8 +36,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 420
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.5
+branch: task/P2b-05a-spec-api-decisions
 attempts: 0
 ---
 
