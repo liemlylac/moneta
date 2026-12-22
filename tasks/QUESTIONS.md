@@ -71,6 +71,14 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **Purge floor sentence → yes.** `crypto-spec.md` § Epoch transitions states that a transition relying on
   a purge floor is never judged invalid (P1b-36 implements it; P5-32 writes the sentence).
 
+### P1b-36, P3-31, P3-48 — 2026-12-22 (small)
+
+- **P1b-36 Q2 → A.** A transition that needed a purge floor and fails validation stays pending, never
+  invalid. Only a room admin can cause it, and it is visible. Revisit if: honest transitions get stuck.
+- **P3-31, finding pending outbox entries.** The port lists partitions with pending entries for the
+  background sweep, so a lost queue notification only delays an update.
+- **P3-48, S3 example → A.** The example config names both S3 credentials (the secret as a file path).
+
 ### Config gaps — 2026-12-22 (tickets P3-18, P3-19b; built by P3-48)
 
 Researched in Synapse, Matrix Authentication Service (MAS) and synapse-s3-storage-provider.

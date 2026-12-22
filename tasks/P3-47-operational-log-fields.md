@@ -12,12 +12,15 @@ allowed_paths:
   - packages/observability/src/*
   - packages/observability/test/*
   - docs/server.md
+  - apps/api/src/telemetry/log-event.ts
+  - apps/api/test/telemetry.test.ts
 allow_protected:
   - docs/server.md
   - packages/observability/test/*
+  - apps/api/test/telemetry.test.ts
 verify:
   - pnpm -F @moneta/observability test
-max_diff_lines: 260
+max_diff_lines: 360
 roadmap: []
 claimed_by:
 branch:
@@ -42,7 +45,9 @@ passwords, secrets or tokens.
    `purpose` and `reason` match `^[a-z][a-z0-9_.]*$` and are at most 64 characters.
 3. `docs/server.md`: an outbound call is logged with `purpose`, `status`, `duration_ms`, `reason`; the
    host is not logged. The Logging bullet refers to the amended list.
-4. Existing tests change only where they pin the old list.
+4. `apps/api/src/telemetry/log-event.ts` (P3-23) maps every safe field to a Zod schema: extend it for the
+   new fields with the same rules, exported once from `@moneta/observability` where that is possible.
+5. Existing tests change only where they pin the old list.
 
 ## Out of scope
 
