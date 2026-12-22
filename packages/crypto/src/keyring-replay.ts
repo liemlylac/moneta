@@ -119,7 +119,10 @@ class Replayer {
     }
     for (const er of this.ers)
       for (const r of [er.row, ...this.batchOf(er).rows]) this.keyring.add(r);
-    this.onTop = stubsOnTop(this.entries.map((e) => ({ link: e.link, stub: !e.row })), input.floors);
+    this.onTop = stubsOnTop(
+      this.entries.map((e) => ({ link: e.link, stub: !e.row })),
+      input.floors,
+    );
   }
 
   // verifyRecord again, with write rights left to replay; only a wrong key or a bad inner is mapped.

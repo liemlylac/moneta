@@ -262,8 +262,8 @@ describe('admitJoiner with purge floors', async () => {
   });
 
   it('keeps a stub in the batch range above the floor incomplete', () => {
-    const [first, ...rest] = rows(admit) as HeldRow[];
-    const res = join([...rows(g), stub(first as HeldRow), ...rest], { [A]: 4 });
+    const [first, ...rest] = rows(admit) as [HeldRow, ...HeldRow[]];
+    const res = join([...rows(g), stub(first), ...rest], { [A]: 4 });
     expect(verdict(res, admit)).toEqual(incomplete);
   });
 

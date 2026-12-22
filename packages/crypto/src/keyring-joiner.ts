@@ -126,7 +126,11 @@ export function admitJoiner(input: ReplayInput): JoinResult {
       if (!e || e.link.epoch !== epoch || ers.some((er) => er.row === e.row)) break;
       run.unshift(e);
     }
-    return { rows: run.flatMap((e) => (e.row ? [e.row] : [])), stubs: run.filter((e) => !e.row), gap };
+    return {
+      rows: run.flatMap((e) => (e.row ? [e.row] : [])),
+      stubs: run.filter((e) => !e.row),
+      gap,
+    };
   };
 
   const judge = (a: Er): Outcome => {
