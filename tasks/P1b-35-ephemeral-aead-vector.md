@@ -2,7 +2,7 @@
 id: P1b-35
 title: Ephemeral event seal/open and its vector
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -26,8 +26,8 @@ verify:
 max_diff_lines: 300
 roadmap:
   - `vectors-v2.json`
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-35-ephemeral-aead-vector
 attempts: 0
 ---
 
