@@ -2,7 +2,7 @@
 id: P3-23
 title: Logging wired through @moneta/observability
 phase: 3
-status: in-progress
+status: blocked
 size: S
 risk: medium
 tier: B
@@ -84,7 +84,25 @@ Read before starting:
 
 ## Open questions
 
-_None._
+### Which ticket migrates the default request-error logger?
+
+Requirement 2 makes `logEvent` the sole API logging entry point. Requirement 3 defers Nest
+wiring to P3-30. Today, `createApp` uses `safeErrorLogger` when the Nest logger is omitted or
+disabled. That fallback calls `safeLog` directly and accepts arbitrary exception class names
+and uppercase codes. Its source and the tests that assert its legacy output are outside this
+ticket's allowed paths. P3-30 currently allows edits to `app.ts`, with the fallback and its
+tests outside its scope as well.
+
+- **(A) Migrate the fallback in P3-23.** Rule: “P3-23 may edit
+  `apps/api/src/errors/safe-error-logger.ts` and update the affected assertions in
+  `apps/api/test/errors.test.ts` via `allow_protected`. With either an omitted or disabled
+  Nest logger, request failures log through `logEvent('error', 'request.failed', { error })`
+  using the same closed class and code lists as framework logging. P3-30 wires the Nest logger.”
+- **(B) Split out the fallback migration.** Rule: “P3-23 delivers the telemetry module and tests
+  it through an explicitly supplied Nest logger. A separate migration ticket owns the default
+  request-error logger and its existing tests. That migration is a prerequisite for P3-30 and
+  must leave `logEvent` as the sole API logging entry point, including when the Nest logger is
+  omitted or disabled.”
 
 ## Log
 
@@ -103,3 +121,13 @@ is closed. The level filter moved into `MonetaLogger`.
 Finding 6: constant messages from a fixed list, error class and code only, secret-injection test
 on the serialized sink; the access-log line and `registerAccessLog` are removed (INVARIANT #3 as
 written; the human may widen it later, `tasks/QUESTIONS.md`).
+
+### 2026-12-22 — Executor
+
+Read AGENTS.md INVARIANTS #3, #25 and #26, the session protocol in
+`docs/ai-workflow.md`, `tasks/README.md`, `docs/configuration.md` sections
+`observability` and Per-instance file, and `docs/server.md` Deployment (Logging).
+Read `packages/observability/src/logger.ts` and `redact.ts`, the API app factory
+and config module, and traced the default error path through `error.filter.ts`,
+`safe-error-logger.ts` and `errors.test.ts`. Checked P3-30's proposed wiring and scope.
+Blocked on the scope decision above. Implementation and gate runs are pending that decision.
