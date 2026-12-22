@@ -2,7 +2,7 @@
 id: P4-02
 title: WebKeyStore: DeviceKeyStore over non-extractable WebCrypto P-256 and an AES-GCM wrap key
 phase: 4
-status: todo
+status: review
 size: M
 risk: high
 tier: A
@@ -12,16 +12,23 @@ allowed_paths:
   - packages/keystore-web/src/web-keystore.ts
   - packages/keystore-web/src/index.ts
   - packages/keystore-web/test/web-keystore.test.ts
-allow_protected: []
+  - packages/keystore-web/src/idb-store.ts
+  - packages/keystore-web/src/memory-store.ts
+  - packages/keystore-web/src/testing.ts
+  - packages/keystore-web/test/idb-store.test.ts
+  - packages/keystore-web/test/memory-store.test.ts
+allow_protected:
+  - packages/keystore-web/test/idb-store.test.ts
+  - packages/keystore-web/test/memory-store.test.ts
 verify:
   - pnpm -F @moneta/keystore-web --fail-if-no-match exec vitest run test/web-keystore.test.ts --passWithNoTests=false
   - pnpm -F @moneta/keystore-web --fail-if-no-match test
   - pnpm -F @moneta/keystore-web --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 450
+max_diff_lines: 850
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P4-02-keystore-web-device-keystore
 attempts: 0
 ---
 
@@ -76,19 +83,19 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Signature verifies with `verifyEs256(publicKeyFromJwk(jwk), data, sig)` from `@moneta/crypto`, is 64 bytes, and does not verify for other data
-- [ ] After closing and reopening the store, `publicKey()` is unchanged and an old `wrap` output still `unwrap`s
-- [ ] After `wipe()`, close and reopen: `publicKey()` throws, an old `wrap` output does not `unwrap`,
+- [x] Signature verifies with `verifyEs256(publicKeyFromJwk(jwk), data, sig)` from `@moneta/crypto`, is 64 bytes, and does not verify for other data
+- [x] After closing and reopening the store, `publicKey()` is unchanged and an old `wrap` output still `unwrap`s
+- [x] After `wipe()`, close and reopen: `publicKey()` throws, an old `wrap` output does not `unwrap`,
       no earlier record is readable and `generateSigningKey()` returns a different key; the old
       instance throws; a failing `clear` rejects
-- [ ] `generateSigningKey()` twice rejects the second call and leaves the first key intact; two
+- [x] `generateSigningKey()` twice rejects the second call and leaves the first key intact; two
       parallel calls on an empty store: one resolves, one rejects, one key remains
-- [ ] `publicKey()` has exactly the keys `kty`, `crv`, `x`, `y`
-- [ ] `unwrap` failure paths above; two `wrap` calls of the same plaintext differ (IV)
-- [ ] `crypto.subtle.exportKey('pkcs8', …)` and `('raw', …)` reject for the stored private and wrap keys
-- [ ] Ordering under concurrency: two parallel `open()` calls on an empty store end with one wrap key (no lost-key race)
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P4-02-keystore-web-device-keystore.md` passes
+- [x] `publicKey()` has exactly the keys `kty`, `crv`, `x`, `y`
+- [x] `unwrap` failure paths above; two `wrap` calls of the same plaintext differ (IV)
+- [x] `crypto.subtle.exportKey('pkcs8', …)` and `('raw', …)` reject for the stored private and wrap keys
+- [x] Ordering under concurrency: two parallel `open()` calls on an empty store end with one wrap key (no lost-key race)
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P4-02-keystore-web-device-keystore.md` passes
 
 ## Out of scope
 
@@ -124,3 +131,34 @@ Cross-tab race handled with `putIfAbsent`; the public JWK is stripped to the fou
 
 Finding 13: explicit `wipe()` with a reopen test (EC-130 closed); `crypto.getRandomValues` allowed
 for wrap IVs. Finding 9 applied.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Added `WebKeyStore`; 31 mutations of the source were each caught, then restored. No real browser was run (P4-04). MDN read: ECDSA output is raw `r ‖ s`, a pair's public key is always extractable, AES-GCM IV is 96-bit and unique per key. Own readings (please check):
+
+- Records: `hwk`, `dsk-private:<x>`, `dsk-public` (JWK). `putIfAbsent` of `dsk-public` is the single commit between racing tabs; the loser deletes its private key, a crash in between leaves a harmless orphan that `wipe()` removes.
+- Keys are not cached: each call reads the store (this is the re-read after `putIfAbsent`), so a wipe in one tab stops the others. A tab left open across wipe plus new login uses the new keys: the app must reload tabs on logout.
+- `wipe()` marks the instance dead before `clear()`, so a generation in flight cannot write afterwards; if `clear` fails it rejects, the instance stays unusable and `wipe()` can be retried. `generateSigningKey()` also throws after a wipe. `open()` does not validate existing records, so a damaged store can still be wiped; damage throws `KeyStoreError` on use and never regenerates. Store errors pass through unchanged. The public JWK comes from `exportKey('raw')` through `jwkFromPublicKey`, so it has only `kty, crv, x, y`. Unlike `MemoryKeyStore`, a second `generateSigningKey()` rejects instead of replacing the key.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (after review of 824713c)
+
+CHANGES REQUESTED, four findings accepted. Direction (small decision, no stored data exists yet):
+
+- Each opened store has a **generation**: a random id record created with `putIfAbsent` at `open()`.
+  An instance is bound to the generation it opened; every operation throws `KeyStoreError` once the
+  stored generation differs or is gone, even when valid replacement keys exist.
+- The check and the write must be one atomic step. The `KeyValueStore` contract is therefore
+  extended here (scope widened to the store files and their tests; existing cases may only be added
+  to, not changed): a guarded clear, and a guarded write of several records in one transaction.
+- `wipe()` clears only the instance's own generation. When that generation is already gone it
+  resolves without touching the store: what it had to erase no longer exists.
+- The key pair is committed in one transaction, and a stored private key that does not match the
+  stored public key is a `KeyStoreError`, never a signature.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor (findings 1-4)
+
+Added `putAllIfAbsent(absent, records, guard?)` and `clearIf(guard)` to both stores. `open()` writes `generation` and `hwk` in one transaction; the key pair (`dsk-private`, fixed name, and `dsk-public`) is one more, guarded by the generation. Reads check the generation after the value; `sign` and `publicKey` verify a signature against the stored public key. Each fix, removed in turn, fails a test. No real browser (P4-04). Own readings (please check):
+
+- Requirements 1 and 7 are superseded in wording: one guarded write instead of `putIfAbsent`, `clearIf` instead of `store.clear()`; the key pair is read on use, not at `open()` (finding 5), so a damaged pair opens and can be wiped. A non-string `generation` makes `open()` throw: clearing such a store is the app's job through `store.clear()`.
+- `publicKey()` signs a fixed probe (never returned), so a mismatched pair fails there too; non-canonical coordinates are refused.
+- Not covered: other writers of the store (P4-03 pickle) are not bound to the generation, so a stale tab can still `put` after a logout.

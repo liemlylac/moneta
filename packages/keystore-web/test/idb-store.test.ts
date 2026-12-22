@@ -186,3 +186,73 @@ it('maps asynchronous open failures and preserves the cause', async () => {
     cause: { name: 'VersionError' },
   });
 });
+
+const guard = ['g', 'one'] as const;
+
+describe.each(['memory', 'indexedDB'])('%s guarded operations', (backend) => {
+  const open = async (): Promise<KeyValueStore> =>
+    backend === 'memory' ? createMemoryStore() : openIdbStore(options);
+
+  it('writes all or none, and clears, only while the conditions hold', async () => {
+    const store = await open();
+    await store.put('g', 'two');
+    expect(await store.putAllIfAbsent('a', { a: 1 }, guard)).toBe(false);
+    expect(await store.clearIf(guard)).toBe(false);
+    await store.put('g', 'one');
+    const bytes = new Uint8Array(8).fill(5).subarray(2, 4);
+    const writing = store.putAllIfAbsent('a', { a: bytes, b: 2 }, guard);
+    bytes.fill(9);
+    expect(await writing).toBe(true);
+    expect(await store.get('a')).toEqual(Uint8Array.of(5, 5));
+    expect((await store.get<Uint8Array>('a'))?.buffer.byteLength).toBe(2);
+    expect(await store.putAllIfAbsent('a', { c: 3 }, guard)).toBe(false);
+    expect(await store.get('c')).toBeUndefined();
+    expect(await store.clearIf(guard)).toBe(true);
+    expect(await store.get('b')).toBeUndefined();
+  });
+
+  it('refuses a bad record before checking anything and writes none of the others', async () => {
+    const store = await open();
+    await store.put('taken', true);
+    const key = await crypto.subtle.generateKey(aes, true, ['encrypt']);
+    for (const absent of ['taken', 'a']) {
+      const refused = store.putAllIfAbsent(absent, { a: 1, b: key }, guard);
+      await expect(refused).rejects.toBeInstanceOf(ExtractableKeyError);
+      const uncloneable = store.putAllIfAbsent(absent, { a: 1, b: new Proxy({}, {}) });
+      await expect(uncloneable).rejects.toMatchObject({ name: 'DataCloneError' });
+    }
+    expect(await store.get('a')).toBeUndefined();
+  });
+
+  it('lets one of two concurrent writers through', async () => {
+    const first = await open();
+    const second = backend === 'memory' ? first : await open();
+    const results = await Promise.all([
+      first.putAllIfAbsent('k', { k: 1 }),
+      second.putAllIfAbsent('k', { k: 2, two: 2 }),
+    ]);
+    expect(results).toEqual([true, false]);
+    expect(await first.get('two')).toBeUndefined();
+  });
+});
+
+it('rejects failed guarded operations and changes nothing', async () => {
+  const store = await openIdbStore(options);
+  await store.put('g', 'one');
+  const full = new DOMException('Full', 'QuotaExceededError');
+  const fail = () => {
+    throw full;
+  };
+  const original = Reflect.get(IDBObjectStore.prototype, 'put');
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(original);
+  put.mockImplementationOnce(fail);
+  await expect(store.putAllIfAbsent('a', { a: 1, b: 2 })).rejects.toBe(full);
+  expect(await store.get('a')).toBeUndefined();
+  vi.spyOn(IDBObjectStore.prototype, 'clear').mockImplementationOnce(fail);
+  await expect(store.clearIf(guard)).rejects.toBe(full);
+  expect(await store.get('g')).toBe('one');
+  store.close();
+  for (const op of [() => store.putAllIfAbsent('a', { a: 1 }), () => store.clearIf(guard)]) {
+    await expect(op()).rejects.toMatchObject({ name: 'InvalidStateError' });
+  }
+});

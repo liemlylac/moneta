@@ -2,6 +2,8 @@ export type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 export type StoredValue = Uint8Array | CryptoKey | JsonValue;
 
+export type Guard = readonly [key: string, expected: string];
+
 export interface KeyValueStore {
   get<T extends StoredValue = StoredValue>(key: string): Promise<T | undefined>;
   put(key: string, value: StoredValue): Promise<void>;
@@ -13,6 +15,14 @@ export interface KeyValueStore {
   ): Promise<boolean>;
   delete(key: string): Promise<void>;
   clear(): Promise<void>;
+  /** Writes every record at once, only while `absent` has no record and the guard matches. */
+  putAllIfAbsent(
+    absent: string,
+    records: Record<string, StoredValue>,
+    guard?: Guard,
+  ): Promise<boolean>;
+  /** Clears the store only while the guard matches. */
+  clearIf(guard: Guard): Promise<boolean>;
 }
 
 export class KeyStoreUnavailableError extends Error {
@@ -48,6 +58,12 @@ export function toStorable(value: StoredValue): StoredValue {
     throw new ExtractableKeyError('Refusing to store an extractable secret or private key');
   }
   return value;
+}
+
+export function snapshotRecords(records: Record<string, StoredValue>) {
+  return structuredClone(
+    Object.entries(records).map(([key, value]) => [key, toStorable(value)] as const),
+  );
 }
 
 function openDatabase(dbName: string, storeName: string): Promise<IDBDatabase> {
@@ -118,6 +134,27 @@ export async function openIdbStore({
     });
   }
 
+  // The check and the write share one transaction, so no other connection can act in between.
+  function writeIf(
+    check: (store: IDBObjectStore) => [IDBRequest, () => boolean],
+    run: (store: IDBObjectStore) => void,
+  ) {
+    return transact('readwrite', (store, abort) => {
+      let written = false;
+      const [request, holds] = check(store);
+      request.onsuccess = () => {
+        try {
+          if (!holds()) return;
+          run(store);
+          written = true;
+        } catch (error) {
+          abort(error as Error);
+        }
+      };
+      return () => written;
+    });
+  }
+
   return {
     get<T extends StoredValue>(key: string) {
       return transact('readonly', (store) => {
@@ -160,6 +197,27 @@ export async function openIdbStore({
     },
     delete: (key) => write((store) => store.delete(key)),
     clear: () => write((store) => store.clear()),
+    async putAllIfAbsent(absent, records, guard) {
+      const next = snapshotRecords(records);
+      return writeIf(
+        (store) => {
+          const current = guard && store.get(guard[0]);
+          const taken = store.count(absent);
+          return [taken, () => taken.result === 0 && current?.result === guard?.[1]];
+        },
+        (store) => {
+          for (const [key, value] of next) store.put(value, key);
+        },
+      );
+    },
+    clearIf: ([key, expected]) =>
+      writeIf(
+        (store) => {
+          const current = store.get(key);
+          return [current, () => current.result === expected];
+        },
+        (store) => store.clear(),
+      ),
     close: () => {
       db.close();
     },

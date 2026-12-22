@@ -1,4 +1,4 @@
-import { toStorable, type KeyValueStore, type StoredValue } from './idb-store';
+import { snapshotRecords, toStorable, type KeyValueStore, type StoredValue } from './idb-store';
 
 export function createMemoryStore(): KeyValueStore {
   const values = new Map<string, StoredValue>();
@@ -27,6 +27,17 @@ export function createMemoryStore(): KeyValueStore {
     },
     async clear() {
       values.clear();
+    },
+    async putAllIfAbsent(absent, records, guard) {
+      const next = snapshotRecords(records);
+      if ((guard && values.get(guard[0]) !== guard[1]) || values.has(absent)) return false;
+      for (const [key, value] of next) values.set(key, value);
+      return true;
+    },
+    async clearIf([key, expected]) {
+      if (values.get(key) !== expected) return false;
+      values.clear();
+      return true;
     },
   };
 }
