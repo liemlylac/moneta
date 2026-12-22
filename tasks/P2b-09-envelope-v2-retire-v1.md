@@ -2,7 +2,7 @@
 id: P2b-09
 title: Envelope v2 and record stub matching the server tables; retire the v1 envelope and log fields
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -26,8 +26,8 @@ verify:
 max_diff_lines: 450
 roadmap:
   - Envelope v2 matching the server table 1-to-1
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P2b-09-envelope-v2-retire-v1
 attempts: 0
 ---
 
