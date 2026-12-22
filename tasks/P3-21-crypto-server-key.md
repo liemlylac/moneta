@@ -2,7 +2,7 @@
 id: P3-21
 title: Server signing key primitives in packages/crypto (Ed25519 generate, encode, sign, verify)
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - pnpm lint
 max_diff_lines: 250
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-21-crypto-server-key
 attempts: 0
 ---
 
