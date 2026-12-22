@@ -140,7 +140,7 @@ describe('error envelope', () => {
         resetLogSink();
       }
       expect(entries).toEqual([
-        { level: 'error', message: 'unhandled exception: Error', context: {} },
+        { level: 'error', message: 'request.failed Error unknown', context: {} },
       ]);
     },
   );
@@ -164,10 +164,10 @@ it.each([
 });
 
 it.each([
-  [new TypeError(SECRET), 'TypeError'],
+  [new TypeError(SECRET), 'TypeError unknown'],
   [Object.assign(new Error(SECRET), { code: 'ECONNREFUSED' }), 'Error ECONNREFUSED'],
-  [Object.assign(new Error(SECRET), { code: SECRET }), 'Error'],
-  [SECRET, 'string'],
+  [Object.assign(new Error(SECRET), { code: SECRET }), 'Error unknown'],
+  [SECRET, 'Error unknown'],
 ])('logs only the class and code of %s', (exception, summary) => {
   const sink = vi.fn();
   setLogSink(sink);
@@ -178,7 +178,7 @@ it.each([
   }
   expect(sink).toHaveBeenCalledExactlyOnceWith({
     level: 'error',
-    message: `unhandled exception: ${summary}`,
+    message: `request.failed ${summary}`,
     context: {},
   });
 });
