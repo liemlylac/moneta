@@ -2,7 +2,7 @@
 id: DEMO-02
 title: Demo server speaks the v1 wire protocol and v2 payloads
 phase: demo
-status: review
+status: done
 size: M
 risk: medium
 tier: B
