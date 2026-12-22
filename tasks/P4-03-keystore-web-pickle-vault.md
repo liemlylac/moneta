@@ -10,6 +10,9 @@ human_review: required
 depends_on: [P4-02, P4-05, P3-21, P5-08]
 allowed_paths:
   - packages/keystore-web/src/idb-store.ts
+  - packages/keystore-web/src/memory-store.ts
+  - packages/keystore-web/src/web-keystore.ts
+  - packages/keystore-web/test/vault-store.test.ts
   - packages/keystore-web/src/pickle-vault.ts
   - packages/keystore-web/src/index.ts
   - packages/keystore-web/test/pickle-vault.test.ts
@@ -108,9 +111,39 @@ Read before starting:
 
 ## Open questions
 
-_None._
+Which storage contract should make the save and wipe guarantees atomic?
+
+Requirement 2 limits `replace` to the pickle record and checks the wrapped key with a separate
+read. A first save can read back its old wrap after sealing, then another tab can wipe and reopen
+the store and create a new wrap before the first tab's `replace` runs. The pickle is still absent,
+so the old save's `expectedRevision: null` matches and it can commit a pickle that the new wrap
+cannot open. A separate read of `generation` has the same race. A vault-only wipe also needs
+protection because it leaves the device generation in place.
+
+- **(A)** Extend the existing store contract and add `packages/keystore-web/src/memory-store.ts` to
+  `allowed_paths`. Rule: "Both stores atomically check the bound generation and expected pickle
+  revision before creating a wrapped key. The final pickle write atomically checks the generation,
+  expected revision and exact wrapped-key bytes. A vault wipe atomically deletes both vault records
+  only in the bound generation." Keep the current `PickleVault.create` shape and existing store
+  operations for callers that do not need the extra checks.
+- **(B)** Revise `PickleVault.create` to require a vault-specific transactional store adapter and
+  change the in-memory acceptance fixture to implement that adapter. Rule: "Vault stores expose
+  dedicated guarded create, commit and wipe operations. IndexedDB implements each as one strict
+  read-write transaction. Commit checks generation, expected revision and wrapped-key bytes before
+  writing. Wipe checks generation before deleting both vault records. A plain `KeyValueStore`
+  does not satisfy the vault contract." The existing general-purpose in-memory store API stays
+  available to its current callers.
 
 ## Decisions
+
+- **Atomic vault writes → (A)** (orchestrator, 2026-12-22; small, changeable later, no stored format
+  changes). Overrides Requirement 2 and 4 where they differ. Extend `KeyValueStore`, in both stores:
+  creating the wrapped key checks the bound generation and the expected pickle revision; the final
+  pickle write checks the generation, the expected revision and the exact wrapped-key bytes; a vault
+  wipe deletes both vault records only in the bound generation. Each is one strict read-write
+  transaction. Existing operations keep their behaviour and existing tests stay unchanged.
+  `web-keystore.ts` may change only to share the generation record's name. A failed check in `save`
+  is `VaultStaleError`.
 
 - Random-key generation for `pickle_key` must go through `packages/crypto` (INVARIANT #2), which
   today exports `generateSpaceKey()` (32 random bytes) but no pickle-specific generator. This ticket
@@ -142,3 +175,24 @@ P5-08 and this ticket both edit `packages/crypto/src/index.ts`; P5-08 goes first
 ### 2026-12-22 — Claude Opus 5.6 — Planner
 
 Two requirements added from the P4-05 review.
+
+### 2026-12-22 — Executor
+
+Blocked on the atomic write contract described under Open questions. The existing `replace`
+predicate receives only the target value, and `clearIf` clears the entire store. The in-memory
+implementation is outside this ticket's allowed paths. Implementation and the gate are pending
+resolution of the storage contract.
+
+Spec readings: AGENTS.md INVARIANTS #2, #3 and #17. Crypto spec § Keys at rest on the client
+requires the wrapped 32-byte pickle key and owner-bound pickle. § Encodings places the
+24-byte revision nonce immediately after the `0x02` marker, consistent with `pickle.ts`.
+Sync protocol § Client storage permits pickled keys on disk and requires logout to wipe the web
+store. P4-02's `WebKeyStore.wipe` uses the generation guard, and P4-05's conditional replacement
+checks only one record.
+
+### 2026-12-22 — Planner (autonomous decision)
+
+Open question answered: (A), see Decisions. Checked in the code: `replace` sees one record only and
+`clearIf` clears the whole store, so the race is real. A keeps one store contract; B would add a
+second one for a single caller. Allowed paths gain `memory-store.ts`, `web-keystore.ts` and
+`test/vault-store.test.ts`.
