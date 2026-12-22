@@ -1,0 +1,95 @@
+---
+id: P2b-13
+title: spec/ v1 draft with OpenAPI generated from packages/protocol
+phase: 2b
+status: todo
+size: M
+risk: low
+tier: B
+human_review: optional
+depends_on: [P2b-08, P2b-12, DEMO-02]
+allowed_paths:
+  - spec/**
+  - packages/protocol/package.json
+  - packages/protocol/tsconfig.json
+  - packages/protocol/scripts/*
+  - packages/protocol/test/openapi.test.ts
+  - pnpm-lock.yaml
+allow_protected: []
+verify:
+  - pnpm install --frozen-lockfile=false
+  - pnpm -F @moneta/protocol spec:check
+  - pnpm -F @moneta/protocol exec vitest run test/openapi.test.ts
+  - test -f spec/README.md
+  - test -f spec/client-api.v1.openapi.json
+  - test -f spec/push-gateway.v1.openapi.json
+max_diff_lines: 400
+roadmap:
+  - spec/ v1 draft — client–server API (OpenAPI generated from packages/protocol), crypto, sync, push gateway API (D19)
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+`spec/` holds the v1 draft of the protocol a third-party server or client implements
+(architecture.md § Components, INVARIANT #24): the client–server API and the push-gateway API as
+OpenAPI documents generated from `packages/protocol`, and an index that names the normative
+crypto and sync documents. A check fails CI when the generated files drift from the code.
+
+## Context
+
+Read before starting:
+
+- `AGENTS.md` — INVARIANT #24; Code conventions (research before an unfamiliar dependency;
+  licence compatible with MIT)
+- `docs/architecture.md` § Components (Spec row), "Spec first"
+- `docs/client-api.md`, `docs/sync-protocol.md`, `docs/crypto-spec.md`, `docs/server.md` § Push
+  gateway (what `spec/` points to)
+- `packages/protocol/src/endpoint.ts`, `endpoints.ts`, `push-gateway.ts`
+
+## Requirements
+
+1. Research and record in the Log (AGENTS.md rule): compare at least
+   `@asteasolutions/zod-to-openapi` and `zod-to-json-schema` (or what supports the repo's Zod
+   major) — licence, Zod version support, output fidelity for `strict()`, unions and refinements,
+   maintenance. Pick one; add it as a **dev** dependency of `@moneta/protocol`.
+2. `packages/protocol/scripts/openapi.ts`: builds OpenAPI 3.1 from `ENDPOINTS` (path, method,
+   role as an `x-moneta-role` extension, DPoP security scheme, schemas, the error body) and from
+   the push-gateway descriptor; deterministic output (sorted keys, no timestamps).
+3. Scripts in `packages/protocol/package.json`: `spec:generate` writes
+   `spec/client-api.v1.openapi.json` and `spec/push-gateway.v1.openapi.json`; `spec:check`
+   regenerates to memory and exits non-zero if either file differs.
+4. `spec/README.md`: status "v1 draft, not frozen" (frozen in Phase 10), the file list, and the
+   normative documents for crypto and sync (`docs/crypto-spec.md`, `docs/sync-protocol.md`,
+   `docs/client-verification.md`, `docs/client-api.md`) with the commit they were taken at —
+   linked, not copied, so they cannot drift.
+5. `test/openapi.test.ts`: every `ENDPOINTS` id appears once as an `operationId`; every path
+   starts with `/_moneta/client/v1`; the push-gateway document has only `/_moneta/push/v1/notify`.
+
+## Acceptance criteria
+
+- [ ] `spec:check` passes, and fails after a manual edit of a generated file (checked, noted in Log)
+- [ ] The generated documents validate as OpenAPI 3.1 (the chosen library's validator, or a
+      structural test if none)
+- [ ] Library comparison recorded in the Log
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-13-spec-v1-draft.md` passes
+- [ ] ROADMAP item "`spec/` v1 draft …" ticked in the same commit
+
+## Out of scope
+
+- Adding `spec:check` to CI (`.github/**` is protected: follow-up ticket); S2S API (Phase 11);
+  changing any DTO (if generation needs one, block).
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Claude Opus 5.5 — Planner
+
+Created from ROADMAP Phase 2b. Depends on DEMO-02 only to order the `pnpm-lock.yaml` change.
+Decision taken here (reviewer may challenge): `spec/` links the normative docs at a commit
+instead of copying them.
