@@ -2,7 +2,7 @@
 id: P3-26
 title: Outbound allow-list: per-purpose host matcher and policy
 phase: 3
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -72,16 +72,16 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Matcher table test: exact, wildcard vs bare domain, `"*"`, port, uppercase, punycode vs Unicode, trailing dot, IP literal against a name entry, empty list
-- [ ] A wildcard match returns the wildcard entry, not the host, as `entry`
-- [ ] `check` rejects `http:`, `user:pw@host`, fragments, undeclared purposes (throws)
-- [ ] Range test covers every built-in range at both edges, IPv4-mapped `::ffff:127.0.0.1`, `::1`, `fe80::`, `fc00::`, `64:ff9b::7f00:1`, and a public address on each side of every range
-- [ ] `allow_private_networks: [10.0.0.0/8]` lets `10.1.2.3` through for that purpose only
-- [ ] `withDerivedHosts`: Google and Apple native enabled add their key hosts to `sso`; disabled add
+- [x] Matcher table test: exact, wildcard vs bare domain, `"*"`, port, uppercase, punycode vs Unicode, trailing dot, IP literal against a name entry, empty list
+- [x] A wildcard match returns the wildcard entry, not the host, as `entry`
+- [x] `check` rejects `http:`, `user:pw@host`, fragments, undeclared purposes (throws)
+- [x] Range test covers every built-in range at both edges, IPv4-mapped `::ffff:127.0.0.1`, `::1`, `fe80::`, `fc00::`, `64:ff9b::7f00:1`, and a public address on each side of every range
+- [x] `allow_private_networks: [10.0.0.0/8]` lets `10.1.2.3` through for that purpose only
+- [x] `withDerivedHosts`: Google and Apple native enabled add their key hosts to `sso`; disabled add
       none; a browser provider adds its issuer host; a captcha provider adds its verify host;
       `captcha.provider: none` adds none
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-26-outbound-allowlist.md` passes
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-26-outbound-allowlist.md` passes
 
 ## Out of scope
 
@@ -170,3 +170,17 @@ No external code or range defaults were adopted. The dependency choice comes fro
 
 Small questions, decided by the orchestrator alone: see Decisions. The options are in the commit
 before this one. Back to in-progress, attempts 0.
+
+### 2026-12-22 — Executor
+
+- Read AGENTS.md #20/#26, server § Outbound requests, configuration §§ outbound/SSO/registration, P3-17's config schemas and Log, P3-27's address-check contract, and reuse.md's CIDR selection. Used installed MIT ipaddr.js and the repo's ranges plus the 6to4 Decision. Vendor sources are the five references verified in Decisions.
+- Synapse (from memory, not checked) uses a resolver-level AGPL block/allow policy. request-filtering-agent (from memory, not checked) uses MIT connection-agent filtering. Neither approach supplies this pure host policy. Used the local spec and package source for implementation decisions.
+- Kept the config's host syntax, including bare `*` on 443. IP checks remain separate, including for literal hosts. Embedded IPv4 still needs an IPv4 exception even if the outer IPv6 range is allowed. Range tests check blocked neighbors where blocks touch and omit neighbors outside the address space.
+
+Gate against develop failed three times. Fixed test callback lint errors after attempt 1. All 71 new tests, typechecks, lint and formatting passed on attempts 2 and 3. Both runs failed only at the existing API error-envelope test, which gets `listen EPERM` on `127.0.0.1`. The escalation request for loopback access failed before execution.
+
+### 2026-12-22 — Orchestrator
+
+Read the diff and ran the gate against develop outside the Codex sandbox, where the loopback test can
+bind `127.0.0.1`: PASS, 436 lines. The three failed attempts were the sandbox's network denial, not the
+code, so attempts go back to 0. Acceptance boxes ticked; status review.
