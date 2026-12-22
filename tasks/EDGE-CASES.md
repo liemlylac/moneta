@@ -266,3 +266,11 @@ scenario in one or two lines, the current behaviour, a proposed fix, and status 
 | EC-190 | P3-25  | A malformed URL (`/%`) is answered before the hooks run, also in maintenance | 400 without a request id. Same family as EC-171, fix in P3-30                                                    | open   |
 | EC-191 | P3-25  | The server listens on a Unix socket behind a proxy                           | The client IP is `undefined`, the proxy is never trusted. The rate-limit ticket must refuse or define this setup | open   |
 | EC-192 | P3-25  | A browser preflight during maintenance gets the 503                          | The web client sees a network error instead of `disabled_message`. Fix when CORS is wired                        | open   |
+
+## Client ordering and authorship review (P5-09, P5-10)
+
+| ID     | Source | Scenario                                                                     | Current behaviour                                                                                                                               | Status |
+| ------ | ------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| EC-193 | P5-10  | A malicious server and a member certify the same `device_id` under two users | The lookup returns one of them; the other user's records are rejected (visible). Nothing unsigned is accepted. P5-19 should report the conflict | open   |
+| EC-194 | P5-10  | A held certificate is stale (UMK rotated)                                    | `bad_device_cert`, no refetch. P5-19 keeps `held` current and re-runs rejected entries                                                          | open   |
+| EC-195 | P5-09  | The local version guard is corrupted (`NaN`)                                 | Every later copy of that record is `losing`. A local database fault, not server input                                                           | open   |
