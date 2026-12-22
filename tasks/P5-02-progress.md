@@ -2,7 +2,7 @@
 id: P5-02
 title: Count download and verification work separately
 phase: 5
-status: review
+status: done
 size: S
 risk: low
 tier: C

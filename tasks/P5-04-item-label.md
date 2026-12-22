@@ -2,7 +2,7 @@
 id: P5-04
 title: Describe record visibility in the skeleton views
 phase: 5
-status: review
+status: done
 size: S
 risk: low
 tier: C

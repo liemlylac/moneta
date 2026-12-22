@@ -2,7 +2,7 @@
 id: P5-13
 title: Compute offline backoff with an injected clock
 phase: 5
-status: review
+status: done
 size: S
 risk: medium
 tier: B

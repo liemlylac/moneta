@@ -2,7 +2,7 @@
 id: P5-07
 title: Render integer balances without precision loss
 phase: 5
-status: review
+status: done
 size: S
 risk: low
 tier: C

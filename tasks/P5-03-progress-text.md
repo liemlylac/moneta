@@ -2,7 +2,7 @@
 id: P5-03
 title: Format first sync progress for both screens
 phase: 5
-status: review
+status: done
 size: S
 risk: low
 tier: C

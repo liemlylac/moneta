@@ -2,7 +2,7 @@
 id: P5-06
 title: Explain the two wallet history choices
 phase: 5
-status: review
+status: done
 size: S
 risk: low
 tier: C

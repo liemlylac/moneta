@@ -2,7 +2,7 @@
 id: P5-05
 title: Label device security levels in the client views
 phase: 5
-status: review
+status: done
 size: S
 risk: low
 tier: C
