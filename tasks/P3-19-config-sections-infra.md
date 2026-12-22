@@ -2,7 +2,7 @@
 id: P3-19
 title: Config sections: rate_limits, limits, storage, redis
 phase: 3
-status: review
+status: done
 size: M
 risk: low
 tier: B
@@ -112,3 +112,7 @@ P2b-05b).
 ### 2026-12-22 — Claude Sonnet 5.6 — Executor
 
 Done; 2 failed gate runs (diff size, typecheck), test tables trimmed to fit. Own readings: `redis` parses to `connection: {kind: socket|cluster|tcp}`; `cluster_nodes` are unchecked non-empty strings; `postgres` host/database/user/password are required (no default), replicas take the connection keys only; `sslmode` takes the libpq values; `role_credentials` keys are the `instance.roles` names except `all`.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at 6dde9c3, confirmed by the orchestrator. Keys, defaults, redis precedence and secretPaths verified. 8/8 mutants killed. Edge case EC-169.

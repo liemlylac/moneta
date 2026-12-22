@@ -2,7 +2,7 @@
 id: P3-19b
 title: Config sections: media, presence, push, federation, retention, observability, caches, admin
 phase: 3
-status: review
+status: done
 size: M
 risk: low
 tier: B
@@ -90,3 +90,7 @@ Eight section files (`presence.ts` also has `ephemeral` and the shared `interval
 Readings: s3 needs `endpoint`, `bucket`, `region`, credentials optional (as in the full example), `force_path_style` false;
 TLS `1.2` or `1.3`, number or string; `tombstone_purge_after` at least `90d` (INVARIANT #10) — reviewer please check;
 `metrics.listen.bind` is one IP; only `media.s3.secret_access_key` is secret (`admin` has none).
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at a4a5a21, confirmed by the orchestrator. Keys and defaults complete, 90d floor follows INVARIANT #10. 8/8 mutants killed. Edge case EC-170.

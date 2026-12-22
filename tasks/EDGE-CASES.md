@@ -214,3 +214,12 @@ scenario in one or two lines, the current behaviour, a proposed fix, and status 
 | EC-164 | P5-18          | A server configured with `max_record_size` above 64 KiB serves records the client rejects                                           | Visible per-entry rejection; see QUESTIONS.md                                                                        | open          |
 | EC-165 | P5-86 / P5-48  | The warning catalogue has no code for a served space `kind` that changed                                                            | Diagnostic event `space_kind_changed`; the pinned kind stays. A lie at first sight stays EC-127                      | open          |
 | EC-166 | P5-86 / P5-40  | Web logout wipes the server pin too, so a changed server key is not noticed at the next web login                                   | As `sync-protocol.md` § Client storage says; mobile, desktop and CLI keep the pin                                    | open          |
+
+## Config sections review (P3-18, P3-19, P3-19b)
+
+| ID     | Source | Scenario                                                                                  | Current behaviour                                                                                                | Status |
+| ------ | ------ | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------ |
+| EC-167 | P3-18  | `sso.allowed_client_redirects` contains `javascript:`, `data:` or plain `http:`           | Accepted (operator input); the SSO ticket must match redirects exactly and refuse these schemes                  | open   |
+| EC-168 | P3-18  | A captcha provider without `secret`; `usernames.reserved` entries that are not normalised | Accepted; captcha fails at the first sign-up, the reserved name never matches unless its consumer normalises it  | open   |
+| EC-169 | P3-19  | A malformed `redis.cluster_nodes` entry, or `redis.db` above 0 with a cluster             | Accepted; the connection fails at startup of the Redis client                                                    | open   |
+| EC-170 | P3-19b | Only one of the two `media.s3` credentials is set                                         | Accepted; S3 wiring must require both or neither and never read credentials from the environment (INVARIANT #25) | open   |

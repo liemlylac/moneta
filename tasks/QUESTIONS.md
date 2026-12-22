@@ -66,6 +66,15 @@ never judged invalid". It follows from "held fully as rows"; P1b-36 implements i
 Cost to weigh in that spec ticket: after the purge most old transitions need a floor, so an honestly
 invalid one then blocks writes (W5, visible) instead of being skipped.
 
+### Config sections — 2026-12-22 — three gaps in `docs/configuration.md` (does not block)
+
+- **`sso.browser_providers[]` with `discover: false`:** the endpoint keys have no names. Built as
+  `authorization_endpoint`, `token_endpoint`, `jwks_uri` (OpenID Connect Discovery names). OK?
+- **`usernames.reserved` "patterns allowed":** no syntax given. (A, recommended) `*` wildcards only;
+  (B) regular expressions, as in `registration.allowed_emails`. Needed before the username claim ticket.
+- **`media.s3` credentials:** the table reads as required, the full example omits them. Built as
+  optional. (A, recommended) required; (B) optional. Needed before the S3 ticket.
+
 ## Decided without the human
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer

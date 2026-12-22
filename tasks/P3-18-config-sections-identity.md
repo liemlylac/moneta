@@ -2,7 +2,7 @@
 id: P3-18
 title: Config sections: registration, usernames, password, sessions, sso, escrow, terms, email
 phase: 3
-status: review
+status: done
 size: M
 risk: low
 tier: B
@@ -109,3 +109,7 @@ Added the eight sections and their tests. Gate run 1 failed on diff size only; t
 ### 2026-12-22 — Claude Sonnet 5.6 — Executor (review fix)
 
 Added `terms.block_until_accepted` (default `false`). Re-checked every row of the eight tables: the only other key not accepted is `sessions.max_devices_per_user` (P3-45); `sso.auto_link_by_email` is rejected on purpose.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at 95d5260, confirmed by the orchestrator. Documented keys and defaults complete after the block_until_accepted fix. 8/9 mutants killed. Edge cases EC-167, EC-168.
