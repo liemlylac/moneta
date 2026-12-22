@@ -51,7 +51,10 @@ Read before starting:
    in the same atomic unit: epoch 0 only together with `create`; `current + 1` replaces epoch and
    members and bumps the revision; `current` (a competitor at the tip's epoch) stores the items and
    changes neither, the lowest `seq` having already won; any other epoch is a `conflict` and nothing
-   is written. A transition commit implies `requireAll`. The epoch never decreases.
+   is written. A transition commit implies `requireAll`. The epoch never decreases. Before any of these checks,
+   and before the revision check: when every item is an exact retry (P3-35), the stored outcomes are
+   returned and `transition` and `create` are ignored, so a retried genesis or an old transition is
+   answered as the first time.
 2. The same unit appends one outbox entry per member added, removed or changed (`OutboxWriter`).
 3. `Spaces` port: `get(spaceId)` → `{ revision, epoch, kind, parentSpaceId?, members }` read as one
    consistent snapshot. There is no other write to epoch or members.
@@ -69,6 +72,8 @@ Read before starting:
 - [ ] A transition with a refused item writes nothing (records, epoch, members, outbox)
 - [ ] Failure injected at each step: no row, stub, refusal, `seq`, revision, member or outbox change,
       and the same commit succeeds afterwards
+- [ ] The exact retry of a genesis batch, and of a transition after a later epoch was applied, returns
+      the first outcomes and writes nothing (`docs/sync-protocol.md` § Before genesis)
 - [ ] One outbox entry per changed member, none for unchanged members or competitors
 - [ ] Every export of this ticket has a test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-35b-ports-spaces-transition-commit.md` passes
@@ -86,3 +91,7 @@ _None._
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Split out of P3-35 for review finding 3 (atomic tip check, batch, transition and outbox).
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (review round 3)
+
+Edge case E1 of round 3: exact retries are answered before the epoch and revision rules.

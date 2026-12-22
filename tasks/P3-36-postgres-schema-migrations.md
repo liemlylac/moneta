@@ -63,7 +63,8 @@ Read before starting:
 
 1. Drizzle schema files grouped by shard key: `space_id` (`spaces`, `space_members`, `records`,
    `record_stubs`, `push_refusals`, `transition_records`, `space_outbox`), `user_id` (`users`, `devices`, `device_certs`,
-   `refresh_tokens`/families, `user_spaces`, key directory, to-device inbox, escrow, media,
+   `refresh_tokens`/families, `user_spaces`, key directory, to-device inbox, escrow (active and pending pair, each with its id, one
+   attempt counter; P3-34), media,
    `user_outbox`), lookups keyed by their own value (`usernames`, `email_hashes`), reference
    table `server_meta`. `server_name` is stored through `server_meta`.
 2. Random `user_id` as text `u_<base32>` (no sequential ids), UUIDs for the rest; no `serial`

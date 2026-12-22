@@ -48,7 +48,7 @@ Read before starting:
 1. Implement `Users`, `Devices` (with refresh-token families), `Keys`, `UserSpaces` and `Media` against
    the P3-36 schema and add them to the `Storage` the postgres factory returns.
 2. Each port method is one statement or one short transaction touching one `user_id` partition;
-   refresh token `rotate`, escrow `recordWrongAttempt` and quota `addToQuota` use conditional SQL
+   refresh token `rotate`, escrow `recordWrongAttempt` and `confirmPendingEscrow` and quota `addToQuota` use conditional SQL
    (CAS / atomic increment), never read-then-write in the app.
 3. Errors are mapped with the P3-37 `errors.ts`; no SQL or parameter text reaches logs.
 4. `accounts.test.ts` runs the P3-33 and P3-34 suites against a real Postgres (fresh schema per run).

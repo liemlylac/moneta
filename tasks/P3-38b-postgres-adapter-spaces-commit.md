@@ -17,7 +17,8 @@ allowed_paths:
 allow_protected: []
 verify:
   - docker compose up -d --wait postgres
-  - pnpm -F @moneta/api --fail-if-no-match exec vitest run --config vitest.pg.config.ts test/storage/postgres/spaces.test.ts test/storage/postgres/records.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run --config vitest.pg.config.ts test/storage/postgres/spaces.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run --config vitest.pg.config.ts test/storage/postgres/records.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 400

@@ -58,7 +58,8 @@ Read before starting:
    `randomKey(): Uint8Array` returns 32 random bytes and is injected (the app passes the one from
    `@moneta/crypto`; this package does not generate keys itself — see Decisions).
 2. `save(keys, owner, expectedRevision)` returns the new revision. `expectedRevision` is the value
-   `load` returned, or `null` when the caller saw no pickle. It gets or creates `pickle_key` — a new
+   `load` returned, or `null` when the caller saw no pickle. It checks the revision first, so a stale save creates
+   nothing, then gets or creates `pickle_key` — a new
    key is wrapped and stored with `putIfAbsent`, then the stored wrap is read back and unwrapped —
    and writes `pickle(pickle_key, keys, owner)` with `store.replace` (P4-05) only if the stored
    revision still equals `expectedRevision`. Otherwise it throws `VaultStaleError` (a typed error,
@@ -81,7 +82,7 @@ Read before starting:
       saves its older set with its old revision: `VaultStaleError`, and `load` returns B's keys
 - [ ] Two parallel first saves (`expectedRevision: null`) with different keys: one succeeds, one is
       `VaultStaleError`, one `pickle_key` remains, `load` returns the winner's keys
-- [ ] A save with a revision from before a wipe is `VaultStaleError`
+- [ ] A save with a revision from before a wipe is `VaultStaleError` and leaves no `pickle_key` behind
 - [ ] e2e (`test/e2e/keys-at-rest.test.ts`): identity keys made with `@moneta/crypto` are saved
       through `WebKeyStore` + `PickleVault` over IndexedDB, the store is reopened, the loaded keys
       sign and open what the originals verify and seal; a rotation saved from a second handle

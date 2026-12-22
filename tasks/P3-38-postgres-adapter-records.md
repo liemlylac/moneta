@@ -38,7 +38,7 @@ Read before starting:
 - `docs/server.md` § Scaling (`seq` via `UPDATE spaces SET next_seq = next_seq + n … RETURNING`), § Storage ports
 - `docs/sync-protocol.md` § Push, § Pull, § Purge
 - `docs/crypto-spec.md` § Envelope (the SQL form is the Postgres adapter's form)
-- `apps/api/src/storage/ports/records.ts`, `spaces.ts`, `apps/api/test/storage/conformance/records.ts`, `spaces.ts` (P3-35)
+- `apps/api/src/storage/ports/records.ts`, `apps/api/test/storage/conformance/records.ts` (P3-35)
 - `apps/api/src/storage/postgres/*` (P3-36, P3-37, P3-37b)
 
 ## Requirements

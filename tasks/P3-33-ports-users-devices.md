@@ -20,7 +20,8 @@ allowed_paths:
   - apps/api/test/storage/memory-users-devices.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory-users-devices.test.ts test/storage/memory.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory-users-devices.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 650
