@@ -2,7 +2,7 @@
 id: P3-20
 title: Config assembly: root schema, loadConfig(), example file check
 phase: 3
-status: review
+status: done
 size: M
 risk: low
 tier: B
@@ -105,3 +105,7 @@ Finding 9: `--fail-if-no-match` on verify; export tests required.
 resolve against the process working directory. Readings: memory needs `roles` exactly `[all]`; the
 email rule reports `email.from` (null = section unused). Docs keys `max_devices_per_user` and
 `max_members_per_space` stay rejected until P3-45.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at 2fec4b8, confirmed by the orchestrator. 7/7 mutants killed; no secret value reaches an error message. Follow-ups: P3-46, EC-171.
