@@ -2,7 +2,7 @@
 id: P3-24
 title: Role-based bootstrap: one Nest module group per role, run in all mode
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: medium
 tier: B
@@ -208,3 +208,19 @@ Fix findings 1–6. Small decisions:
 - `POST /_moneta/client/v1/realtime/ticket` belongs to `generic` (sync-protocol § Realtime,
   server.md § Worker roles); the rest of `/realtime` belongs to `realtime`.
 - `all` keeps leaving out the federation roles; Phase 11 revisits it.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor (review round 1 fixes)
+
+- Finding 1: `guardRouteOwnership` adds an `onRoute` hook before Nest builds the app. A raw route
+  declares `config.role`; a controller route is matched by method and URL. Without a role
+  selection, undeclared raw routes are still allowed, as for controllers (decision B).
+- Reading: only `OPTIONS *` (the `@fastify/cors` preflight catch-all) needs no role.
+- A violation in a synchronous Fastify plugin is an uncaught exception, not a rejected
+  `createApp`: avvio does not catch it. The process still does not start.
+- A plugin that is still queued when `createApp` returns is checked when it loads (at `listen`).
+- Finding 2: `EXACT_ROUTES` gives `/realtime/ticket` to `generic`; P3-42 has to keep it.
+- Finding 3: the route-table test no longer expects an exact set and mounts nothing at discovery or
+  root, so P3-29 can add them. Findings 5 and 6 done. Finding 4: the limit is 800 lines now.
+- Finding 7 was not in the round's list; P3-30 must pass `buildRoleModules()` to `createApp` directly.
+- No metrics route exists yet; a later listener has to declare a role if it uses this Fastify app.
+- Each new test fails when its fix is reverted (hook, ticket route, HEAD, preflight, `close`).

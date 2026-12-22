@@ -8,7 +8,7 @@ import { ErrorFilter } from './errors/error.filter.js';
 import { safeErrorLogger } from './errors/safe-error-logger.js';
 import { GenericModule } from './modules/generic/generic.module.js';
 import { getSelectedRoles } from './roles/build-role-modules.js';
-import { checkRouteOwnership } from './roles/check-route-ownership.js';
+import { guardRouteOwnership } from './roles/check-route-ownership.js';
 
 export async function createApp(
   options: {
@@ -26,6 +26,7 @@ export async function createApp(
   const filter = new ErrorFilter(adapter, options.logger || safeErrorLogger);
   const imports = options.modules ?? [];
   const selectedRoles = getSelectedRoles(imports);
+  const checkControllers = guardRouteOwnership(adapter, selectedRoles);
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.register(selectedRoles.length === 0 ? [GenericModule, ...imports] : imports),
     adapter,
@@ -33,7 +34,7 @@ export async function createApp(
   );
   app.useGlobalFilters(filter);
   try {
-    checkRouteOwnership(app.get(ModulesContainer), selectedRoles);
+    checkControllers(app.get(ModulesContainer));
     await app.init();
   } catch (error) {
     await app.close();

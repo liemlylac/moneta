@@ -1,7 +1,7 @@
 import type { MonetaConfig } from '../config/schema.js';
 
 export type Role = Exclude<MonetaConfig['instance']['roles'][number], 'all'>;
-type HttpRole = Exclude<Role, 'background' | 'federation_sender'>;
+export type HttpRole = Exclude<Role, 'background' | 'federation_sender'>;
 
 const client = '/_moneta/client/v1';
 
@@ -16,5 +16,10 @@ export const ROLE_PREFIXES: Readonly<Record<HttpRole, readonly string[]>> = {
   keys: [`${client}/keys`],
   federation_reader: ['/_moneta/federation/v1'],
 };
+
+// Single routes owned by another role than the prefix around them.
+export const EXACT_ROUTES: ReadonlyMap<string, HttpRole> = new Map([
+  [`${client}/realtime/ticket`, 'generic'],
+]);
 
 export const HTTP_ROLES = Object.keys(ROLE_PREFIXES) as readonly HttpRole[];
