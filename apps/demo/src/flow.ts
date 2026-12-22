@@ -1,4 +1,14 @@
 import * as v2 from '@moneta/crypto';
+import {
+  decodeRecord,
+  encodePushRecord,
+  parsePullEntry,
+  PullPage,
+  PushRequest,
+  type PushRecord,
+} from '@moneta/protocol';
+import { fromBase64url, RecordInner, toBase64url, TransactionPayload } from '@moneta/schema';
+import type { Envelope } from '@moneta/schema';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { CURRENCIES, type Currency } from './currency.js';
@@ -9,21 +19,37 @@ export { DemoError };
 export const SERVER_NAME = 'demo.moneta.test';
 export const SCHEMA_VERSION = 1;
 export const EPOCH = 1;
-const CIPHERTEXT_PREVIEW_BYTES = 16;
+const SHOWN_BYTE_CHARS = 16;
+const MAX_NOTE_LENGTH = 200;
+const BYTE_FIELDS = new Set(['prevHash', 'nonce', 'ciphertext', 'signature', 'ciphertextHash']);
 
-const transactionSchema = z
-  .object({
-    amount: z.number().int().refine(Number.isSafeInteger, 'amount out of range'),
-    currency: z.enum(CURRENCIES),
-    note: z.string().max(200),
-  })
-  .strict();
+// The demo formats only the currencies whose minor unit it knows.
+const DemoTransaction = TransactionPayload.extend({ currency: z.enum(CURRENCIES) });
 
-export type Transaction = z.infer<typeof transactionSchema>;
+export type Transaction = z.infer<typeof DemoTransaction>;
 
 export function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+export function shortenWire(json: string): string {
+  const shorten = (key: string, value: unknown) =>
+    BYTE_FIELDS.has(key) && typeof value === 'string' && value.length > SHOWN_BYTE_CHARS
+      ? `${value.slice(0, SHOWN_BYTE_CHARS)}…`
+      : value;
+  return JSON.stringify(JSON.parse(json), shorten);
+}
+
+// The server's side of a push: only what survives the JSON round trip is stored.
+function receivePush(envelope: v2.RecordEnvelope, seq: number): string {
+  const body = JSON.stringify({ records: [encodePushRecord(envelope, false)] });
+  const [record] = PushRequest.parse(JSON.parse(body)).records;
+  const { deleted: _deleted, ...columns } = record as PushRecord;
+  const entry: Envelope = { ...columns, seq, updatedAt: new Date().toISOString(), deletedAt: null };
+  return JSON.stringify(entry);
+}
+
+const entryOf = (json: string) => JSON.parse(json) as Envelope;
 
 interface DirectoryEntry {
   userId: string;
@@ -49,10 +75,14 @@ interface KeyShare {
 
 interface StoredRow {
   seq: number;
-  envelope: v2.RecordEnvelope;
+  spaceId: string;
+  recordId: string;
+  json: string;
 }
 
-export interface ServedRow extends StoredRow {
+export interface ServedRow {
+  seq: number;
+  envelope: v2.RecordEnvelope;
   tampered: boolean;
 }
 
@@ -66,7 +96,7 @@ export interface ServerViewRow {
   version: number;
   devSeq: number;
   ciphertextBytes: number;
-  ciphertextPrefix: string;
+  wire: string;
   tampered: boolean;
 }
 
@@ -75,8 +105,9 @@ export class DemoServer {
   readonly #directory = new Map<string, DirectoryEntry>();
   readonly #devices = new Map<string, DeviceEntry>();
   readonly #history: StoredRow[] = [];
-  readonly #overrides = new Map<string, v2.RecordEnvelope>();
+  readonly #overrides = new Map<string, string>();
   readonly #injected: StoredRow[] = [];
+  readonly #malformed: StoredRow[] = [];
   readonly #rolledBack = new Set<string>();
   readonly #keyShares: KeyShare[] = [];
   #seq = 0;
@@ -98,8 +129,7 @@ export class DemoServer {
   }
 
   push(envelope: v2.RecordEnvelope): number {
-    this.#seq += 1;
-    this.#history.push({ seq: this.#seq, envelope });
+    this.#history.push(this.#store(envelope));
     this.#overrides.delete(envelope.recordId);
     this.#rolledBack.delete(envelope.recordId);
     return this.#seq;
@@ -115,23 +145,25 @@ export class DemoServer {
     );
   }
 
+  pull(spaceId: string): string {
+    const rows = [
+      ...this.#served(spaceId),
+      ...this.#malformed.filter((row) => row.spaceId === spaceId),
+    ].sort((a, b) => a.seq - b.seq);
+    const records = rows.map((row) => JSON.parse(row.json) as unknown);
+    return JSON.stringify({ records, nextSeq: rows.at(-1)?.seq ?? 0, hasMore: false });
+  }
+
   rows(spaceId: string): ServedRow[] {
-    const latest = new Map<string, StoredRow>();
-    for (const row of this.#history)
-      if (row.envelope.spaceId === spaceId) latest.set(row.envelope.recordId, row);
-    const honest = [...latest.values()].map((row) => {
-      const override = this.#overrides.get(row.envelope.recordId);
-      return override === undefined
-        ? { ...row, tampered: false }
-        : { seq: row.seq, envelope: override, tampered: true };
+    return this.#served(spaceId).map(({ seq, json, tampered }) => {
+      const decoded = decodeRecord(entryOf(json));
+      if (!decoded.ok) throw new DemoError('the server holds an entry that does not decode');
+      return { seq, envelope: decoded.record, tampered };
     });
-    const injected = this.#injected
-      .filter((row) => row.envelope.spaceId === spaceId)
-      .map((row) => ({ ...row, tampered: true }));
-    return [...honest, ...injected].sort((a, b) => a.seq - b.seq);
   }
 
   serverView(spaceId: string): ServerViewRow[] {
+    const wire = new Map(this.#served(spaceId).map((row) => [row.seq, shortenWire(row.json)]));
     return this.rows(spaceId).map(({ seq, envelope: e, tampered }) => ({
       seq,
       spaceId: e.spaceId,
@@ -142,36 +174,48 @@ export class DemoServer {
       version: e.version,
       devSeq: e.devSeq,
       ciphertextBytes: e.ciphertext.length,
-      ciphertextPrefix: toHex(e.ciphertext.subarray(0, CIPHERTEXT_PREVIEW_BYTES)),
+      wire: wire.get(seq) ?? '',
       tampered,
     }));
   }
 
+  malformedEntries(spaceId: string): string[] {
+    return this.#malformed
+      .filter((row) => row.spaceId === spaceId)
+      .map((row) => shortenWire(row.json));
+  }
+
+  // Served with every pull until restore(), so that both clients see it.
+  injectMalformedEntry(spaceId: string): void {
+    const [first] = this.#served(spaceId);
+    if (first === undefined) throw new DemoError('add a transaction first');
+    this.#seq += 1;
+    const entry = { ...entryOf(first.json), seq: this.#seq, unexpected: 'key' };
+    this.#malformed.push({ ...first, seq: this.#seq, json: JSON.stringify(entry) });
+  }
+
   flipCiphertextByte(recordId: string): void {
-    const current = this.#current(recordId);
-    const ciphertext = current.ciphertext.slice();
-    ciphertext[0] = (ciphertext[0] ?? 0) ^ 0x01;
-    this.#overrides.set(recordId, { ...current, ciphertext });
-    this.#rolledBack.delete(recordId);
+    const current = entryOf(this.#current(recordId));
+    const bytes = fromBase64url(current.ciphertext) as Uint8Array;
+    bytes[0] = (bytes[0] ?? 0) ^ 0x01;
+    this.#override(recordId, { ...current, ciphertext: toBase64url(bytes) });
   }
 
   swapCiphertexts(recordIdA: string, recordIdB: string): void {
     if (recordIdA === recordIdB) throw new DemoError('pick two different records to swap');
-    const a = this.#current(recordIdA);
-    const b = this.#current(recordIdB);
-    this.#overrides.set(recordIdA, { ...a, nonce: b.nonce, ciphertext: b.ciphertext });
-    this.#overrides.set(recordIdB, { ...b, nonce: a.nonce, ciphertext: a.ciphertext });
-    this.#rolledBack.delete(recordIdA);
-    this.#rolledBack.delete(recordIdB);
+    const a = entryOf(this.#current(recordIdA));
+    const b = entryOf(this.#current(recordIdB));
+    this.#override(recordIdA, { ...a, nonce: b.nonce, ciphertext: b.ciphertext });
+    this.#override(recordIdB, { ...b, nonce: a.nonce, ciphertext: a.ciphertext });
   }
 
   serveOlderVersion(recordId: string): void {
-    const versions = this.#history.filter((r) => r.envelope.recordId === recordId);
+    const versions = this.#history.filter((r) => r.recordId === recordId);
     const latest = versions.at(-1);
     const older = versions.at(-2);
     if (latest === undefined) throw new DemoError(`no record ${recordId}`);
     if (older === undefined) throw new DemoError('this record has only one version: edit it first');
-    this.#overrides.set(recordId, older.envelope);
+    this.#overrides.set(recordId, JSON.stringify({ ...entryOf(older.json), seq: latest.seq }));
     this.#rolledBack.add(recordId);
   }
 
@@ -180,8 +224,7 @@ export class DemoServer {
   }
 
   inject(envelope: v2.RecordEnvelope, device: DeviceEntry): void {
-    this.#seq += 1;
-    this.#injected.push({ seq: this.#seq, envelope });
+    this.#injected.push(this.#store(envelope));
     this.registerDevice(device);
   }
 
@@ -189,14 +232,41 @@ export class DemoServer {
     this.#overrides.clear();
     this.#rolledBack.clear();
     this.#injected.length = 0;
+    this.#malformed.length = 0;
   }
 
-  #current(recordId: string): v2.RecordEnvelope {
+  #store(envelope: v2.RecordEnvelope): StoredRow {
+    this.#seq += 1;
+    const { spaceId, recordId } = envelope;
+    return { seq: this.#seq, spaceId, recordId, json: receivePush(envelope, this.#seq) };
+  }
+
+  #served(spaceId: string): (StoredRow & { tampered: boolean })[] {
+    const latest = new Map<string, StoredRow>();
+    for (const row of this.#history) if (row.spaceId === spaceId) latest.set(row.recordId, row);
+    const honest = [...latest.values()].map((row) => {
+      const override = this.#overrides.get(row.recordId);
+      return override === undefined
+        ? { ...row, tampered: false }
+        : { ...row, json: override, tampered: true };
+    });
+    const injected = this.#injected
+      .filter((row) => row.spaceId === spaceId)
+      .map((row) => ({ ...row, tampered: true }));
+    return [...honest, ...injected].sort((a, b) => a.seq - b.seq);
+  }
+
+  #override(recordId: string, entry: Envelope): void {
+    this.#overrides.set(recordId, JSON.stringify(entry));
+    this.#rolledBack.delete(recordId);
+  }
+
+  #current(recordId: string): string {
     const override = this.#overrides.get(recordId);
     if (override !== undefined) return override;
-    const row = this.#history.findLast((r) => r.envelope.recordId === recordId);
+    const row = this.#history.findLast((r) => r.recordId === recordId);
     if (row === undefined) throw new DemoError(`no record ${recordId}`);
-    return row.envelope;
+    return row.json;
   }
 }
 
@@ -310,8 +380,20 @@ async function writeRecord(
   state.held.set(recordId, { recordId, version, authorUserId: client.userId, tx });
 }
 
-function checkedTransaction(amount: number, currency: Currency, note: string): Transaction {
-  const parsed = transactionSchema.safeParse({ amount, currency, note });
+function checkedTransaction(
+  amount: number,
+  currency: Currency,
+  note: string,
+  occurredAt: number,
+): Transaction {
+  if (note.length > MAX_NOTE_LENGTH) throw new DemoError('invalid transaction: note too long');
+  const parsed = DemoTransaction.safeParse({
+    kind: 'transaction',
+    amount,
+    currency,
+    note,
+    occurredAt,
+  });
   if (!parsed.success)
     throw new DemoError(`invalid transaction: ${parsed.error.issues[0]?.message ?? 'unknown'}`);
   return parsed.data;
@@ -326,7 +408,7 @@ export async function addTransaction(
   note: string,
 ): Promise<string> {
   const state = wallet(client, spaceId);
-  const tx = checkedTransaction(amount, currency, note);
+  const tx = checkedTransaction(amount, currency, note, Date.now());
   const recordId = uuidv7();
   await writeRecord(client, server, state, recordId, 1, tx);
   return recordId;
@@ -344,7 +426,7 @@ export async function editTransaction(
   const state = wallet(client, spaceId);
   const held = state.held.get(recordId);
   if (held === undefined) throw new DemoError('read the wallet before editing this record');
-  const tx = checkedTransaction(amount, currency, note);
+  const tx = checkedTransaction(amount, currency, note, held.tx.occurredAt);
   await writeRecord(client, server, state, recordId, held.version + 1, tx);
 }
 
@@ -447,9 +529,10 @@ const REJECTION_TEXT: Record<v2.RecordErrorCode | 'unknown_device' | 'identity_c
 
 export type RejectionCode = keyof typeof REJECTION_TEXT;
 
+// A malformed pull entry has no seq or record id that could be trusted.
 export interface Rejection {
-  seq: number;
-  recordId: string;
+  seq?: number;
+  recordId?: string;
   code: RejectionCode;
   message: string;
 }
@@ -490,9 +573,10 @@ function verifyRow(
   });
   v2.checkRollback(state.held.get(envelope.recordId)?.version, envelope.version);
   if (reading.status === 'newer_format') return reading;
-  const { inner } = reading;
-  const tx = transactionSchema.safeParse(inner.payload);
-  if (!tx.success || inner.deleted) throw new RejectedRow('bad_payload');
+  const inner = RecordInner.safeParse(reading.inner);
+  if (!inner.success) throw new RejectedRow('bad_payload');
+  const tx = DemoTransaction.safeParse(inner.data.payload);
+  if (!tx.success) throw new RejectedRow('bad_payload');
   return { recordId: envelope.recordId, version: envelope.version, authorUserId, tx: tx.data };
 }
 
@@ -506,7 +590,18 @@ export function readWallet(client: DemoClient, server: DemoServer, spaceId: stri
   const state = wallet(client, spaceId);
   const rejections: Rejection[] = [];
   const unreadable: UnreadableRecord[] = [];
-  for (const { seq, envelope } of server.rows(spaceId)) {
+  const reject = (code: RejectionCode, at: Pick<Rejection, 'seq' | 'recordId'> = {}) => {
+    rejections.push({ ...at, code, message: REJECTION_TEXT[code] });
+  };
+  for (const value of PullPage.parse(JSON.parse(server.pull(spaceId))).records) {
+    const parsed = parsePullEntry(value, spaceId);
+    const decoded = parsed.ok ? decodeRecord(parsed.entry) : parsed;
+    if (!parsed.ok || !decoded.ok) {
+      reject('malformed');
+      continue;
+    }
+    const { seq } = parsed.entry as Envelope;
+    const envelope = decoded.record;
     try {
       const verified = verifyRow(client, server, state, envelope);
       if ('status' in verified) {
@@ -517,7 +612,7 @@ export function readWallet(client: DemoClient, server: DemoServer, spaceId: stri
     } catch (e) {
       const code = e instanceof RejectedRow || e instanceof v2.RecordError ? e.code : undefined;
       if (code === undefined) throw e;
-      rejections.push({ seq, recordId: envelope.recordId, code, message: REJECTION_TEXT[code] });
+      reject(code, { seq, recordId: envelope.recordId });
     }
   }
   const transactions = [...state.held.values()];
@@ -553,7 +648,7 @@ export async function injectUnknownDeviceRecord(
     devSeq: 1,
     prevHash: v2.GENESIS_PREV_HASH,
   };
-  const payload: Transaction = { amount: 999_999_999, currency: 'VND', note: 'injected' };
+  const payload = checkedTransaction(999_999_999, 'VND', 'injected', Date.now());
   const inner = { payload, deleted: false, seen: {}, keyringHead: null };
   const envelope = await v2.encryptRecord(header, inner, v2.generateSpaceKey(), store);
   server.inject(envelope, { cert, certSig });

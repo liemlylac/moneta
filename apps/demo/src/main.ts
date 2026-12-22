@@ -105,7 +105,7 @@ function walletView(client: DemoClient, editable: boolean): HTMLElement[] {
       'tr',
       {},
       el('td', {}, formatAmount(t.tx.amount, t.tx.currency)),
-      el('td', {}, t.tx.note),
+      el('td', {}, t.tx.note ?? ''),
       el('td', { class: 'muted' }, `v${String(t.version)} by ${t.authorUserId}`),
       el(
         'td',
@@ -118,13 +118,13 @@ function walletView(client: DemoClient, editable: boolean): HTMLElement[] {
       ),
     ),
   );
-  const rejections = view.rejections.map((r) =>
-    el(
-      'li',
-      { class: 'rejected' },
-      `Rejected seq ${String(r.seq)} (${r.recordId.slice(0, 13)}…): ${r.message}`,
-    ),
-  );
+  const rejections = view.rejections.map((r) => {
+    const where =
+      r.recordId === undefined
+        ? 'a pull entry'
+        : `seq ${String(r.seq)} (${r.recordId.slice(0, 13)}…)`;
+    return el('li', { class: 'rejected' }, `Rejected ${where}: ${r.message}`);
+  });
   const balances = CURRENCIES.flatMap((currency) => {
     const total = view.balances[currency];
     if (total === undefined) return [];
@@ -245,33 +245,20 @@ function renderServer(): void {
     el(
       'p',
       { class: 'muted' },
-      'Envelope fields only. No key, amount, currency, note or date reaches it.',
+      'v1 wire JSON, byte fields shortened. No key, amount, currency, note or date reaches it.',
     ),
   );
   if (spaceId === undefined) return;
   const space = spaceId;
   const rows = server.serverView(space);
   const attacksOn = bobHasOpened();
-  const header = el(
-    'tr',
-    {},
-    ...['seq', 'record_id', 'epoch', 'schema', 'version', 'dev_seq', 'ciphertext', ''].map((h) =>
-      el('th', {}, h),
-    ),
-  );
-  const body = rows.map((r) =>
+  const entries = rows.map((r) =>
     el(
-      'tr',
-      r.tampered ? { class: 'tampered' } : {},
-      el('td', {}, String(r.seq)),
-      el('td', {}, el('code', {}, `${r.recordId.slice(0, 13)}…`)),
-      el('td', {}, String(r.epoch)),
-      el('td', {}, String(r.schemaVersion)),
-      el('td', {}, String(r.version)),
-      el('td', {}, String(r.devSeq)),
-      el('td', {}, el('code', {}, `${r.ciphertextPrefix}… (${String(r.ciphertextBytes)} B)`)),
+      'div',
+      { class: r.tampered ? 'entry tampered' : 'entry' },
+      el('code', {}, r.wire),
       el(
-        'td',
+        'div',
         {},
         button(
           'Flip byte',
@@ -294,7 +281,10 @@ function renderServer(): void {
   );
   const honestIds = rows.filter((r) => !r.tampered).map((r) => r.recordId);
   panel.append(
-    el('table', {}, header, ...body),
+    ...entries,
+    ...server
+      .malformedEntries(space)
+      .map((wire) => el('div', { class: 'entry tampered' }, el('code', {}, wire))),
     el('h2', {}, 'Attacks'),
     attacksOn ? '' : el('p', { class: 'muted' }, 'Attacks unlock once Bob opens the wallet.'),
     button(
@@ -312,6 +302,14 @@ function renderServer(): void {
       async () => {
         await injectUnknownDeviceRecord(server, space, 'u_alice');
         setStatus('Server injected +999,999,999 ₫ signed by a device claiming to be Alice.');
+      },
+      attacksOn,
+    ),
+    button(
+      'Inject malformed entry',
+      () => {
+        server.injectMalformedEntry(space);
+        setStatus('Server adds an entry with an unknown key to every pull page.');
       },
       attacksOn,
     ),

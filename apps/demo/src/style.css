@@ -48,17 +48,9 @@ input {
   margin: 2px 4px 2px 0;
   width: 9em;
 }
-table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: 12px;
-}
-td,
-th {
+.entry {
   border-bottom: 1px solid #d0d4da;
-  padding: 3px 4px;
-  text-align: left;
-  vertical-align: top;
+  padding: 4px 0;
 }
 code {
   font-size: 11px;
