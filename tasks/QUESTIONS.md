@@ -6,10 +6,40 @@ gives a recommendation; "OK" means accept it.
 
 ## Open
 
+### P2b-05d — 2026-12-22 — a device's first login contradicts an INVARIANT (blocks P2b-05b and all auth work)
+
+INVARIANT #12 says every DPoP proof comes from a certified device key. INVARIANT #19 needs a DPoP key
+at SSO login, before a new device can have a certificate. One of them must be reworded; an agent may
+not choose. Text of both options: `tasks/P2b-05d-spec-provisional-session.md` § Open questions.
+
+- **(A) recommended:** #12 excepts a "provisional session" that may only finish key setup.
+- **(B):** #19 changes and a new device uses a short-lived bearer setup token before certification.
+
+### INVARIANT #3 and operational logs — 2026-12-22 — does not block
+
+#3 allows only ids, `seq`, `epoch` and a timestamp in logs. Read strictly, the server may not log an
+HTTP status, a route or an outbound purpose. Applied for now: metrics only, no such log lines.
+
+- **(A) recommended:** extend #3 with `method`, `route` (template), `status`, `duration_ms`,
+  `purpose`, `reason` (an error code). None carries user data.
+- **(B):** keep #3 as is.
+
 ## Decided without the human
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+### P2b-05a review round and plan-3 — 2026-12-22 (Log entry on `task/P2b-05a-spec-api-decisions`)
+
+- **R2 → B, corrected.** The wallet names its chat in a signed `linked_chat` record, trusted only from
+  an admin of both spaces; the server's `parentSpaceId` is a hint. A is unreadable to from-join members.
+- **R3 → edge case EC-141.** Keeping floors of removed users would let one forge versions with the
+  server's help; the loss it fixes is visible.
+- **R4 → B, corrected.** The server draws the pepper and sends it sealed; active and pending pairs make
+  a password change crash-safe. A adds a second construction for no gain.
+- **S1 → A.** A `push_refusals` table keeps the refusal reason. B can lose an edit silently.
+- **S2 → B.** Outbound calls are counted in metrics, not logged (#3 as written).
+- **R5** is recorded in P2b-05d and waits for its answer.
 
 ### plan-3 — 2026-12-22 (Log entries "Planner (review round 1)" on `task/plan-3a-3b-keystore-web`)
 
@@ -95,7 +125,7 @@ Orchestrator decisions on the second plan review (13 findings).
 - **Q2 → A.** Pepper sealed under `HKDF(session_key, "moneta:escrow-pepper:v2")`, `0x02` marker;
   vector in `vectors-v2.json` before the Phase 1b freeze. B exposes it to TLS terminators and logs.
 - **Q3 → B.** No contact-request note in v1; A′ (UMK-signed) behind a capability later.
-- **Q4 → A.** Uncertified sessions get the listed allow-list; B deadlocks fresh-device restore.
+- **Q4 → A.** Withdrawn after review: it breaks INVARIANT #12. Now P2b-05d, open.
 - **Q5 → B.** No `POST spaces`; the first accepted genesis push creates the space.
 - **Q6 → B.** Open response bodies (unknown keys stripped, never persisted); signed and encrypted
   objects stay closed. Judge dissented (A).
