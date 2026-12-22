@@ -52,6 +52,11 @@ Commit verified winners without replacing good data on failure.
 9. Separate definite verification failures from temporarily missing history. Count W3 once per rejection, preserve W9 attribution, and never let one unusable entry or a malformed identifier abort its siblings. Re-evaluate when evidence arrives.
 10. Accept a record only if its author is a member at its epoch in the applied replay state (crypto verification inside replay treats everyone as a writer, so this check is here), with the P5-10 context and its required revocation index.
 11. Apply the version chain of crypto-spec § Integrity rule 3 (floors from `purgeFloors`): an unsupported version n > 1 is held as deferred, never becomes the winner and never advances `record_versions`.
+12. When `chooseWinner` returns `equal`, compare `record_hash` with the held copy: the same hash is a
+    duplicate, another hash keeps the held copy and stores the new one as evidence. When the guard
+    exists but no copy is held (a resync that kept `record_versions`), apply the copy.
+13. Filter entries one by one before `indexLinks`, which throws on a foreign or malformed link. Give
+    offending links to `assessSpace` as evidence, never back to `indexLinks` as held.
 
 ### npm dependencies
 
@@ -64,6 +69,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [ ] Test mixed pages, row after stub, future format re-run, joiner, rejected record diagnostics, equivocation and a failed commit.
 - [ ] A correctly signed and encrypted record from a removed member or a never-added user at that epoch does not reach winners and leaves the previous winner and `record_versions` unchanged.
 - [ ] A lone version 2^31-1 of a held record changes neither winner nor `record_versions`; the genuine version 2 is still applied afterwards. A version below the floor with no predecessor is accepted.
+- [ ] After a resync that kept `record_versions`, the same copy arriving again becomes the winner.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-24-apply-records.md` passes.
@@ -86,3 +92,11 @@ Software scope only. Dependencies refer to the working v2 plan.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 5: membership and version-chain criteria. Revocation index required (finding 4).
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (from the P5-09 review)
+
+Requirement 12 added: treating `equal` as a no-op would silently lose a record after a resync.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (from the P5-11 review)
+
+Requirement 13 added.

@@ -2,7 +2,7 @@
 id: P5-09
 title: Select a signed winner and guard accepted versions
 phase: 5
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -18,8 +18,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P5-09-ordering
 attempts: 0
 ---
 
@@ -51,11 +51,11 @@ Use `@moneta/crypto`. Tooling uses `typescript`, `vitest`, `@types/node`. Use th
 
 ## Acceptance criteria
 
-- [ ] Permutation and cross-space tests cover ties, MAX_VERSION, replay below guard and higher format losing to lower author ID.
-- [ ] An invalid candidate cannot advance any guard.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-09-ordering.md` passes.
+- [x] Permutation and cross-space tests cover ties, MAX_VERSION, replay below guard and higher format losing to lower author ID.
+- [x] An invalid candidate cannot advance any guard.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] No cross-module flow changes. Verify the isolated contract in the focused suite.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-09-ordering.md` passes.
 
 ## Out of scope
 
@@ -71,3 +71,21 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 The focused command runs with src as Vitest root while the original package config collects only test/. P5-01 adds normal discovery. Work on typed internal inputs only. Leave the v1 stubs and package entry point untouched.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Added `local/ordering.ts` (`compareCopies`, `chooseWinner`) and 13 tests. Gate passes on the first
+run; every guard and branch was broken once and a test failed each time.
+
+Spec readings for the reviewer:
+
+- `chooseWinner(candidate, highest)` takes the `record_versions` row (`spaceId`, `recordId`,
+  `version`, `authorDeviceId`), so the guard works after the accepted copy is purged. It returns
+  `wins` / `equal` / `losing` / `older` and the caller advances the guard only on `wins`.
+- `equal` means the same `(version, authorDeviceId)` only. The spec orders nothing below that, so two
+  different copies under one such key (a misbehaving author, EDGE-CASES EC-48) get no tie-break here.
+  P5-24 must compare `record_hash` and keep the held copy; readers that saw them in another order
+  can keep different ones.
+- A header or `format` outside crypto's ranges throws `RecordError('malformed')`, checked through
+  `recordAad` / `recordSigningInput` rather than a second copy of the ranges.
+- The version chain (crypto-spec § Integrity rule 3) is not checked here (P5-24 requirement 11).
