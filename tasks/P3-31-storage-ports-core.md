@@ -2,7 +2,7 @@
 id: P3-31
 title: Storage ports core: errors, ServerMeta, Lookups, Outbox, in-memory adapter, conformance harness
 phase: 3
-status: blocked
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -112,44 +112,19 @@ Promise<StorageHandle>`, which uses the default registry, where
 
 ## Open questions
 
-### What canonical string does the `EmailHash` constructor accept?
+_None. Answered under Decisions._
 
-`docs/identity-and-auth.md` § Identity names `email_hash` as a lookup key.
-`docs/crypto-spec.md` § Field types defines generic hashes as 32 raw bytes but gives no
-canonical string form for the branded storage key required here.
+## Decisions
 
-- **(A)** Rule text: "The storage `EmailHash` is the lowercase hexadecimal encoding of the
-  32-byte email digest. Accept exactly 64 ASCII characters in `[0-9a-f]`; reject all other
-  spellings. Storage validates the encoding only."
-- **(B)** Rule text: "The storage `EmailHash` is the unpadded base64url encoding of the 32-byte
-  email digest. Accept exactly its 43-character canonical encoding, including zero unused
-  bits; reject noncanonical spellings. Storage validates the encoding only."
-
-Both options require approval of the digest width and encoding. (B) matches the spec's JSON
-encoding for hash bytes, which applies to protocol objects. Digest derivation remains a
-separate identity/auth rule and belongs in `packages/crypto`.
-
-### How are outbox acknowledgements and purges routed?
-
-The ticket requires `purgeProcessed(olderThan)` with no source partition. It also leaves the
-shape of `ack(id)` and the handling of an acknowledgement after a lease expires unspecified.
-`AGENTS.md` INVARIANT #22 and `docs/server.md` § Storage ports require one partition per call.
-`P3-36` puts the outbox in separate space- and user-partitioned tables.
-
-- **(A)** Rule text: "An outbox ID contains the source partition kind, source partition key
-  and local entry ID. A claim also returns a lease token. `ack(id, leaseToken)` marks the
-  entry processed only if the token still owns an unexpired lease. Unknown IDs, repeated
-  acknowledgements and stale tokens are no-ops. `purgeProcessed(partition, olderThan)` removes
-  processed entries in that partition whose processed timestamp is before the cutoff."
-- **(B)** Rule text: "An outbox ID contains the source partition kind, source partition key
-  and local entry ID. `ack(id)` marks the entry processed after successful idempotent delivery
-  of that immutable entry, even if its original lease has expired or the entry was reclaimed.
-  Unknown IDs and repeated acknowledgements are no-ops. `purgeProcessed(partition, olderThan)`
-  removes processed entries in that partition whose processed timestamp is before the cutoff."
-
-In both options, the background job supplies each source partition from its work schedule.
-(A) fences expired workers and can require redelivery after a successful delivery.
-(B) preserves `ack(id)` and depends on idempotent consumer delivery across overlapping leases.
+- **`EmailHash` form (orchestrator, 2026-12-22): option B.** Unpadded base64url of the 32-byte digest,
+  exactly its 43-character canonical encoding (unused bits zero); other spellings are rejected.
+  Storage validates the encoding only; deriving the digest belongs in `packages/crypto`.
+- **Outbox routing (orchestrator, 2026-12-22): option B.** An outbox id contains the source partition
+  kind, source partition key and local entry id. `ack(id)` marks the entry processed after successful
+  idempotent delivery, even if its lease expired or it was reclaimed; unknown ids and repeated acks
+  are no-ops. `purgeProcessed(partition, olderThan)` replaces `purgeProcessed(olderThan)` of
+  requirement 3 and removes processed entries of that partition only (INVARIANT #22). Consumers must
+  be idempotent.
 
 ## Log
 
@@ -188,3 +163,8 @@ only, and no external code is needed.
 
 Blocked before implementation on the two contract decisions above. No gate run was made
 under the Session protocol's ambiguity path. Acceptance boxes remain open.
+
+### 2026-12-22 — Planner (autonomous decision)
+
+Small questions, decided by the orchestrator alone: see Decisions. The options are in the commit
+before this one. Back to in-progress, attempts 0.
