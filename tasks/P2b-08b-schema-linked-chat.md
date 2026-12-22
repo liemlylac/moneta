@@ -2,7 +2,7 @@
 id: P2b-08b
 title: Zod payload for the linked_chat record kind
 phase: 2b
-status: todo
+status: blocked
 size: S
 risk: medium
 tier: B
@@ -18,9 +18,9 @@ verify:
   - pnpm -F @moneta/schema typecheck
 max_diff_lines: 160
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P2b-08b-schema-linked-chat
+attempts: 1
 ---
 
 ## Goal
@@ -52,10 +52,26 @@ attempts: 0
 
 ## Open questions
 
-_None._
+1. Requirement 1 adds `linked_chat` to `RECORD_KINDS`, but the existing
+   `packages/schema/test/payload-v2.test.ts` pins the exact kind list (line 57) and types its
+   `fixtures` as a record over every kind (line 30), so `typecheck` and `test` fail. The ticket does
+   not allow editing that file. How should it proceed?
+   - (A, recommended) Add the file to `allowed_paths` and `allow_protected`, then add one
+     `linked_chat` fixture and one word to the pinned list.
+   - (B) Add the payload to `RecordPayload` only, not to `RECORD_KINDS`, and amend requirement 1.
+     No test edit, but `RECORD_KINDS` then disagrees with crypto-spec § Record kinds.
 
 ## Log
 
 ### 2026-12-22 — Claude Opus 5.6 — Planner
 
 Created from the P2b-05a decision round, separate from P2b-08 so that ticket need not wait for the spec.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Blocked (open question 1). One gate run; the failure is structural, so no retries. The finished code
+and `test/linked-chat.test.ts` are on `task/P2b-08b-schema-linked-chat-wip`, kept off this branch so
+P2b-17 can stack on a green head. With the edit of option A applied temporarily, every gate step
+passed except the two scope checks on that file. Seven mutations of the new rule were each caught.
+`chatSpaceId` is checked for form only: trust in the link (the author is admin of both spaces) is a
+client rule and stays out of the schema.
