@@ -19,6 +19,20 @@ export class KeyStoreUnavailableError extends Error {
   }
 }
 
+export class ExtractableKeyError extends Error {
+  readonly code = 'KEYSTORE_EXTRACTABLE_KEY';
+  override name = 'ExtractableKeyError';
+}
+
+export function toStorable(value: StoredValue): StoredValue {
+  // A clone of a view carries its whole backing buffer, so copy the viewed bytes first.
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value);
+  if (value instanceof CryptoKey && value.extractable && value.type !== 'public') {
+    throw new ExtractableKeyError('Refusing to store an extractable secret or private key');
+  }
+  return value;
+}
+
 function openDatabase(dbName: string, storeName: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(dbName, 1);
@@ -56,12 +70,9 @@ export async function openIdbStore({
   dbName: string;
   storeName?: string;
 }): Promise<KeyValueStore & { close(): void }> {
-  let db: IDBDatabase;
-  try {
-    db = await openDatabase(dbName, storeName);
-  } catch (cause) {
+  const db = await openDatabase(dbName, storeName).catch((cause: unknown) => {
     throw new KeyStoreUnavailableError(cause);
-  }
+  });
 
   function transact<T>(
     mode: IDBTransactionMode,
@@ -93,11 +104,11 @@ export async function openIdbStore({
         return () => request.result as T | undefined;
       });
     },
-    put: (key, value) => write((store) => store.put(value, key)),
+    put: (key, value) => write((store) => store.put(toStorable(value), key)),
     putIfAbsent: (key, value) =>
       transact('readwrite', (store) => {
         let duplicate = false;
-        const request = store.add(value, key);
+        const request = store.add(toStorable(value), key);
         request.onerror = (event) => {
           if (request.error?.name === 'ConstraintError') {
             duplicate = true;

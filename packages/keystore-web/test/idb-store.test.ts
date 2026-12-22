@@ -1,20 +1,28 @@
-import { IDBFactory, IDBOpenDBRequest } from 'fake-indexeddb';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openIdbStore, KeyStoreUnavailableError } from '@moneta/keystore-web';
+import { IDBFactory, IDBObjectStore, IDBOpenDBRequest } from 'fake-indexeddb';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  openIdbStore,
+  ExtractableKeyError,
+  KeyStoreUnavailableError,
+  type KeyValueStore,
+} from '@moneta/keystore-web';
 import { createMemoryStore } from '@moneta/keystore-web/testing';
 
 beforeEach(() => {
-  vi.stubGlobal('indexedDB', new IDBFactory());
-});
-afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
+  vi.stubGlobal('indexedDB', new IDBFactory());
 });
 
 const options = { dbName: 'device', storeName: 'custom' };
+const aes = { name: 'AES-GCM', length: 256 };
 
 describe.each(['memory', 'indexedDB'])('%s', (backend) => {
-  const open = async () => (backend === 'memory' ? createMemoryStore() : openIdbStore(options));
+  const open = async (): Promise<KeyValueStore & { close?: () => void }> =>
+    backend === 'memory' ? createMemoryStore() : openIdbStore(options);
+  const reopen = async (store: Awaited<ReturnType<typeof open>>) => {
+    store.close?.();
+    return store.close ? open() : store;
+  };
 
   it('copies bytes on write and read, replaces, deletes and clears', async () => {
     const store = await open();
@@ -37,15 +45,9 @@ describe.each(['memory', 'indexedDB'])('%s', (backend) => {
 
   it('keeps a usable non-extractable key through cloning and reopen', async () => {
     let store = await open();
-    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
-      'encrypt',
-      'decrypt',
-    ]);
+    const key = await crypto.subtle.generateKey(aes, false, ['encrypt', 'decrypt']);
     await store.put('a', key);
-    if ('close' in store && typeof store.close === 'function') {
-      store.close();
-      store = await open();
-    }
+    store = await reopen(store);
     const restored = await store.get<CryptoKey>('a');
     expect.assert(restored);
     await expect(crypto.subtle.exportKey('raw', restored)).rejects.toMatchObject({
@@ -63,6 +65,31 @@ describe.each(['memory', 'indexedDB'])('%s', (backend) => {
     expect(await store.get('b')).toBeUndefined();
   });
 
+  it.each(['put', 'putIfAbsent'] as const)('%s persists only the bytes in view', async (method) => {
+    let store = await open();
+    await store[method]('a', new Uint8Array(112).fill(5).subarray(32, 80));
+    store = await reopen(store);
+    const stored = await store.get<Uint8Array>('a');
+    expect(stored).toEqual(new Uint8Array(48).fill(5));
+    expect(stored?.buffer.byteLength).toBe(48);
+  });
+
+  it.each(['put', 'putIfAbsent'] as const)('%s refuses extractable keys', async (method) => {
+    const store = await open();
+    await store.put('a', 'old');
+    const secret = await crypto.subtle.generateKey(aes, true, ['encrypt']);
+    const ecdsa = { name: 'ECDSA', namedCurve: 'P-256' };
+    const pair = await crypto.subtle.generateKey(ecdsa, true, ['sign', 'verify']);
+    for (const key of [secret, pair.privateKey]) {
+      await expect(store[method]('a', key)).rejects.toBeInstanceOf(ExtractableKeyError);
+      await expect(store[method]('b', key)).rejects.toBeInstanceOf(ExtractableKeyError);
+    }
+    expect(await store.get('a')).toBe('old');
+    expect(await store.get('b')).toBeUndefined();
+    await store[method]('public', pair.publicKey);
+    expect(await store.get('public')).toMatchObject({ type: 'public' });
+  });
+
   it('stores exactly the winning value across concurrent writers', async () => {
     const first = await open();
     const second = backend === 'memory' ? first : await open();
@@ -70,7 +97,7 @@ describe.each(['memory', 'indexedDB'])('%s', (backend) => {
       first.putIfAbsent('k', { id: 0 }),
       second.putIfAbsent('k', { id: 1 }),
     ]);
-    expect(results.filter(Boolean)).toHaveLength(1);
+    expect([...results].sort()).toEqual([false, true]);
     expect(await first.get('k')).toEqual({ id: results.indexOf(true) });
   });
 
@@ -111,32 +138,49 @@ it('reports denied access without providing a fallback', async () => {
   expect(await indexedDB.databases()).toEqual([]);
 });
 
-it('rejects blocked upgrades', async () => {
+it('rejects blocked opens and cancels a late upgrade', async () => {
   const request = new IDBOpenDBRequest();
   vi.spyOn(indexedDB, 'open').mockReturnValueOnce(request);
   const opening = openIdbStore(options);
-  request.onblocked?.call(request, new Event('blocked') as IDBVersionChangeEvent);
+  const event = new Event('blocked') as IDBVersionChangeEvent;
+  request.onblocked?.call(request, event);
   await expect(opening).rejects.toBeInstanceOf(KeyStoreUnavailableError);
+  const transaction = { abort: vi.fn() };
+  const names = { contains: () => true };
+  const db = { createObjectStore: vi.fn(), close: vi.fn(), objectStoreNames: names };
+  Object.defineProperties(request, { transaction: { value: transaction }, result: { value: db } });
+  request.onupgradeneeded?.call(request, event);
+  expect(transaction.abort).toHaveBeenCalledOnce();
+  expect(db.createObjectStore).not.toHaveBeenCalled();
+  request.onsuccess?.call(request, event);
+  expect(db.close).toHaveBeenCalledOnce();
+});
+
+it.each(['put', 'add'] as const)('rejects an aborted %s and stores nothing', async (method) => {
+  const store = await openIdbStore(options);
+  const original = Reflect.get(IDBObjectStore.prototype, method) as IDBObjectStore['put'];
+  const abort = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+    const request = original.apply(this, args);
+    request.addEventListener('success', () => {
+      this.transaction.abort();
+    });
+    return request;
+  };
+  vi.spyOn(IDBObjectStore.prototype, method).mockImplementationOnce(abort);
+  const write = method === 'put' ? store.put('a', true) : store.putIfAbsent('a', true);
+  await expect(write).rejects.toThrow('Transaction aborted');
+  expect(await store.get('a')).toBeUndefined();
 });
 
 it('rejects a missing object store', async () => {
   (await openIdbStore(options)).close();
-  await expect(openIdbStore({ dbName: options.dbName })).rejects.toBeInstanceOf(
-    KeyStoreUnavailableError,
-  );
+  await expect(openIdbStore({ dbName: 'device' })).rejects.toBeInstanceOf(KeyStoreUnavailableError);
 });
 
 it('maps asynchronous open failures and preserves the cause', async () => {
   const request = indexedDB.open(options.dbName, 2);
-  await new Promise<void>((resolve, reject) => {
-    request.onsuccess = () => {
-      request.result.close();
-      resolve();
-    };
-    request.onerror = () => {
-      reject(request.error ?? new Error('Setup failed'));
-    };
-  });
+  await new Promise((resolve) => (request.onsuccess = resolve));
+  request.result.close();
   await expect(openIdbStore(options)).rejects.toMatchObject({
     code: 'KEYSTORE_UNAVAILABLE',
     cause: { name: 'VersionError' },

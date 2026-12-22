@@ -30,7 +30,7 @@ max_diff_lines: 450
 roadmap: []
 claimed_by: codex
 branch: task/P4-01-keystore-web-scaffold
-attempts: 1
+attempts: 2
 ---
 
 ## Goal
@@ -124,3 +124,8 @@ missing-dependency instruction. Restore workspace dependencies before retrying.
 The missing dependencies were an incomplete worktree install, not a ticket problem. After
 `pnpm install --ignore-scripts` the full gate passed against `task/plan-3a-3b-keystore-web`
 (attempt 2, no code change). Status set to `review`.
+
+### 2026-12-22 — Claude — Executor (review findings 1-4)
+
+Both stores copy byte views and refuse extractable secret/private keys; `StoredValue` bars nesting.
+Added tests, 14/14 mutations detected; compacted this ticket's tests for `max_diff_lines`.

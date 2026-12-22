@@ -1,4 +1,4 @@
-import type { KeyValueStore, StoredValue } from './idb-store';
+import { toStorable, type KeyValueStore, type StoredValue } from './idb-store';
 
 export function createMemoryStore(): KeyValueStore {
   const values = new Map<string, StoredValue>();
@@ -7,10 +7,10 @@ export function createMemoryStore(): KeyValueStore {
       return structuredClone(values.get(key)) as T | undefined;
     },
     async put(key, value) {
-      values.set(key, structuredClone(value));
+      values.set(key, structuredClone(toStorable(value)));
     },
     async putIfAbsent(key, value) {
-      const copy = structuredClone(value);
+      const copy = structuredClone(toStorable(value));
       if (values.has(key)) return false;
       values.set(key, copy);
       return true;
