@@ -2,7 +2,7 @@
 id: P3-46
 title: Ignore moneta.yaml and secrets/ in git
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: low
 tier: C
@@ -17,8 +17,8 @@ verify:
   - test -z "$(git check-ignore moneta.example.yaml)"
 max_diff_lines: 40
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-46-gitignore-server-secrets
 attempts: 0
 ---
 
