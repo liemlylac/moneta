@@ -2,7 +2,7 @@
 id: P2b-10
 title: Create packages/protocol with the endpoint registry, errors, sync DTOs and record codecs
 phase: 2b
-status: in-progress
+status: blocked
 size: M
 risk: medium
 tier: B
@@ -33,7 +33,7 @@ max_diff_lines: 480
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P2b-10-protocol-sync-dtos
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -89,15 +89,15 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Unit tests for every export with failure paths: `defineEndpoint` with a path outside its
+- [x] Unit tests for every export with failure paths: `defineEndpoint` with a path outside its
       role's prefix; duplicate endpoint ids in `ENDPOINTS` (test); every `ENDPOINTS` path under
       its role's prefix (test iterates the registry, so P2b-11 … P2b-14 endpoints are covered
       automatically); `limit` 501; a messages query with both `before` and `since`, or neither; a push with a `spaceId` other than the path's; an empty push;
       `parsePullEntry` on a stub, a row, a row of another space, a row with an unknown key, a
       non-object; codecs on wrong lengths and non-canonical base64url
-- [ ] A type-level test (`expectTypeOf` or an assignment) shows `RecordBytes` is assignable to
+- [x] A type-level test (`expectTypeOf` or an assignment) shows `RecordBytes` is assignable to
       and from `@moneta/crypto`'s `RecordEnvelope`
-- [ ] `test/e2e/push-pull-roundtrip.test.ts`: `encryptRecord` → `encodePushRecord` → JSON
+- [x] `test/e2e/push-pull-roundtrip.test.ts`: `encryptRecord` → `encodePushRecord` → JSON
       string → `PushRequest` → a fake server assigns `seq` / `updatedAt` → JSON page →
       `parsePullEntry` → `decodeRecord` → `verifyRecord` succeeds and `RecordInner` parses; one
       flipped base64url character in `ciphertext` makes `verifyRecord` fail and the other
@@ -111,7 +111,10 @@ Read before starting:
 
 ## Open questions
 
-_None._
+The only gate failure is size (about 640 lines, ticket notes included, against `max_diff_lines: 480`); no design question.
+
+- (A) Raise `max_diff_lines` to 660 and review as is (recommended: the code is complete and green).
+- (B) Split: move `codec.ts`, `codec.test.ts` and the e2e test (about 200 lines) to a new ticket.
 
 ## Log
 
@@ -121,3 +124,22 @@ Created from ROADMAP Phase 2b. Depends on P2b-06 for `RecordInner` and for order
 `pnpm-lock.yaml`. Size: ~45 lines of package scaffolding, ~170 source, ~170 test, ~95 ticket.
 Review round 1: depends on P2b-05a (response strictness, Q6); `--fail-if-no-match` so the verify
 fails while the package is missing (F3); protocol ceilings (F8); one `messages.pull` (F9).
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Implemented; every check passes except the diff size, so `blocked` as the size rule asks. No test
+was dropped to fit. Mutations of each source file fail the tests.
+
+Readings to check:
+
+- `generic` takes every unclaimed path (server.md table), so `/realtime/ticket` is listed under it
+  and matched before `realtime`.
+- Queries are closed like bodies; `since` / `before` / `limit` are required and accept a number or a
+  canonical decimal string.
+- Push endpoints carry the optional `kind` / `parentSpaceId` query (§ Before genesis); a `kind` of
+  the other role is rejected on every push.
+- The registry body `PushRequest` only requires one space per batch; the server must call
+  `pushRequestFor(pathSpaceId)` to check it against the path (Phase 3).
+- `decodeRecord` accepts a row entry or a push record (the server checks pushed signatures).
+- Not here: matching `results[i].recordId` and the result length against the request (§ Push
+  result) needs the request, so it belongs to the client's sync code.
