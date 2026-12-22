@@ -2,7 +2,7 @@
 id: P3-25
 title: Request context: trusted-proxy client IP, request id, maintenance switch
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: medium
 tier: B
@@ -18,8 +18,8 @@ verify:
   - pnpm lint
 max_diff_lines: 350
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-25-request-context
 attempts: 0
 ---
 
