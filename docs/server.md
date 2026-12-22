@@ -294,7 +294,8 @@ outbound:
   `allow_private_networks: [<CIDR>]` for an internal deployment, e.g. a pusher on the LAN.
 - No redirects followed, short timeout, response size limit, back-off per destination host so one
   slow host does not delay others.
-- Each call is logged with purpose, host and status only (INVARIANT #3).
+- A call is logged with `purpose`, `status`, `duration_ms` and `reason` (INVARIANT #3). The host is
+  not logged.
 
 Where user input supplies the URL (a pusher URL at registration, a `server_name` in a remote
 username), the check runs both when it is accepted and when it is called, so a config change takes
@@ -401,8 +402,9 @@ D10 now, runtime in Phase 11. Decided today so no data migration is needed later
   Caddy / nginx routing by prefix; a worker deployment guide (proxy routes, sizing per role) ships in
   Phase 10.
 - **Registration**: on/off and token-only sign-up in `registration` ([`configuration.md`](configuration.md#registration)); admin CLI for tokens, users, instances.
-- **Logging**: only identifiers and metadata (INVARIANT #3) through `safeLog()`; metadata-only audit
-  table; scrubbed telemetry.
+- **Logging**: only the identifiers and operational fields listed in INVARIANT #3, through
+  `safeLog()`, which drops any other field and any operational value of the wrong form; metadata-only
+  audit table; scrubbed telemetry.
 - **Public instance** (`moneta.liemlylac.com`, provisional): exactly the self-hostable build — no
   private features — on Citus, Redis Cluster and S3, with the pusher; open registration with
   anti-abuse (rate limits, email verification, optional attestation signal), per-user storage quotas,

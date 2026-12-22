@@ -64,6 +64,31 @@ it('uses a fixed event catalog and validates each context field independently', 
   ]);
 });
 
+it('validates the operational fields by the shared value rules', () => {
+  const sink = vi.fn<LogSink>();
+  setLogSink(sink);
+  const context = {
+    method: 'GET',
+    route: '/_moneta/health',
+    status: 503,
+    duration_ms: 1.5,
+    purpose: 'pusher',
+    reason: 'host_not_allowed',
+  };
+  logEvent('info', 'boot.started', { context });
+  logEvent('info', 'boot.started', {
+    context: {
+      method: SECRET,
+      route: '/sync?token=1',
+      status: 42,
+      duration_ms: -1,
+      purpose: `Bearer ${SECRET}`,
+      reason: 'free text',
+    },
+  });
+  expect(sink.mock.calls.map(([entry]) => entry.context)).toEqual([context, {}]);
+});
+
 it.each(['json', 'text'] as const)('serializes only approved fields as %s', (format) => {
   const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
   installLogSink(config, format === 'text' ? { format } : undefined);

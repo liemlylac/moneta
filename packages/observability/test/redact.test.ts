@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   REDACTED,
   SAFE_LOG_FIELDS,
+  SAFE_LOG_VALUE_RULES,
   redactContext,
   scrubBreadcrumb,
   scrubEvent,
@@ -17,7 +18,7 @@ const MNEMONIC =
   'abandon ability able about above absent absorb abstract absurd abuse access accident';
 
 describe('redactContext — the INVARIANT #3 allowlist', () => {
-  it('keeps exactly the seven permitted fields', () => {
+  it('keeps exactly the permitted fields', () => {
     const out = redactContext({
       record_id: '01927000-0000-7000-8000-00000000000a',
       space_id: '01927000-0000-7000-8000-000000000002',
@@ -26,6 +27,12 @@ describe('redactContext — the INVARIANT #3 allowlist', () => {
       device_id: '01927000-0000-7000-8000-0000000000ff',
       author_device_id: '01927000-0000-7000-8000-0000000000fe',
       timestamp: 1_754_870_400,
+      method: 'POST',
+      route: '/moneta/v1/spaces/:space_id/records',
+      status: 201,
+      duration_ms: 1.5,
+      purpose: 'pusher',
+      reason: 'host_not_allowed',
     });
 
     expect([...SAFE_LOG_FIELDS].sort()).toEqual(
@@ -37,6 +44,12 @@ describe('redactContext — the INVARIANT #3 allowlist', () => {
         'seq',
         'space_id',
         'timestamp',
+        'method',
+        'route',
+        'status',
+        'duration_ms',
+        'purpose',
+        'reason',
       ].sort(),
     );
     expect(Object.keys(out).sort()).toEqual([...SAFE_LOG_FIELDS].sort());
@@ -84,6 +97,88 @@ describe('redactContext — the INVARIANT #3 allowlist', () => {
   it('accepts camelCase too, since TypeScript and the DB name things differently', () => {
     const out = redactContext({ spaceId: 's1', recordId: 'r1', epoch: 1 });
     expect(out).toEqual({ spaceId: 's1', recordId: 'r1', epoch: 1 });
+  });
+});
+
+describe('operational fields — names are not enough, values are checked', () => {
+  const accepted = {
+    method: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'CONNECT', 'TRACE'],
+    route: [
+      '/',
+      '/_moneta/health',
+      '/.well-known/moneta',
+      '/v1/spaces/{space_id}/files/*',
+      '/moneta/v1/authentication/registration/escrow/verification/completion',
+      `/${'a-'.repeat(20)}/${'b-'.repeat(20)}`,
+    ],
+    status: [100, 204, 599],
+    duration_ms: [0, 0.25, 90_000],
+    purpose: ['pusher', 'federation', 'sso'],
+    reason: ['disabled', 'push.host_2', 'a.'.repeat(32)],
+  };
+  const rejected = {
+    method: ['get', 'BREW', 'GET /x', '', 1, undefined],
+    route: [
+      '/sync?since=1',
+      '/sync#part',
+      'https://push.example.com/notify',
+      '//push.example.com/notify',
+      'sync',
+      '/users/a@example.com',
+      '/a%3Fb',
+      'the request failed',
+      '/the request failed',
+      `/files/${'a'.repeat(64)}`,
+      `/${'a/'.repeat(128)}`,
+      '',
+      7,
+    ],
+    status: [99, 600, 200.5, Number.NaN, '200'],
+    duration_ms: [-1, Number.NaN, Number.POSITIVE_INFINITY, '5'],
+    purpose: ['Pusher', 'push-delivery', 'two words', '', 5],
+    reason: [
+      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig',
+      'connection refused by host',
+      'ECONNREFUSED',
+      '1st',
+      '_x',
+      `a${'0'.repeat(63)}`,
+      'a.'.repeat(33),
+      null,
+    ],
+  };
+  const fields = Object.keys(accepted) as (keyof typeof accepted)[];
+
+  it('has a rule for exactly the six operational fields', () => {
+    expect(Object.keys(SAFE_LOG_VALUE_RULES)).toEqual(fields);
+    expect(Object.isFrozen(SAFE_LOG_VALUE_RULES)).toBe(true);
+  });
+
+  it.each(fields)('keeps valid %s values', (field) => {
+    for (const value of accepted[field]) {
+      expect(SAFE_LOG_VALUE_RULES[field](value)).toBe(true);
+      expect(redactContext({ [field]: value })).toEqual({ [field]: value });
+    }
+  });
+
+  it.each(fields)('drops invalid %s values', (field) => {
+    for (const value of rejected[field]) {
+      expect(SAFE_LOG_VALUE_RULES[field](value)).toBe(false);
+      expect(redactContext({ [field]: value, seq: 1 })).toEqual({ seq: 1 });
+    }
+  });
+
+  it('applies the rule to every spelling of a name', () => {
+    expect(redactContext({ durationMs: 3, ROUTE: '/sync' })).toEqual({
+      durationMs: 3,
+      ROUTE: '/sync',
+    });
+    expect(redactContext({ durationMs: -3, ROUTE: '/sync?x=1' })).toEqual({});
+  });
+
+  it('still drops names outside the list', () => {
+    const names = ['password', 'token', 'amount', 'url', 'host', 'body'];
+    expect(redactContext(Object.fromEntries(names.map((name) => [name, 'x'])))).toEqual({});
   });
 });
 
