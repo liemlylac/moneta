@@ -2,7 +2,7 @@
 id: P2b-06
 title: Zod schemas for the inner record, keyring record kinds and checkpoint
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -26,8 +26,8 @@ verify:
   - pnpm -F @moneta/schema typecheck
 max_diff_lines: 470
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.5
+branch: task/P2b-06-schema-inner-keyring
 attempts: 0
 ---
 
