@@ -2,7 +2,7 @@
 id: P2b-08
 title: v2 wallet payloads (opening snapshot, balance adjustment) and the full record-kind union
 phase: 2b
-status: in-progress
+status: review
 size: M
 risk: medium
 tier: B
@@ -79,15 +79,15 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Unit tests for every new or changed export, valid and failure paths: float and unsafe
+- [x] Unit tests for every new or changed export, valid and failure paths: float and unsafe
       amounts, `delta: 0`, lowercase or 4-letter currency, duplicate currency in `balances`,
       attachment with a 71-byte `wrappedFileKey`, unknown keys, unknown `kind`, a `message`
       without body and attachment still rejected through `RecordPayload`, `occurredAt` negative
       or fractional
-- [ ] `RECORD_KINDS` equals the kinds table of crypto-spec § Record kinds (test lists them)
-- [ ] `pnpm -F @moneta/schema test` passes (old and new tests)
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-08-schema-wallet-payloads-v2.md` passes
-- [ ] ROADMAP item "`message`, `contact`, `opening_snapshot`, `balance_adjustment` payloads;
+- [x] `RECORD_KINDS` equals the kinds table of crypto-spec § Record kinds (test lists them)
+- [x] `pnpm -F @moneta/schema test` passes (old and new tests)
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-08-schema-wallet-payloads-v2.md` passes
+- [x] ROADMAP item "`message`, `contact`, `opening_snapshot`, `balance_adjustment` payloads;
       username rules" ticked in the same commit
 
 ## Out of scope
@@ -105,3 +105,12 @@ _None._
 
 Created from ROADMAP Phase 2b. The fixture updates in two existing tests are allowed because the
 v2 rules (P2b-04) change the attachment shape; no assertion may be weakened.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+- Done: v2 ledger payloads in `payload.ts`; `RecordPayload` (plain `z.union`, keeps the message `.refine`) and `RECORD_KINDS` live in `index.ts`, because `identity.ts`/`keyring.ts` import `payload.ts` (import cycle). `SCHEMA_VERSION` stays 1, `migrate` unchanged. Gate passes.
+- Reading: every `uuid` (ids, `recordId`, `categoryId`, `replyTo`, `txRef`) is canonical lowercase, any version; `contact.umkPub` is canonical 32 bytes and `pinnedAt` a safe `time` (§ JSON forms).
+- Reading: absent `attachments` parses to `[]`; amounts and `fxRateMicro` may have any sign; snapshot `recordId`s need not be unique; `mimeType`/`icon`/`color` have no length cap (spec gives none).
+- Reading: the space-kind and key-class rules of § Record kinds need record context, so the union does not check them. `contact.serverName` keeps the looser v1 `ServerName` regex (not changed here).
+- Fixtures: `payload.test.ts` (v2 attachment, `occurredAt` in ms), `payload-chat.test.ts` (shared v2 attachment replaces the `nonce` form). No assertion changed.
+- For the reviewer: `history.ts` is not exported from `@moneta/crypto`, so the e2e test writes its snapshot/adjustment shapes as literals instead of calling `balanceOf`/`adjustmentsFor`.
