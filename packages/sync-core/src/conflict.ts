@@ -1,10 +1,6 @@
 import type { Envelope } from '@moneta/schema';
 
-/**
- * The server cannot decrypt, so it cannot merge.
- * The only workable strategy: last-write-wins per record,
- * tie-broken by deviceId (string comparison, so every device reaches the same result).
- */
+/** Highest version wins, with ties going to the bytewise lowest authorDeviceId. */
 export function resolveConflict(local: Envelope, remote: Envelope): Envelope {
   throw new Error('not implemented');
 }
