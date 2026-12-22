@@ -2,7 +2,7 @@
 id: P5-86
 title: Define the user-scoped durable trust store
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
