@@ -2,7 +2,7 @@
 id: P5-70
 title: Describe unstyled developer screens and actions
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -21,7 +21,7 @@ max_diff_lines: 400
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-70-screen-model
-attempts: 0
+attempts: 2
 ---
 
 ## Goal
@@ -57,11 +57,11 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Acceptance criteria
 
-- [ ] Table tests reach every screen, invoke the named callback, handle cancel and failed actions, reject malformed input via Zod and find no stale secrets on navigation.
-- [ ] No real credentials or network.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-70-screen-model.md` passes.
+- [x] Table tests reach every screen, invoke the named callback, handle cancel and failed actions, reject malformed input via Zod and find no stale secrets on navigation.
+- [x] No real credentials or network.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-70-screen-model.md` passes.
 
 ## Out of scope
 
@@ -77,3 +77,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Readings: invite always from-join; secrets drop on submit and leave; a port finishing despite cancel is `done`.
