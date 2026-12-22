@@ -112,6 +112,10 @@ Researched in Synapse, Matrix Authentication Service (MAS) and synapse-s3-storag
   lets a fresh device notice a withheld transaction.
 - **T4, who may retire a wallet's chat link.** Only a wallet admin; anyone else's change is ignored for
   removals and warned about (W24).
+- **Q12 → A.** At the cap every pepper is deleted and the counter is set to cap − 1, so a new setup can
+  be confirmed but one wrong attempt ends it. B leaves an unmetered check.
+- **Q13 → A.** An admin's device re-writes a link that a non-admin deleted, before the 90-day purge
+  can hide it. B lets a member silently keep reading the chat. Rest: EC-185.
 - Revisit if: closing checkpoints pile up in a space with many removals.
 
 ### plan-3 — 2026-12-22 (Log entries "Planner (review round 1)" on `task/plan-3a-3b-keystore-web`)

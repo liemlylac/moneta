@@ -78,6 +78,10 @@ Read before starting:
    operator configuration and keeps the IP check the direct path has.
    The built-in range list has no IPv4-mapped (`::ffff:0:0/96`) or NAT64 (`64:ff9b::/96`) range: for
    those the embedded IPv4 address is extracted and checked against the IPv4 ranges (test both).
+   **IP-literal hosts:** Node never calls a custom lookup for them, and the policy accepts them under
+   `"*"`. The client runs `isBlockedAddress` on a literal host itself, before any connection, direct
+   or proxied (test `https://127.0.0.1`, `https://2130706433` and `https://[::1]` under `"*"`).
+   The policy is built from `withDerivedHosts(config)`, never from the raw `outbound` block.
 4. Redirects (3xx) are never followed; a 3xx is returned as a response with `redirected: true`
    and callers treat it as failure.
 5. `purpose` timeout from config; per-destination-host back-off state (`backoff.ts`: doubling
