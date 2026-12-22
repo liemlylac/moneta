@@ -63,8 +63,8 @@ A `dev_seq` at or below its device's purge floor counts as held, so purged stubs
 
 ## Open questions
 
-**Q1 (blocks the gate).** The diff is over `max_diff_lines: 400`: 57 source lines, the rest the
-required unit and e2e tests (about 460 lines). Every other gate check is expected to pass.
+**Q1 (blocks the gate).** The diff is 578 lines, over `max_diff_lines: 400`: about 65 source
+lines, the rest the required unit and e2e tests and this file. Every other gate check passes.
 
 - (A, recommended) Rule text: `max_diff_lines: 600` (precedent: P3-17).
 - (B) Keep 400 and cut about 150 test lines. That drops cases which each kill a mutant or cover an
