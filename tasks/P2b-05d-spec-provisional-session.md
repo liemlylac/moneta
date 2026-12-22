@@ -153,3 +153,14 @@ Gate run 1 failed `pnpm test`: `apps/cli/test/hostile-api.test.ts` requires one 
 row of client-verification § Hostile-server tests, so two new rows were taken out again. Follow-up
 for the Planner, as rows with their tests: "Serve a restore keys unlike its backup → no certificate
 uploaded" and "Report no keys for an escrowed account → no new UMK".
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer: APPROVE (431fef7)
+
+Gate passes. (A), requirement 2 and the four executor readings hold. Six edge cases with rule text.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (small decisions, folded in after the APPROVE)
+
+All six only tighten: a provisional session ends after 1 hour and at a password change or reset; a
+registered `device_id` or key is refused; the signed certificate is stored for an identical retry;
+never-accepted keys are discarded; no revocation while a space is incomplete; "until it is certified".
+Revisit if: users with a slow restore hit the hour.
