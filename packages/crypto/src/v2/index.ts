@@ -6,6 +6,7 @@ export * from './identity.js';
 export * from './records.js';
 export * from './hpke.js';
 export * from './sas.js';
+export * from './ephemeral.js';
 export { MemoryKeyStore } from './testing/memory-keystore.js';
 
 export function generateSpaceKey(): Uint8Array {

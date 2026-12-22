@@ -2,7 +2,7 @@
 id: P1b-35
 title: Ephemeral event seal/open and its vector
 phase: 1b
-status: todo
+status: review
 size: S
 risk: high
 tier: A
@@ -26,8 +26,8 @@ verify:
 max_diff_lines: 300
 roadmap:
   - `vectors-v2.json`
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-35-ephemeral-aead-vector
 attempts: 0
 ---
 
@@ -76,10 +76,10 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] `sealEphemeral` / `openEphemeral` match the spec formula byte for byte (vector test)
-- [ ] Every pre-existing vector is byte-identical (structured diff noted in the Log)
-- [ ] Failure-path unit tests listed in Requirement 2; each fails when the code it covers is broken
-- [ ] `scripts/ai/gate.sh tasks/P1b-35-ephemeral-aead-vector.md` passes
+- [x] `sealEphemeral` / `openEphemeral` match the spec formula byte for byte (vector test)
+- [x] Every pre-existing vector is byte-identical (structured diff noted in the Log)
+- [x] Failure-path unit tests listed in Requirement 2; each fails when the code it covers is broken
+- [x] `scripts/ai/gate.sh tasks/P1b-35-ephemeral-aead-vector.md` passes
 
 ## Out of scope
 
@@ -95,3 +95,19 @@ _None._
 
 Created from the P1b-20 round-2 open question; decision recorded in `tasks/QUESTIONS.md`
 § Decided without the human ("Ephemeral-event vector — 2026-12-22").
+
+### 2026-12-22 — Claude Opus 5.5 — Executor
+
+`src/v2/ephemeral.ts`: `ephemeralAad`, `sealEphemeral`, `openEphemeral`, `EphemeralError` (`malformed` /
+`bad_ciphertext` / `bad_padding`), exported via the v2 barrel. Generator: `ephemeral` is the last property of
+`build()`'s literal (nothing after `deviceLink` draws); a `composing`/`create` event under `t5.ek` and an
+`edit` of `v1.recordId` under `t5.hk`; the entry records `ek`, `hk`, AAD, plain, padded, nonce, ciphertext.
+
+- Structured diff vs `develop`: all 25 pre-existing top-level keys `JSON.stringify`-identical; only `ephemeral`
+  added (the text diff is additive too).
+- Spec readings: `epoch` encoded as `uint` (§ Encodings, "ephemeral events use … `epoch` as `uint`"); ids
+  must be canonical lowercase UUIDs, as in `fileKeyAad`; bad padding inside a valid AEAD gets its own code.
+- Mutations, each reverted, each failing a test: label, field order, epoch as text, space/device dropped
+  from AAD, no pad, no unpad, unmapped AEAD / padding errors, no UUID / epoch / key / nonce checks.
+- ROADMAP `vectors-v2.json` ticked: with `ephemeral`, every § Encodings object has a vector (P1b-20 Log
+  listed it as the only gap). Gate: pass on the first run.

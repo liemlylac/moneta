@@ -14,6 +14,7 @@ import * as L from '../src/v2/device-link.js';
 import { base64url, createDpopProof, jwkThumbprint, verifyDpopProof } from '../src/v2/dpop.js';
 import { list, lp, optional, pad, text, uint } from '../src/v2/encoding.js';
 import * as E from '../src/v2/escrow.js';
+import * as Ep from '../src/v2/ephemeral.js';
 import * as F from '../src/v2/files.js';
 import * as H from '../src/v2/history.js';
 import { openKey, sealBase, spaceKeyInfo } from '../src/v2/hpke.js';
@@ -312,6 +313,26 @@ function deviceLink(alice: Person) {
   return { ...inputs, qr: uri, linkKey: h({ info, key: linkKey }), messages };
 }
 
+// A create event under EK and an edit of a record under HK (spaces.md: the caller picks the key).
+function ephemeral(alice: Person, t5: W.BuiltTransition, recordId: string) {
+  const ctx = { spaceId: SPACE, epoch: t5.epoch, fromDeviceId: alice.w.deviceId };
+  const until = T0 + 6000;
+  const events = [
+    { key: 'ek', event: { kind: 'composing', action: 'create', until } },
+    { key: 'hk', event: { kind: 'composing', action: 'edit', recordId, until } },
+  ] as const;
+  const seals = events.map(({ key, event }) => {
+    const k = t5[key];
+    const plain = text(JSON.stringify(event));
+    const sealed = Ep.sealEphemeral(k, ctx, plain);
+    check(same(Ep.openEphemeral(k, ctx, sealed), plain), `ephemeral ${key}`);
+    const [nonce, ciphertext] = [hex(sealed.nonce), hex(sealed.ciphertext)];
+    return { key, plain: hex(plain), padded: hex(pad(plain)), nonce, ciphertext };
+  });
+  const [aad, ek, hk] = [hex(Ep.ephemeralAad(ctx)), hex(t5.ek), hex(t5.hk)];
+  return { epoch: t5.epoch, fromDeviceId: ctx.fromDeviceId, aad, ek, hk, seals };
+}
+
 async function build() {
   const people = await Promise.all(['alice', 'bob', 'carol'].map((n, i) => person(n, i + 1)));
   const [alice, bob, carol] = people as [Person, Person, Person];
@@ -431,6 +452,7 @@ async function build() {
       reads: data.map((d) => d.read),
       v1: h({ ciphertextHash: v1.ciphertextHash, recordHash }),
     },
+    ephemeral: ephemeral(alice, t5, v1.recordId), // last: its nonce draws follow deviceLink's
   };
 }
 export type VectorsV2 = Awaited<ReturnType<typeof build>>;
