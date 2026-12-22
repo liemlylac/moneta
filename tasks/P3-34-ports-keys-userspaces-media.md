@@ -84,6 +84,8 @@ Read before starting:
       parallel confirms are safe; a confirm racing a newer setup never promotes the newer pair; a
       repeated confirm is a no-op
 - [ ] Wrong attempts on the active and the pending pair share one cap; at the cap both peppers are gone
+- [ ] After a lockout a new pending pair can be stored, checked and confirmed; the confirm resets the
+      counter; one wrong attempt before that deletes the pending `pepper` again
 - [ ] to-device `read` after `delete(upToId)` returns only newer entries
 - [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-34-ports-keys-userspaces-media.md` passes
