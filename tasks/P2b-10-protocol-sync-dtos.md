@@ -7,7 +7,7 @@ size: M
 risk: medium
 tier: B
 human_review: optional
-depends_on: [P2b-06, P2b-09]
+depends_on: [P2b-05a, P2b-06, P2b-09]
 allowed_paths:
   - packages/protocol/package.json
   - packages/protocol/tsconfig.json
@@ -27,8 +27,8 @@ allowed_paths:
 allow_protected: []
 verify:
   - pnpm install --frozen-lockfile=false
-  - pnpm -F @moneta/protocol test
-  - pnpm -F @moneta/protocol typecheck
+  - pnpm -F @moneta/protocol --fail-if-no-match test
+  - pnpm -F @moneta/protocol --fail-if-no-match typecheck
 max_diff_lines: 480
 roadmap: []
 claimed_by:
@@ -42,7 +42,7 @@ attempts: 0
 that ties every endpoint to one worker role and its path prefix (INVARIANT #23), the error body,
 the pull / push DTOs of sync and messages, and the codecs between the wire entries and the byte
 form `packages/crypto` signs and verifies. A pull page with one malformed entry never stalls sync
-(INVARIANT #27). Later tickets (P2b-11, P2b-12) add their endpoints to the same registry.
+(INVARIANT #27). Later tickets (P2b-11 … P2b-14) add their endpoints to the same registry.
 
 ## Context
 
@@ -50,7 +50,8 @@ Read before starting:
 
 - `AGENTS.md` — INVARIANTS #1, #2, #3, #7, #10, #23, #24, #27; Code conventions (one
   `src/index.ts` per package)
-- `docs/sync-protocol.md` § Pull, § Record entries, § Push, § Push result, § Errors (P2b-04)
+- `docs/sync-protocol.md` § Pull, § Record entries, § Push, § Push result, § Errors (P2b-04),
+  § Response bodies (P2b-05a Q6: closed or open page and push-result bodies)
 - `docs/server.md` § Worker roles (roles and prefixes)
 - `docs/crypto-spec.md` § Envelope, § JSON forms
 - `docs/client-verification.md` § Record pipeline (step 1)
@@ -71,12 +72,16 @@ Read before starting:
    role's prefixes. `src/endpoints.ts` exports `ENDPOINTS`, the concatenation of every module's
    list (sync and messages here).
 3. `src/errors.ts`: `ErrorBody` and the generic error codes of sync-protocol § Errors.
-4. `src/sync.ts`: pull query (`since`, `limit` ≤ 500; messages `before` / `since`), `PullPage`
+4. `src/sync.ts`: protocol ceilings `MAX_PULL_LIMIT = 500` and `MAX_PUSH_RECORDS = 500`
+   (sync-protocol § Push; configuration may lower them, Phase 3a checks config ≤ ceiling); sync
+   pull query (`since`, `limit` 1 … `MAX_PULL_LIMIT`); the messages pull query is one schema,
+   `before` xor `since` (a union: exactly one of the two, plus `limit`); `PullPage`
    (`records: unknown[]`, `nextSeq`, `hasMore`), `parsePullEntry(value, spaceId)` returning
    `{ ok: true, entry }` (row or stub) or `{ ok: false, reason: 'malformed' }` and never
-   throwing; `PushRecord`, `PushRequest` (1 … the batch maximum, every `spaceId` equal to the
-   path's), `PushResult`. The endpoints `sync.pull`, `sync.push`, `messages.pull` (both forms),
-   `messages.push` in the registry.
+   throwing; `PushRecord`, `PushRequest` (1 … `MAX_PUSH_RECORDS`, every `spaceId` equal to the
+   path's), `PushResult`; page and result bodies closed or open as § Response bodies says. The
+   endpoints `sync.pull`, `sync.push`, `messages.pull` (one endpoint, the `before` xor `since`
+   query) and `messages.push` in the registry.
 5. `src/codec.ts`: `RecordBytes` / `StubBytes` (byte form, structurally the `RecordEnvelope` /
    `StubEnvelope` of `packages/crypto`, without importing it at runtime) and `encodePushRecord`,
    `decodeRecord`, `decodeStub`. Decoding rejects (returns an error result, never throws) any
@@ -86,8 +91,8 @@ Read before starting:
 
 - [ ] Unit tests for every export with failure paths: `defineEndpoint` with a path outside its
       role's prefix; duplicate endpoint ids in `ENDPOINTS` (test); every `ENDPOINTS` path under
-      its role's prefix (test iterates the registry, so P2b-11 / P2b-12 endpoints are covered
-      automatically); `limit` 501; a push with a `spaceId` other than the path's; an empty push;
+      its role's prefix (test iterates the registry, so P2b-11 … P2b-14 endpoints are covered
+      automatically); `limit` 501; a messages query with both `before` and `since`, or neither; a push with a `spaceId` other than the path's; an empty push;
       `parsePullEntry` on a stub, a row, a row of another space, a row with an unknown key, a
       non-object; codecs on wrong lengths and non-canonical base64url
 - [ ] A type-level test (`expectTypeOf` or an assignment) shows `RecordBytes` is assignable to
@@ -101,8 +106,8 @@ Read before starting:
 
 ## Out of scope
 
-- Auth, keys, users, contacts, spaces, media, realtime, discovery (P2b-11, P2b-12); OpenAPI
-  (P2b-13); any server or client code.
+- Auth, keys, users, contacts, spaces, media, realtime, discovery (P2b-11 … P2b-14); OpenAPI
+  (P2b-15); any server or client code.
 
 ## Open questions
 
@@ -114,3 +119,5 @@ _None._
 
 Created from ROADMAP Phase 2b. Depends on P2b-06 for `RecordInner` and for ordering on
 `pnpm-lock.yaml`. Size: ~45 lines of package scaffolding, ~170 source, ~170 test, ~95 ticket.
+Review round 1: depends on P2b-05a (response strictness, Q6); `--fail-if-no-match` so the verify
+fails while the package is missing (F3); protocol ceilings (F8); one `messages.pull` (F9).

@@ -1,0 +1,193 @@
+---
+id: P2b-05a
+title: Spec the client API design decisions (login identity, pepper, contact note, sessions, genesis, DTO strictness, seen)
+phase: 2b
+status: blocked
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P2b-04]
+allowed_paths:
+  - docs/crypto-spec.md
+  - docs/identity-and-auth.md
+  - docs/sync-protocol.md
+  - docs/spaces.md
+  - docs/server.md
+  - docs/client-verification.md
+  - tasks/P2b-05a-spec-api-decisions.md
+  - tasks/QUESTIONS.md
+allow_protected:
+  - docs/crypto-spec.md
+  - docs/identity-and-auth.md
+  - docs/sync-protocol.md
+  - docs/spaces.md
+  - docs/server.md
+  - docs/client-verification.md
+verify:
+  - grep -q '^#### Pepper transport' docs/crypto-spec.md
+  - grep -q '^### Sessions without a device certificate' docs/identity-and-auth.md
+  - grep -q '^### Before genesis' docs/sync-protocol.md
+  - grep -q '^### Response bodies' docs/sync-protocol.md
+  - pnpm format:check
+max_diff_lines: 420
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+The design choices that the client API catalogue (P2b-05b, P2b-05c) and the sync DTOs (P2b-10)
+cannot make on their own are decided and written into the spec. Each one changes security or
+compatibility behaviour, so each needs a human answer or a recorded autonomous decision
+(`docs/ai-workflow.md` § Autonomous decisions). This ticket is `blocked` until then; once every
+question below is answered, set it to `todo` and write the chosen rule text.
+
+## Context
+
+Read before starting:
+
+- `AGENTS.md` — INVARIANTS #1, #8, #11, #15, #16, #20, #22, #27
+- `docs/crypto-spec.md` § Recovery-key escrow (lines 145–188, in particular 163–165 and 173),
+  § Device link (line 131: the device-link channel rides the `keys` role's to-device inbox),
+  § Integrity rules 4 and 7, § Encodings, § Test vectors
+- `docs/identity-and-auth.md` § Identity, § Contacts, § Login, § After login, § Devices
+- `docs/sync-protocol.md` § Listing spaces, § Push, § Errors (P2b-04)
+- `docs/spaces.md` § Spaces; `docs/server.md` § Storage ports, § What the server is trusted for
+- `docs/configuration.md` § `limits` (`max_record_size`), § `registration`
+- `packages/crypto/src/opaque.ts` (`identifiers()`), `escrow.ts`, `integrity.ts`
+
+## Requirements
+
+After every Open question is answered: write each chosen rule into the file it names, with what
+the client checks and shows when a hostile server breaks it; log the answer per question; list in
+the Log every `packages/crypto` follow-up ticket the answers create, for the Planner.
+
+Where each answer goes: Q1 identity-and-auth § Login and crypto-spec line 173; Q2 a new
+`#### Pepper transport` in crypto-spec § Recovery-key escrow; Q3 identity-and-auth § Contacts;
+Q4 a new `### Sessions without a device certificate` in identity-and-auth; Q5 a new
+`### Before genesis` in sync-protocol; Q6 a new `### Response bodies` under sync-protocol
+§ Errors; Q7 crypto-spec § Integrity rules 4 and 7.
+
+## Acceptance criteria
+
+- [ ] Every Open question answered (human or autonomous decision recorded in Log and
+      `tasks/QUESTIONS.md`), and its rule written in the named file
+- [ ] No answer breaks an INVARIANT or changes `vectors-v2.json`
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-05a-spec-api-decisions.md` passes
+- [ ] Human (or a different-vendor reviewer standing in) approves
+
+## Out of scope
+
+- The endpoint catalogue itself (P2b-05b, P2b-05c); code.
+
+## Open questions
+
+### Q1 — OPAQUE login identity (crypto-spec § Recovery-key escrow, identity-and-auth § Login)
+
+`opaque.ts` uses `user_id` as the OPAQUE client identity for login. A client logging in by email
+on a fresh device must learn its `user_id` before finishing, so the server reveals the
+email ↔ `user_id` link (email is private, `user_id` is public through username lookup) to anyone
+who knows an email.
+
+- **(A)** Rule text: "The login OPAQUE registration uses `login:<email in canonical form>` as
+  client identity; its credential identifier stays `user_id` (server-side only). The server
+  returns `userId` only in the login finish answer. Changing the email re-registers OPAQUE with
+  the password. SSO accounts are unaffected." INVARIANT #15: compatible — the email is bound only
+  into the OPAQUE transcript, not into any key, signature or membership. crypto-spec:163–165
+  (`pepper`, `stretched`, `escrow_key`): unchanged; the escrow registration keeps
+  `escrow:<user_id>` (line 173), which the client knows after login. Needs a `packages/crypto`
+  follow-up in `opaque.ts`; no OPAQUE vector exists in `vectors-v2.json`.
+- **(B)** Rule text: "Login start takes the email and returns `userId` with the OPAQUE answer; for
+  an unknown email the server returns a deterministic fake `user_id` (HMAC of the email hash under
+  a server secret) and a fake OPAQUE record. Anyone who knows an email can test whether it belongs
+  to a known `user_id`; listed under architecture.md § Accepted metadata leakage." INVARIANT #15:
+  compatible. crypto-spec:163–165 and 173: unchanged; no crypto change.
+
+### Q2 — Pepper transport (crypto-spec § Recovery-key escrow, line 176)
+
+"Returns `pepper` inside the OPAQUE session" has no construction.
+
+- **(A)** Rule text: "`pepper_key = HKDF(session_key, "moneta:escrow-pepper:v2")`;
+  `sealed_pepper = 0x02 ‖ nonce ‖ XChaCha20-Poly1305(pepper_key, nonce, pepper, AAD)`,
+  `AAD = lp("moneta:escrow-pepper:v2", user_id, server_name)`; sent in the escrow check finish
+  answer." Vector: a separate new file (e.g. `vectors-v2-escrow-pepper.json`) leaves the frozen
+  `vectors-v2.json` untouched; whether a second vector file is allowed after the freeze is part of
+  this answer. Needs a `packages/crypto` follow-up.
+- **(B)** Rule text: "After a successful OPAQUE finish the server sends `pepper` (base64url) in
+  the escrow check finish answer, protected only by TLS." Simpler; the pepper is then visible to
+  anything that terminates TLS (reverse proxy, request logs). No crypto change.
+
+### Q3 — Contact request note (identity-and-auth § Contacts)
+
+The note is content (INVARIANT #1 spirit), and the request is server-mediated.
+
+- **(A)** Rule text: "The note is sealed with HPKE to the recipient's UEK, with
+  `info = lp(label, request_id, from_user, from_server, to_user, to_server)` and
+  `label = "moneta:contact-note:v2"` (sender and recipient as `user_id` / `server_name`), padded
+  to 256 bytes, at most 200 characters, and signed by the sender's UMK over
+  `lp(label, request_id, enc, ct)`; the recipient shows it only after the signature verifies
+  against the sender's pinned or first-use UMK." Needs a `packages/crypto` follow-up (HPKE seal
+  of a note, signature codec).
+- **(B)** Rule text: "Contact requests carry no note in v1." No crypto change; a note can be added
+  later behind a capability.
+
+### Q4 — What an authenticated session without a device certificate may call (identity-and-auth)
+
+Between registration / login and the upload of the first device certificate (registration order:
+account → recovery key → escrow → keys uploaded), a session exists with a DPoP key but no
+certificate in the key directory.
+
+- **(A)** Rule text: "A session whose DPoP key has no registered device certificate may call only:
+  keys upload (UMK, UEK binding, its own device certificate, backup blob), escrow registration
+  and check, device-link and to-device inbox endpoints for its own user, logout, and devices list.
+  Everything else returns `forbidden` with code `device_not_registered`."
+- **(B)** Rule text: "Registration finish and login finish require the device certificate in the
+  same request; no session exists without one." A fresh device that recovers by device link or
+  escrow must then hold the UMK before it can log in, which reorders the restore flow.
+
+### Q5 — Server state before genesis (sync-protocol, spaces.md § Spaces)
+
+- **(A)** Rule text: "`POST spaces` stores `{ space_id, kind, parent_space_id?, home_server,
+creator user_id }` and a pending-genesis flag; until the creator's genesis transition is
+  accepted, only the creator's devices may push to the space, only a genesis batch is accepted,
+  and the space is not listed for anyone else. An unused pending space is purged after 24 hours."
+- **(B)** Rule text: "No create call: the first accepted genesis push creates the space; `kind`
+  and `parent_space_id` travel as query parameters of that push." Fewer endpoints; the push path
+  then creates partitions, which `server.md` § Storage ports rule 1 must allow.
+
+### Q6 — Response DTO strictness (P2b-04 item 14)
+
+Request bodies are closed (unknown keys rejected by the server). For responses:
+
+- **(A)** Rule text: "v1 response bodies are closed: a client rejects unknown keys. A server adds
+  a response field only behind a capability the client asked for, or in a new API version." Old
+  clients break if a server adds a field without that discipline; tests catch it.
+- **(B)** Rule text: "v1 response bodies are open: a client ignores unknown keys (drops them
+  before use). Record entries stay closed (they are the server tables, INVARIANT #1)." Servers
+  may add fields freely; a client never acts on an unknown field.
+
+### Q7 — `seen` under membership churn (crypto-spec § Integrity rule 4)
+
+Rule 4 says `seen` lists "every device that has written in the space and is not revoked: at most
+30". After users leave and others join, devices of removed users that were never revoked keep
+counting, so `seen` (and `floors`) can exceed 30 entries over the life of a space. P2b-06 caps
+neither beyond the padded-record bound (`limits.max_record_size`).
+
+- **(A)** Rule text: "`seen` and `floors` list only devices of users who are members in the
+  writer's applied state; a removed user's devices drop out at the transition that removes them.
+  At most 30 entries." Readers then cannot account for a removed user's tail writes after removal.
+- **(B)** Rule text: "`seen` and `floors` list every non-revoked device that has written in the
+  space, members or not; the 30 figure is not a cap. The only bound is `limits.max_record_size`."
+  Keeps full accounting; records grow with churn.
+
+## Log
+
+### 2026-12-22 — Claude Opus 5.5 — Planner
+
+Created from review round 1 of the Phase 2b plan (finding F1, F2): the decisions split out of the
+catalogue ticket. `blocked` on Q1–Q7. Settled points (account enumeration, key-directory answer,
+media) are rules in P2b-05b / P2b-05c; the device-link relay rides the to-device inbox
+(crypto-spec:131), so it is not a question.

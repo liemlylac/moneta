@@ -22,7 +22,7 @@ allowed_paths:
 allow_protected: []
 verify:
   - pnpm install --frozen-lockfile=false
-  - pnpm -F @moneta/schema exec vitest run test/encoding.test.ts test/record.test.ts test/keyring.test.ts test/e2e/record-roundtrip.test.ts
+  - pnpm -F @moneta/schema exec vitest run test/encoding.test.ts test/record.test.ts test/keyring.test.ts test/e2e/record-roundtrip.test.ts --passWithNoTests=false
   - pnpm -F @moneta/schema typecheck
 max_diff_lines: 470
 roadmap: []
@@ -56,7 +56,8 @@ Read before starting:
    non-canonical or padded input) and `base64urlBytes(length?)` — a Zod string schema that
    accepts only canonical unpadded base64url of exactly `length` bytes (any length ≥ 1 when
    omitted). Plain string code, no crypto, no `Buffer` (the package also runs in browsers).
-2. `src/record.ts`: `Seen` (device_id → `uint` ≥ 1, ≤ 30 entries), `KeyringHead`
+2. `src/record.ts`: `Seen` (device_id → `uint` ≥ 1; no count cap — crypto-spec
+   bounds it only by `limits.max_record_size`), `KeyringHead`
    (`{ recordId, version, hash }`, 32-byte hash) and `RecordInner` (keys `payload`, `deleted`,
    `seen`, `keyringHead`; strict) with the deletion-payload rule exactly as crypto-spec § Records
    states it after P2b-04. `payload` stays `unknown` here (kinds are checked in P2b-08).
@@ -66,21 +67,23 @@ Read before starting:
    20 + 85·n bytes (n ≥ 1). `sealed` and `members`: 1 … 6 entries, unique by user
    (`userId` with `serverName`). `epoch`, `historyFrom`: integers 0 … 2³¹ − 1. Reuse `UserId` /
    `ServerName` from `payload.ts`.
-4. `CheckpointPayload` in `src/record.ts`: `{ kind: 'checkpoint', floors }` per crypto-spec.
+4. `CheckpointPayload` in `src/record.ts`: `{ kind: 'checkpoint', floors }` per crypto-spec
+   (device_id → `uint` ≥ 1, no count cap).
 5. Export everything through `src/index.ts`. Add `@moneta/crypto` as a **dev** dependency of
    `@moneta/schema` (used only by the e2e test).
 6. `test/e2e/record-roundtrip.test.ts`: with `@moneta/crypto` (`generateUserKeys`,
    `signObject` + `deviceCertCodec`, `MemoryKeyStore`, `encryptRecord`, `verifyRecord`), write a
    `membership` record, a `member_list` record and a `checkpoint` record, verify each, then parse
    the decrypted `inner` with `RecordInner` and its payload with `KeyringPayload` /
-   `CheckpointPayload`; a deletion version with `payload: null` parses; an `inner` that crypto
+   `CheckpointPayload`; a `checkpoint` whose `seen` and `floors` name 31 devices, written by
+   `encryptRecord`, parses (no count cap); a deletion version with `payload: null` parses; an `inner` that crypto
    accepts but this ticket's rules reject (e.g. a deletion carrying a payload, if P2b-04 chose
    `null`) fails `RecordInner`.
 
 ## Acceptance criteria
 
 - [ ] Unit tests for every export, each with valid cases and failure paths: padded / non-canonical
-      / wrong-length base64url; unknown keys; `seen` with 31 entries, a non-UUID key, a zero or
+      / wrong-length base64url; unknown keys; `seen` or `floors` with a non-UUID key, a zero or
       float value; `keyringHead` with a 31-byte hash; `version` 0 and 2³¹; a 7-member
       `member_list`; duplicate `(userId, serverName)` in `sealed`; `ct` of 80 bytes; `key_share`
       `ct` of 20 or 104 bytes; unknown `kind`; a role other than `admin` / `member`
@@ -102,5 +105,6 @@ _None._
 
 ### 2026-12-22 — Claude Opus 5.5 — Planner
 
-Created from ROADMAP Phase 2b ("inner record, membership/keyring record kinds"). `max_diff_lines`
-counts ~150 source, ~230 test and ~90 ticket lines.
+Created from ROADMAP Phase 2b ("inner record, membership/keyring record kinds").
+`max_diff_lines` counts ~150 source, ~230 test and ~90 ticket lines. Review round 1: no count
+cap on `seen` / `floors` (F2); `--passWithNoTests=false` on the file filter (F3).

@@ -15,7 +15,7 @@ allowed_paths:
   - packages/schema/test/e2e/identity-roundtrip.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/schema exec vitest run test/identity.test.ts test/e2e/identity-roundtrip.test.ts
+  - pnpm -F @moneta/schema exec vitest run test/identity.test.ts test/e2e/identity-roundtrip.test.ts --passWithNoTests=false
   - pnpm -F @moneta/schema typecheck
 max_diff_lines: 420
 roadmap:

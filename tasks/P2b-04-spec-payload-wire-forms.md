@@ -14,6 +14,7 @@ allowed_paths:
   - docs/sync-protocol.md
   - docs/identity-and-auth.md
   - docs/client-verification.md
+  - docs/configuration.md
   - tasks/P2b-04-spec-payload-wire-forms.md
   - tasks/EDGE-CASES.md
   - tasks/QUESTIONS.md
@@ -23,6 +24,7 @@ allow_protected:
   - docs/sync-protocol.md
   - docs/identity-and-auth.md
   - docs/client-verification.md
+  - docs/configuration.md
 verify:
   - grep -q '^### JSON forms' docs/crypto-spec.md
   - grep -q '^### Record kinds' docs/crypto-spec.md
@@ -57,7 +59,8 @@ Read before starting:
 - `docs/spaces.md` § Spaces, § Wallets, § History visibility
 - `docs/sync-protocol.md` § Pull, § Push, § Deletion
 - `docs/identity-and-auth.md` § Discovery and self-hosting
-- `docs/configuration.md` § `server` (`discovery_extra`), § `registration`, § `terms`, § `limits`
+- `docs/configuration.md` § `server` (`discovery_extra`), § `registration`, § `terms`,
+  § `limits` (`max_record_size`, `max_records_per_push`, `max_pull_page`)
 - `docs/client-verification.md` § Record pipeline (step 1)
 - `tasks/EDGE-CASES.md` EC-60, EC-100 … EC-103
 - `packages/crypto/src/records.ts` (`validInner`), `keyring.ts` (`parseKeyringPayload`),
@@ -81,8 +84,9 @@ Read before starting:
 
 ## Requirements
 
-Write the rules below. Each item gives the recommended rule; an alternative is noted where one
-is plausible. If a reviewer or the human prefers the alternative, write that instead and log why.
+Write the recommended rule of each item below. An item's alternative is written instead only
+when the human or the reviewer asks for it in writing (ticket Log or review entry), or when an
+autonomous decision (`docs/ai-workflow.md`) chose it and is logged here.
 
 ### `docs/crypto-spec.md`
 
@@ -95,14 +99,16 @@ is plausible. If a reviewer or the human prefers the alternative, write that ins
      blobs) → base64url without padding, canonical (re-encoding the decoded bytes gives the same
      string), with the exact length where the type fixes one;
    - an optional field is an absent key, never `null`, unless the field says `null`;
-   - every object is closed: unknown keys are rejected.
+   - every object inside a ciphertext or a signed object is closed: unknown keys are rejected.
 2. One JSON shape for the six signed objects of § Signed objects, recommended
    `{ "object": <JSON form>, "signature": "<b64url>" }`, and for `umk_rotation`
    `{ "object": …, "signatures": { "old": …, "new": … } }`. Name the form of `backup_blob`
    (base64url of the stored blob, 113 bytes for format `0x02`) and of the escrow cloud value
    (`{ v: 2, saltE, escrowBlob }`, 16 and 57 bytes).
 3. In § Records, state the `inner` JSON: `seen` is an object keyed by canonical `device_id`, values
-   `uint` ≥ 1, at most 30 entries (spaces.md caps); `keyringHead` is `{ recordId, version, hash }`
+   `uint` ≥ 1, no count cap beyond what fits in `limits.max_record_size` once padded (which
+   devices it lists under membership churn is P2b-05a Q7); `keyringHead` is
+   `{ recordId, version, hash }`
    (`hash` 32 bytes) or `null`. **Deletion payload:** recommended `payload` is `null` exactly when
    `deleted` is `true` (a deletion re-encrypts nothing of the old content under newer keys).
    Alternative: keep the last payload. Note that `packages/crypto` `validInner` accepts both today
@@ -110,14 +116,17 @@ is plausible. If a reviewer or the human prefers the alternative, write that ins
 4. New `### Record kinds` (under § Records): a table of every record kind — `kind` value, space
    kinds it may appear in, key class (`EK` / `HK` / `K_pub`), and where its payload is defined:
    `transaction`, `category`, `wallet_meta`, `budget`, `opening_snapshot`, `balance_adjustment`
-   (ledger); `message` (chat); `contact`, `cross_sign`, `device_revocation` (personal; say whether
-   `umk_rotation` is also a personal-space record or only published in the key directory);
+   (ledger); `message` (chat); `contact`, `cross_sign`, `device_revocation`, `umk_rotation`
+   (personal). Recommended: `umk_rotation` is written to the personal space as well as published
+   in the key directory, like `device_revocation`, so the user's own devices get it with record
+   integrity accounting (`dev_seq`, `prev_hash`). Alternative: key directory only;
    `checkpoint` (every space); `membership`, `epoch`, `key_share`, `member_list` (every space).
    Chat edits and reactions are named as Phase 8 additions, not v1 kinds (INVARIANT #24).
-5. `checkpoint` payload: `{ kind: "checkpoint", floors: { <device_id>: <dev_seq ≥ 1> } }`, at most
-   30 entries; `seen` and `keyringHead` stay in `inner` (rule 6 / 7 of § Integrity).
-6. Personal-space payloads `cross_sign` and `device_revocation`: `{ kind, …signed object JSON }`
-   per item 2.
+5. `checkpoint` payload: `{ kind: "checkpoint", floors: { <device_id>: <dev_seq ≥ 1> } }`, no
+   count cap beyond `limits.max_record_size` (as `seen`); `seen` and `keyringHead` stay in `inner`
+   (rules 6 and 7 of § Integrity).
+6. Personal-space payloads `cross_sign`, `device_revocation` and `umk_rotation`:
+   `{ kind, …signed object JSON }` per item 2.
 7. `schema_version`: recommended one number for the whole payload set, starting at 1 for the v2
    set (no v1 data exists); `migrate` steps the whole set. Alternative: one number per kind.
 8. § Files (EC-60): recommended `encFile` is stored as `nonce (24) ‖ ciphertext` (its version is
@@ -155,15 +164,19 @@ is plausible. If a reviewer or the human prefers the alternative, write that ins
     still advances to `nextSeq`.
 12. § Push: a push record is a row entry without `seq`, `updatedAt`, `deletedAt`, plus
     `deleted: boolean` — the purge hint from which the server sets `deleted_at` (clients never
-    trust it, INVARIANT #10). State the maximum records per batch.
+    trust it, INVARIANT #10). Protocol ceilings: `MAX_PULL_LIMIT = 500` (pull `limit`) and
+    `MAX_PUSH_RECORDS = 500` (records per batch); `limits.max_pull_page` and
+    `limits.max_records_per_push` in configuration.md may lower them, never exceed them (say so
+    in configuration.md § `limits`).
 13. New `### Push result`: one outcome per pushed record — stored as row, stored as stub, refused
     and stored as stub (with its `seq` and the reason), refused (reason) — plus the whole-batch
     retryable refusal for an `epoch` record with an unknown `format`.
 14. New `## Errors`, for every client API endpoint: the body is `{ "error": … }` holding `code`,
     `message` and `retryable`, sent with the HTTP status; `Retry-After` on 429 / 503; the generic
     codes (`malformed_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `rate_limited`,
-    `unknown_format`, `disabled`). DTO rule: v1 request and response bodies are closed (unknown
-    keys rejected); a new field needs a new API version or a capability.
+    `unknown_format`, `disabled`). v1 request bodies are closed (the server rejects unknown
+    keys); record entries are closed (they are the server tables, INVARIANT #1). Whether other
+    response bodies are closed is P2b-05a Q6 — do not decide it here.
 
 ### `docs/identity-and-auth.md`
 
@@ -181,11 +194,13 @@ is plausible. If a reviewer or the human prefers the alternative, write that ins
     `fixed P2b-04 (spec)`; add an entry: an edit to a pre-join config record (`category`,
     `budget`, `wallet_meta`) goes under `HK` by `editKeyClass`, so a from-join member never sees
     a rename of a category copied into its snapshot — status open, spec decision before Phase 7.
-    EC-100 and EC-101 stay open (balance logic, Phase 5).
+    EC-67's spec half (what a deletion's payload holds) is closed by item 3: set it to
+    `fixed P2b-04 (spec)` for that half. EC-100 and EC-101 stay open (balance logic, Phase 5).
 
 ## Acceptance criteria
 
-- [ ] Every item above is written in the named file, or its alternative with the reason in Log
+- [ ] Every item's recommended rule is written in the named file; an alternative only with the
+      written request or logged autonomous decision that chose it
 - [ ] Nothing contradicts `vectors-v2.json` or INVARIANTS #1, #4, #5, #8; no new byte encoding
 - [ ] Every new rule that is a security check says what the client shows when it fails
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-04-spec-payload-wire-forms.md` passes
@@ -193,7 +208,7 @@ is plausible. If a reviewer or the human prefers the alternative, write that ins
 
 ## Out of scope
 
-- The client-API endpoint catalogue (P2b-05), any code, `packages/*`.
+- The client-API decisions and catalogue (P2b-05a, P2b-05b, P2b-05c), any code, `packages/*`.
 - EC-100 / EC-101 (snapshot cut, several snapshots): balance logic for Phase 5.
 
 ## Open questions
@@ -206,3 +221,18 @@ _None_ — each item carries a recommendation; disagreements are settled in revi
 ### 2026-12-22 — Claude Opus 5.5 — Planner
 
 Created from ROADMAP Phase 2b. Gaps found while planning the 2b schema tickets.
+
+### 2026-12-22 — Claude Opus 5.5 — Planner (review round 1)
+
+Plan review findings applied: no count cap on `seen` / `floors` (F2; churn question moved to
+P2b-05a Q7); `umk_rotation` recommendation (F5); alternatives only on a written request or a
+logged autonomous decision (F5); protocol ceilings (F8); response strictness moved to P2b-05a Q6;
+EC-67 spec half closed here.
+
+Candidate edge case for the orchestrator to add to `tasks/EDGE-CASES.md` (F7): the plaintext push
+hint `deleted` and the signed `inner.deleted` can disagree. A client that lies sets
+`deleted: true` on a live record (the server purges a row other members still need after 90
+days) or `false` on a deletion (never purged). Clients never trust `deleted_at` (INVARIANT #10),
+so no wrong data is shown; the cost is an early purge of a live record (W5 gap after the purge
+for a fresh client) or a kept tombstone. Proposed: readers compare the hint, when the server
+returns `deletedAt`, with `inner.deleted` and badge a mismatch naming the author device.

@@ -1,5 +1,5 @@
 ---
-id: P2b-13
+id: P2b-15
 title: spec/ v1 draft with OpenAPI generated from packages/protocol
 phase: 2b
 status: todo
@@ -7,7 +7,7 @@ size: M
 risk: low
 tier: B
 human_review: optional
-depends_on: [P2b-08, P2b-12, DEMO-02]
+depends_on: [P2b-14]
 allowed_paths:
   - spec/**
   - packages/protocol/package.json
@@ -18,8 +18,8 @@ allowed_paths:
 allow_protected: []
 verify:
   - pnpm install --frozen-lockfile=false
-  - pnpm -F @moneta/protocol spec:check
-  - pnpm -F @moneta/protocol exec vitest run test/openapi.test.ts
+  - pnpm -F @moneta/protocol --fail-if-no-match spec:check
+  - pnpm -F @moneta/protocol --fail-if-no-match exec vitest run test/openapi.test.ts --passWithNoTests=false
   - test -f spec/README.md
   - test -f spec/client-api.v1.openapi.json
   - test -f spec/push-gateway.v1.openapi.json
@@ -47,7 +47,7 @@ Read before starting:
 - `docs/architecture.md` § Components (Spec row), "Spec first"
 - `docs/client-api.md`, `docs/sync-protocol.md`, `docs/crypto-spec.md`, `docs/server.md` § Push
   gateway (what `spec/` points to)
-- `packages/protocol/src/endpoint.ts`, `endpoints.ts`, `push-gateway.ts`
+- `packages/protocol/src/endpoint.ts`, `endpoints.ts`, `push-gateway.ts` (P2b-10, P2b-14)
 
 ## Requirements
 
@@ -74,7 +74,7 @@ Read before starting:
 - [ ] The generated documents validate as OpenAPI 3.1 (the chosen library's validator, or a
       structural test if none)
 - [ ] Library comparison recorded in the Log
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-13-spec-v1-draft.md` passes
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-15-spec-v1-draft.md` passes
 - [ ] ROADMAP item "`spec/` v1 draft …" ticked in the same commit
 
 ## Out of scope
@@ -90,6 +90,8 @@ _None._
 
 ### 2026-12-22 — Claude Opus 5.5 — Planner
 
-Created from ROADMAP Phase 2b. Depends on DEMO-02 only to order the `pnpm-lock.yaml` change.
+Created from ROADMAP Phase 2b. Review round 1: no longer depends on DEMO-02. Both change
+`pnpm-lock.yaml`; if DEMO-02 merges first, rebase and regenerate the lockfile with
+`pnpm install` (never hand-merge it).
 Decision taken here (reviewer may challenge): `spec/` links the normative docs at a commit
 instead of copying them.

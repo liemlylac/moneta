@@ -19,7 +19,7 @@ allow_protected:
   - packages/schema/test/envelope.test.ts
   - packages/observability/test/redact.test.ts
 verify:
-  - pnpm -F @moneta/schema exec vitest run test/envelope.test.ts
+  - pnpm -F @moneta/schema exec vitest run test/envelope.test.ts --passWithNoTests=false
   - pnpm -F @moneta/observability test
   - pnpm -F @moneta/sync-core typecheck
   - test -z "$(grep -rnE 'wallet_id|walletId|key_version|keyVersion' packages/schema/src packages/sync-core/src packages/observability/src packages/observability/README.md)"
@@ -70,7 +70,11 @@ Read before starting:
    comments to v2 terms (types and comments only; the functions stay `not implemented`).
 4. `packages/observability`: remove `wallet_id` and `key_version` from `SAFE_LOG_FIELDS` and the
    comment; update `redact.test.ts` fixtures to the v2 names (`space_id`, `epoch`) keeping every
-   assertion's intent, and add a test that `wallet_id` is now scrubbed like any unknown key;
+   assertion's intent, and add a test that `wallet_id` is now scrubbed like any unknown key.
+   The case at `redact.test.ts:122` ("does not redact the permitted fields, even though
+   `key_version` contains "key"") cannot survive: once `key_version` leaves the allow-list, the
+   `key` substring rule redacts it. Rename it and rewrite it over v2 fields (e.g. `space_id`,
+   `epoch`, `author_device_id`, `seq`), and add a case that `key_version` is now redacted;
    update `README.md` to list exactly the INVARIANT #3 fields.
 
 ## Acceptance criteria
@@ -97,4 +101,5 @@ _None._
 
 Created from ROADMAP Phase 2b, with the v1 retirement planned in AGENTS.md § Transition and
 EC-119. Runs in parallel with P2b-07 and P2b-08 (no shared path; `index.ts` already exports
-`envelope.ts`); after P2b-06 for the base64url helper.
+`envelope.ts`); after P2b-06 for the base64url helper. Review round 1: the `redact.test.ts:122`
+case is named for the executor (allowed through `allow_protected`).

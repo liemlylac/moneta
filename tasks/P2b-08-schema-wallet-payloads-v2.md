@@ -20,7 +20,7 @@ allow_protected:
   - packages/schema/test/payload.test.ts
   - packages/schema/test/payload-chat.test.ts
 verify:
-  - pnpm -F @moneta/schema exec vitest run test/payload-v2.test.ts test/e2e/wallet-roundtrip.test.ts
+  - pnpm -F @moneta/schema exec vitest run test/payload-v2.test.ts test/e2e/wallet-roundtrip.test.ts --passWithNoTests=false
   - pnpm -F @moneta/schema test
   - pnpm -F @moneta/schema typecheck
 max_diff_lines: 450

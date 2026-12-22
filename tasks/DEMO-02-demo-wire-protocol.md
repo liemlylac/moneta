@@ -19,7 +19,7 @@ allowed_paths:
 allow_protected: []
 verify:
   - pnpm install --frozen-lockfile=false
-  - pnpm -F @moneta/demo exec vitest run test/wire.test.ts
+  - pnpm -F @moneta/demo exec vitest run test/wire.test.ts --passWithNoTests=false
   - pnpm -F @moneta/demo test
   - pnpm -F @moneta/demo typecheck
   - pnpm -F @moneta/demo build
