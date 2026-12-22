@@ -2,7 +2,7 @@
 id: P3-39
 title: Declare the @moneta/protocol workspace dependency in apps/api
 phase: 3
-status: todo
+status: review
 size: S
 risk: low
 tier: C
@@ -20,8 +20,8 @@ verify:
   - pnpm lint
 max_diff_lines: 60
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.6
+branch: task/P3-39-api-protocol-dependency
 attempts: 0
 ---
 
@@ -47,9 +47,9 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] `pnpm install --frozen-lockfile` succeeds on the result; the test passes
-- [ ] No other line of `apps/api/package.json` changes
-- [ ] `scripts/ai/gate.sh tasks/P3-39-api-protocol-dependency.md` passes
+- [x] `pnpm install --frozen-lockfile` succeeds on the result; the test passes
+- [x] No other line of `apps/api/package.json` changes
+- [x] `scripts/ai/gate.sh tasks/P3-39-api-protocol-dependency.md` passes
 
 ## Out of scope
 
@@ -68,3 +68,7 @@ Created: the review found no ticket declaring `@moneta/protocol` for `apps/api`.
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Finding 8: after P3-17, which also edits `apps/api/package.json` and the lockfile.
+
+### 2026-12-22 — Claude Opus 5.6 — Executor
+
+Added the workspace dependency and a test that imports the package root. The lockfile gains only that link.
