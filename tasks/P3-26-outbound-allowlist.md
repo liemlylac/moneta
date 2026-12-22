@@ -2,7 +2,7 @@
 id: P3-26
 title: Outbound allow-list: per-purpose host matcher and policy
 phase: 3
-status: review
+status: done
 size: S
 risk: high
 tier: A
