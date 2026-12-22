@@ -183,27 +183,12 @@ describe('sso', () => {
   });
 });
 
-describe('escrow', () => {
-  const schema = escrow.escrowSchema;
-
-  it('fills the documented defaults', () => {
-    expect(schema.parse({})).toEqual({
-      enabled: true,
-      max_password_attempts: 10,
-      password_min_length: 8,
-    });
-  });
-});
-
-describe('terms', () => {
-  const schema = terms.termsSchema;
-
-  it('fills the documented defaults', () => {
-    expect(schema.parse({})).toEqual({
-      require_at_registration: false,
-      version: null,
-      documents: [],
-    });
+describe('escrow and terms', () => {
+  it('fill the documented defaults', () => {
+    const attempts = { max_password_attempts: 10, password_min_length: 8 };
+    expect(escrow.escrowSchema.parse({})).toEqual({ enabled: true, ...attempts });
+    const accept = { require_at_registration: false, block_until_accepted: false };
+    expect(terms.termsSchema.parse({})).toEqual({ ...accept, version: null, documents: [] });
   });
 });
 
@@ -264,6 +249,7 @@ describe('invalid input', () => {
     ['escrow', { max_pin_attempts: 10 }, 'max_pin_attempts'],
     ['terms', { documents: [{ name: 'Terms' }] }, 'documents.0.url'],
     ['terms', { documents: [{ name: 'Terms', url: 'javascript:alert(1)' }] }, 'documents.0.url'],
+    ['terms', { block_until_accepted: 'yes' }, 'block_until_accepted'],
     ['email', { smtp_host: 'mail.example.com' }, 'from'],
     ['email', { from, smtp_port: 0 }, 'smtp_port'],
     ['email', { from, validation_token_lifetime: '0s' }, 'validation_token_lifetime'],

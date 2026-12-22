@@ -12,6 +12,7 @@ export const termsSchema = z
     require_at_registration: z.boolean().default(false),
     version: z.string().min(1).nullable().default(null),
     documents: z.array(document).default([]),
+    block_until_accepted: z.boolean().default(false),
   })
   .strict()
   .prefault({});
