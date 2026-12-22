@@ -1,0 +1,89 @@
+---
+id: P3-33
+title: Users and Devices ports: accounts, devices, refresh-token families, revocation (memory + conformance)
+phase: 3
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P3-31, P2b-05b, P2b-11]
+allowed_paths:
+  - apps/api/src/storage/ports/users.ts
+  - apps/api/src/storage/ports/devices.ts
+  - apps/api/src/storage/storage.ts
+  - apps/api/src/storage/memory/users.ts
+  - apps/api/src/storage/memory/devices.ts
+  - apps/api/src/storage/memory/index.ts
+  - apps/api/test/storage/conformance/users.ts
+  - apps/api/test/storage/conformance/devices.ts
+  - apps/api/test/storage/memory-users-devices.test.ts
+allow_protected: []
+verify:
+  - pnpm -F @moneta/api exec vitest run test/storage/memory-users-devices.test.ts test/storage/memory.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api typecheck
+  - pnpm lint
+max_diff_lines: 650
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+The `Users`/`Devices` port of D23 (partition `user_id`), including the refresh-token family
+compare-and-set and device revocation, with the memory adapter and a conformance suite that
+catches the refresh-token reuse race.
+
+## Context
+
+Read before starting:
+
+- `AGENTS.md` — INVARIANTS #1, #11, #12, #15, #22
+- `docs/server.md` § Storage ports (rules, ports table, conformance concurrency list), § Scaling (`devices (user_id, device_id)`, `refresh_tokens`, `device_certs` keyed by `user_id`)
+- `docs/identity-and-auth.md` § Login, § Sessions and refresh tokens, § Devices (and the endpoint catalogue in `docs/client-api.md` § Auth, § Devices, from P2b-05b)
+- `docs/crypto-spec.md` § Device certificate, § Device revocation, § Password (OPAQUE record is an opaque blob to the server)
+- `packages/protocol/src/auth.ts`, `devices.ts` (P2b-11) — wire shapes; the port stores bytes and ids, not DTOs
+- `apps/api/src/storage/*` (P3-31) — errors, branded keys, harness
+
+## Requirements
+
+1. `Users` port: `create({ userId, emailHash, opaqueRecord })` (fails `already_exists`),
+   `get(userId)`, `setOpaqueRecord(userId, expectedVersion, record)` (CAS on a version counter),
+   `markDeleted`. The server never stores a password or anything derived from it (INVARIANT #11).
+2. `Devices` port (same partition): `register(userId, device)` with the device's public key and
+   certificate bytes, `list`, `get`, `revoke(userId, deviceId, at)` idempotent, `isRevoked`.
+3. Refresh-token families (same partition): `createFamily(userId, deviceId, tokenHash)`,
+   `rotate(familyId, presentedHash, newHash)` returning `rotated | reuse_detected | revoked`;
+   on `reuse_detected` the whole family is revoked atomically. `touch` records last use.
+4. Every call takes the `UserId` it is partitioned by; no method scans users. Lookup by e-mail goes
+   through `Lookups` (P3-31) first.
+5. Revoking a device also marks its families revoked in the same partition operation and appends an
+   outbox entry for index cleanup (uses the `OutboxWriter` of P3-31).
+6. `Storage` gains `users` and `devices`; memory adapter implements them with the same atomicity.
+
+## Acceptance criteria
+
+- [ ] Conformance: two concurrent `rotate` calls with the same presented token — exactly one `rotated`, the other `reuse_detected`, and afterwards the family is `revoked` for both tokens
+- [ ] `rotate` with a stale token after a successful rotate → `reuse_detected` + family revoked
+- [ ] Concurrent `create` of one `userId`: one wins; `setOpaqueRecord` with a stale version fails `conflict`
+- [ ] Revoked device: `isRevoked` true, `register` of the same `deviceId` fails, families revoked, outbox entry appended exactly once even when `revoke` is called twice
+- [ ] No port method accepts or returns plaintext password material (type-level: only `Uint8Array` opaque records)
+- [ ] `scripts/ai/gate.sh tasks/P3-33-ports-users-devices.md` passes
+
+## Out of scope
+
+- Auth endpoints (3c), DPoP nonce and `jti` caches (Redis), escrow and key directory (P3-34)
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Claude — Planner
+
+Created from ROADMAP Phase 3b. Waits for the auth catalogue (P2b-05b) and DTOs (P2b-11) so the
+stored fields match the wire. If P2b-11 changes a field this port stores, the executor blocks and
+asks the Planner, never guesses.

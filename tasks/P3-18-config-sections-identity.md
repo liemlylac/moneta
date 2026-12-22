@@ -1,0 +1,83 @@
+---
+id: P3-18
+title: Config sections: registration, usernames, password, sessions, sso, escrow, terms, email
+phase: 3
+status: todo
+size: M
+risk: low
+tier: B
+human_review: optional
+depends_on: [P3-17]
+allowed_paths:
+  - apps/api/src/config/sections/registration.ts
+  - apps/api/src/config/sections/usernames.ts
+  - apps/api/src/config/sections/password.ts
+  - apps/api/src/config/sections/sessions.ts
+  - apps/api/src/config/sections/sso.ts
+  - apps/api/src/config/sections/escrow.ts
+  - apps/api/src/config/sections/terms.ts
+  - apps/api/src/config/sections/email.ts
+  - apps/api/test/config/sections-identity.test.ts
+allow_protected: []
+verify:
+  - pnpm -F @moneta/api exec vitest run test/config/sections-identity.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api typecheck
+  - pnpm lint
+max_diff_lines: 600
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+Zod schemas, with the documented defaults, for every key of the account-related sections of
+`moneta.yaml`, so P3-20 can assemble the root schema and the 3c tickets read typed values.
+
+## Context
+
+Read before starting:
+
+- `AGENTS.md` — INVARIANTS #11, #19, #25
+- `docs/configuration.md` § `registration`, `usernames`, `password`, `sessions`, `sso`, `escrow`, `terms`, `email`
+- `apps/api/src/config/sections/server.ts` (P3-17) — the pattern: strict schema, `duration()` / `size()`, exported `*_path` list
+- `docs/identity-and-auth.md` § Discovery document (which keys are `published`)
+
+## Requirements
+
+1. One file per section, each exporting `<name>Schema` (Zod `.strict()`), its inferred type and its
+   `secretPaths` list (`registration.shared_secret`, `registration.captcha.secret`,
+   `sso.browser_providers[].client_secret`, `email.smtp_password`).
+2. Defaults exactly as in the tables; `password.policy.*`, `escrow.password_min_length` (reject
+   values below 8 at startup), `escrow.max_password_attempts` (1..100), `sessions` durations
+   (`infinity` allowed only where documented), `registration.captcha.provider` enum with
+   `site_key` required unless `none`.
+3. `sso.browser_providers[]`: `discover: false` requires the endpoint keys; `pkce` is `always`
+   only (reject anything else); `auto_link_by_email` is rejected as an unknown key (never
+   configurable).
+4. `email`: `from` required once any other key of the section is set; `smtp_port` default depends
+   on `force_tls`.
+
+## Acceptance criteria
+
+- [ ] Each section parses `{}` (or its documented minimum) to the documented defaults — one test per section table row group
+- [ ] Each rejection above has a failing-input test with the dotted path in the error
+- [ ] `registration.captcha.provider: turnstile` without `site_key` fails
+- [ ] `scripts/ai/gate.sh tasks/P3-18-config-sections-identity.md` passes
+
+## Out of scope
+
+- Behaviour behind any key (registration, SSO, escrow flows are 3c tickets)
+- The root schema and the example file (P3-20)
+
+## Open questions
+
+- `docs/configuration.md` full example uses `escrow.max_pin_attempts`; its table and
+  `moneta.example.yaml` use `max_password_attempts`. This ticket follows the table.
+
+## Log
+
+### 2026-12-22 — Claude — Planner
+
+Created from ROADMAP Phase 3a.

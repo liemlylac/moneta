@@ -1,0 +1,93 @@
+---
+id: P4-02
+title: WebKeyStore: DeviceKeyStore over non-extractable WebCrypto P-256 and an AES-GCM wrap key
+phase: 4
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P4-01]
+allowed_paths:
+  - packages/keystore-web/src/web-keystore.ts
+  - packages/keystore-web/src/index.ts
+  - packages/keystore-web/test/web-keystore.test.ts
+allow_protected: []
+verify:
+  - pnpm -F @moneta/keystore-web exec vitest run test/web-keystore.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/keystore-web test
+  - pnpm -F @moneta/keystore-web typecheck
+  - pnpm lint
+max_diff_lines: 450
+roadmap:
+  - `packages/keystore-web` (non-extractable wrap key + pickle key)
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+`WebKeyStore implements DeviceKeyStore` for browsers: a non-extractable ECDSA P-256 signing key
+(DSK) and a non-extractable AES-GCM wrap key (HWK), both persisted in IndexedDB as `CryptoKey`
+objects, `securityLevel()` = `software`.
+
+## Context
+
+Read before starting:
+
+- `AGENTS.md` — INVARIANTS #2 (this package is the stated exception), #3, #12, #17
+- `docs/crypto-spec.md` § Key hierarchy (DSK, HWK), § Device key store (interface and the `keystore-web` row), § Keys at rest on the client, § Field types (`es256` = raw 64-byte `r ‖ s`; high `s` accepted), § Encodings (version markers)
+- `packages/crypto/src/device-keystore.ts` — `DeviceKeyStore`, `PublicKeyJwk`, `KeyStoreError`, `jwkFromPublicKey`, `verifyEs256`
+- `packages/crypto/src/testing/memory-keystore.ts` and `packages/crypto/test/device-keystore.test.ts` — the behaviours this implementation must match
+- `packages/keystore-web/src/idb-store.ts` (P4-01)
+- Verify against MDN / the WebCrypto spec (do not rely on memory): ECDSA output is IEEE P1363 raw
+  `r ‖ s`; `generateKey` with `extractable: false` still allows `exportKey('jwk')` of the public key
+  through the key pair's `publicKey` (always extractable); AES-GCM IV is 12 bytes and must never repeat.
+
+## Requirements
+
+1. `WebKeyStore.open({ store: KeyValueStore })`: loads an existing signing key pair and wrap key
+   from the store; creates the wrap key (AES-GCM 256, `extractable: false`, usages `encrypt`,
+   `decrypt`) if absent. `generateSigningKey()` creates a P-256 pair with the private key
+   non-extractable (`sign` only), stores it, returns the public JWK; it refuses to overwrite an
+   existing key (`KeyStoreError`) so a device never silently changes identity.
+2. `sign(data)` = ECDSA/SHA-256 → 64 raw bytes; `publicKey()` returns the stored public JWK;
+   both throw `KeyStoreError` before a key exists (same as `MemoryKeyStore`).
+3. `wrap(plain)` = `0x02 ‖ iv(12) ‖ AES-GCM(plain)` with a fresh random IV per call and AAD
+   `"moneta:hwk:v2"`; `unwrap` rejects a wrong version byte, a short blob, a tampered blob and
+   a blob wrapped by another wrap key, all with `KeyStoreError` (never a bare `DOMException`).
+4. `securityLevel()` returns `'software'`.
+5. No private key bytes are reachable: `exportKey` of the private signing key and of the wrap key
+   rejects; the instance has no property exposing them.
+6. Platform crypto is used only through `globalThis.crypto.subtle`; `Math.random` is not used.
+
+## Acceptance criteria
+
+- [ ] Signature verifies with `verifyEs256(publicKeyFromJwk(jwk), data, sig)` from `@moneta/crypto`, is 64 bytes, and does not verify for other data
+- [ ] After closing and reopening the store, `publicKey()` is unchanged and an old `wrap` output still `unwrap`s
+- [ ] `generateSigningKey()` twice rejects the second call and leaves the first key intact
+- [ ] `unwrap` failure paths above; two `wrap` calls of the same plaintext differ (IV)
+- [ ] `crypto.subtle.exportKey('pkcs8', …)` and `('raw', …)` reject for the stored private and wrap keys
+- [ ] Ordering under concurrency: two parallel `open()` calls on an empty store end with one wrap key (no lost-key race)
+- [ ] `scripts/ai/gate.sh tasks/P4-02-keystore-web-device-keystore.md` passes
+
+## Out of scope
+
+- Real-browser and hardware verification (P4-04), biometric unlock, `keystore-expo`, `keystore-desktop`
+- Changing `DeviceKeyStore` or any file in `packages/crypto`
+
+## Open questions
+
+- The HWK wrap blob format is not in `docs/crypto-spec.md` (the version-marker table covers
+  `backup_blob`, `escrow_blob` and pickles, not device-local HWK wraps). This ticket uses
+  `0x02 ‖ iv ‖ ciphertext` with AAD label `moneta:hwk:v2` to follow the same leading-byte rule.
+  Option B: a spec ticket defines it first and `keystore-expo` / `keystore-desktop` share the
+  format. Blobs never leave the device, so a later change only needs a read-old-format path.
+
+## Log
+
+### 2026-12-22 — Claude — Planner
+
+Created from ROADMAP Phase 4 (software only). Tier A / human review: key storage and the
+`DeviceKeyStore` contract.
