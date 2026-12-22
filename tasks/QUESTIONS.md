@@ -6,7 +6,12 @@ gives a recommendation; "OK" means accept it.
 
 ## Open
 
-_None._
+### P1b-21 Q4 — rescoped ticket is 947 lines vs `max_diff_lines: 700`
+
+644 lines are whole-file v1 deletions, 183 are Planner ticket text on the branch, 120 are real
+changes and tests. Work is done and green on `task/P1b-21-retire-v1-crypto-wip`.
+**Recommendation: (A)** raise this ticket's `max_diff_lines` to 1 000. (B) land the ticket text on
+`develop` first and raise to 800. Details in the ticket.
 
 ## Decided without the human
 

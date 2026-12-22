@@ -2,7 +2,7 @@
 id: P1b-21
 title: Retire v1 crypto; export v2 from packages/crypto
 phase: 1b
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -29,8 +29,8 @@ max_diff_lines: 700
 roadmap:
   - Upgrade `@noble/*` 1 → 2 and `@scure/bip39`; retire the v1 code and `vectors.json` together
 claimed_by: Claude Opus 5.5
-branch: task/P1b-21-retire-v1-crypto
-attempts: 0
+branch: task/P1b-21-retire-v1-crypto-wip
+attempts: 1
 ---
 
 ## Goal
@@ -128,6 +128,28 @@ this ticket was written and are outside `allowed_paths`. Removing the `v2` names
   now (still "v2 API only"), and remove it in P1b-21b together with the demo migration.
 - **(B)** Add `apps/demo/*` to this ticket's `allowed_paths` and migrate the demo here.
 
+### Q4 — the rescoped ticket still does not fit `max_diff_lines: 700`
+
+Gate run on `task/P1b-21-retire-v1-crypto-wip` against `develop`: **947 lines, 247 over**.
+Breakdown (`git diff --numstat $(git merge-base develop HEAD)`):
+
+- v1 deletion (6 `src` modules, `vectors.json`, `vectors.test.ts`, v1 `scenario.test.ts`): 644,
+  all `-` lines. Unavoidable.
+- Real changes: `src/index.ts` 8, `redact.ts` 17, `redact.test.ts` 43, new `test/index.test.ts` 52
+  (unit tests for the changed exports): 120.
+- Ticket files from the Planner commits on this branch (`P1b-21` rescope, new `P1b-21b`,
+  `QUESTIONS.md`): 183, before this Log entry.
+
+The Q1 estimate (≈680) counted neither the Planner's ticket text nor the new tests. Even with
+both trimmed to nothing, 644 + 8 + 17 + the nine-field test is ≈700, so no honest cut fits.
+
+- **(A) Raise `max_diff_lines` to 1 000** for this ticket. 644 lines are pure deletions of
+  files that are gone entirely; the reviewer reads ~120 changed lines plus the ticket text. The
+  work is done and green on the `-wip` branch, so this is a one-line front-matter change and a
+  gate re-run. Recommended.
+- **(B) Land the Planner commits (ticket text) on `develop` first, then raise to 800** and
+  rebase this branch: keeps the cap tighter but needs an extra merge step for no review benefit.
+
 ## Log
 
 ### 2026-12-13 — Claude — Planner
@@ -154,3 +176,18 @@ deletions and path rewrites hides the few real changes from the reviewer.
 Q2 → A: ROADMAP.md:27 puts the allow-list change in Phase 1b and INVARIANT #3 already permits
 the fields; the test is added to `allow_protected`. B rejected: v2 code could not log `epoch`.
 Q3 → A: keep the `v2` alias until P1b-21b. Status back to in-progress, attempts 0.
+
+### 2026-12-22 — Claude Opus 5.5 — Executor (attempt 1)
+
+Branched `task/P1b-21-retire-v1-crypto-wip` from 9375c9a (the original branch is checked out in
+another worktree). Done: deleted `src/{types,keys,wallet,records,files,recovery}.ts`,
+`vectors.json`, `vectors.test.ts`, v1 `scenario.test.ts`; `src/index.ts` re-exports
+`./v2/index.js` flat plus the `v2` alias; `sync-core` needed no change (it imports nothing from
+`@moneta/crypto` source). `SAFE_LOG_FIELDS` now has the nine fields of requirement 4;
+`redact.test.ts` lists all nine and adds a camelCase / blob-scrub case for the v2 fields. New
+`test/index.test.ts` checks flat exports equal the v2 module, no extra exports, the `v2` alias,
+and that every v1 export is gone. `vectors-v2.json` byte-identical (`git diff` empty).
+Gate (`GATE_BASE=develop`): typecheck, lint, format, test all green (crypto 44 files / 485 tests);
+**only the diff-size check fails: 947 > 700** (993 with this Log entry and Q4) — see Q4. Not a fixable-by-retry failure, so
+`blocked` after one attempt. The `@noble/*` 2 / `@scure/bip39` 2 upgrade half of the ROADMAP line
+was done in P1b-02; the ROADMAP box stays unticked until this ticket passes the gate.

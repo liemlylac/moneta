@@ -17,19 +17,52 @@ const MNEMONIC =
   'abandon ability able about above absent absorb abstract absurd abuse access accident';
 
 describe('redactContext — the INVARIANT #3 allowlist', () => {
-  it('keeps exactly the six permitted fields', () => {
+  it('keeps exactly the nine permitted fields', () => {
     const out = redactContext({
       record_id: '01927000-0000-7000-8000-00000000000a',
-      wallet_id: '01927000-0000-7000-8000-000000000001',
+      space_id: '01927000-0000-7000-8000-000000000002',
       seq: 42,
-      key_version: 2,
+      epoch: 3,
       device_id: '01927000-0000-7000-8000-0000000000ff',
+      author_device_id: '01927000-0000-7000-8000-0000000000fe',
       timestamp: 1_754_870_400,
+      wallet_id: '01927000-0000-7000-8000-000000000001',
+      key_version: 2,
     });
 
+    expect([...SAFE_LOG_FIELDS].sort()).toEqual(
+      [
+        'author_device_id',
+        'device_id',
+        'epoch',
+        'key_version',
+        'record_id',
+        'seq',
+        'space_id',
+        'timestamp',
+        'wallet_id',
+      ].sort(),
+    );
     expect(Object.keys(out).sort()).toEqual([...SAFE_LOG_FIELDS].sort());
     expect(out.seq).toBe(42);
+    expect(out.epoch).toBe(3);
     expect(out.key_version).toBe(2);
+  });
+
+  it('keeps the v2 fields in camelCase and scrubs a blob smuggled into one of them', () => {
+    const out = redactContext({
+      spaceId: 's1',
+      authorDeviceId: 'd2',
+      epoch: 1,
+      space_id: CIPHERTEXT_B64,
+      space_key: 'x',
+    });
+    expect(out).toEqual({
+      spaceId: 's1',
+      authorDeviceId: 'd2',
+      epoch: 1,
+      space_id: `[redacted:blob:${String(CIPHERTEXT_B64.length)}]`,
+    });
   });
 
   it('drops every field outside the list, even harmless-sounding ones', () => {
@@ -40,7 +73,7 @@ describe('redactContext — the INVARIANT #3 allowlist', () => {
       walletKey: new Uint8Array(32),
       ciphertext: CIPHERTEXT_B64,
       user_email: 'gray@takai.ltd',
-      // not one of the six fields → dropped, harmless as it is
+      // not a permitted field → dropped, harmless as it is
       http_status: 500,
     });
 
@@ -86,7 +119,7 @@ describe('scrubValue — denylist for data whose shape we do not control', () =>
     });
   });
 
-  it('does not redact the six permitted fields, even though key_version contains "key"', () => {
+  it('does not redact the permitted fields, even though key_version contains "key"', () => {
     const out = scrubValue({ key_version: 2, wallet_id: 'w1', seq: 7, device_id: 'd1' });
     expect(out).toEqual({ key_version: 2, wallet_id: 'w1', seq: 7, device_id: 'd1' });
   });
