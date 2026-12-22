@@ -2,7 +2,7 @@
 id: P3-17
 title: Config core: YAML load and merge, durations, sizes, secret paths, server/instance/outbound sections
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -30,8 +30,8 @@ verify:
   - pnpm lint
 max_diff_lines: 600
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-17-config-core
 attempts: 0
 ---
 
