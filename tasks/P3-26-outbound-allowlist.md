@@ -2,7 +2,7 @@
 id: P3-26
 title: Outbound allow-list: per-purpose host matcher and policy
 phase: 3
-status: in-progress
+status: blocked
 size: S
 risk: high
 tier: A
@@ -88,7 +88,26 @@ Read before starting:
 
 ## Open questions
 
-_None._
+1. How should the API acquire the approved CIDR parser?
+   - (A) “Allow P3-26 to edit `apps/api/package.json` and `pnpm-lock.yaml` and declare
+     `ipaddr.js` 2.5.0 as a direct API runtime dependency using the local pnpm store.”
+   - (B) “Add the direct API runtime dependency in a prerequisite ticket. Resume P3-26 when
+     `ipaddr.js` resolves from `apps/api`, with P3-26's implementation scope unchanged.”
+2. How should an outbound allow-list handle a DNS name with a final root dot?
+   - (A) “Accept one final root dot in outbound DNS entries and request hosts. Strip it from
+     both before matching. Reject empty interior labels. Keep `server_name` validation as-is.”
+   - (B) “Reject a final root dot in outbound entries at config validation. Return
+     `host_not_allowed` for an HTTPS request host with a final root dot, including under `*`.”
+3. How should the range policy treat 6to4?
+   - (A) “Add `2002::/16` to the built-in blocklist. Use the same per-purpose CIDR
+     exception mechanism as for other built-in IPv6 ranges.”
+   - (B) “For `2002::/16`, check the embedded IPv4 address using the IPv4 blocklist and
+     the purpose's CIDR exceptions. Continue to apply operator IPv6 blocks to the outer address.”
+4. How should the vendor endpoints be confirmed?
+   - (A) “Resume provider-default implementation in a session that can verify the Google
+     and Apple key endpoints and the three CAPTCHA verification endpoints in first-party docs.”
+   - (B) “Supply first-party excerpts or saved documents for all five endpoints in the
+     workspace. Record the original sources in the Log after checking those documents.”
 
 ## Log
 
@@ -109,3 +128,39 @@ the real host.
 
 `docs/reuse.md` applies: parse and match addresses with `ipaddr.js` instead of new CIDR code, or say
 here why it does not fit. The range list itself stays ours.
+
+### 2026-12-22 — Executor
+
+Blocked before implementation. `ipaddr.js` 2.5.0 exists as a transitive package in the local pnpm
+store. `require.resolve('ipaddr.js')` from `apps/api` fails with `MODULE_NOT_FOUND`. The API manifest
+and lockfile are outside the allowed paths. The session is offline, and the five first-party
+endpoint references required by the ticket could not be verified. No source files or tests were
+changed, and no gate attempt was made.
+
+Spec and source readings:
+
+- `AGENTS.md` #20 and #26 and `docs/server.md` § Outbound requests require purpose-specific host
+  authorization and a separate connection-time IP check. The matcher defines lowercase and IDNA
+  normalization. The trailing-dot test has no specified expected result.
+- `docs/configuration.md` §§ `outbound`, `sso` and `registration` define the closed purpose list,
+  per-purpose CIDR exceptions, additive operator blocks, and automatic provider hosts.
+  `apps/api/src/config/sections/outbound.ts` merges operator ranges with the built-ins and shares
+  `canonicalHost` from `sections/server.ts`, which rejects final root dots.
+- P3-17's Log confirms that IPv4-mapped addresses and the NAT64 well-known prefix require
+  embedded-IPv4 checks. The built-in list and P3-26 requirements leave 6to4 behavior open, while
+  the research brief explicitly asks about it.
+- `docs/reuse.md` selects MIT-licensed `ipaddr.js` and Moneta's range list. The local package
+  metadata confirms the license. The local source has CIDR parsing and unmaps IPv4-mapped
+  addresses in `process`. Its NAT64 and 6to4 classifications do not perform embedded-IPv4 checks.
+
+Offline comparison:
+
+- `request-filtering-agent` (from memory, not checked): an MIT HTTP agent that couples address
+  filtering to connection setup. The agent interface belongs in the P3-27 comparison because
+  P3-26 requires pure policy.
+- Synapse (from memory, not checked): current releases use AGPL-3.0 and wrap resolver results
+  with configurable IP block and allow lists. That division resembles Moneta's separate IP
+  policy. No resolver code or range defaults were selected for reuse.
+
+No external code or range defaults were adopted. The dependency choice comes from
+`docs/reuse.md` and the locally inspected package.
