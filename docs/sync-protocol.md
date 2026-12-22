@@ -42,26 +42,43 @@ GET /_moneta/client/v1/messages/{spaceId}?since=<seq>&limit=500
 {
   "records": [
     {
-      "recordId": "01927...",
+      "spaceId": "01938c2a-0000-7000-8000-0000000000e1",
+      "recordId": "01938c2a-0000-7000-8000-0000000000d1",
       "seq": 1042,
       "epoch": 3,
-      "schemaVersion": 2,
+      "schemaVersion": 1,
       "format": 1,
-      "authorDeviceId": "…",
-      "nonce": "base64",
-      "ciphertext": "base64",
-      "signature": "base64",
-      "updatedAt": "2026-08-11T09:12:00Z",
+      "authorDeviceId": "01938c2a-0000-7000-8000-000000000001",
+      "version": 2,
+      "devSeq": 17,
+      "prevHash": "<43 chars>",
+      "nonce": "<32 chars>",
+      "ciphertext": "<base64url, 16 + 256·k bytes>",
+      "signature": "<86 chars>",
+      "updatedAt": "2026-08-11T09:12:00.000Z",
       "deletedAt": null,
     },
+    {
+      "spaceId": "01938c2a-0000-7000-8000-0000000000e1",
+      "recordId": "01938c2a-0000-7000-8000-0000000000d1",
+      "version": 1,
+      "seq": 1043,
+      "epoch": 3,
+      "schemaVersion": 1,
+      "format": 1,
+      "authorDeviceId": "01938c2a-0000-7000-8000-000000000002",
+      "devSeq": 4,
+      "prevHash": "<43 chars>",
+      "nonce": "<32 chars>",
+      "ciphertextHash": "<43 chars>",
+      "signature": "<86 chars>",
+      "supersededAt": "2026-08-11T09:13:00.000Z",
+    },
   ],
-  "nextSeq": 1042,
+  "nextSeq": 1043,
   "hasMore": false,
 }
 ```
-
-Stubs ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2)
-come in the same `seq` order, with the ciphertext's hash in place of the ciphertext.
 
 The client runs each record through the pipeline in
 [`client-verification.md`](client-verification.md#record-pipeline): a record whose author,
@@ -72,14 +89,36 @@ tables. A failure never replaces a verified row. `last_seq` advances past every 
 rejected ones included, so one bad record cannot stall sync; rejected records raise a warning
 instead.
 
+Protocol ceilings: `MAX_PULL_LIMIT = 500` (pull `limit`) and `MAX_PUSH_RECORDS = 500` (records per
+push). `limits.max_pull_page` and `limits.max_records_per_push` may lower them, never exceed them.
+
+### Record entries
+
+- A **row entry** carries exactly the `records` columns of
+  [crypto-spec § Envelope](crypto-spec.md#envelope--exactly-this-much-is-visible-to-the-server) in
+  camelCase, `spaceId` included; a **stub entry**
+  ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2) exactly
+  the `record_stubs` columns. They are told apart by key set (`ciphertext` versus
+  `ciphertextHash`), so entries stay 1-to-1 with the tables, and come in one `seq` order.
+- Encodings per [crypto-spec § JSON forms](crypto-spec.md#json-forms). `updatedAt`, `deletedAt`
+  (or `null`) and `supersededAt` are RFC 3339 UTC strings with milliseconds, hints only.
+  `ciphertext` is 16 + 256·k bytes, k ≥ 1.
+- **Page parsing.** The page (`records` a list, `nextSeq`, `hasMore`) is parsed first, then each
+  entry on its own. An entry that fails its schema, or whose `spaceId` differs from the requested
+  space, is a `malformed` rejection (W3) and the cursor still advances to `nextSeq`. A page that
+  fails its own schema is retried, then W5 after a full resync.
+
 ## Push
 
 ```http
 POST /_moneta/client/v1/sync/{spaceId}/batch        (ledger, personal)
 POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
-{ "records": [ /* same shape, no seq, no updatedAt */ ] }
+{ "records": [ /* row entries without seq, updatedAt, deletedAt; plus "deleted": boolean */ ] }
 ```
 
+- A push record is a row entry without `seq`, `updatedAt` and `deletedAt`, plus `deleted` (boolean):
+  the purge hint from which the server sets `deleted_at`. Clients never trust it (INVARIANT #10).
+  Its `spaceId` must equal the path's.
 - `record_id` is a client-generated **UUIDv7**; with the space id it is the key, so push is
   idempotent. Retrying an identical record (same `nonce`) returns its existing `seq` and writes
   nothing. Every accepted copy of a record gets a `seq`; the row is the [LWW](#conflicts) maximum
@@ -108,8 +147,8 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
 - The server refuses a transition batch whose `epoch` record has a `format` it does not know with a
   retryable error and keeps no stub ([crypto-spec § Record format](crypto-spec.md#record-format)).
   The author retries the same push unchanged until the server is upgraded; this is not a W12 redo.
-- The server allocates a `seq` range for the batch atomically in the space and returns a
-  `record_id → seq` map, then publishes `seq { spaceId, seq }` for the realtime socket.
+- The server allocates a `seq` range for the batch atomically in the space and returns the
+  [push result](#push-result), then publishes `seq { spaceId, seq }` for the realtime socket.
 - Push of a record whose `epoch` is not the space's current epoch is rejected, except for a
   transition pushed in one batch with its `epoch` record. The **tip** is the accepted transition
   with the highest epoch, the lowest `seq` among equal epochs (the one an honest server's clients
@@ -132,6 +171,28 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
   a rotation on top of the `epoch` record it applied when that record is the tip's parent (a
   competitor) or another record at the tip's epoch (into the tip's epoch + 1); otherwise it only
   pulls (W5) or holds W16, and W19 when a room admin's transition causes it.
+
+### Push result
+
+```jsonc
+{ "results": [{ "recordId": "…", "outcome": "row", "seq": 1044 }] }
+```
+
+`results[i]` answers `records[i]`, with its `recordId`; any other length or `recordId` makes the
+response malformed, and the client retries the push (idempotent). `outcome` is one of:
+
+| `outcome`      | Meaning                                                              | Fields          |
+| -------------- | -------------------------------------------------------------------- | --------------- |
+| `row`          | Stored as the row                                                    | `seq`           |
+| `stub`         | Accepted, stored as a stub (an LWW loser)                            | `seq`           |
+| `refused_stub` | Refused by an epoch or transition rule and stored as a stub (rule 2) | `seq`, `reason` |
+| `refused`      | Refused, nothing stored                                              | `reason`        |
+
+`reason` is an [error code](#errors) (`conflict`, `forbidden`, `malformed_request`, or one the
+endpoint catalogue adds); a client treats an unknown one as `refused`. A refusal is W12. The result
+is a server assertion: the author's records stay subject to reader accounting, so a `seq` the
+server never serves is a gap (W5). The whole batch is refused with the retryable `unknown_format`
+error when its `epoch` record has a `format` the server does not know.
 
 ## Conflicts
 
@@ -157,9 +218,32 @@ clients from inside the ciphertext:
 ## Deletion
 
 A deletion is a signed, encrypted update with `deleted: true` (INVARIANT #10). The client hides the
-record. The server's `deleted_at` is set from the push but is only a **purge hint**: a background
+record. The server's `deleted_at` is set from the push's `deleted` hint but is only a **purge hint**: a background
 task removes deleted rows after 90 days. A client whose `last_seq` for a space is older than the
 purge horizon does a full resync of that space.
+
+## Errors
+
+Every client API endpoint answers an error with its HTTP status and the body
+`{ "error": { "code", "message", "retryable" } }`: `code` a snake_case string, `message` human text
+never parsed (and never holding keys, ciphertext or payloads, INVARIANT #3), `retryable` a boolean.
+`Retry-After` comes with every 429 and 503.
+
+| `code`              | Status | `retryable` | Meaning                                                     |
+| ------------------- | ------ | ----------- | ----------------------------------------------------------- |
+| `malformed_request` | 400    | false       | The request fails its schema                                |
+| `unauthorized`      | 401    | false       | Missing or invalid access token or DPoP proof               |
+| `forbidden`         | 403    | false       | Authenticated, not allowed (not a member, revoked, blocked) |
+| `not_found`         | 404    | false       | No such resource for this caller                            |
+| `conflict`          | 409    | false       | The request clashes with stored state                       |
+| `unknown_format`    | 422    | true        | An `epoch` record's `format` is newer than the server knows |
+| `rate_limited`      | 429    | true        | A rate limit was hit                                        |
+| `disabled`          | 503    | true        | The server is in maintenance (`server.disabled`)            |
+
+- Endpoints may add codes (P2b-05b, P2b-05c); a client handles an unknown code by its status.
+- v1 request bodies are closed: the server rejects unknown keys (`malformed_request`). Record
+  entries are closed: they are the server tables (INVARIANT #1). Whether other response bodies are
+  closed is P2b-05a Q6.
 
 ## Realtime
 

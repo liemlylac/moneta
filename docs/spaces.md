@@ -51,6 +51,33 @@ space = { space_id (UUIDv7), kind, home_server, parent_space_id? }
 - Revoking a member starts a new epoch; the confirmation screen says plainly that it does not claw
   back data the person already downloaded.
 
+### Wallet payloads
+
+JSON forms per [crypto-spec § JSON forms](crypto-spec.md#json-forms); every object is closed. Each
+payload holds its `kind` plus the fields below. `currency` is `^[A-Z]{3}$` in every payload; amounts
+are safe integers in the smallest unit; every time is a `time` in milliseconds.
+
+| `kind`               | Fields                                                                                                                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `transaction`        | `amount`, `currency`, `fxRateMicro?` (rate × 10⁶, integer), `occurredAt`, `categoryId?`, `note?` (≤ 2000), `merchant?` (≤ 200), `attachments?` (≤ 20, absent = none) |
+| `category`           | `name` (≤ 100), `icon?`, `color?`                                                                                                                                    |
+| `wallet_meta`        | `name` (≤ 100), `baseCurrency`                                                                                                                                       |
+| `budget`             | `categoryId?` (absent = whole wallet), `amount`, `currency`, `period` (`weekly` \| `monthly`)                                                                        |
+| `opening_snapshot`   | `balances`, `config` (below)                                                                                                                                         |
+| `balance_adjustment` | `currency`, `delta`, `at`                                                                                                                                            |
+
+- Lengths count UTF-16 code units. An attachment is the object of
+  [crypto-spec § Files](crypto-spec.md#files). `categoryId` is the `record_id` of a `category`.
+- `occurredAt` is in milliseconds, like `sentAt` and every other `time`.
+- `opening_snapshot`: `balances` is a list of `{ currency, amount }`, currencies unique, at most 100;
+  `config` is `{ walletMeta?, categories, budgets }`, where `walletMeta` is `{ name, baseCurrency }`
+  (absent when the wallet has none), a category is `{ recordId, name, icon?, color? }` (at most 200)
+  and a budget is `{ recordId, categoryId?, amount, currency, period }` (at most 100). The inviting
+  client refuses a from-join invite whose snapshot exceeds these caps or `limits.max_record_size`,
+  and says why.
+- `balance_adjustment`: `delta` is a non-zero safe integer; `at` is the author's time of the edit,
+  never the edited record's `occurredAt`, which would reveal a pre-join date to a from-join member.
+
 ## History visibility
 
 D18. When inviting someone to a wallet the admin chooses:

@@ -240,6 +240,48 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
   a purge hint; clients never trust it.
 - An update is always encrypted with a key of the **current** epoch, so a revoked member cannot read
   edits to old records. Whether `EK` or `HK` is used follows [D18](spaces.md#history-visibility).
+- **`inner` JSON** ([§ JSON forms](#json-forms)) is a closed object with exactly four keys:
+  - `payload`: the payload of the record's kind ([below](#record-kinds)), or `null` exactly when
+    `deleted` is `true`. A deletion carries no content, so it re-encrypts nothing of the old content
+    under newer keys. `packages/crypto` `validInner` accepts any JSON value today; the payload
+    schemas (P2b-06) enforce this rule. A breach is `invalid` (`bad_payload`, W3).
+  - `deleted`: boolean.
+  - `seen`: an object keyed by canonical `device_id`, each value a `dev_seq` ≥ 1. Readers set no
+    count cap beyond what fits in `limits.max_record_size` once padded; which devices a writer lists
+    under membership churn is P2b-05a Q7.
+  - `keyringHead`: `{ recordId, version, hash }` (`hash` 32 bytes) or `null` (rule 4 below).
+
+### Record kinds
+
+| `kind`                                             | Space kinds | Key class     | Payload                                                              |
+| -------------------------------------------------- | ----------- | ------------- | -------------------------------------------------------------------- |
+| `transaction`, `category`, `wallet_meta`, `budget` | `ledger`    | `EK` / `HK` ¹ | [spaces.md § Wallet payloads](spaces.md#wallet-payloads)             |
+| `opening_snapshot`, `balance_adjustment`           | `ledger`    | `EK`          | [spaces.md § Wallet payloads](spaces.md#wallet-payloads)             |
+| `message`                                          | `chat`      | `EK` / `HK` ¹ | [spaces.md § Chat](spaces.md#chat)                                   |
+| `contact`                                          | `personal`  | `EK`          | [identity-and-auth § Contacts](identity-and-auth.md#contacts)        |
+| `cross_sign`, `device_revocation`, `umk_rotation`  | `personal`  | `EK`          | `{ kind, …signed object JSON }` ([§ JSON forms](#json-forms)), below |
+| `checkpoint`                                       | every       | `EK`          | below                                                                |
+| `membership`, `key_share`, `member_list`           | every       | `EK`          | [§ Keyring and epochs](#keyring-and-epochs)                          |
+| `epoch`                                            | every       | `K_pub`       | [§ Keyring and epochs](#keyring-and-epochs)                          |
+
+¹ `EK`, or `HK` for a new version of a record a from-join member must not see
+([D18](spaces.md#history-visibility)).
+
+- Every payload is a closed object whose `kind` is a value of this table. A `kind` outside its space
+  kinds or under a key class the table does not give it is `invalid` (`bad_payload`, W3).
+- **`checkpoint`**: `{ kind: "checkpoint", floors: { <device_id>: <dev_seq ≥ 1> } }` (rule 7), with
+  no count cap beyond `limits.max_record_size`, as `seen`; `seen` and `keyringHead` stay in `inner`
+  (rules 6 and 7). Always under `EK`: every member needs it for accounting.
+- **Personal-space signed objects**: `{ kind: "cross_sign", object, signature }`,
+  `{ kind: "device_revocation", object, signature }` and
+  `{ kind: "umk_rotation", object, signatures: { old, new } }`. A `umk_rotation` is written to the
+  personal space as well as published in the key directory, like a `device_revocation`, so the
+  user's own devices get it with record integrity accounting (`dev_seq`, `prev_hash`). A signature
+  that fails is `invalid` (`bad_payload`, W3).
+- **`schema_version`** is one number for the whole payload set, not one per kind. The v2 set is
+  `schema_version = 1` (no v1 data exists); a change to any kind's payload bumps it, and `migrate`
+  steps the whole set from _n_ to _n + 1_.
+- Chat edits and reactions are Phase 8 additions, not v1 kinds (INVARIANT #24).
 
 ### Integrity against a withholding server
 
@@ -474,7 +516,7 @@ K_pub      = HKDF(space_id, "moneta:keyring-public:v2")             // public by
   ordinary record under the current `EK`.
 
 - Keyring payloads carry a `kind` discriminator: `membership` | `epoch` | `key_share` |
-  `member_list`. `enc` and `ct` are base64url without padding ([§ Encodings](#composition)); `role`
+  `member_list`. `enc` and `ct` are base64url without padding ([§ JSON forms](#json-forms)); `role`
   is `admin` | `member`.
 - Keyring records are signed like any record and written once: `version` 1, never deleted, with
   one exception: the **withdrawal** of a refused one, a signed deletion at `version` 2 from the
@@ -684,6 +726,13 @@ wrappedFileKey = XChaCha20-Poly1305(K, nonce, fileKey, AAD = lp("moneta:file-key
 `K` is the key (epoch and class) of the record that references the file; `wrappedFileKey` lives in
 that record's payload. A new epoch re-wraps only file keys of records that are updated, not files.
 
+- `encFile` is stored as `nonce (24) ‖ ciphertext`; its version is the referencing record's
+  `format` ([§ Composition](#composition)).
+- An attachment in a payload is `{ id, mimeType, size, wrappedFileKey }`: `id` the media object id
+  (`uuid`), `mimeType` text, `size` the plaintext byte count (`uint`), `wrappedFileKey` base64url of
+  `nonce (24) ‖ ciphertext (48)` = 72 bytes (96 characters). A wrong length is `bad_payload` (W3); a
+  key or file that fails to open shows the attachment as "could not be decrypted".
+
 ## Ephemeral events
 
 Typing and composing indicators ([D22](spaces.md#presence-typing-and-composing)):
@@ -811,8 +860,34 @@ Normative. `vectors-v2.json` covers each object below and freezes it at the end 
 
 - `pad(m, 256) = m ‖ 0x80 ‖ 0x00…` up to the next multiple of 256 (at least one byte is always
   added); unpadding rejects anything malformed.
-- JSON payloads (inside ciphertexts): UTF-8; binary values base64url without padding; integers as
-  JSON numbers ≤ 2⁵³ − 1; unknown keys rejected by the Zod schema.
+- JSON payloads (inside ciphertexts): UTF-8, in the forms of [§ JSON forms](#json-forms).
+
+### JSON forms
+
+Every JSON object of the protocol (record `inner` and payloads, signed objects, wire entries,
+request and response bodies) maps spec fields this way; the Zod schemas implement exactly this.
+
+- Field names are the spec names in camelCase (`server_name` → `serverName`).
+- `text`, `uuid`, `user_id`, `server_name`, `enum` → a JSON string in the type's canonical form;
+  validators reject anything else, never normalise it.
+- `uint`, `time` → a JSON integer 0 … 2⁵³ − 1, narrowed where a field says so: `version`
+  1 … 2³¹ − 1, `format` and `schema_version` 1 … 32767, `epoch` 0 … 2³¹ − 1, `dev_seq` and `seq` ≥ 1
+  (a revocation cutoff may be 0).
+- Bytes (`key`, `hash`, `ed25519`, `x25519`, `p256`, `es256`, nonces, ciphertexts, stored blobs) →
+  base64url without padding, canonical (re-encoding the decoded bytes gives the same string), with
+  the exact length where the type fixes one: 32 bytes = 43 characters, 64 = 86 (signatures),
+  65 = 87 (`p256`), 24 = 32 (nonces).
+- An optional field is an absent key, never `null`, unless the field says `null`.
+- Every object inside a ciphertext or a signed object is closed: unknown keys are rejected. Wire
+  bodies: [sync-protocol § Errors](sync-protocol.md#errors).
+- **Signed objects** in JSON: `{ "object": <JSON form>, "signature": "<b64url>" }`, where the object
+  holds the § Signed objects fields (a `device_cert` object has the keys `userId`,
+  `serverName`, `deviceId`, `dskPub`, `securityLevel`, `createdAt`; `cutoffs` is
+  `[{ spaceId, devSeq }]`). A `umk_rotation` is
+  `{ "object": …, "signatures": { "old": …, "new": … } }`. The verifier rebuilds
+  `lp(label, enc(object))` from the parsed fields; JSON key order and whitespace play no part.
+- **Stored blobs**: `backupBlob` is base64url of the stored blob (113 bytes for format `0x02`). The
+  escrow cloud value is `{ "v": 2, "saltE": <16 bytes>, "escrowBlob": <57 bytes> }`.
 
 ### Signed objects
 
