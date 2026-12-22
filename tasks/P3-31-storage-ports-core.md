@@ -2,7 +2,7 @@
 id: P3-31
 title: Storage ports core: errors, ServerMeta, Lookups, Outbox, in-memory adapter, conformance harness
 phase: 3
-status: review
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -28,7 +28,7 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 700
+max_diff_lines: 900
 roadmap: []
 claimed_by: codex
 branch: task/P3-31-storage-ports-core
@@ -196,3 +196,15 @@ the existing API test “cuts a started response and logs the exception” with 
 Read the diff and ran the gate against develop outside the Codex sandbox, where the loopback test can
 bind `127.0.0.1`: PASS, 691 lines. The three failed attempts were the sandbox's network denial, not the
 code, so attempts go back to 0. Acceptance boxes ticked; status review.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (review of efa41e3: CHANGES REQUESTED)
+
+Fix findings 1–6 and 8 of the review. Small decisions:
+
+- **Finding pending partitions.** The `Outbox` port gets `listPending(limit)`: partitions that hold an
+  unprocessed, unleased entry, oldest first. Only the `outbox` task calls it, as a sweep behind the
+  queue notification, so a lost notification delays an index update and never loses it. It is not a
+  request path (server.md § Storage ports rule 1 speaks of request paths); each adapter may answer it
+  shard by shard.
+- `purgeProcessed` returns the number of entries it removed.
+- Finding 9: a delete of an expired released name is a no-op for everybody, as `get()` says it is free.
