@@ -224,3 +224,10 @@ scenario in one or two lines, the current behaviour, a proposed fix, and status 
 | EC-178 | P3-19  | A malformed `redis.cluster_nodes` entry, or `redis.db` above 0 with a cluster                                | Accepted; the connection fails at startup of the Redis client                                                            | open   |
 | EC-179 | P3-19b | Only one of the two `media.s3` credentials is set                                                            | Accepted; S3 wiring must require both or neither and never read credentials from the environment (INVARIANT #25)         | P3-48  |
 | EC-180 | P3-20  | A relative `*_path` when the server starts in another directory; a cross-section error next to a field error | The path follows the working directory and fails naming the key; the cross-section error may show only on the next start | open   |
+
+## Crypto surface review (P5-08)
+
+| ID     | Source   | Scenario                                                                                                                   | Current behaviour                                                                                       | Status |
+| ------ | -------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------ |
+| EC-181 | P5-08 r1 | `@moneta/crypto` needs `TextDecoder` when it is imported                                                                   | Throws at import where it is missing. Check on the Expo runtime in P5-43                                | open   |
+| EC-182 | P5-08 r1 | The surface test stops before OPAQUE server finish, misses aliased raw exports, and its lazy-load case fails when shuffled | Test gaps only; the reviewer ran both full handshakes by hand. Fix at the next `packages/crypto` ticket | open   |

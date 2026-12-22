@@ -2,7 +2,7 @@
 id: P5-08
 title: Expose existing v2 client operations at the crypto package root
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A

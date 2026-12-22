@@ -101,6 +101,18 @@ Researched in Synapse, Matrix Authentication Service (MAS) and synapse-s3-storag
 - **S1 → A.** A `push_refusals` table keeps the refusal reason. B can lose an edit silently.
 - **S2 → B.** Outbound calls are counted in metrics, not logged (#3 as written).
 - **R5** is recorded in P2b-05d and waits for its answer.
+- **Q8 → A.** A linked space counts as a chat when its genesis is applied and it holds no ledger or
+  personal record; B withholds every add until somebody writes. **Q9 → A.** An invite never makes a
+  link trusted. **Q10 → A.** Role changes are mirrored. **Q11 → A.** A restore confirms its pair after
+  the device certificate is uploaded.
+- **T1, escrow setup interrupted twice.** Pairs get an id and the cloud value names its pair; the
+  server keeps up to 3 pending pairs, never dropping the one the cloud value names.
+- **T2, wrong attempts.** Charged when a check starts, so an abandoned exchange counts.
+- **T3, last writes of a removed user.** One closing `checkpoint` per removal keeps the evidence that
+  lets a fresh device notice a withheld transaction.
+- **T4, who may retire a wallet's chat link.** Only a wallet admin; anyone else's change is ignored for
+  removals and warned about (W24).
+- Revisit if: closing checkpoints pile up in a space with many removals.
 
 ### plan-3 — 2026-12-22 (Log entries "Planner (review round 1)" on `task/plan-3a-3b-keystore-web`)
 
