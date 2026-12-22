@@ -2,7 +2,7 @@
 id: P5-14
 title: Define atomic per-space storage and a memory reference adapter
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P5-14-local-store
 attempts: 0
 ---
 
