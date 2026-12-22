@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P3-33, P3-34, P3-35, P2b-09]
+depends_on: [P3-33, P3-34, P3-35, P3-35b, P2b-09, P2b-05a, P3-27]
 allowed_paths:
   - apps/api/package.json
   - apps/api/vitest.pg.config.ts
@@ -27,10 +27,10 @@ allow_protected:
   - .github/workflows/ci.yml
 verify:
   - docker compose up -d --wait postgres
-  - pnpm -F @moneta/api exec vitest run test/storage/schema-lint.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api test:pg
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/schema-lint.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match test:pg
   - pnpm format:check
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 800
 roadmap: []
@@ -62,14 +62,19 @@ Read before starting:
 ## Requirements
 
 1. Drizzle schema files grouped by shard key: `space_id` (`spaces`, `space_members`, `records`,
-   `record_stubs`, `space_outbox`), `user_id` (`users`, `devices`, `device_certs`,
-   `refresh_tokens`/families, `user_spaces`, key directory, to-device inbox, escrow, media,
+   `record_stubs`, `push_refusals`, `transition_records`, `space_outbox`), `user_id` (`users`, `devices`, `device_certs`,
+   `refresh_tokens`/families, `user_spaces`, key directory, to-device inbox, escrow (active and pending pair, each with its id, one
+   attempt counter; P3-34), media,
    `user_outbox`), lookups keyed by their own value (`usernames`, `email_hashes`), reference
    table `server_meta`. `server_name` is stored through `server_meta`.
 2. Random `user_id` as text `u_<base32>` (no sequential ids), UUIDs for the rest; no `serial`
    keys; money-like or message-like columns are absent (INVARIANT #1).
 3. Every primary key and unique constraint contains the shard key; foreign keys only inside one
    shard key or to the reference table; no FK from `records` to `users`.
+   `push_refusals` has exactly the columns of crypto-spec § Envelope as amended by P2b-05a
+   (`space_id, record_id, version, author_device_id, reason, created_at`, primary key on the first
+   four); `transition_records (space_id, record_id)` marks records committed with `immutable`;
+   `spaces` holds `revision`, `epoch` and `next_seq`.
 4. `migrate.ts`: forward-only runner, `run_on_start` honoured, advisory lock so two instances do
    not migrate at once; when `postgres.citus` is true the migration also calls the distribution
    functions (written, but only exercised against plain Postgres in this ticket).
@@ -88,7 +93,7 @@ Read before starting:
    builds the test `storage` config from the compose credentials (no env vars in server code; the
    test file may read them). `test:pg` fails loudly when Postgres is unreachable — no skipping.
 8. CI: `.github/workflows/ci.yml` gets a separate job with `services: postgres` that runs
-   `pnpm -F @moneta/api test:pg`; the existing job and its `pnpm test` do not need a database.
+   `pnpm -F @moneta/api --fail-if-no-match test:pg`; the existing job and its `pnpm test` do not need a database.
 9. `drizzle-kit` writes `apps/api/drizzle/meta/*.json` (and migration SQL) that prettier would
    reformat, which fails `pnpm format:check`; add `apps/api/drizzle/meta/` to `.prettierignore`
    and keep the generated SQL formatted as emitted.
@@ -97,11 +102,13 @@ Read before starting:
 
 - [ ] Migrating an empty database creates every table; migrating twice is a no-op; two concurrent runners end with one applied set
 - [ ] The schema lint passes on the real schema, and a deliberately bad fixture table makes each rule fail (tests on the lint function itself)
+- [ ] `push_refusals` columns and primary key equal the spec's
 - [ ] `records` and `record_stubs` columns equal the spec's column lists (test compares names and nullability)
 - [ ] `records` and `record_stubs` each have a unique `(space_id, seq)` index (schema test)
 - [ ] `pnpm test` (default project) passes with no Postgres running; `pnpm -F @moneta/api test:pg`
       runs the Postgres tests and fails with a clear message when it is unreachable
 - [ ] CI has a Postgres job that runs `test:pg`; `pnpm format:check` is green with generated migrations present
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-36-postgres-schema-migrations.md` passes
 
 ## Out of scope
@@ -122,3 +129,8 @@ on P2b-09 for the envelope fields. `max_diff_lines` excludes the generated `driz
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Postgres tests moved to a `test:pg` project and CI job so the default gate needs no database; the schema lint is a pure function tested in the default project; added the `record_stubs (space_id, seq)` index and the `.prettierignore` entry for generated migration metadata.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 4: `push_refusals` table. Finding 3: `revision` and `transition_records`. Finding 8: after
+P3-27 (`apps/api/package.json`, lockfile).

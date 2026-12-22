@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P3-36]
+depends_on: [P3-36, P3-23, P3-43]
 allowed_paths:
   - apps/api/package.json
   - apps/api/src/storage/postgres/client.ts
@@ -22,8 +22,8 @@ allowed_paths:
 allow_protected: []
 verify:
   - docker compose up -d --wait postgres
-  - pnpm -F @moneta/api exec vitest run --config vitest.pg.config.ts test/storage/postgres/core.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run --config vitest.pg.config.ts test/storage/postgres/core.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 650
 roadmap: []
@@ -53,22 +53,22 @@ Read before starting:
 
 ## Requirements
 
-1. `postgres/index.ts` registers itself with `createStorage` for `driver: postgres`; connection pool
-   from config; the factory receives the role name (P3-31 `createStorage(config, { role })`) and
-   uses `role_credentials[role]` when set, else the main user.
+1. `postgres/index.ts` exports the factory and `storage.ts` adds it to the default registry for
+   `driver: postgres`; connection pool from config. The factory receives `StorageOptions`
+   (P3-31): it uses `role_credentials[role]` when `roles` is exactly one role other than `all` and
+   an entry exists, else the main user.
 2. Migrate on start: the factory runs the P3-36 migrator before it returns when
-   `migrations.run_on_start` is true and the instance runs `generic` or `all` (a worker role that
-   does not run migrations only checks that the schema version is the expected one and fails with a
-   clear error otherwise). `createStorage` is awaited by the boot before listen, so no request is
-   served against an old schema.
+   `migrations.run_on_start` and `options.mayMigrate` are both true; otherwise it only checks that
+   the schema version is the expected one and fails with a clear error. `createStorage` is awaited
+   by the boot before listen, so no request is served against an old schema.
 3. Each port method is one statement or one short transaction touching one partition;
    `Lookups.insertIfAbsent` and outbox `claim` use conditional SQL (`ON CONFLICT` / `SKIP LOCKED`),
    never read-then-write in the app.
 4. Driver errors are mapped to `StorageError` kinds in `errors.ts` (unique violation →
    `already_exists`, serialization failure → retried a bounded number of times then `conflict`,
    connection errors → `unavailable`).
-5. Statement text and parameters never reach logs (INVARIANT #3): the pool's error hook logs only
-   the port name and error kind.
+5. Statement text and parameters never reach logs (INVARIANT #3): the pool's error hook logs only the
+   constant `storage.unavailable` with class and code (P3-23) and counts the kind (P3-43).
 6. The core test file runs the `ServerMeta`, `Lookups` and `Outbox` conformance suites of P3-31
    against a real Postgres (fresh schema per run) — the same suite functions the memory adapter uses.
 
@@ -77,10 +77,12 @@ Read before starting:
 - [ ] The three suites of P3-31 pass unchanged against Postgres, including the concurrent username
       claim and outbox claim exclusivity
 - [ ] Starting the factory against an empty database creates the schema (`run_on_start: true`);
-      with `false` and an empty database it fails with a clear message; a worker role never migrates
+      with `run_on_start: false` or `mayMigrate: false` and an empty database it fails with a clear
+      message and creates nothing; role credentials are used only for a single non-`all` role
 - [ ] A forced unique violation maps to `already_exists`; a killed connection maps to `unavailable`
 - [ ] No SQL or parameter text appears in captured log output on a failing call
 - [ ] `grep -rn "from 'pg'\|drizzle-orm" apps/api/src` matches only under `storage/postgres/`
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-37-postgres-adapter-core.md` passes
 
 ## Out of scope
@@ -103,3 +105,8 @@ Created from ROADMAP Phase 3b.
 Split: `Users`, `Devices`, `Keys`, `UserSpaces` and `Media` moved to P3-37b (diff size). This ticket
 now owns migrate-on-start (the review found no owner) and the per-role credential selection. The file
 was renamed from `P3-37-postgres-adapter-accounts.md` to `P3-37-postgres-adapter-core.md`; the ticket was never started.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 11: takes `roles` and `mayMigrate`; registers in the default registry without touching the
+P3-31 tests. Finding 6: constant log message, error kind as a counter.

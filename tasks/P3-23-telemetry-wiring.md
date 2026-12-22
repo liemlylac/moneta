@@ -13,8 +13,8 @@ allowed_paths:
   - apps/api/test/telemetry.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/telemetry.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/telemetry.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 350
 roadmap: []
@@ -25,10 +25,11 @@ attempts: 0
 
 ## Goal
 
-Every log line of the server goes through the scrubbers of `@moneta/observability`; the level
-and format come from `observability.logging` in the config. Error reporting (Sentry) is not part
-of this ticket: it sends HTTP, which INVARIANT #26 allows only through the outbound client
-(P3-40 and P3-41 add it later).
+Application telemetry of the server carries only constant messages from a fixed list, ids from
+`SafeLogContext`, and an error's class and code — never free exception text (INVARIANT #3). Level
+and format come from `observability.logging`. There is no access log: request counts are metrics
+(P3-43). Error reporting (Sentry) is not part of this ticket: it sends HTTP, which INVARIANT #26
+allows only through the outbound client (P3-40 and P3-41 add it later).
 
 ## Context
 
@@ -44,28 +45,35 @@ Read before starting:
 
 ## Requirements
 
-1. `MonetaLogger implements LoggerService` (Nest): forwards to `safeLog()` only; `createApp`
-   (P3-16 option `logger`) takes it so framework logs are scrubbed too. The level filter and the
-   per-module override (`logging.modules`, keyed by the Nest context name) live here, because the
-   sink only receives `{ level, message, context }` and has no module name. P3-30 does the wiring.
-2. `installLogSink(config.observability.logging)`: sets the sink through `setLogSink` with the
+1. `messages.ts`: the closed list `LOG_MESSAGES` (`boot.started`, `boot.failed`, `boot.stopped`,
+   `framework.event`, `process.uncaught`, `request.failed`, `storage.unavailable`) and its type
+   `LogMessage`; `describeError(error: unknown): { errorClass, code }` where both values come from
+   closed lists (an unknown class is `Error`, an unknown or missing code is `unknown`). It reads no
+   `message`, `stack` or `cause` text.
+2. `logEvent(level, message: LogMessage, { error?, context? })` is the only logging function
+   `apps/api` calls. The written message is the constant, plus the class and code of the error.
+   Context keys are those of `SafeLogContext`, and a value that does not have the field's form
+   (UUID, non-negative integer, timestamp) is dropped.
+3. `MonetaLogger implements LoggerService` (Nest): framework calls pass free text, so it discards
+   the text and logs `framework.event` with the class and code of an `Error` argument. The level
+   filter and the per-module override (`logging.modules`, keyed by the Nest context name) live
+   here. P3-30 does the wiring.
+4. `installLogSink(config.observability.logging)`: sets the sink through `setLogSink` with the
    `json` or `text` format; `instance.logging` overrides the shared values. The sink prints the
-   entry as given (`level`, `message`, the already redacted `context`) and adds nothing else.
-3. Fastify's own request logger is off; `registerAccessLog(app)` adds one access-log line per
-   request through `safeLog()`. `SafeLogContext` is a closed allow-list and
-   `packages/observability` is out of scope, so the line carries method, route template, status
-   and duration in the **message** (`GET /_moneta/health 200 3ms`), never as context fields. No
-   query string, no headers, no client IP, no request id (see P3-25).
-4. No `console.*` anywhere (lint enforces).
+   entry as given and adds nothing else.
+5. Fastify's own request logger is off and there is no access-log line. No `console.*`.
 
 ## Acceptance criteria
 
-- [ ] A log call carrying a field outside `SafeLogContext` is dropped or redacted before the sink
-      (reuse an existing redaction case)
+- [ ] A 43-character base64url secret placed in an exception message, in its `stack`, in a
+      `cause` chain, in a custom `name` and `code`, in a Nest logger string argument and in a
+      context value appears nowhere in the serialized sink output (both formats)
+- [ ] A log call carrying a field outside `SafeLogContext` is dropped before the sink; a
+      non-constant message does not typecheck (`@ts-expect-error` test) and is replaced at runtime
 - [ ] `format: json` emits one JSON object per line with level, message and context; `text` does not
 - [ ] Level filtering and a per-module override work through `MonetaLogger`
-- [ ] The access-log line for `GET /x?token=secret` contains neither `token` nor `secret`, and
-      its context is empty
+- [ ] A request against a test app with this logger produces no log line
+- [ ] Every function this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-23-telemetry-wiring.md` passes
 
 ## Out of scope
@@ -89,3 +97,9 @@ Created from ROADMAP Phase 3a ("scrubbed telemetry").
 Dropped Sentry (INVARIANT #26: it would send HTTP outside the outbound client); P3-40 / P3-41 add it
 through `OutboundClient`. The access log keeps its fields in the message because `SafeLogContext`
 is closed. The level filter moved into `MonetaLogger`.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 6: constant messages from a fixed list, error class and code only, secret-injection test
+on the serialized sink; the access-log line and `registerAccessLog` are removed (INVARIANT #3 as
+written; the human may widen it later, `tasks/QUESTIONS.md`).

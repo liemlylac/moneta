@@ -17,8 +17,8 @@ allowed_paths:
   - apps/api/test/config/sections-infra.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/config/sections-infra.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/config/sections-infra.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 450
 roadmap: []
@@ -71,10 +71,13 @@ Read before starting:
       `host` parses and the result is the cluster form; `host` alone parses to host/port
 - [ ] Secret fields are in `secretPaths`; a test asserts every key ending `_secret`, `_password`
       or `_key` in any schema of this ticket is listed there
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-19-config-sections-infra.md` passes
 
 ## Out of scope
 
+- `limits.max_members_per_space` (documented default 100, protocol cap 6) and the inbox keys P2b-05b
+  adds (`inbox_message_ttl`, `max_inbox_message_size`, `max_inbox_messages_per_device`): P3-45
 - The other sections (P3-19b), using any value (Redis and storage wiring are later tickets), the
   root schema (P3-20)
 
@@ -100,3 +103,8 @@ Created from ROADMAP Phase 3a.
 Split: the sections from `media` on moved to P3-19b (diff size). Redis rules now follow
 `docs/configuration.md` instead of calling `path` / `cluster_nodes` mutually exclusive with
 `host`. Hard-coded 500 ceilings sit in one file that P3-42 replaces.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 12: `limits.max_members_per_space` and the inbox limits moved to P3-45 (depends on
+P2b-05b).

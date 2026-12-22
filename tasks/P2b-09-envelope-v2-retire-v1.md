@@ -2,7 +2,7 @@
 id: P2b-09
 title: Envelope v2 and record stub matching the server tables; retire the v1 envelope and log fields
 phase: 2b
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -26,8 +26,8 @@ verify:
 max_diff_lines: 450
 roadmap:
   - Envelope v2 matching the server table 1-to-1
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P2b-09-envelope-v2-retire-v1
 attempts: 0
 ---
 
@@ -79,13 +79,13 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Key-set tests pin `Envelope` and `RecordStub` to the two tables
-- [ ] Failure cases for every bound, every byte length, unknown keys and a banned field
-- [ ] The `test -z "$(grep …)"` verify command passes (no v1 name left in the three packages)
-- [ ] EC-119 set to `fixed P2b-09` is left for the orchestrator (this ticket may not edit
+- [x] Key-set tests pin `Envelope` and `RecordStub` to the two tables
+- [x] Failure cases for every bound, every byte length, unknown keys and a banned field
+- [x] The `test -z "$(grep …)"` verify command passes (no v1 name left in the three packages)
+- [x] EC-119 set to `fixed P2b-09` is left for the orchestrator (this ticket may not edit
       `EDGE-CASES.md`); say so in the Log
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-09-envelope-v2-retire-v1.md` passes
-- [ ] ROADMAP item "Envelope v2 matching the server table 1-to-1" ticked in the same commit
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-09-envelope-v2-retire-v1.md` passes
+- [x] ROADMAP item "Envelope v2 matching the server table 1-to-1" ticked in the same commit
 
 ## Out of scope
 
@@ -103,3 +103,32 @@ Created from ROADMAP Phase 2b, with the v1 retirement planned in AGENTS.md § Tr
 EC-119. Runs in parallel with P2b-07 and P2b-08 (no shared path; `index.ts` already exports
 `envelope.ts`); after P2b-06 for the base64url helper. Review round 1: the `redact.test.ts:122`
 case is named for the executor (allowed through `allow_protected`).
+
+### 2026-12-22 — P2b-09 — Executor
+
+Replaced the v1 envelope with strict `Envelope` and `RecordStub` schemas. Tests pin the two
+column sets independently and cover missing, extra, malformed and out-of-range fields.
+Updated the sync stubs' parameters and comments and reduced the log allowlist to seven fields.
+The orchestrator should mark EC-119 as `fixed P2b-09` in `EDGE-CASES.md`.
+
+Spec readings applied during implementation
+
+- `crypto-spec.md` §§ Records, Envelope, Field types and `spaces.md` § Spaces require canonical
+  lowercase UUIDv7 for the record, author device and space.
+- `crypto-spec.md` §§ Record format and JSON forms allow future formats through 32767. The
+  schemas check bounds and canonical base64url. Verification stays with the client.
+- `sync-protocol.md` § Record entries requires `seq` and UTC milliseconds on both stored forms.
+  A row carries at least one 256-byte block plus the tag and a nullable purge hint. § Push
+  omits server fields on submission (DTOs in P2b-10). § Conflicts breaks version ties by
+  the lower author device ID.
+- INVARIANT #3 and P1b-21 Q2 retire both legacy log names. Review the distinction between
+  dropping both from app context and redacting `key_version` by substring in SDK events.
+
+The full gate passed against `develop` with zero failed attempts. Separate Node tests confirmed
+all four sync functions still throw or reject with `not implemented`.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `4b0620e`; orchestrator confirmed. Gate passes; both schemas match the two tables and
+§ JSON forms; the test edits weaken nothing. Nits: tests miss the UUID regex anchors, a zone-less
+timestamp and a 144-byte ciphertext. Edge cases: EC-142, EC-143.

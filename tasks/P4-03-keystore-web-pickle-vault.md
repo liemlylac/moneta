@@ -3,25 +3,26 @@ id: P4-03
 title: Web pickle-key vault: pickle_key wrapped by the device wrap key, stored in IndexedDB
 phase: 4
 status: todo
-size: S
+size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P4-02]
+depends_on: [P4-02, P4-05, P3-21]
 allowed_paths:
   - packages/keystore-web/src/pickle-vault.ts
   - packages/keystore-web/src/index.ts
   - packages/keystore-web/test/pickle-vault.test.ts
+  - packages/keystore-web/test/e2e/keys-at-rest.test.ts
   - packages/crypto/src/index.ts
   - packages/crypto/test/pickle-export.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/keystore-web exec vitest run test/pickle-vault.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/crypto exec vitest run test/pickle-export.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/crypto test
-  - pnpm -F @moneta/keystore-web typecheck
+  - pnpm -F @moneta/keystore-web --fail-if-no-match exec vitest run test/pickle-vault.test.ts test/e2e/keys-at-rest.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/crypto --fail-if-no-match exec vitest run test/pickle-export.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/crypto --fail-if-no-match test
+  - pnpm -F @moneta/keystore-web --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 350
+max_diff_lines: 500
 roadmap: []
 claimed_by:
 branch:
@@ -52,34 +53,47 @@ Read before starting:
 0. `packages/crypto/src/index.ts`: add `export * from './pickle.js';` (this ticket may touch that
    one file; tier A and human review for that reason). Add `test/pickle-export.test.ts` asserting
    `pickle`, `unpickle`, `PickleError` and `PICKLE_VERSION` are exported from the package entry and
-   round-trip through it. P3-21 also adds export lines to this file: merge the two tickets one
-   after the other (a trivial rebase), never as simultaneous branches off the same base.
+   round-trip through it. P3-21 also adds an export line there, hence `depends_on`.
 1. `PickleVault.create({ keyStore: DeviceKeyStore, store: KeyValueStore, randomKey })` where
    `randomKey(): Uint8Array` returns 32 random bytes and is injected (the app passes the one from
    `@moneta/crypto`; this package does not generate keys itself — see Decisions).
-2. `save(keys, owner)`: gets or creates `pickle_key` — a new key is wrapped and stored with
-   `putIfAbsent`, then the stored wrap is read back and unwrapped, so two tabs saving at once end
-   with one `pickle_key` and both pickles decrypt under it — stores
-   `pickle(pickle_key, keys, owner)` under another record; the raw `pickle_key` is zeroised after
-   use. Two tabs saving different key sets is last-write-wins for the pickle (see
-   `tasks/EDGE-CASES.md`).
-3. `load(owner)`: unwraps `pickle_key`, calls `unpickle`; a missing record returns `undefined`; a
-   wrong owner, a tampered pickle or a wrap that does not unwrap throws a typed `VaultError`
-   (caller treats it as "log in again"), never partial data.
-4. `wipe()` deletes both records (logout). Nothing else is persisted (INVARIANT #17).
+2. `save(keys, owner, expectedRevision)` returns the new revision. `expectedRevision` is the value
+   `load` returned, or `null` when the caller saw no pickle. It checks the revision first, so a stale save creates
+   nothing, then gets or creates `pickle_key` — a new
+   key is wrapped and stored with `putIfAbsent`, then the stored wrap is read back and unwrapped —
+   and writes `pickle(pickle_key, keys, owner)` with `store.replace` (P4-05) only if the stored
+   revision still equals `expectedRevision`. Otherwise it throws `VaultStaleError` (a typed error,
+   distinct from a corrupt vault) and writes nothing: a stale key set never overwrites a newer one.
+   The revision is the pickle's random nonce (unique per save, so it cannot repeat after a wipe).
+   The raw `pickle_key` is zeroised after use. The caller reloads, merges and saves again.
+3. `load(owner)`: unwraps `pickle_key`, calls `unpickle`, returns `{ keys, revision }`; a missing
+   record returns `undefined`; a wrong owner, a tampered pickle or a wrap that does not unwrap
+   throws a typed `VaultError` (caller treats it as "log in again"), never partial data.
+4. `wipe()` deletes both records; logout uses `WebKeyStore.wipe()` (P4-02), which removes these and
+   the device keys. Nothing else is persisted (INVARIANT #17).
 
 ## Acceptance criteria
 
-- [ ] Round trip with a `WebKeyStore` and the in-memory store: `load` returns what `save` stored
+- [ ] Round trip with a `WebKeyStore` and the in-memory store: `load` returns what `save` stored and its revision
 - [ ] The raw `pickle_key` bytes never appear in any value written to the store (test scans all stored values, including serialised CryptoKey-free blobs)
 - [ ] Wrong owner (`userId`, `serverName` or `deviceId` changed) fails; flipped byte in the pickle fails; a wrap blob from another device's key store fails
 - [ ] `wipe()` then `load()` returns `undefined`; a second `save` creates a new `pickle_key`
-- [ ] Two parallel first `save` calls on an empty store: one `pickle_key` remains and `load` succeeds
+- [ ] Two vaults on one store with genuinely different keys: B saves a rotated UMK and UEK, then A
+      saves its older set with its old revision: `VaultStaleError`, and `load` returns B's keys
+- [ ] Two parallel first saves (`expectedRevision: null`) with different keys: one succeeds, one is
+      `VaultStaleError`, one `pickle_key` remains, `load` returns the winner's keys
+- [ ] A save with a revision from before a wipe is `VaultStaleError` and leaves no `pickle_key` behind
+- [ ] e2e (`test/e2e/keys-at-rest.test.ts`): identity keys made with `@moneta/crypto` are saved
+      through `WebKeyStore` + `PickleVault` over IndexedDB, the store is reopened, the loaded keys
+      sign and open what the originals verify and seal; a rotation saved from a second handle
+      survives a stale save from the first; `WebKeyStore.wipe()` leaves nothing after reopen
 - [ ] `import { pickle, unpickle } from '@moneta/crypto'` works and `test/index.test.ts` still passes
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P4-03-keystore-web-pickle-vault.md` passes
 
 ## Out of scope
 
+- Merging two key sets after `VaultStaleError` (the sync layer), telling other tabs about logout
 - Desktop (OS keychain) vault, biometric unlock, OPFS, the local SQLite
 
 ## Open questions
@@ -104,3 +118,9 @@ Created from ROADMAP Phase 4 (software only).
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Added the missing `pickle` re-export from `@moneta/crypto` (allowed path `packages/crypto/src/index.ts`, a new export test) and the two-tab `putIfAbsent` rule. Merge-order note with P3-21 recorded.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 5: saves are conditional on a revision; a stale save throws `VaultStaleError` and writes
+nothing (EC-131 closed). Finding 8: `depends_on` P3-21 (shared `packages/crypto/src/index.ts`) and
+P4-05 (conditional write). Finding 9: failure paths and the cross-package e2e test added.

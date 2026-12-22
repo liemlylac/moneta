@@ -25,8 +25,8 @@ allowed_paths:
   - apps/api/test/storage/memory.test.ts
 allow_protected: []
 verify:
-  - pnpm -F @moneta/api exec vitest run test/storage/memory.test.ts --passWithNoTests=false
-  - pnpm -F @moneta/api typecheck
+  - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
 max_diff_lines: 700
 roadmap: []
@@ -71,14 +71,17 @@ Read before starting:
      not claimed by someone else; `ack(id)`; `purgeProcessed(olderThan)`. Entries are appended by
      the port methods that write the authoritative row (later tickets), through an internal
      `OutboxWriter` interface defined here.
-4. `storage.ts`: `Storage` aggregate type (initially these three ports; later tickets add fields)
-   and `createStorage(config: StorageConfig, options?: { role?: string }): Promise<StorageHandle>`
-   where `StorageHandle = { storage: Storage; close(): Promise<void> }`: `memory` → in-memory
-   adapter; any other driver → typed "adapter not registered" error (the postgres adapter
-   registers itself in P3-37). `options.role` is the worker role name the instance runs (absent in
-   `all` mode, or when the instance runs several roles); adapters that support per-role credentials
-   (`postgres.role_credentials`, P3-37) use it, the memory adapter ignores it. The factory
-   awaits any start-up work the adapter needs (P3-37 runs migrations there).
+4. `storage.ts`: `Storage` aggregate type (initially these three ports; later tickets add fields),
+   `createStorageRegistry()` (an empty registry with `register(driver, factory)` and
+   `create(config, options)`) and `createStorage(config: StorageConfig, options: StorageOptions):
+Promise<StorageHandle>`, which uses the default registry, where
+   `StorageOptions = { roles: string[]; mayMigrate: boolean }` (`roles` = the worker roles this
+   instance enables, `['all']` included as such; `mayMigrate` = this instance may run schema
+   migrations; both are required, the caller decides) and
+   `StorageHandle = { storage: Storage; close(): Promise<void> }`. The default registry holds
+   `memory`; an unregistered driver is a typed "adapter not registered" error (P3-37 adds
+   `postgres` to the default registry). Adapters with per-role credentials use `roles`; the memory
+   adapter ignores both. The factory awaits any start-up work the adapter needs.
    `storage.module.ts`: `STORAGE` injection token and a global `StorageModule.forRoot(storage)`
    providing it by value, like `ConfigModule`; P3-32 creates the storage at boot and mounts it.
 5. `memory/`: the adapter, with atomicity through synchronous critical sections; no sharing of
@@ -94,8 +97,11 @@ Read before starting:
 - [ ] Failure paths: duplicate `insertIfAbsent`, `delete` with the wrong `expectedUserId`, `ack` of an unknown id (idempotent), invalid canonical ids rejected by the branded constructors
 - [ ] A test proves two `createMemoryStorage()` instances are isolated
 - [ ] No file under `apps/api/src` outside `storage/` imports from `storage/memory`; domain code imports only `storage/index.ts`
-- [ ] `StorageModule.forRoot(storage)` makes `@Inject(STORAGE)` resolve to that storage; `createStorage`
-      with `driver: postgres` before P3-37 fails with the typed "not registered" error
+- [ ] `StorageModule.forRoot(storage)` makes `@Inject(STORAGE)` resolve to that storage
+- [ ] A fresh `createStorageRegistry()` rejects every driver with the typed "not registered" error;
+      a factory registered on it receives `roles` and `mayMigrate` unchanged. No test asserts that
+      the default registry lacks `postgres`
+- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-31-storage-ports-core.md` passes
 
 ## Out of scope
@@ -118,3 +124,8 @@ later adapter and domain ticket depends on.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 `createStorage` now takes the role name and returns a handle with `close()`; added `StorageModule` / `STORAGE`. The ROADMAP box 3b is ticked by P3-38, the last ticket of the group.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Finding 11: the "not registered" test uses an isolated empty registry, so P3-37 need not edit it;
+the factory receives the enabled roles and an explicit `mayMigrate`.

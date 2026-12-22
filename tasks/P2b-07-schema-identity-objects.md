@@ -2,7 +2,7 @@
 id: P2b-07
 title: Zod schemas for signed identity objects, backup blob and personal-space kinds
 phase: 2b
-status: todo
+status: done
 size: M
 risk: medium
 tier: B
@@ -20,8 +20,8 @@ verify:
 max_diff_lines: 420
 roadmap:
   - Inner record, membership/keyring record kinds, device cert, backup blob schemas
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P2b-07-schema-identity-objects
 attempts: 0
 ---
 
@@ -72,13 +72,13 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Unit tests for every export, valid cases and failure paths: wrong key lengths, `dskPub`
+- [x] Unit tests for every export, valid cases and failure paths: wrong key lengths, `dskPub`
       not starting `0x04`, unknown `securityLevel` / `reason`, duplicate cutoff `spaceId`,
       un-normalised `username`, signature of 63 bytes, unknown keys, backup blob of 112 bytes,
       blob byte `0x03` and `v: 3` (the `unsupported version` message)
-- [ ] The e2e round trip passes and fails if a signed-wrapper schema is replaced by `z.unknown()`
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-07-schema-identity-objects.md` passes
-- [ ] ROADMAP item "Inner record, membership/keyring record kinds, device cert, backup blob
+- [x] The e2e round trip passes and fails if a signed-wrapper schema is replaced by `z.unknown()`
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-07-schema-identity-objects.md` passes
+- [x] ROADMAP item "Inner record, membership/keyring record kinds, device cert, backup blob
       schemas" ticked in the same commit
 
 ## Out of scope
@@ -96,3 +96,28 @@ _None._
 
 Created from ROADMAP Phase 2b. Sizes from crypto-spec: backup blob 1 + 24 + lp(32, 32) + 16 =
 113 bytes; escrow blob 1 + 24 + 16 + 16 = 57 bytes.
+
+### 2026-12-22 — Executor
+
+Added strict schemas and inferred types for six identity objects, their signed wrappers, three
+personal payloads and both recovery formats. Ticked the shared ROADMAP item after P2b-06.
+
+Readings for review:
+
+- Crypto-spec § Field types and spaces.md require lowercase UUIDv7 device and space IDs.
+  Signed server names use lowercase host labels and omit port 443.
+- § JSON forms allows zero for a cutoff and safe nonnegative millisecond times. Handle claims
+  must already equal the validated username. The rotation codec requires distinct old and new UMKs.
+- § Signed objects and § Record kinds put both rotation signatures under signatures and the
+  personal kind alongside the wrapper. Signature verification stays in crypto.
+- § Composition and § JSON forms give v2 sizes of 113 and 57 bytes. Check the marker before
+  applying those sizes so a future format with a different size reports unsupported version.
+
+All eight targeted tests passed. Substituting z.unknown() for the three wrappers in the e2e
+calls failed all three truncated-signature checks. Restored the schemas and confirmed the full
+gate passed against develop on the first run.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `5a11259`; orchestrator confirmed. Gate passes, sizes and fields match crypto-spec and
+crypto, real backup and escrow output parses. Edge cases: EC-145..EC-147.

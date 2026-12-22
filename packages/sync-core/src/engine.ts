@@ -1,42 +1,42 @@
 import type { Envelope } from '@moneta/schema';
 
 export interface SyncStorage {
-  getCursor(walletId: string): Promise<number>;
-  setCursor(walletId: string, seq: number): Promise<void>;
-  /** Write into records_enc (layer 1), then decrypt into tx (layer 2). Never write tx directly. */
+  getCursor(spaceId: string): Promise<number>;
+  setCursor(spaceId: string, seq: number): Promise<void>;
+  /** Only verified entries from records_enc may reach derived tables. */
   upsertEncrypted(records: Envelope[]): Promise<void>;
-  getDirty(walletId: string): Promise<Envelope[]>;
+  getDirty(spaceId: string): Promise<Envelope[]>;
   markClean(recordIds: string[], seqByRecordId: Record<string, number>): Promise<void>;
 }
 
 export interface SyncTransport {
   pull(
-    walletId: string,
+    spaceId: string,
     since: number,
     limit: number,
   ): Promise<{ records: Envelope[]; nextSeq: number; hasMore: boolean }>;
-  push(walletId: string, records: Envelope[]): Promise<Record<string, number>>;
+  push(spaceId: string, records: Envelope[]): Promise<Record<string, number>>;
 }
 
-/** Pull until hasMore = false. Only advance the cursor after writing AND decrypting. */
+/** Advance to nextSeq after processing the page, even if individual entries fail verification. */
 export async function pullLoop(
-  walletId: string,
+  spaceId: string,
   storage: SyncStorage,
   transport: SyncTransport,
 ): Promise<void> {
   throw new Error('not implemented');
 }
 
-/** Push is idempotent because recordId is a client-generated UUIDv7. Retry freely. */
+/** Retry identical writes until stored as a row or a stub. */
 export async function pushPending(
-  walletId: string,
+  spaceId: string,
   storage: SyncStorage,
   transport: SyncTransport,
 ): Promise<void> {
   throw new Error('not implemented');
 }
 
-/** Drop the tx table and rebuild it from records_enc. Call after a key rotation or a migrate(). */
-export async function rebuildDerived(walletId: string): Promise<void> {
+/** Rebuild derived tables from verified records in records_enc. */
+export async function rebuildDerived(spaceId: string): Promise<void> {
   throw new Error('not implemented');
 }

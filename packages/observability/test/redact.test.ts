@@ -17,7 +17,7 @@ const MNEMONIC =
   'abandon ability able about above absent absorb abstract absurd abuse access accident';
 
 describe('redactContext — the INVARIANT #3 allowlist', () => {
-  it('keeps exactly the nine permitted fields', () => {
+  it('keeps exactly the seven permitted fields', () => {
     const out = redactContext({
       record_id: '01927000-0000-7000-8000-00000000000a',
       space_id: '01927000-0000-7000-8000-000000000002',
@@ -26,8 +26,6 @@ describe('redactContext — the INVARIANT #3 allowlist', () => {
       device_id: '01927000-0000-7000-8000-0000000000ff',
       author_device_id: '01927000-0000-7000-8000-0000000000fe',
       timestamp: 1_754_870_400,
-      wallet_id: '01927000-0000-7000-8000-000000000001',
-      key_version: 2,
     });
 
     expect([...SAFE_LOG_FIELDS].sort()).toEqual(
@@ -35,18 +33,21 @@ describe('redactContext — the INVARIANT #3 allowlist', () => {
         'author_device_id',
         'device_id',
         'epoch',
-        'key_version',
         'record_id',
         'seq',
         'space_id',
         'timestamp',
-        'wallet_id',
       ].sort(),
     );
     expect(Object.keys(out).sort()).toEqual([...SAFE_LOG_FIELDS].sort());
     expect(out.seq).toBe(42);
     expect(out.epoch).toBe(3);
-    expect(out.key_version).toBe(2);
+  });
+
+  it('drops retired fields like any unknown context key', () => {
+    expect(
+      redactContext({ wallet_id: 'w1', walletId: 'w2', key_version: 2, keyVersion: 3 }),
+    ).toEqual({});
   });
 
   it('keeps the v2 fields in camelCase and scrubs a blob smuggled into one of them', () => {
@@ -67,7 +68,7 @@ describe('redactContext — the INVARIANT #3 allowlist', () => {
 
   it('drops every field outside the list, even harmless-sounding ones', () => {
     const out = redactContext({
-      wallet_id: 'w1',
+      space_id: 's1',
       amount: 125_000,
       note: 'cà phê',
       walletKey: new Uint8Array(32),
@@ -77,12 +78,12 @@ describe('redactContext — the INVARIANT #3 allowlist', () => {
       http_status: 500,
     });
 
-    expect(out).toEqual({ wallet_id: 'w1' });
+    expect(out).toEqual({ space_id: 's1' });
   });
 
   it('accepts camelCase too, since TypeScript and the DB name things differently', () => {
-    const out = redactContext({ walletId: 'w1', recordId: 'r1', keyVersion: 1 });
-    expect(out).toEqual({ walletId: 'w1', recordId: 'r1', keyVersion: 1 });
+    const out = redactContext({ spaceId: 's1', recordId: 'r1', epoch: 1 });
+    expect(out).toEqual({ spaceId: 's1', recordId: 'r1', epoch: 1 });
   });
 });
 
@@ -119,9 +120,16 @@ describe('scrubValue — denylist for data whose shape we do not control', () =>
     });
   });
 
-  it('does not redact the permitted fields, even though key_version contains "key"', () => {
-    const out = scrubValue({ key_version: 2, wallet_id: 'w1', seq: 7, device_id: 'd1' });
-    expect(out).toEqual({ key_version: 2, wallet_id: 'w1', seq: 7, device_id: 'd1' });
+  it('preserves author_device_id despite the "auth" substring and keeps other permitted fields', () => {
+    const out = scrubValue({ epoch: 2, space_id: 's1', seq: 7, author_device_id: 'd1' });
+    expect(out).toEqual({ epoch: 2, space_id: 's1', seq: 7, author_device_id: 'd1' });
+  });
+
+  it('redacts key_version by the same substring rule as other keys', () => {
+    expect(scrubValue({ key_version: 2, keyVersion: 3 })).toEqual({
+      key_version: REDACTED,
+      keyVersion: REDACTED,
+    });
   });
 
   it('never prints Uint8Array contents — key material is always bytes', () => {
@@ -150,19 +158,19 @@ describe('scrubValue — denylist for data whose shape we do not control', () =>
 
   it('walks through nested objects and arrays', () => {
     const out = scrubValue({
-      wallet_id: 'w1',
+      space_id: 's1',
       records: [{ record_id: 'r1', ciphertext: 'x', nested: { kek: 'x', seq: 1 } }],
     });
     expect(out).toEqual({
-      wallet_id: 'w1',
+      space_id: 's1',
       records: [{ record_id: 'r1', ciphertext: REDACTED, nested: { kek: REDACTED, seq: 1 } }],
     });
   });
 
   it('does not hang on a circular reference', () => {
-    const node: Record<string, unknown> = { wallet_id: 'w1' };
+    const node: Record<string, unknown> = { space_id: 's1' };
     node.self = node;
-    expect(scrubValue(node)).toEqual({ wallet_id: 'w1', self: '[circular]' });
+    expect(scrubValue(node)).toEqual({ space_id: 's1', self: '[circular]' });
   });
 
   it('caps objects that are too deep and arrays that are too long instead of bloating the log', () => {
@@ -203,8 +211,8 @@ describe('scrubString', () => {
     expect(scrubString('calling API with Bearer abc123def456ghi789')).toBe(
       'calling API with [redacted:token]',
     );
-    expect(scrubString('query: token=abc123&walletId=w1')).toBe(
-      'query: [redacted:token]&walletId=w1',
+    expect(scrubString('query: token=abc123&spaceId=s1')).toBe(
+      'query: [redacted:token]&spaceId=s1',
     );
   });
 
@@ -250,11 +258,11 @@ describe('scrubEvent — a realistic Sentry event', () => {
     },
     breadcrumbs: [
       { category: 'console', message: `record = ${CIPHERTEXT_B64}` },
-      { category: 'http', message: 'POST /sync/batch', data: { wallet_id: 'w1', seq: 7 } },
+      { category: 'http', message: 'POST /sync/batch', data: { space_id: 's1', seq: 7 } },
       { category: 'http', message: 'GET /sync', data: { authorization: 'Bearer x' } },
     ],
     request: {
-      url: 'https://api.moneta.app/sync?walletId=w1&token=secret-value',
+      url: 'https://api.moneta.app/sync?spaceId=s1&token=secret-value',
       method: 'POST',
       data: { records: [{ ciphertext: CIPHERTEXT_B64 }] },
       headers: { authorization: 'Bearer abc', 'content-type': 'application/json' },
@@ -263,7 +271,7 @@ describe('scrubEvent — a realistic Sentry event', () => {
     },
     extra: { walletKey: new Uint8Array(32), seq: 7, note: 'cà phê' },
     contexts: { app: { app_version: '1.0.0' } },
-    tags: { key_version: 2 },
+    tags: { epoch: 2 },
     user: { id: 'u1', email: 'gray@takai.ltd', ip_address: '1.2.3.4', username: 'gray' },
   };
 
@@ -288,7 +296,7 @@ describe('scrubEvent — a realistic Sentry event', () => {
   it('drops console-category breadcrumbs entirely', () => {
     expect(out.breadcrumbs).toHaveLength(2);
     expect(out.breadcrumbs?.every((crumb) => crumb.category !== 'console')).toBe(true);
-    expect(out.breadcrumbs?.[0]?.data).toEqual({ wallet_id: 'w1', seq: 7 });
+    expect(out.breadcrumbs?.[0]?.data).toEqual({ space_id: 's1', seq: 7 });
     expect(out.breadcrumbs?.[1]?.data).toEqual({ authorization: REDACTED });
   });
 
@@ -306,7 +314,7 @@ describe('scrubEvent — a realistic Sentry event', () => {
   });
 
   it('keeps the metadata that is still useful for debugging', () => {
-    expect(out.tags).toEqual({ key_version: 2 });
+    expect(out.tags).toEqual({ epoch: 2 });
     expect(out.contexts).toEqual({ app: { app_version: '1.0.0' } });
     expect(out.extra).toEqual({ walletKey: REDACTED, seq: 7, note: REDACTED });
   });
