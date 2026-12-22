@@ -102,9 +102,9 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 
 ### Phase 2b — Contracts `packages/schema` + new `packages/protocol`
 
-- [ ] Inner record, membership/keyring record kinds, device cert, backup blob schemas
-- [ ] `message`, `contact`, `opening_snapshot`, `balance_adjustment` payloads; username rules
-- [ ] Envelope v2 matching the server table 1-to-1
+- [x] Inner record, membership/keyring record kinds, device cert, backup blob schemas
+- [x] `message`, `contact`, `opening_snapshot`, `balance_adjustment` payloads; username rules
+- [x] Envelope v2 matching the server table 1-to-1
 - [ ] `packages/protocol`: Zod DTOs for every client↔server endpoint + discovery document +
       `capabilities`, shared by `apps/api` and clients, versioned `v1`
 - [ ] `spec/` v1 draft: client–server API (OpenAPI generated from `packages/protocol`), crypto,
@@ -227,7 +227,7 @@ The data model, keys and sync for chat exist since Phases 1b–5 (spaces); this 
 ### Phase 9 — Features
 
 - [ ] **CSV/JSON export** — high priority (see parallel tracks)
-- [ ] Multi-currency + FX rate snapshots
+- [ ] Multi-currency + FX rate snapshots (online rates only after the demo; human, 2026-12-22)
 - [ ] Budgets + a local notification when a limit is exceeded
 - [ ] Reports and charts (SQL over `tx`)
 - [ ] Recurring transactions

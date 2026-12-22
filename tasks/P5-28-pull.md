@@ -1,0 +1,92 @@
+---
+id: P5-28
+title: Drive isolated paginated sync and full resync
+phase: 5
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P5-02, P5-18, P5-24, P5-25, P5-27, P5-19, P5-86]
+allowed_paths:
+  - packages/sync-core/src/sync/pull.ts
+  - packages/sync-core/test/pull.test.ts
+  - packages/sync-core/test/e2e/pull.test.ts
+allow_protected: []
+verify:
+  - test -s packages/sync-core/test/pull.test.ts && test -s packages/sync-core/test/e2e/pull.test.ts
+  - pnpm -F @moneta/sync-core exec vitest run test/pull.test.ts test/e2e/pull.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/sync-core typecheck
+max_diff_lines: 480
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+Drive isolated paginated sync and full resync.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS and Code conventions
+- `ROADMAP.md` § Phase 5
+- `docs/sync-protocol.md` § Cursor, Pull and Record entries
+- `docs/sync-protocol.md` § First sync on a new device
+- `docs/sync-protocol.md` § Client storage
+- `docs/client-verification.md` § Warning catalogue
+- `packages/crypto/src/index.ts` and `packages/sync-core/src/index.ts`
+- Read the contracts and Logs of `P5-02`, `P5-18`, `P5-24`, `P5-25`, `P5-27` before starting.
+
+## Requirements
+
+1. Implement pullLoop with injected transport and clock.
+2. Page ledger and personal forward, chat newest first then before with independent forward catch-up.
+3. Commit cursor and outcomes atomically even for all-bad pages, publish derived work after commit and recover interrupted projection.
+4. Detect non-progress.
+5. Retry bad pages, request a bounded full pass on persistent gaps or a stale cursor, preserve dirty data and pins.
+6. Emit progress from actual work.
+7. Use an injected page decoder adapter so storage sees only parsed rows and entry-level errors.
+8. Use the published @moneta/protocol registry, Zod schemas and codecs for every wire boundary in scope. Do not define parallel DTOs or new endpoints.
+9. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
+10. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+11. A full resync keeps `record_versions` and never touches the `TrustStore`.
+12. After committing a personal-space page call `ingestPersonal` (P5-19) with its verified records; on restart re-run it for committed records not yet ingested.
+
+### npm dependencies
+
+Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses `typescript`, `vitest`, `@types/node`. Use the existing workspace versions offline.
+
+## Acceptance criteria
+
+- [ ] Signed multi-page tests show malformed entries advance to nextSeq, malformed pages never advance, persistent damage raises W5, restart after interruption is safe, chat does not skip history and another space completes.
+- [ ] After a full resync a server serving an older version of a held record is still rejected, and held pins and revocations are still present.
+- [ ] A crash between mirror commit and ingest still yields the revocation in the store after restart.
+- [ ] Composed pipeline: with a revocation held in the `TrustStore`, a pulled, validly signed record above the cutoff is not applied to winners or derived state; one at the cutoff is.
+- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-28-pull.md` passes.
+
+## Out of scope
+
+- Server implementation, platform UI and cryptographic primitive changes.
+- No changes to existing tests, specs or frozen vectors.
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Moneta — Planner
+
+Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Edge case: `record_versions` across resync. Finding 3: personal records feed the trust store.
+
+### 2026-12-22 — Claude — Planner (review round 2)
+
+Edge case: revocation cutoff through the composed pipeline.

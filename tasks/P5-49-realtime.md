@@ -1,0 +1,76 @@
+---
+id: P5-49
+title: Use one ticketed socket to schedule catch-up
+phase: 5
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P5-28, P5-46, P2b-14]
+allowed_paths:
+  - packages/sync-core/src/client/realtime.ts
+  - packages/sync-core/test/realtime.test.ts
+  - packages/sync-core/test/e2e/realtime.test.ts
+allow_protected: []
+verify:
+  - test -s packages/sync-core/test/realtime.test.ts && test -s packages/sync-core/test/e2e/realtime.test.ts
+  - pnpm -F @moneta/sync-core exec vitest run test/realtime.test.ts test/e2e/realtime.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/sync-core typecheck
+max_diff_lines: 400
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+Use one ticketed socket to schedule catch-up.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS and Code conventions
+- `ROADMAP.md` § Phase 5 and Phase 5′
+- `docs/sync-protocol.md` § Listing spaces and Realtime
+- `docs/identity-and-auth.md` § DPoP and Devices
+- `docs/client-api.md` § Realtime
+- `packages/crypto/src/index.ts` and `packages/sync-core/src/index.ts`
+- Read the contracts and Logs of `P5-28`, `P5-46`, `P2b-14` before starting.
+
+## Requirements
+
+1. Implement a per-device socket coordinator with DPoP ticket acquisition, single use within 30 seconds, pings, revocation and reconnect.
+2. Parse the registry frames and treat seq only as a pull hint.
+3. Coalesce pulls by space, catch up from last_seq on reconnect and poll during an outage.
+4. No ephemeral or presence persistence.
+5. Use the published @moneta/protocol registry, Zod schemas and codecs for every wire boundary in scope. Do not define parallel DTOs or new endpoints.
+6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
+7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+
+### npm dependencies
+
+Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses `typescript`, `vitest`, `@types/node`. Use the existing workspace versions offline.
+
+## Acceptance criteria
+
+- [ ] A fake clock and socket exercise ticket reuse rejection, timeout, duplicate hints, missed updates, fallback polling, reconnect and revocation.
+- [ ] Frames cannot inject records or advance cursors.
+- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-49-realtime.md` passes.
+
+## Out of scope
+
+- Server implementation, platform UI and cryptographic primitive changes.
+- No changes to existing tests, specs or frozen vectors.
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Moneta — Planner
+
+Wire integration waits for the referenced catalogue and shared contracts.

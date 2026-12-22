@@ -1,0 +1,74 @@
+---
+id: P5-20
+title: Assess withholding and checkpoint floors
+phase: 5
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P5-01, P5-08, P5-11, P5-12]
+allowed_paths:
+  - packages/sync-core/src/sync/integrity.ts
+  - packages/sync-core/test/integrity.test.ts
+  - packages/sync-core/test/e2e/integrity.test.ts
+allow_protected: []
+verify:
+  - test -s packages/sync-core/test/integrity.test.ts && test -s packages/sync-core/test/e2e/integrity.test.ts
+  - pnpm -F @moneta/sync-core exec vitest run test/integrity.test.ts test/e2e/integrity.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/sync-core typecheck
+max_diff_lines: 400
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+Assess withholding and checkpoint floors.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS and Code conventions
+- `ROADMAP.md` § Phase 5
+- `docs/crypto-spec.md` § Integrity against a withholding server
+- `docs/client-verification.md` § Record pipeline
+- `docs/client-verification.md` § Warning catalogue
+- `packages/crypto/src/index.ts` and `packages/sync-core/src/index.ts`
+- Read the contracts and Logs of `P5-01`, `P5-08`, `P5-11`, `P5-12` before starting.
+
+## Requirements
+
+1. Implement assessHeldSpace(entries, checkpoints, membership, revocations, fullResync) via stubsOnTop(raw), purgeFloors then assessSpace.
+2. Supply only verified member checkpoints, preserve device-specific evidence, propagate W9, missing versions, heads and devSeq gaps.
+3. Separate incomplete and unconfirmed from W5 after full resync and the rule 3 and rule 4 badge exceptions.
+4. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
+5. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+
+### npm dependencies
+
+Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vitest`, `@types/node`. Use the existing workspace versions offline.
+
+## Acceptance criteria
+
+- [ ] A missing middle link heals on re-pull or triggers W5 after resync.
+- [ ] Test inflated version, invalid floor, active top stub, inactive author, re-addition and a revoked device whose user is still a member.
+- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-20-integrity.md` passes.
+
+## Out of scope
+
+- Server implementation, platform UI and cryptographic primitive changes.
+- No changes to existing tests, specs or frozen vectors.
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Moneta — Planner
+
+Software scope only. Dependencies refer to the working v2 plan.

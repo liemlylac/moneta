@@ -1,13 +1,96 @@
 import { randomBytes } from '@noble/hashes/utils.js';
 import { KEY_LENGTH } from './aead.js';
+import type { ClientFinish } from './opaque.js';
 
 export * from './device-keystore.js';
 export * from './identity.js';
+export * from './server-key.js';
 export * from './records.js';
 export * from './hpke.js';
 export * from './sas.js';
 export * from './ephemeral.js';
 export { MemoryKeyStore } from './testing/memory-keystore.js';
+
+export { assessSpace, checkpointDue, completeFloors, inflatedVersions } from './integrity.js';
+export { purgeFloors, seenFor, stubsOnTop } from './integrity.js';
+export type { CheckpointFloors, DevSeqGap, DevSeqMap, HeldEntry } from './integrity.js';
+export type { SpaceIntegrity, StubRef, VersionRef } from './integrity.js';
+
+export { KeyringError, kPub, MAX_MEMBERS, memberKey, parseKeyringPayload } from './keyring.js';
+export type { Bundle, BundleRecipient, Covered, CoveredRecord, KeyClass } from './keyring.js';
+export type { EpochPayload, KeyringErrorCode, KeyringPayload, KeyringState } from './keyring.js';
+export type { KeySharePayload, Member, MemberListPayload, MembershipPayload } from './keyring.js';
+export type { Role, SealedBundle, SealedEntry, TransitionInvalidReason } from './keyring.js';
+
+export { buildGenesis, buildLeave, buildLinkedTransitions } from './keyring-writer.js';
+export { buildRoleChange, buildTransition, buildWithdrawal } from './keyring-writer.js';
+export { KEYRING_SCHEMA_VERSION, KeyringWriteError } from './keyring-writer.js';
+export type { Add, Built, BuiltTransition, Counters, KeyringChange } from './keyring-writer.js';
+export type { KeyringView, KeyringWriteErrorCode, SpaceWrite } from './keyring-writer.js';
+export type { StandaloneView, Writer } from './keyring-writer.js';
+
+export { replayFrom, replayKeyring } from './keyring-replay.js';
+export type { AppliedEpoch, Held, HeldRow, HeldStub, RecordState } from './keyring-replay.js';
+export type { ReplayInput, ReplayResult, ReplayStart } from './keyring-replay.js';
+export type { ReplayWarning, Verdict, WarningCode } from './keyring-replay.js';
+
+export { admitJoiner, checkMemberList } from './keyring-joiner.js';
+export type { JoinResult, JoinWarning, MemberListCheck } from './keyring-joiner.js';
+
+export { redoAllowed, rewriteTarget, writeBadges, writeBlocks } from './write-rules.js';
+export type { RedoHistory, RewriteRecord, RewriteTarget } from './write-rules.js';
+export type { WriteBadge, WriteBlock, WriteBlockCode, WriteInput } from './write-rules.js';
+
+export { acceptOpeningSnapshot, balanceOf, buildEdit, buildOpeningSnapshot } from './history.js';
+export { buildUpgrade, editKeyClass, HistoryError, openKeyShare } from './history.js';
+export type { AdjustmentPayload, Edit, HistoryErrorCode, HistoryView } from './history.js';
+export type { Money, OpeningSnapshotPayload, ShareRecord, SnapshotRecord } from './history.js';
+
+export { buildRevocationIndex, deviceRevocationCodec, evaluateUmkRotations } from './revocation.js';
+export { isRevoked, RevocationError, rotateCompromised, umkRotationCodec } from './revocation.js';
+export { withinRevocationCutoff } from './revocation.js';
+export type { CompromisedRotation, DeviceRevocation, RevocationCutoff } from './revocation.js';
+export type { RevocationIndex, RevocationReason, RevokedDevice } from './revocation.js';
+export type { RotationBlock, RotationVerdict, SignedCert } from './revocation.js';
+export type { SignedRevocation, SignedRotation, UmkRotation } from './revocation.js';
+
+export { decodeUserSecrets, deriveBackupKey, encodeUserSecrets } from './recovery.js';
+export { generateRecoveryKey, openBackup, recoveryEntropy, sealBackup } from './recovery.js';
+export { RecoveryError } from './recovery.js';
+
+export { acceptLinkQr, completeLinkOffer, createLinkOffer } from './device-link.js';
+export { decodeLinkQr, DeviceLinkError, encodeLinkQr } from './device-link.js';
+export type { LinkChannel, LinkDirection, LinkOffer, LinkQr } from './device-link.js';
+
+export { createDpopProof, jwkThumbprint } from './dpop.js';
+export type { DpopClaims } from './dpop.js';
+
+export { SsoNonceError, ssoNonceString } from './sso-nonce.js';
+
+export { checkEscrowPassword, createEscrow, escrowRecordKey } from './escrow.js';
+export { EscrowError, restoreEscrow } from './escrow.js';
+export type { Escrow, EscrowRecord } from './escrow.js';
+
+// @serenity-kit/opaque compiles its WASM while it is imported, so it is loaded on first use.
+const loadOpaque = () => import('./opaque.js');
+
+export type { ClientFinish, OpaqueIdentity, OpaquePurpose, OpaqueStep } from './opaque.js';
+
+export async function clientStartRegistration(password: string) {
+  return (await loadOpaque()).clientStartRegistration(password);
+}
+
+export async function clientFinishRegistration(params: ClientFinish) {
+  return (await loadOpaque()).clientFinishRegistration(params);
+}
+
+export async function clientStartLogin(password: string) {
+  return (await loadOpaque()).clientStartLogin(password);
+}
+
+export async function clientFinishLogin(params: ClientFinish) {
+  return (await loadOpaque()).clientFinishLogin(params);
+}
 
 export function generateSpaceKey(): Uint8Array {
   return randomBytes(KEY_LENGTH);

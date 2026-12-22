@@ -33,7 +33,7 @@ describe('TransactionPayload', () => {
       kind: 'transaction',
       amount: 125_000,
       currency: 'VND',
-      occurredAt: 1_754_870_400,
+      occurredAt: 1_754_870_400_000,
     });
     expect(parsed.attachments).toEqual([]);
   });
@@ -44,16 +44,16 @@ describe('TransactionPayload', () => {
       amount: 500,
       currency: 'USD',
       fxRateMicro: 24_500_000,
-      occurredAt: 1_754_870_400,
+      occurredAt: 1_754_870_400_000,
       categoryId: '01927000-0000-7000-8000-000000000001',
       note: 'cà phê',
       merchant: 'Highlands',
       attachments: [
         {
           id: '01927000-0000-7000-8000-000000000002',
-          wrappedFileKey: 'base64...',
-          nonce: 'base64...',
+          wrappedFileKey: 'A'.repeat(96),
           mimeType: 'image/jpeg',
+          size: 12_345,
         },
       ],
     };
@@ -66,7 +66,7 @@ describe('TransactionPayload', () => {
         kind: 'transaction',
         amount: 125_000.5,
         currency: 'VND',
-        occurredAt: 1_754_870_400,
+        occurredAt: 1_754_870_400_000,
       }),
     ).toThrow();
   });
@@ -77,7 +77,7 @@ describe('TransactionPayload', () => {
         kind: 'transaction',
         amount: 1,
         currency: 'VNDD',
-        occurredAt: 1_754_870_400,
+        occurredAt: 1_754_870_400_000,
       }),
     ).toThrow();
   });

@@ -42,8 +42,11 @@ the v1 code — new work targets v2.
    `DeviceKeyStore`.
 
 3. **Never log keys, never log ciphertext, never log plaintext payloads.**
+   Never log user data, passwords, secrets or tokens either.
    Logs may only contain: `record_id`, `space_id`, `seq`, `epoch`, `device_id` /
-   `author_device_id`, timestamp (v1 code: `wallet_id`, `key_version`).
+   `author_device_id`, timestamp (v1 code: `wallet_id`, `key_version`), and the operational fields
+   `method`, `route` (the template, never the URL), `status`, `duration_ms`, `purpose`, `reason`
+   (an error code, never free text).
 
 4. **The AAD is mandatory.** Every record encryption uses the length-prefixed
    `AAD = space_id, record_id, epoch, schema_version, author_device_id, version, dev_seq, prev_hash`
@@ -74,8 +77,12 @@ the v1 code — new work targets v2.
 
 11. **The password never derives or wraps an encryption key.** It only logs in (OPAQUE).
 
-12. **Every record and every DPoP proof is signed by a device key whose certificate chains to the
-    author's UMK.** Clients verify the chain before anything reaches a derived table.
+12. **Every record, and every DPoP proof outside a provisional session, is signed by a device key
+    whose certificate chains to the author's UMK.** Clients verify the chain before anything reaches a
+    derived table. A provisional session is a login or registration whose DPoP key has no certificate
+    yet: it may only finish key setup for that same key (the closed list is in
+    `docs/identity-and-auth.md`), and clients accept nothing signed by that key
+    until it is certified.
 
 13. **Never seal a space key to a UEK that is not signed by a UMK the client knows** (pinned or
     verified).
@@ -134,6 +141,9 @@ the v1 code — new work targets v2.
   most suitable solution for this project instead of reinventing the wheel. Record the comparison
   in the ticket Log. A licence must be compatible with this repo's; crypto still goes only through
   `packages/crypto` (INVARIANT #2).
+- Reuse before writing: install a library for a complete feature, copy a small piece of logic with
+  its licence notice, and write your own only when neither fits. Rules and the libraries already
+  chosen: [`docs/reuse.md`](docs/reuse.md).
 
 ## Commands
 
