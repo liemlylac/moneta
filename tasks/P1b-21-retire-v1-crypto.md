@@ -2,7 +2,7 @@
 id: P1b-21
 title: Retire v1 crypto; export v2 from packages/crypto
 phase: 1b
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -13,9 +13,14 @@ allowed_paths:
   - packages/crypto/test/*
   - packages/sync-core/*
   - packages/observability/src/*
+  - packages/observability/test/*
+  - tasks/P1b-21-retire-v1-crypto.md
+  - tasks/P1b-21b-crypto-flatten-v2.md
+  - tasks/QUESTIONS.md
 allow_protected:
   - packages/crypto/test/vectors.json
   - packages/crypto/test/*
+  - packages/observability/test/*
 verify:
   - pnpm test
   - pnpm typecheck
@@ -45,11 +50,18 @@ Read before starting:
 
 ## Requirements
 
-1. Move `src/v2/*` to `src/`, delete v1 modules, `vectors.json`, `vectors.test.ts` and the v1
-   `scenario.test.ts`.
-2. `src/index.ts` exports the v2 API only.
-3. Update `packages/sync-core` imports so the workspace typechecks.
-4. Observability allow-list per INVARIANT #3 (v2 form).
+Rescoped 2026-12-22 (Planner, see Log). `src/v2` → `src` moves in P1b-21b.
+
+1. Delete the v1 modules (`src/{types,keys,wallet,records,files,recovery}.ts`), `vectors.json`,
+   `vectors.test.ts` and the v1 `scenario.test.ts`. `src/v2/` stays where it is.
+2. `src/index.ts` exports the v2 API only: re-export `./v2/index.js` flat, and keep
+   `export * as v2` as an alias of the same module so `apps/demo` compiles unchanged (P1b-21b
+   removes the alias).
+3. Update `packages/sync-core` imports only if the workspace needs it.
+4. Observability: `SAFE_LOG_FIELDS` = `record_id, space_id, seq, epoch, device_id,
+author_device_id, timestamp` plus the v1 `wallet_id, key_version` while `packages/schema` is
+   still v1 (ROADMAP.md:27, INVARIANT #3). Update `packages/observability/test/redact.test.ts`
+   to list all nine (the only existing-test edit allowed besides the crypto v1 tests).
 
 ## Acceptance criteria
 
@@ -61,6 +73,7 @@ Read before starting:
 
 - New behaviour
 - Changing `vectors-v2.json`
+- Moving `src/v2` or `test/v2`, touching `apps/demo` (P1b-21b)
 
 ## Open questions
 
@@ -131,3 +144,13 @@ ticket predates: the observability test pins the six v1 log fields (Q2), and `ap
 `v2` namespace export (Q3). `@noble/*` 2.x and `@scure/bip39` 2.x are already in
 `packages/crypto/package.json` (P1b-02), so the upgrade half of the ROADMAP line needs no work here.
 No code changed; `vectors-v2.json` untouched. Gate not run (nothing to gate).
+
+### 2026-12-22 — Claude Opus 5.5 — Planner (re-split)
+
+Open questions answered as Planner (scope, no crypto decision; recorded in `tasks/QUESTIONS.md`):
+Q1 → A: split; this ticket deletes v1 and flattens the exports (~680 lines), P1b-21b does the
+mechanical `src/v2` → `src` move and the demo migration. B rejected: a 1 200-line diff of
+deletions and path rewrites hides the few real changes from the reviewer.
+Q2 → A: ROADMAP.md:27 puts the allow-list change in Phase 1b and INVARIANT #3 already permits
+the fields; the test is added to `allow_protected`. B rejected: v2 code could not log `epoch`.
+Q3 → A: keep the `v2` alias until P1b-21b. Status back to in-progress, attempts 0.

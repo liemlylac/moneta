@@ -13,6 +13,15 @@ _None._
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P1b-21 — 2026-12-22 (Log entry "Planner (re-split)" on `task/P1b-21-retire-v1-crypto`)
+
+- **Q1 → A.** Split: P1b-21 deletes v1 and flattens exports; new P1b-21b moves `src/v2` → `src`
+  and migrates `apps/demo`. B (one 1 200-line diff) rejected for reviewability.
+- **Q2 → A.** `SAFE_LOG_FIELDS` gains `space_id`, `epoch`, `author_device_id` now (ROADMAP.md:27),
+  keeping the v1 pair while `packages/schema` is v1; `redact.test.ts` is updated under
+  `allow_protected`.
+- **Q3 → A.** Keep `export * as v2` as an alias until P1b-21b.
+
 ### Ephemeral-event vector — 2026-12-22 (P1b-20 round-2 open question; tickets P1b-34, P1b-35)
 
 - **→ A, with padding first.** Ephemeral events (`crypto-spec.md:686-697`) get `sealEphemeral` /
