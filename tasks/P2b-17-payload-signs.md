@@ -2,7 +2,7 @@
 id: P2b-17
 title: Refuse negative budgets and non-positive exchange rates
 phase: 2b
-status: todo
+status: in-progress
 size: S
 risk: medium
 tier: B
@@ -19,8 +19,8 @@ verify:
   - pnpm -F @moneta/schema test
 max_diff_lines: 160
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P2b-17-payload-signs
 attempts: 0
 ---
 
