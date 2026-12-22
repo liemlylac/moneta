@@ -27,7 +27,7 @@ export const TransactionPayload = z.strictObject({
   amount: Money,
   currency: Currency,
   /** FX rate snapshotted at transaction time, times 1e6 to stay an integer. */
-  fxRateMicro: z.number().int().optional(),
+  fxRateMicro: z.number().int().positive().optional(),
   /** Unix milliseconds. Exists ONLY INSIDE the ciphertext, never as a server column. */
   occurredAt: Uint,
   categoryId: CanonicalUuid.optional(),
@@ -53,7 +53,7 @@ export const BudgetPayload = z.strictObject({
   kind: z.literal('budget'),
   /** Omitted = applies to the whole wallet, not just one category. */
   categoryId: CanonicalUuid.optional(),
-  amount: Money,
+  amount: Money.nonnegative(),
   currency: Currency,
   period: z.enum(['weekly', 'monthly']),
 });
