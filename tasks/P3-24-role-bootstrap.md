@@ -2,7 +2,7 @@
 id: P3-24
 title: Role-based bootstrap: one Nest module group per role, run in all mode
 phase: 3
-status: review
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -22,7 +22,7 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match test
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 550
+max_diff_lines: 800
 roadmap: []
 claimed_by: codex
 branch: task/P3-24-role-bootstrap
@@ -196,3 +196,15 @@ after three attempts. The remaining check requires an environment that permits l
 Read the diff and ran the gate against develop outside the Codex sandbox, where the loopback test can
 bind `127.0.0.1`: PASS, 548 lines. The three failed attempts were the sandbox's network denial, not the
 code, so attempts go back to 0. Acceptance boxes ticked; status review.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (review of 8f22a96: CHANGES REQUESTED)
+
+Fix findings 1–6. Small decisions:
+
+- The ownership rules run on every Fastify route through an `onRoute` hook installed before Nest builds
+  the app; a route registered on Fastify needs the same declaration as a controller route. Nest
+  middleware cannot be seen there: middleware that answers under a role prefix is not allowed, stated
+  in one line where a developer would look.
+- `POST /_moneta/client/v1/realtime/ticket` belongs to `generic` (sync-protocol § Realtime,
+  server.md § Worker roles); the rest of `/realtime` belongs to `realtime`.
+- `all` keeps leaving out the federation roles; Phase 11 revisits it.
