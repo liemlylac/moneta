@@ -1,0 +1,68 @@
+---
+id: P4-05
+title: keystore-web: atomic conditional write in KeyValueStore
+phase: 4
+status: todo
+size: S
+risk: medium
+tier: B
+human_review: optional
+depends_on: [P4-01]
+allowed_paths:
+  - packages/keystore-web/src/idb-store.ts
+  - packages/keystore-web/src/memory-store.ts
+  - packages/keystore-web/test/replace.test.ts
+allow_protected: []
+verify:
+  - pnpm -F @moneta/keystore-web --fail-if-no-match exec vitest run test/replace.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/keystore-web --fail-if-no-match test
+  - pnpm -F @moneta/keystore-web --fail-if-no-match typecheck
+  - pnpm lint
+max_diff_lines: 200
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+`KeyValueStore` (P4-01) can create atomically but cannot replace conditionally. The pickle vault
+(P4-03) needs a compare-and-set so a stale tab cannot overwrite newer keys.
+
+## Context
+
+Read before starting:
+
+- `packages/keystore-web/src/idb-store.ts`, `memory-store.ts`, tests (P4-01)
+- Verify IndexedDB transaction and error behaviour against MDN or the IndexedDB spec
+
+## Requirements
+
+1. `replace(key, value, matches: (current: StoredValue | undefined) => boolean): Promise<boolean>`:
+   reads and writes in one `readwrite` transaction; writes only when `matches` returns `true`.
+   `matches` is synchronous; if it throws, the transaction aborts and the call rejects with that error.
+2. The memory twin has the same semantics.
+
+## Acceptance criteria
+
+- [ ] Both stores: match writes and returns `true`; no match writes nothing and returns `false`
+- [ ] Two IndexedDB connections replacing the same expected value concurrently: exactly one `true`
+- [ ] A throwing predicate and a failed write reject and leave the old value
+- [ ] `pnpm -F @moneta/keystore-web --fail-if-no-match test` passes (all P4-01 tests included)
+- [ ] Every export of this ticket has a test, failure paths included
+- [ ] `scripts/ai/gate.sh tasks/P4-05-keystore-web-conditional-write.md` passes
+
+## Out of scope
+
+- The vault (P4-03), the key store (P4-02)
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
+
+Created for review findings 5 and 9 (the P4-01 branch already exists, so its ticket is not edited).
