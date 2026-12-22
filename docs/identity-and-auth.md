@@ -248,11 +248,15 @@ carries the active devices' certificates and last activity.
 2. The session deactivates that device and retries. Each refusal allows one deactivation.
 3. Deactivation is not revocation: the server rejects that key and frees the slot, and the
    certificate stays in the key directory, so the device's records still verify.
-4. Once certified, the client pulls every space of the user in full; while one is incomplete (W5) or
-   holds a rejected page, it writes no revocation. Then it writes the signed `device_revocation`
-   with those cutoffs ([crypto-spec § Device revocation](crypto-spec.md#device-revocation));
-   _compromised_ runs that whole procedure. Never earlier: a space missing from the cutoffs voids
-   all the device's records there.
+4. Once certified, the client pulls every space of the user in full, then writes the signed
+   `device_revocation` with those cutoffs
+   ([crypto-spec § Device revocation](crypto-spec.md#device-revocation)); _compromised_ runs that
+   whole procedure. A W5 caused only by stubs on top of that device does not hold it back, since the
+   revocation clears it. While a space is otherwise incomplete (W5) or holds a rejected record, the
+   client writes none yet, says that the device is not revoked (and, for _compromised_, that the keys
+   are unchanged), and offers to revoke anyway, naming the spaces where later records of that device
+   would be lost. Never before the pull: a space missing from the cutoffs voids all the device's
+   records there.
 
 A certified device that sees a deactivated device with no revocation offers to revoke it.
 

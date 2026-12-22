@@ -164,3 +164,8 @@ All six only tighten: a provisional session ends after 1 hour and at a password 
 registered `device_id` or key is refused; the signed certificate is stored for an identical retry;
 never-accepted keys are discarded; no revocation while a space is incomplete; "until it is certified".
 Revisit if: users with a slow restore hit the hour.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer (cd495fb): CHANGES REQUESTED, fixed
+
+The planner's "no revocation while a space is incomplete" could wait on the lost device itself, for
+ever. Replaced with the reviewer's text: its own stubs do not hold it back, and the user may revoke anyway.
