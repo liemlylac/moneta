@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-01, P5-14, P5-15]
+depends_on: [P5-01, P5-14, P5-15, P5-86]
 allowed_paths:
   - packages/sync-core/src/sync/sqlite-mirror.ts
   - packages/sync-core/test/support/node-sqlite.ts
@@ -18,7 +18,7 @@ verify:
   - test -s packages/sync-core/test/sqlite-mirror.test.ts && test -s packages/sync-core/test/e2e/sqlite-mirror.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/sqlite-mirror.test.ts test/e2e/sqlite-mirror.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 450
 roadmap: []
 claimed_by:
 branch:
@@ -50,6 +50,7 @@ Persist signed evidence and queue state through SQLite.
 7. Use Node’s built-in node:sqlite for tests only. Run under the workspace Node 22 CI version or a newer compatible runtime. No DB driver imports in domain code.
 8. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 9. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+10. Implement `TrustStore` (P5-86) on the same executor. `wipe` removes it; a resync does not.
 
 ### npm dependencies
 
@@ -59,6 +60,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 - [ ] Run the memory conformance suite against a temporary SQLite file, close and reopen mid-queue, fail a partial page and race two handles.
 - [ ] Inspect columns and file for plaintext sentinels.
+- [ ] The P5-86 conformance suite passes on a file database, including reopen after a full resync clear and an empty store after `wipe`.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-36-sqlite-mirror.md` passes.
@@ -77,3 +79,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 3: SQLite adapter (desktop and mobile reuse it).

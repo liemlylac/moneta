@@ -45,6 +45,7 @@ Authenticate signed rows and stubs before replay.
 5. Return authenticated evidence only, with no implied membership privilege.
 6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 7. Use real signed byte fixtures from `@moneta/crypto` with MemoryKeyStore. The unit under test receives typed evidence only. P5-24 covers integration into the pipeline.
+8. The `AuthorContext` of this module requires `revocation: RevocationIndex` (crypto's optional field made required; "none held" is an explicit empty index built with `buildRevocationIndex`). Every later caller takes this type.
 
 ### npm dependencies
 
@@ -54,6 +55,7 @@ Use `@moneta/crypto`. Tooling uses `typescript`, `vitest`, `@types/node`. Use th
 
 - [ ] Real signed tests cover unknown device after one fetch, cutoff and cutoff+1, foreign UMK, flipped nonce and ciphertext, and identical row/stub links.
 - [ ] A directory I/O error propagates separately.
+- [ ] Omitting `revocation` is a type error (`// @ts-expect-error` case under typecheck), and a held revocation rejects cutoff+1 through this context.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-10-authorship.md` passes.
@@ -72,3 +74,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 The focused command runs with src as Vitest root while the original package config collects only test/. P5-01 adds normal discovery. Work on typed internal inputs only. Leave the v1 stubs and package entry point untouched.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 4: the revocation index is required in the sync-core context type. Owns EC-110.

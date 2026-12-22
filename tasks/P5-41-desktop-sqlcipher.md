@@ -53,6 +53,7 @@ Verify an encrypted desktop database in software.
 6. Use staged GitHub sources to compare at least two relevant implementations, architecture, MIT compatibility and trade-offs in the Log before implementation. Have the orchestrator stage missing material before release.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 8. Before release, have the Planner record the last merged lockfile writer in depends_on. Acquire exclusive lockfile ownership as described in tasks/QUESTIONS.md. Do not edit dependency metadata for other workspaces.
+9. Run the P5-86 conformance suite on the SQLite `TrustStore` of P5-36 inside the encrypted database.
 
 ### npm dependencies
 
@@ -63,6 +64,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`, `better-sqli
 - [ ] Run the storage suite on disk with fixture keys.
 - [ ] Reopen with the right key, reject wrong and absent keys, verify cipher availability and show ordinary SQLite cannot read the file.
 - [ ] No secrets in errors or sidecars.
+- [ ] Trust entries survive reopen and are unreadable in the raw file.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-41-desktop-sqlcipher.md` passes.
@@ -81,3 +83,7 @@ P5-41 needs an offline SQLCipher-capable Node build, including native artifacts 
 ### 2026-12-22 — Moneta — Planner
 
 Serialize lockfile updates with other workspace setup tickets, including P2b, P3 and P4. Regenerate offline on the merged base. Stop and report any cache miss.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 3: desktop adapter. Ticket stays blocked for its earlier reason.

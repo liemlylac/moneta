@@ -48,6 +48,7 @@ Enforce writer blocks and future format holds.
 5. Never treat a directory hint as membership.
 6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+8. Pass the same purge floors that replay used to `writeBlocks` / `writeBadges`.
 
 ### npm dependencies
 
@@ -57,6 +58,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 - [ ] Exercise stale epoch, pending parent, non-admin removal exception, room admin carve-outs, revocation alone, re-addition and W16/W19/W20/W21/W23.
 - [ ] Assert a blocked callback cannot sign.
+- [ ] A purged, floor-covered `dev_seq` in an applied transition causes no write block.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-23-write-permission.md` passes.
@@ -75,3 +77,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 7: write rules take floors (P1b-36, through P5-21).

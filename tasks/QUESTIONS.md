@@ -49,6 +49,25 @@ These are provisioning and scheduling dependencies. They require no change to th
 - P5-53 needs the P2b-05a Q2 sealed-pepper crypto follow-up and approved vector handling under invariant 8. Add its actual ID to depends_on before release. Never substitute plaintext transport or modify frozen vectors here.
 - P5-69 needs the as-yet unticketed v2 Phase 3 slice handlers and stack. Add the real IDs for 3c including SSO and escrow, 3d including handles and contacts, 3e, 3f including outbox, required realtime and replay controls, and 3j when planned. Require working local TLS discovery and a test issuer. P3-29 and P3-38 cover discovery and storage only. P3-01 through P3-15 were superseded.
 
+### plan-5 review — 2026-12-22 — three client questions (none blocks other tickets)
+
+P5-83 · After a `retired` device revocation, who starts a new epoch in a space where the revoking
+user is no admin? `crypto-spec.md` says a revocation starts an epoch, and also that for `retired`
+"the above is enough".
+
+- **(A) recommended:** an admin's client that sees the revocation starts one, as for `compromised`.
+- **(B):** nobody; the server's block and the cutoff are enough.
+
+P5-85 (blocks only P5-85) · Which checkpoints supply purge floors during replay? (A) only those
+under applied keys (a fresh device may show a false W5); (B) also those under any bundle sealed to
+the user (converges, weaker against a rogue `epoch` record). Text in the ticket.
+
+P5-18 · A server may raise `max_record_size`, but discovery does not publish it and the client
+assumes 64 KiB.
+
+- **(A) recommended:** publish the limit in the discovery document (spec and schema ticket).
+- **(B):** make 64 KiB a protocol ceiling.
+
 ## Decided without the human
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer

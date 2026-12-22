@@ -49,6 +49,8 @@ Persist signed writes with counters and offline intent.
 6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 8. Keep a sealed copy until it has a receipt. P5-32 decides retry and repair behavior. Do not implement the network drain here.
+9. `seen` lists only non-revoked devices of users who are members in the applied state (crypto-spec § Integrity rule 4).
+10. Accept a prebuilt keyring batch from `keyring-writer` and persist all of it and its counters atomically; `buildTransition` advances the chain.
 
 ### npm dependencies
 
@@ -59,6 +61,8 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [ ] Concurrent writes chain exactly once.
 - [ ] Crash and retry never reuse an exposed counter.
 - [ ] Test bad local signatures, offline visibility after commit, attempted overwrite, lost counters, deletion and a failed atomic batch.
+- [ ] A removed user's device and a revoked device are absent from `seen`.
+- [ ] A crash while persisting a transition batch leaves none of it and no advanced counter.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-29-queue.md` passes.
@@ -77,3 +81,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Edge case: member-only `seen`. Keyring batches are needed by P5-84.

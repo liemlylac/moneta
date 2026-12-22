@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: []
+depends_on: [P5-14, P5-86]
 allowed_paths:
   - packages/sync-core/src/local/mirror-ddl.ts
   - packages/sync-core/src/local/mirror-ddl.test.ts
@@ -45,6 +45,7 @@ Create the encrypted mirror and rollback tables.
 5. Exercise in memory with node:sqlite on CI Node 22 with the SQLite flag when required.
 6. Use Node’s built-in node:sqlite for tests only. Run under the workspace Node 22 CI version or a newer compatible runtime. No DB driver imports in domain code.
 7. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
+8. Add user-scoped tables for the `TrustStore` port of P5-86 (pins, verification evidence, signed revocations and rotations, space kinds, obligations). No per-space clear or resync statement touches them; no column holds a decrypted value.
 
 ### npm dependencies
 
@@ -54,6 +55,7 @@ No additional runtime npm dependencies. Tooling uses `typescript`, `vitest`, `@t
 
 - [ ] Check schema columns, constraints and indexes via SQLite metadata.
 - [ ] Reject duplicate accepted heads, retain two distinct stubs, store malformed rejection without raw input, and reopen without losing guards.
+- [ ] Running the per-space resync clear leaves every trust table row; the schema metadata shows no plaintext contact or payload column.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-15-mirror-ddl.md` passes.
@@ -72,3 +74,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 The focused command runs with src as Vitest root while the original package config collects only test/. P5-01 adds normal discovery. Work on typed internal inputs only. Leave the v1 stubs and package entry point untouched.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 3 and edge case: depends on P5-14 and on the trust port.

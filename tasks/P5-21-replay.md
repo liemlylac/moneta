@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-01, P5-08, P5-10, P5-12, P2b-06]
+depends_on: [P5-01, P5-08, P5-10, P5-12, P2b-06, P1b-36]
 allowed_paths:
   - packages/sync-core/src/sync/replay.ts
   - packages/sync-core/test/replay.test.ts
@@ -48,6 +48,7 @@ Replay signed transitions and joiner admissions.
 5. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 6. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 7. Recheck strict RecordInner and keyring payload schemas on opened keyring records before publishing any state. Stage replay until W23 holds have been checked by the integrating caller.
+8. Pass `floors` to replay and joiner admission from `purgeFloors` over checkpoints that open with the keys of already applied epochs (from non-revoked devices of members), repeating replay while floors grow. Do not use any other checkpoint; P5-85 decides that.
 
 ### npm dependencies
 
@@ -57,6 +58,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 - [ ] Exercise genesis, linked admission, superseded and skipped changes, pending batch, false member list, non-admin share, late rival and fake genesis.
 - [ ] Verify W4, W10, W14–W17, W21 and W22 without applying rejected keys.
+- [ ] A space whose old `dev_seq`s are purged but covered by an openable checkpoint floor applies all transitions with no W5; without the floor it stays pending.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-21-replay.md` passes.
@@ -75,3 +77,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 7: replay takes purge floors. The wider checkpoint source is the blocked P5-85.

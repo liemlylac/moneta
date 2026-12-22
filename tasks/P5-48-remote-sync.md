@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-18, P5-19, P5-46, P2b-13]
+depends_on: [P5-18, P5-19, P5-46, P2b-13, P5-12, P5-86]
 allowed_paths:
   - packages/sync-core/src/client/remote-sync.ts
   - packages/sync-core/test/remote-sync.test.ts
@@ -48,6 +48,7 @@ Bind authenticated sync, spaces and directory calls.
 5. Use the published @moneta/protocol registry, Zod schemas and codecs for every wire boundary in scope. Do not define parallel DTOs or new endpoints.
 6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+8. Pin each space's `kind` in the `TrustStore` when first seen (a kind the client created is pinned by its creator first). A later different served value emits `space_kind_changed` and the pinned kind stays in use.
 
 ### npm dependencies
 
@@ -57,6 +58,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 - [ ] A contract double exercises forward, backward, push, directory omission, server-added member, unknown certificate fetch and a stale space index.
 - [ ] Invalid siblings do not stall the next page.
+- [ ] After a restart a listing that flips `ledger` to `chat` warns once per change and records are still judged as `ledger`.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-48-remote-sync.md` passes.
@@ -75,3 +77,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Orchestrator decision: client-side kind pin. A lie at first sight stays EC-127.

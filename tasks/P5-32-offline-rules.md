@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: []
+depends_on: [P2b-05a]
 allowed_paths:
   - docs/sync-protocol.md
 allow_protected: [docs/sync-protocol.md]
@@ -74,3 +74,7 @@ A preserves signed successors and existing idempotency, but needs a ruling on st
 ### 2026-12-22 — Moneta — Planner
 
 Separate spec review required before dependent implementation.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Edge case: it edits docs that P2b-05a also edits.

@@ -47,6 +47,7 @@ Decode untrusted pages and encode push batches.
 5. Use the published @moneta/protocol registry, Zod schemas and codecs for every wire boundary in scope. Do not define parallel DTOs or new endpoints.
 6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+8. `limits.maxRecordSize` is injected and defaults to 65536 bytes (`docs/configuration.md` `max_record_size`). An entry whose ciphertext is longer is a per-entry malformed rejection, decided before any verification or decryption; its siblings and `nextSeq` are kept.
 
 ### npm dependencies
 
@@ -56,7 +57,8 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 - [ ] Round-trip a signed row and stub through JSON.
 - [ ] Corrupt one entry, insert a foreign space and retain following entries and nextSeq.
-- [ ] Reject a broken page, over-limit ciphertext or an oversized batch.
+- [ ] Reject a broken page or an oversized batch.
+- [ ] A page with one entry of 65537 ciphertext bytes rejects only that entry, keeps the others and `nextSeq`, and never calls a decrypt or verify spy for it; 65536 passes; a raised injected limit admits it.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-18-wire-pages.md` passes.
@@ -75,3 +77,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Edge case and EC-143: over-limit entries are rejected one by one before decryption. Publishing the server limit is asked in QUESTIONS.md.

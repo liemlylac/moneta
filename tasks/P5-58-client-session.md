@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-49, P5-50, P5-51, P5-53, P5-54, P5-56, P5-57, P5-78]
+depends_on: [P5-49, P5-50, P5-51, P5-53, P5-54, P5-56, P5-57, P5-78, P5-82, P5-84]
 allowed_paths:
   - packages/sync-core/src/index.ts
   - packages/sync-core/src/client/client-session.ts
@@ -50,6 +50,7 @@ Compose shared actions for the three software clients.
 6. Use the published @moneta/protocol registry, Zod schemas and codecs for every wire boundary in scope. Do not define parallel DTOs or new endpoints.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 8. Keep software issuer and escrow fixtures injected by the test harness. Fail visibly if a required provider is unavailable. Never enroll a synthetic provider for a real account.
+9. Run the P5-84 obligations after each sync and call its `prepareWrite` before sealing any content record.
 
 ### npm dependencies
 
@@ -60,6 +61,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - [ ] Drive discovery through first verified pull and offline edit via public API, including interrupted signup, device switch, revocation and logout.
 - [ ] Cross-owner state cannot leak.
 - [ ] Consumers need no deep imports.
+- [ ] A content write made after a leave was pulled, while online, is sealed under the new epoch.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-58-client-session.md` passes.
@@ -78,3 +80,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 2: the session drives pending rotations.

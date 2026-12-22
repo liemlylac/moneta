@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: []
+depends_on: [P2b-05a]
 allowed_paths:
   - docs/spaces.md
 allow_protected: [docs/spaces.md]
@@ -72,3 +72,7 @@ A avoids counting same-epoch writes twice without reconstructing purged values. 
 ### 2026-12-22 — Moneta — Planner
 
 Separate spec review required before dependent implementation.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Edge case: it edits docs that P2b-05a also edits.

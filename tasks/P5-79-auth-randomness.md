@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-08]
+depends_on: [P5-08, P4-03]
 allowed_paths:
   - packages/crypto/src/index.ts
   - packages/crypto/test/auth-randomness.test.ts
@@ -74,3 +74,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Serialize the crypto root edit with P3-21 and P4-03. Preserve their exports whichever lands first.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Edge case: P4-03 also edits `packages/crypto/src/index.ts`, so this runs after it.

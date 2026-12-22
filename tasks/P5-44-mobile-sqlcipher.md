@@ -48,6 +48,7 @@ Open encrypted Expo storage with a software key provider.
 6. Include a repeatable software development-build probe for real disk encryption in addition to driver contract tests. Record the emulator command and result in the Log.
 7. Use staged GitHub sources to compare at least two relevant implementations, architecture, MIT compatibility and trade-offs in the Log before implementation. Have the orchestrator stage missing material before release.
 8. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+9. Run the P5-86 conformance suite on the SQLite `TrustStore` of P5-36 inside the encrypted database.
 
 ### npm dependencies
 
@@ -58,6 +59,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`, `expo`, `rea
 - [ ] Run storage conformance, reopen with the same software provider, reject a wrong wrap and missing cipher.
 - [ ] Verify a software emulator smoke test and an unreadable on-disk file.
 - [ ] No physical device needed.
+- [ ] Trust entries survive reopen and are unreadable in the raw file.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-44-mobile-sqlcipher.md` passes.
@@ -76,3 +78,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 3: mobile adapter.

@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-02, P5-18, P5-24, P5-25, P5-27]
+depends_on: [P5-02, P5-18, P5-24, P5-25, P5-27, P5-19, P5-86]
 allowed_paths:
   - packages/sync-core/src/sync/pull.ts
   - packages/sync-core/test/pull.test.ts
@@ -51,6 +51,8 @@ Drive isolated paginated sync and full resync.
 8. Use the published @moneta/protocol registry, Zod schemas and codecs for every wire boundary in scope. Do not define parallel DTOs or new endpoints.
 9. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 10. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+11. A full resync keeps `record_versions` and never touches the `TrustStore`.
+12. After committing a personal-space page call `ingestPersonal` (P5-19) with its verified records; on restart re-run it for committed records not yet ingested.
 
 ### npm dependencies
 
@@ -59,6 +61,8 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 ## Acceptance criteria
 
 - [ ] Signed multi-page tests show malformed entries advance to nextSeq, malformed pages never advance, persistent damage raises W5, restart after interruption is safe, chat does not skip history and another space completes.
+- [ ] After a full resync a server serving an older version of a held record is still rejected, and held pins and revocations are still present.
+- [ ] A crash between mirror commit and ingest still yields the revocation in the store after restart.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-28-pull.md` passes.
@@ -77,3 +81,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Edge case: `record_versions` across resync. Finding 3: personal records feed the trust store.

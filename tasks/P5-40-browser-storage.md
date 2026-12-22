@@ -18,7 +18,7 @@ verify:
   - test -s apps/web/test/browser-storage.test.ts && test -s apps/web/test/e2e/browser-storage.test.ts
   - pnpm -F @moneta/web exec vitest run test/browser-storage.test.ts test/e2e/browser-storage.test.ts --passWithNoTests=false
   - pnpm -F @moneta/web typecheck
-max_diff_lines: 480
+max_diff_lines: 520
 roadmap: []
 claimed_by:
 branch:
@@ -48,6 +48,7 @@ Persist only encrypted web state and rebuild on unlock.
 5. Run the same browser conformance cases using fake-indexeddb in Node and memory-only SQLite WASM.
 6. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 7. Keep the IDB transaction short. Run cryptography outside and compare the captured revision when writing. Fence logout against late commits and fail closed on storage errors.
+8. Implement `TrustStore` (P5-86) in IndexedDB. Verification evidence stays the encrypted record copy (INVARIANT #17). Logout wipes it; a resync does not.
 
 ### npm dependencies
 
@@ -58,6 +59,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`, `@moneta/key
 - [ ] Test reload with network disabled, IDB race and abort, wrong owner, missing keys and failed open.
 - [ ] Inspect durable object stores for plaintext and raw secrets.
 - [ ] A second session rebuilds tx, logout leaves nothing.
+- [ ] The P5-86 conformance suite passes; pins and revocations survive reload and resync, are gone after logout, and no store holds a decrypted payload.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-40-browser-storage.md` passes.
@@ -76,3 +78,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 3: web adapter.

@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/apply-records.test.ts && test -s packages/sync-core/test/e2e/apply-records.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/apply-records.test.ts test/e2e/apply-records.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 480
+max_diff_lines: 500
 roadmap: []
 claimed_by:
 branch:
@@ -50,6 +50,8 @@ Commit verified winners without replacing good data on failure.
 7. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 8. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 9. Separate definite verification failures from temporarily missing history. Count W3 once per rejection, preserve W9 attribution, and never let one unusable entry or a malformed identifier abort its siblings. Re-evaluate when evidence arrives.
+10. Accept a record only if its author is a member at its epoch in the applied replay state (crypto verification inside replay treats everyone as a writer, so this check is here), with the P5-10 context and its required revocation index.
+11. Apply the version chain of crypto-spec § Integrity rule 3 (floors from `purgeFloors`): an unsupported version n > 1 is held as deferred, never becomes the winner and never advances `record_versions`.
 
 ### npm dependencies
 
@@ -60,6 +62,8 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [ ] Bad signatures, ciphertext or payload cannot replace a valid row or poison its guard.
 - [ ] Lower replay is silent.
 - [ ] Test mixed pages, row after stub, future format re-run, joiner, rejected record diagnostics, equivocation and a failed commit.
+- [ ] A correctly signed and encrypted record from a removed member or a never-added user at that epoch does not reach winners and leaves the previous winner and `record_versions` unchanged.
+- [ ] A lone version 2^31-1 of a held record changes neither winner nor `record_versions`; the genuine version 2 is still applied afterwards. A version below the floor with no predecessor is accepted.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-24-apply-records.md` passes.
@@ -78,3 +82,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 5: membership and version-chain criteria. Revocation index required (finding 4).

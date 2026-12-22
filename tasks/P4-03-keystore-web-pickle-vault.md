@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P4-02, P4-05, P3-21]
+depends_on: [P4-02, P4-05, P3-21, P5-08]
 allowed_paths:
   - packages/keystore-web/src/pickle-vault.ts
   - packages/keystore-web/src/index.ts
@@ -124,3 +124,7 @@ Added the missing `pickle` re-export from `@moneta/crypto` (allowed path `packag
 Finding 5: saves are conditional on a revision; a stale save throws `VaultStaleError` and writes
 nothing (EC-131 closed). Finding 8: `depends_on` P3-21 (shared `packages/crypto/src/index.ts`) and
 P4-05 (conditional write). Finding 9: failure paths and the cross-package e2e test added.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+P5-08 and this ticket both edit `packages/crypto/src/index.ts`; P5-08 goes first and P5-79 follows this one. Keep the P5-08 exports.

@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-01, P5-08, P2b-08]
+depends_on: [P5-01, P5-08, P2b-08, P2b-08b]
 allowed_paths:
   - packages/sync-core/src/sync/payload.ts
   - packages/sync-core/test/payload.test.ts
@@ -48,6 +48,8 @@ Classify encrypted content and validate inner payloads.
 5. Handle superseded before hidden, skipped, pending_key, newer_format and typed invalid reasons.
 6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+8. Enforce the whole table of `crypto-spec.md` § Record kinds, `linked_chat` included: a kind outside its space kinds or under a key class the table does not give is `invalid` (`bad_payload`, W3). The space kind is the value pinned in the `TrustStore`, passed in by the caller.
+9. Take the P5-10 context with its required revocation index.
 
 ### npm dependencies
 
@@ -57,6 +59,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 - [ ] Signed examples exercise each classification, EK then HK, missing key versus bad ciphertext, wrong kind, malformed deletion, invalid inner signature and future format without decryption.
 - [ ] No unvalidated payload returns as verified.
+- [ ] A table test lists literally every kind x (EK, HK, K_pub) x (ledger, chat, personal) combination with its expected outcome and signs a real record for each; only the combinations of the spec table verify. It fails if a kind is missing from the table.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-22-payload.md` passes.
@@ -75,3 +78,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 6. Owns EC-156 (space-kind and key-class check) and takes `linked_chat` from P2b-08b.

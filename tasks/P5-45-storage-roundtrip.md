@@ -60,6 +60,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core` and `zod`, plus the 
 - [ ] The three adapters preserve the signed queue, prevent rollback and converge after rekey.
 - [ ] Web durability inspection excludes decrypted data.
 - [ ] Interrupted purge and wrong-key reopen fail safely.
+- [ ] In each adapter a restart plus full resync keeps pins and held revocations, so a swapped UMK still gives W1b and an omitted revocation W2; logout removes them.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add independent end-to-end cases to each named app or adapter. Run the same scenario through the real adapters using only synthetic data.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-45-storage-roundtrip.md` passes.
@@ -78,3 +79,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Owns the listed ROADMAP completion check after the component tickets land.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Finding 3: restart scenario covers the trust store.
