@@ -6,17 +6,15 @@ gives a recommendation; "OK" means accept it.
 
 ## Open
 
-### P1b-21 Q4 — rescoped ticket is 947 lines vs `max_diff_lines: 700`
-
-644 lines are whole-file v1 deletions, 183 are Planner ticket text on the branch, 120 are real
-changes and tests. Work is done and green on `task/P1b-21-retire-v1-crypto-wip`.
-**Recommendation: (A)** raise this ticket's `max_diff_lines` to 1 000. (B) land the ticket text on
-`develop` first and raise to 800. Details in the ticket.
-
 ## Decided without the human
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+### P1b-21 Q4 — 2026-12-22 (Log entry "Orchestrator" on `task/P1b-21-retire-v1-crypto`)
+
+- **→ A.** `max_diff_lines` 700 → 1 000: 644 of 993 lines are whole-file v1 deletions and 183 are
+  ticket text; the real change is ~120 lines. B (land ticket text first) only moves lines around.
 
 ### P1b-21 — 2026-12-22 (Log entry "Planner (re-split)" on `task/P1b-21-retire-v1-crypto`)
 

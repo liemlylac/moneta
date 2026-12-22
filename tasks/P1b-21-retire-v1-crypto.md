@@ -2,7 +2,7 @@
 id: P1b-21
 title: Retire v1 crypto; export v2 from packages/crypto
 phase: 1b
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -25,11 +25,11 @@ verify:
   - pnpm test
   - pnpm typecheck
   - pnpm lint
-max_diff_lines: 700
+max_diff_lines: 1000
 roadmap:
   - Upgrade `@noble/*` 1 → 2 and `@scure/bip39`; retire the v1 code and `vectors.json` together
 claimed_by: Claude Opus 5.5
-branch: task/P1b-21-retire-v1-crypto-wip
+branch: task/P1b-21-retire-v1-crypto
 attempts: 1
 ---
 
@@ -191,3 +191,8 @@ Gate (`GATE_BASE=develop`): typecheck, lint, format, test all green (crypto 44 f
 **only the diff-size check fails: 947 > 700** (993 with this Log entry and Q4) — see Q4. Not a fixable-by-retry failure, so
 `blocked` after one attempt. The `@noble/*` 2 / `@scure/bip39` 2 upgrade half of the ROADMAP line
 was done in P1b-02; the ROADMAP box stays unticked until this ticket passes the gate.
+
+### 2026-12-22 — Claude Opus 5.5 — Orchestrator
+
+Q4 → A: `max_diff_lines` raised to 1 000 (most of the diff is v1 file deletions and ticket text).
+Branch fast-forwarded from `-wip`; gate re-run below.
