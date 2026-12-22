@@ -45,6 +45,33 @@ describe('readConfigFiles', () => {
     await expect(readConfigFiles([instance, shared])).resolves.toMatchObject({ b: [1] });
   });
 
+  it.each(['LOG_STREAM', 'LOG_TOKENS'])('prints nothing when %s is set', async (name) => {
+    vi.stubEnv(name, '1');
+    const writes = [
+      vi.spyOn(process.stdout, 'write').mockReturnValue(true),
+      vi.spyOn(console, 'log').mockReturnValue(),
+      vi.spyOn(console, 'dir').mockReturnValue(),
+    ];
+    try {
+      await expect(readConfigFiles([await file('password: s3cret\n')])).resolves.toEqual({
+        password: 's3cret',
+      });
+      for (const write of writes) expect(write).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each(['smtp: { password: Sup3r,s3cretTail }\n', '? s3cretTail\n'])(
+    'refuses a key without a value and does not echo it: %j',
+    async (text) => {
+      const { message } = await failure(text);
+      expect(message).toMatch(/line 1, column \d+: KEY_WITHOUT_VALUE/);
+      expect(message).not.toContain('s3cretTail');
+    },
+  );
+
   it('treats an empty file as no keys', async () => {
     const paths = [await file('a: 1\n'), await file('# nothing\n'), await file('')];
     await expect(readConfigFiles(paths)).resolves.toEqual({ a: 1 });

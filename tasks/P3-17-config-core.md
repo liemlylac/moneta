@@ -198,3 +198,17 @@ modules; the rest is the failure-path tests the ticket asks for. B splits finish
 branches and adds dependencies for no gain in review. Not a design question, so no analyst round.
 Reading 2 confirmed: `server_name` refuses IPv6 literals, since `packages/crypto` cannot verify an identity
 with one; this fails at start, visibly. Revisit if: an operator needs an IPv6-literal server.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+CHANGES REQUESTED at `d4f3807`: `yaml` 2.9.1 prints every token, inline secrets included, to stdout when
+`LOG_STREAM` or `LOG_TOKENS` is set (INVARIANT #3). Edge cases: a comma-split secret echoed as an unknown
+key; numeric `server_name` rewritten to an IPv4 address; `__proto__` record keys dropped; loose
+`public_base_url`. Defaults, merge, `_path`, units and blocked ranges verified.
+
+### 2026-12-22 — Claude Opus 5.6 — Fix
+
+Confirmed in the installed source (`composer.js:139`, `parser.js:178`; no option turns it off). `load.ts`
+deletes both variables before parsing; it reads no setting from them (INVARIANT #25). Also fixed: a key
+without a value is refused by position, never by name, and a name that becomes an IPv4 address only
+through URL parsing is refused, because `server_name` is permanent. The rest is EC-174.

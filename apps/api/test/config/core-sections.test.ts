@@ -51,6 +51,9 @@ describe('canonicalHost', () => {
     '-example.com',
     'ex_ample.com',
     '[::1]',
+    '2024',
+    '1.2.3',
+    '0x7f.1',
   ])('rejects %j', (input) => {
     expect(server.canonicalHost(input)).toBeNull();
   });

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { LineCounter, parseDocument, visit, type Document } from 'yaml';
+import { isNode, LineCounter, parseDocument, visit, type Document } from 'yaml';
 import { ConfigError, type ConfigIssue } from './errors.js';
 
 export type RawConfig = Record<string, unknown>;
@@ -23,9 +23,15 @@ function position(lines: LineCounter, offset: number): string {
   return `line ${String(line)}, column ${String(col)}`;
 }
 
-function aliasIssues(file: string, doc: Document, lines: LineCounter): ConfigIssue[] {
+function structureIssues(file: string, doc: Document, lines: LineCounter): ConfigIssue[] {
   const issues: ConfigIssue[] = [];
   visit(doc, {
+    // `{ password: abc,def }` makes a key of `def`; it must not reach an "unknown key" message.
+    Pair(_, { key, value }) {
+      if (value !== null) return;
+      const at = isNode(key) && key.range ? `${position(lines, key.range[0])}: ` : '';
+      issues.push({ key: file, reason: `${at}KEY_WITHOUT_VALUE` });
+    },
     Alias(_, alias, path) {
       const target = alias.resolve(doc);
       if (target && !path.includes(target)) return;
@@ -38,6 +44,9 @@ function aliasIssues(file: string, doc: Document, lines: LineCounter): ConfigIss
 }
 
 function parseYaml(file: string, text: string): unknown {
+  // With either variable set, `yaml` prints every token, secrets included, to stdout.
+  delete process.env.LOG_STREAM;
+  delete process.env.LOG_TOKENS;
   const lines = new LineCounter();
   try {
     const doc = parseDocument(text, {
@@ -58,7 +67,7 @@ function parseYaml(file: string, text: string): unknown {
         problems.map((p) => ({ key: file, reason: `${position(lines, p.pos[0])}: ${p.code}` })),
       );
     }
-    const issues = aliasIssues(file, doc, lines);
+    const issues = structureIssues(file, doc, lines);
     if (issues.length > 0) throw new ConfigError(issues);
     return doc.toJS({ maxAliasCount: 100 }) as unknown;
   } catch (error) {

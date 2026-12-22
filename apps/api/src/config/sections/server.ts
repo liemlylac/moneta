@@ -1,3 +1,4 @@
+import { isIPv4 } from 'node:net';
 import { domainToASCII } from 'node:url';
 import { z } from 'zod';
 import { cidr } from '../units.js';
@@ -10,6 +11,8 @@ export function canonicalHost(input: string): string | null {
   const host = domainToASCII(name);
   // Same alphabet as packages/crypto, which cannot verify identities outside it (so no IPv6).
   if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host) || host.includes('..')) return null;
+  // `2024` or `0x7f.1` would silently become another server's address.
+  if (isIPv4(host) && host !== name) return null;
   if (port === undefined) return host;
   const number = Number(port);
   if (number < 1 || number > 65535) return null;
