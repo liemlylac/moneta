@@ -76,6 +76,8 @@ Read before starting:
    any blocked address, fails closed. A retry inside one call may use only addresses of the same
    validated set. `no_proxy` hosts connect directly with the same check. The proxy URL itself is
    operator configuration and keeps the IP check the direct path has.
+   The built-in range list has no IPv4-mapped (`::ffff:0:0/96`) or NAT64 (`64:ff9b::/96`) range: for
+   those the embedded IPv4 address is extracted and checked against the IPv4 ranges (test both).
 4. Redirects (3xx) are never followed; a 3xx is returned as a response with `redirected: true`
    and callers treat it as failure.
 5. `purpose` timeout from config; per-destination-host back-off state (`backoff.ts`: doubling
