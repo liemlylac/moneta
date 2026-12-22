@@ -2,7 +2,7 @@
 id: P1b-20
 title: vectors-v2.json and its test
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
