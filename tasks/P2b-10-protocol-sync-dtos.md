@@ -2,7 +2,7 @@
 id: P2b-10
 title: Create packages/protocol with the endpoint registry, errors, sync DTOs and record codecs
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -31,8 +31,8 @@ verify:
   - pnpm -F @moneta/protocol --fail-if-no-match typecheck
 max_diff_lines: 480
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P2b-10-protocol-sync-dtos
 attempts: 0
 ---
 
