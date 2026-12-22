@@ -2,7 +2,7 @@
 id: P5-11
 title: Index verified chain links without accepting equivocation
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -18,8 +18,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P5-11-chain
 attempts: 0
 ---
 
