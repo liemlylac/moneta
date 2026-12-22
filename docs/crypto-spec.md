@@ -160,7 +160,7 @@ A short password alone is weak offline, so it is combined with a secret the serv
 after a rate-limited password check:
 
 ```
-pepper      = 32 random bytes, stored by the Moneta server per user (keys role)
+pepper      = 32 random bytes, drawn and stored by the Moneta server per user (keys role)
 stretched   = Argon2id(NFKC(password), salt_e, m = 19456 KiB, t = 2, p = 1, 32 bytes)
 escrow_key  = HKDF( stretched || pepper, "moneta:escrow:v2" )
 escrow_blob = XChaCha20-Poly1305(escrow_key, nonce, recovery_key entropy,
@@ -183,11 +183,29 @@ cloud record key = "<user_id>:<server_name>", value { v: 2, salt_e, escrow_blob 
   10-attempt lockout does not bind the server itself. A weak escrow password can be learned by the
   server; it still lacks the cloud blob, so the recovery key stays safe, but a password reused
   elsewhere leaks. Hence the 8-character minimum and the reuse warning.
-- Restore: log in (email/SSO) → enter escrow password → `pepper` → decrypt `escrow_blob` → decrypt
-  `backup_blob`.
-- Changing the escrow password rotates `pepper` and `salt_e` and rewrites the escrow blob. The user
-  may turn escrow off.
+- Restore: log in (email/SSO) → enter escrow password → escrow check → `pepper` → decrypt
+  `escrow_blob` → decrypt `backup_blob`.
+- Changing the escrow password rotates `pepper` and `salt_e` and rewrites the escrow blob
+  ([below](#setup-password-change-and-restore)). The user may turn escrow off.
 - Each server, self-hosted included, holds its own users' `pepper`.
+
+#### Setup, password change and restore
+
+The server draws `pepper`. It leaves the server only as `sealed_pepper`
+([below](#pepper-transport)). It keeps up to two pairs of escrow OPAQUE record and `pepper`:
+**active** and **pending**. Setup and password change:
+
+1. The client registers the new escrow OPAQUE record. The server draws a new `pepper` and keeps both
+   as the pending pair, beside the active one.
+2. The client runs one escrow check against the pending record and opens `sealed_pepper`.
+3. It builds the cloud value and stores it.
+4. It confirms. The server replaces the active pair with the pending one and deletes the old pair.
+
+- A pending pair does not expire. A newer setup replaces it.
+- A restore checks the active record, then the pending one if there is one, both under the same cap
+  of 10 wrong attempts. If the pending pair's `pepper` is the one that opens `escrow_blob`, the
+  client confirms that pair. A crash between steps 3 and 4 is thus recovered.
+- Once the account has a UMK, setup and password change need a session of a certified device.
 
 #### Pepper transport
 
@@ -280,6 +298,7 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
 | -------------------------------------------------- | ----------- | ------------- | -------------------------------------------------------------------- |
 | `transaction`, `category`, `wallet_meta`, `budget` | `ledger`    | `EK` / `HK` ¹ | [spaces.md § Wallet payloads](spaces.md#wallet-payloads)             |
 | `opening_snapshot`, `balance_adjustment`           | `ledger`    | `EK`          | [spaces.md § Wallet payloads](spaces.md#wallet-payloads)             |
+| `linked_chat`                                      | `ledger`    | `EK` ²        | [spaces.md § Wallet payloads](spaces.md#wallet-payloads)             |
 | `message`                                          | `chat`      | `EK` / `HK` ¹ | [spaces.md § Chat](spaces.md#chat)                                   |
 | `contact`                                          | `personal`  | `EK`          | [identity-and-auth § Contacts](identity-and-auth.md#contacts)        |
 | `cross_sign`, `device_revocation`, `umk_rotation`  | `personal`  | `EK`          | `{ kind, …signed object JSON }` ([§ JSON forms](#json-forms)), below |
@@ -289,6 +308,9 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
 
 ¹ `EK`, or `HK` for a new version of a record a from-join member must not see
 ([D18](spaces.md#history-visibility)).
+
+² Never `HK`: every version and re-write is under `EK`, so every member can read the link
+([spaces.md § `linked_chat`](spaces.md#the-wallets-chat-linked_chat)).
 
 - Every payload is a closed object whose `kind` is a value of this table. A `kind` outside its space
   kinds or under a key class the table does not give it is `invalid` (`bad_payload`, W3).
@@ -451,7 +473,21 @@ create table record_stubs (               -- copies other than the row, no ciphe
   superseded_at    timestamptz not null,  -- purge after 90 days
   primary key (space_id, record_id, version, author_device_id)
 );
+
+create table push_refusals (              -- why a stored stub was refused; never returned by pull
+  space_id         uuid     not null,     -- shard key
+  record_id        uuid     not null,
+  version          integer  not null,
+  author_device_id uuid     not null,
+  reason           text     not null,     -- an error code (sync-protocol § Errors)
+  created_at       timestamptz not null,
+  primary key (space_id, record_id, version, author_device_id)
+);
 ```
+
+A `push_refusals` row is written in the same atomic partition write as its refused stub and purged
+with it. It holds only ids, an error code and a time (INVARIANTS #1, #22). It lets a retried push
+get its refusal again ([sync-protocol § Push](sync-protocol.md#push)).
 
 This is the Postgres adapter's form; other adapters store the same fields (see
 [`server.md`](server.md#storage-ports)). **Banned columns**: `amount`, `currency`, `occurred_at`,
@@ -737,8 +773,8 @@ applied.
 ### Other keyring rules
 
 - Chat spaces also rotate periodically (e.g. weekly) to bound the damage of one leaked epoch key.
-- A linked chat space (a wallet's chat) receives the same membership change in the same client
-  operation.
+- A wallet membership change is mirrored to its chat by the rules of
+  [spaces.md § `linked_chat`](spaces.md#the-wallets-chat-linked_chat).
 - The keyring is an abstraction: a chat space may later take its epoch keys from an MLS group
   (RFC 9420 exporter) without changing records or sync.
 
@@ -873,19 +909,18 @@ Normative. `vectors-v2.json` covers each object below and freezes it at the end 
 - **Every encrypted or signed object names its version**, so a later app version can change it
   without mis-reading what is stored:
 
-  | Object                               | Version marker                                                          |
-  | ------------------------------------ | ----------------------------------------------------------------------- |
-  | Record, stub                         | `format` (signed), label `moneta:record:v2`, `schema_version` (payload) |
-  | `backup_blob`, `escrow_blob`, pickle | leading byte `0x02`, AAD label `…:v2`                                   |
-  | Escrow cloud value                   | `v: 2`                                                                  |
-
-| `sealed_pepper` | leading byte `0x02`, AAD label `moneta:escrow-pepper:v2` |
-| Signed objects, `umk_fingerprint` | label `moneta:<purpose>:v2` |
-| HPKE space-key / key-share seal, bundle | `info` label `…:v2`; carried in a record, so also its `format` |
-| `wrappedFileKey`, `encFile` | AAD label `moneta:file-key:v2`; the referencing record's `format` |
-| Ephemeral event | AAD label `moneta:ephemeral:v2` (another version fails the AEAD, dropped) |
-| QR, device-link channel and messages, SAS | QR leading byte `0x02`; HKDF / AAD labels `…:v2` |
-| DPoP proof, access token | RFC 9449 `typ: dpop+jwt`; API path prefix `/_moneta/client/v1` |
+  | Object                                    | Version marker                                                            |
+  | ----------------------------------------- | ------------------------------------------------------------------------- |
+  | Record, stub                              | `format` (signed), label `moneta:record:v2`, `schema_version` (payload)   |
+  | `backup_blob`, `escrow_blob`, pickle      | leading byte `0x02`, AAD label `…:v2`                                     |
+  | Escrow cloud value                        | `v: 2`                                                                    |
+  | `sealed_pepper`                           | leading byte `0x02`, AAD label `moneta:escrow-pepper:v2`                  |
+  | Signed objects, `umk_fingerprint`         | label `moneta:<purpose>:v2`                                               |
+  | HPKE space-key / key-share seal, bundle   | `info` label `…:v2`; carried in a record, so also its `format`            |
+  | `wrappedFileKey`, `encFile`               | AAD label `moneta:file-key:v2`; the referencing record's `format`         |
+  | Ephemeral event                           | AAD label `moneta:ephemeral:v2` (another version fails the AEAD, dropped) |
+  | QR, device-link channel and messages, SAS | QR leading byte `0x02`; HKDF / AAD labels `…:v2`                          |
+  | DPoP proof, access token                  | RFC 9449 `typ: dpop+jwt`; API path prefix `/_moneta/client/v1`            |
 
 - `pad(m, 256) = m ‖ 0x80 ‖ 0x00…` up to the next multiple of 256 (at least one byte is always
   added); unpadding rejects anything malformed.

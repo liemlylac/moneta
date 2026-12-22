@@ -182,29 +182,6 @@ Login gives a session, not keys. Keys come from device link, the escrow password
 ([crypto-spec § Recovery](crypto-spec.md#recovery)). Registration order: account → recovery key
 shown and confirmed → escrow password set → keys uploaded (UMK/UEK public, device cert, backup blob).
 
-### Sessions without a device certificate
-
-Between registration or login and the upload of the first device certificate, a session has a DPoP
-key but no certificate in the key directory. Such a session may call only:
-
-- its own device-certificate upload;
-- escrow registration and check;
-- the to-device inbox for its own user (it carries the device-link channel);
-- backup-blob download and a read of its own key-directory entry (both needed for recovery-key and
-  escrow restore; the blob is useless without the recovery key, or the escrow password plus
-  `pepper`);
-- logout.
-
-It may upload the UMK, UEK binding and backup blob only while the account has no UMK yet (first
-registration). Once a UMK exists, the user's keys change only through a `umk_rotation` signed by the
-old and the new UMK, and a backup-blob put needs a session with a certified device. Everything else,
-the devices list included (a stolen password on a fresh machine must not learn the device set),
-answers `forbidden` with code `device_not_registered`.
-
-A client treats `device_not_registered` as "finish key setup first", never as a login failure. This
-is access control the server enforces; no client decision rests on it, and every key a client uses
-is verified against the UMK it pins (INVARIANTS #12, #13).
-
 ## DPoP
 
 D8. Every authenticated call carries a DPoP proof (RFC 9449) signed by the device's hardware `DSK`.

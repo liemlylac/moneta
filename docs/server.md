@@ -188,8 +188,10 @@ and on Citus (public instance):
   escrow. Lookup tables (`usernames`, `email_hashes`) are keyed by their own value; server config is
   a reference table.
 - Every primary key and unique constraint includes the shard key: `records (space_id, record_id)`,
-  `records (space_id, seq)`, `record_stubs (space_id, record_id, version, author_device_id)`, `devices (user_id, device_id)`. Foreign keys only between tables with
-  the same shard key, or to reference tables. No FK from `records` to `users`.
+  `records (space_id, seq)`, `record_stubs` and `push_refusals`
+  `(space_id, record_id, version, author_device_id)`, `devices (user_id, device_id)`. Foreign keys
+  only between tables with the same shard key, or to reference tables. No FK from `records` to
+  `users`.
 - Hot paths touch one shard: pull/push by `space_id`, auth by `user_id`, "list my spaces" by
   `user_id` through `user_spaces`.
 - `seq` is allocated per space (`UPDATE spaces SET next_seq = next_seq + n … RETURNING` in Postgres);
@@ -230,16 +232,16 @@ already addressed by a partition key, which is the NoSQL data model.
 
 **Ports (first cut)**
 
-| Port              | Partition key                 | Key operations                                                                                                           |
-| ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `Records`         | `space_id`                    | insert by `record_id` (row = LWW maximum, other copies stubs), allocate `seq` range, range-read by `seq` asc/desc, purge |
-| `Spaces`          | `space_id`                    | insert-if-absent (first accepted genesis push), membership CAS, current epoch, `next_seq` counter                        |
-| `UserSpaces`      | `user_id`                     | add / remove index entry (outbox-driven), list                                                                           |
-| `Users`/`Devices` | `user_id`                     | OPAQUE record, devices, device certs, refresh-token family CAS, revocation                                               |
-| `Lookups`         | `username` / `email_hash`     | insert-if-absent, delete, get → `user_id`                                                                                |
-| `Keys`            | `user_id`                     | UMK/UEK public keys, cross-signatures, to-device inbox, escrow `pepper` + attempt counter CAS                            |
-| `Media`           | `user_id`                     | object metadata, quota counter                                                                                           |
-| `Outbox`/`Jobs`   | partition of the source write | append with the source write, claim, ack                                                                                 |
+| Port              | Partition key                 | Key operations                                                                                                     |
+| ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `Records`         | `space_id`                    | insert by `record_id` (LWW row, stubs, refusal reasons), allocate `seq` range, range-read by `seq` asc/desc, purge |
+| `Spaces`          | `space_id`                    | insert-if-absent (first accepted genesis push), membership CAS, current epoch, `next_seq` counter                  |
+| `UserSpaces`      | `user_id`                     | add / remove index entry (outbox-driven), list                                                                     |
+| `Users`/`Devices` | `user_id`                     | OPAQUE record, devices, device certs, refresh-token family CAS, revocation                                         |
+| `Lookups`         | `username` / `email_hash`     | insert-if-absent, delete, get → `user_id`                                                                          |
+| `Keys`            | `user_id`                     | UMK/UEK public keys, cross-signatures, to-device inbox, escrow active and pending pairs + attempt counter CAS      |
+| `Media`           | `user_id`                     | object metadata, quota counter                                                                                     |
+| `Outbox`/`Jobs`   | partition of the source write | append with the source write, claim, ack                                                                           |
 
 **Conformance suite**: one test suite per port, run against every adapter (`in-memory`, `postgres`,
 Citus, any later NoSQL adapter). An adapter is accepted only when it passes, including concurrency
@@ -296,7 +298,8 @@ outbound:
   `allow_private_networks: [<CIDR>]` for an internal deployment, e.g. a pusher on the LAN.
 - No redirects followed, short timeout, response size limit, back-off per destination host so one
   slow host does not delay others.
-- Each call is logged with purpose, host and status only (INVARIANT #3).
+- Calls are counted in metrics, labelled with the purpose, the matched allow-list entry and the
+  status class, never the real host. No log line carries these (INVARIANT #3).
 
 Where user input supplies the URL (a pusher URL at registration, a `server_name` in a remote
 username), the check runs both when it is accepted and when it is called, so a config change takes

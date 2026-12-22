@@ -2,7 +2,7 @@
 id: P2b-05a
 title: Spec the client API design decisions (login identity, pepper, contact note, sessions, genesis, DTO strictness, seen)
 phase: 2b
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -77,7 +77,7 @@ Q4 a new `### Sessions without a device certificate` in identity-and-auth; Q5 a 
 
 ## Acceptance criteria
 
-- [x] Every Open question answered (human or autonomous decision recorded in Log and
+- [ ] Every Open question answered (human or autonomous decision recorded in Log and
       `tasks/QUESTIONS.md`), and its rule written in the named file
 - [ ] No answer breaks an INVARIANT or changes `vectors-v2.json`
 - [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-05a-spec-api-decisions.md` passes
@@ -198,6 +198,49 @@ neither beyond the padded-record bound (`limits.max_record_size`).
 - **(B)** Rule text: "`seen` and `floors` list every non-revoked device that has written in the
   space, members or not; the 30 figure is not a cap. The only bound is `limits.max_record_size`."
   Keeps full accounting; records grow with churn.
+
+### Q8 — R2 rule 2: what "a chat by its verified use" means (spaces.md § `linked_chat`)
+
+No signed object names a space's kind; only the server's `kind` does.
+
+- **(A)** Rule text: "The named space is a chat by its verified use when the client has applied its
+  genesis and holds no verified record in it of a `ledger`-only or `personal`-only kind, and uses it
+  neither as a wallet nor as its personal space." A new chat with no message qualifies.
+- **(B)** Rule text: "... when the client holds at least one verified `message` record in it."
+  Positive proof, but every add is withheld until somebody has written in the chat.
+
+### Q9 — R2 rule 6: the from-join re-write over a link that is not trusted
+
+The inviter's next version is authored by the inviter, so writing it can turn an untrusted link into
+a trusted one without anyone choosing that (a plain member points the link at another chat of the
+admin; the admin's next invite adopts it). Written by an inviter who is not an admin of the chat, it
+turns a trusted link into an untrusted one.
+
+- **(A)** Rule text: "The inviting client writes it only when the link is trusted and the inviter is
+  an admin of the chat; else it writes none and says that the joiner holds no chat link (W24)."
+  Trust never rises or falls by an invite; a from-join member who later becomes admin does not
+  revoke the chat until the link is re-written.
+- **(B)** Rule text: "The inviting client always writes it when it is an admin of both spaces,
+  trusted or not." The joiner always gets the link; an invite adopts an untrusted one.
+
+### Q10 — R2: are role changes mirrored?
+
+The old text mirrored "every wallet membership change"; the decision gives rules for adds and
+removals only.
+
+- **(A)** Rule text: "A promotion is mirrored like an add (rule 3: trusted link, target a member of
+  the chat); a demotion like a removal (rule 4), never leaving the chat without an admin."
+- **(B)** Rule text: "Role changes are not mirrored; chat roles are managed in the chat."
+
+### Q11 — R4: may the restoring device confirm the pending pair?
+
+A restoring device has no certificate yet, and "setup and change need a session of a certified
+device". The spec text now states both as decided and does not say which covers the confirm.
+
+- **(A)** Rule text: "The restoring device confirms after it has uploaded its certificate." No
+  dependency on P2b-05d; a crash before that leaves the pending pair, which the next restore finds.
+- **(B)** Rule text: "The confirm of a restore is allowed to the uncertified session that passed the
+  pending check." Then P2b-05d's allow-list must include it.
 
 ## Log
 
@@ -363,3 +406,39 @@ opened and checked by the orchestrator. Rule text to write:
 
 `max_diff_lines` 420 → 760: the branch already holds 370 lines and this round adds decisions text.
 Revisit if: the human narrows #3, or prefers the link in the keyring.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Blocked on Q8, Q9, Q10 (R2 is ambiguous there) and Q11 (R4). Everything else of the decision round
+is written; R2 is written as decided, with "open: P2b-05a Q8 / Q9 / Q10" at the three gaps.
+
+- R1: deleted `### Sessions without a device certificate` (identity-and-auth), its only occurrence
+  in `docs/`, `device_not_registered` included.
+- R2: spaces.md § Spaces bullet and new § The wallet's chat (`linked_chat`) with rules 1–6, § Wallet
+  payloads row, `txRef` wording; crypto-spec § Record kinds row and footnote ² (never `HK`),
+  § Other keyring rules; sync-protocol § Listing spaces and § Before genesis (`parentSpaceId` is a
+  hint); client-verification input row, W24 and one hostile-server test row. R3: no change.
+- R4: crypto-spec § Recovery-key escrow (`pepper` drawn by the server, restore and change bullets),
+  new `#### Setup, password change and restore` before § Pepper transport; server.md `Keys` port.
+- Finding 6: the version-marker table is one table again.
+- S1: `push_refusals` in crypto-spec § Envelope; sync-protocol § Push; server.md `Records` port and
+  unique-key list.
+- S2: server.md § Outbound requests (metrics, no log line). configuration.md does not mention it.
+
+Own readings: "live" = winning verified copy is not a deletion (spaces.md); `linked_chat` is `EK`
+for every version and re-write, which overrides the D18 re-write key class; `txRef` resolves against
+the linked wallet, not a "parent" one; one code W24, a banner, for every unmirrored change; a retried
+"copy" with a refusal row means the identical `nonce` (the existing idempotency term); `reason` is
+`text`; a restore also tries the pending pair when the active check passes but its `pepper` does not
+open the blob (from "the one whose `pepper` opens the blob"); the 10-attempt cap stays one counter
+and the existing "deletes `pepper`" sentence is unchanged.
+
+For the Planner / reviewer:
+
+- R2 rule 4 as decided lets any wallet member name another chat of an admin in a `linked_chat`, and
+  that admin's next removal from the wallet also removes the user there. Written as decided.
+- `tasks/QUESTIONS.md` not touched: `develop` already holds newer entries (R1–S2, P2b-05d, #3).
+- `packages/crypto` follow-ups: `opaque.ts` login client identity (Q1); `sealPepper` / `openPepper`
+  and a vector in `vectors-v2.json` before the Phase 1b freeze (Q2); `createEscrow` takes the
+  server's `pepper` instead of drawing it, as does the password change (R4, `escrow.ts`); P2b-06
+  member-churn test (Q7). `linked_chat` needs no keyring change; its schema is P2b-08b.

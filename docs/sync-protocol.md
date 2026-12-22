@@ -21,7 +21,8 @@ GET /_moneta/client/v1/spaces            (generic role)
 Reads the caller's `user_spaces` index: `{ spaceId, kind, parentSpaceId?, homeServer, headSeq }`.
 The index is updated through the outbox and may lag by milliseconds
 ([`server.md`](server.md#storage-ports)); access is always checked against the space's own
-membership.
+membership. `parentSpaceId` is only a hint for listing: a client takes the wallet → chat link from
+the verified `linked_chat` record ([spaces.md](spaces.md#the-wallets-chat-linked_chat)).
 
 ### Before genesis
 
@@ -29,12 +30,13 @@ There is no create call. A space exists on the server when its first accepted ge
 it, by an insert-if-absent in the space's partition
 ([`server.md`](server.md#storage-ports)); the push goes to `sync/*` or `messages/*` by the kind the
 client picked, and `kind` and `parentSpaceId` (optional) travel as query parameters of that push
-(`?kind=…&parentSpaceId=…`), read only for a push whose batch holds the genesis transition. Until
+(`?kind=…&parentSpaceId=…`), read only for a push whose batch holds the genesis transition
+(`parentSpaceId` is only a [listing hint](#listing-spaces)). Until
 that push, no row, `user_spaces` entry or `seq` exists, so a client never lists a space it has not
 yet created, and a second genesis for a known space loses like any competitor at epoch 0 (refused,
 [§ Push](#push)). A client whose genesis push got no answer retries the identical batch
-(idempotent); once it succeeds, the space is listed. A query `kind` that does not match the role the push
-went to is `malformed_request`.
+(idempotent); once it succeeds, the space is listed. A query `kind` that does not match the role the
+push went to is `malformed_request`.
 
 ## Pull
 
@@ -146,8 +148,9 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
   transition rules below refuse a well-signed record from a non-revoked device of a user in the
   tip's `sealed`, the server stores it as a stub only
   ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2): it gets
-  its own `seq`, given in the answer with the refusal (a retry gets the same answer), never becomes
-  the row and never counts for the tip, the current epoch or `space_members`. The author retries
+  its own `seq`, given in the answer with the refusal (a retry gets the same answer, below), never
+  becomes the row and never counts for the tip, the current epoch or `space_members`. The author
+  retries
   until the record is stored as a row or a stub, never re-pushes it after that, and always writes
   its next version (crypto-spec rule 8), under the newest epoch it applied: an ordinary record is
   redone under the same `record_id` at the next version (or deleted, signed), once after the
@@ -157,6 +160,10 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
   accepts as an ordinary record. Until then readers see the stub on top (the LWW winner at its
   record's highest held version, crypto-spec rule 3) and show W5 naming the author's device; a
   reader that holds a withdrawn record as a row changes nothing and shows W22.
+- With a refused stub the server writes a `push_refusals` row
+  ([crypto-spec § Envelope](crypto-spec.md#envelope--exactly-this-much-is-visible-to-the-server)). A
+  retry of a copy that has such a row answers `refused_stub` with its stored `reason`. A retry of a
+  copy without one answers `row` or `stub`, by its current state.
 - The server refuses a transition batch whose `epoch` record has a `format` it does not know with a
   retryable error and keeps no stub ([crypto-spec § Record format](crypto-spec.md#record-format)).
   The author retries the same push unchanged until the server is upgraded; this is not a W12 redo.
