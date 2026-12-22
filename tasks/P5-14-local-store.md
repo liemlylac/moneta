@@ -2,7 +2,7 @@
 id: P5-14
 title: Define atomic per-space storage and a memory reference adapter
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
