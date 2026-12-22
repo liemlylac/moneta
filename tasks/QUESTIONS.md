@@ -71,6 +71,11 @@ invalid one then blocks writes (W5, visible) instead of being skipped.
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P3-17 — 2026-12-22 (Log entry on `task/P3-17-config-core`)
+
+- **→ A.** `max_diff_lines` 600 → 1 400: ~530 source lines in eight modules, the rest required tests.
+- `server_name` refuses IPv6 literals (crypto cannot verify such an identity).
+
 ### P2b-05a review round and plan-3 — 2026-12-22 (Log entry on `task/P2b-05a-spec-api-decisions`)
 
 - **R2 → B, corrected.** The wallet names its chat in a signed `linked_chat` record, trusted only from

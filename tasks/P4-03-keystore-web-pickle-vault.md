@@ -9,6 +9,7 @@ tier: A
 human_review: required
 depends_on: [P4-02, P4-05, P3-21, P5-08]
 allowed_paths:
+  - packages/keystore-web/src/idb-store.ts
   - packages/keystore-web/src/pickle-vault.ts
   - packages/keystore-web/src/index.ts
   - packages/keystore-web/test/pickle-vault.test.ts
@@ -66,6 +67,10 @@ Read before starting:
    distinct from a corrupt vault) and writes nothing: a stale key set never overwrites a newer one.
    The revision is the pickle's random nonce (unique per save, so it cannot repeat after a wipe).
    The raw `pickle_key` is zeroised after use. The caller reloads, merges and saves again.
+   Read-write transactions of `idb-store.ts` ask for `durability: 'strict'`: with relaxed durability a
+   power loss can bring back an older pickle after a save was reported done. The compare-and-set covers
+   the pickle alone, so after sealing, `save` re-reads the wrapped `pickle_key` and throws
+   `VaultStaleError` if a wipe replaced it meanwhile.
 3. `load(owner)`: unwraps `pickle_key`, calls `unpickle`, returns `{ keys, revision }`; a missing
    record returns `undefined`; a wrong owner, a tampered pickle or a wrap that does not unwrap
    throws a typed `VaultError` (caller treats it as "log in again"), never partial data.
@@ -80,6 +85,8 @@ Read before starting:
 - [ ] `wipe()` then `load()` returns `undefined`; a second `save` creates a new `pickle_key`
 - [ ] Two vaults on one store with genuinely different keys: B saves a rotated UMK and UEK, then A
       saves its older set with its old revision: `VaultStaleError`, and `load` returns B's keys
+- [ ] A wipe and a new login between the steps of a save never leave a pickle sealed under the old
+      `pickle_key`; every write transaction is opened with strict durability
 - [ ] Two parallel first saves (`expectedRevision: null`) with different keys: one succeeds, one is
       `VaultStaleError`, one `pickle_key` remains, `load` returns the winner's keys
 - [ ] A save with a revision from before a wipe is `VaultStaleError` and leaves no `pickle_key` behind
@@ -128,3 +135,7 @@ P4-05 (conditional write). Finding 9: failure paths and the cross-package e2e te
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 P5-08 and this ticket both edit `packages/crypto/src/index.ts`; P5-08 goes first and P5-79 follows this one. Keep the P5-08 exports.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner
+
+Two requirements added from the P4-05 review.
