@@ -2,7 +2,7 @@
 id: P5-60
 title: Build a request-scoped lying API test double
 phase: 5′
-status: review
+status: done
 size: M
 risk: high
 tier: A
