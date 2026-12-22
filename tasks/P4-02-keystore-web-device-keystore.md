@@ -2,7 +2,7 @@
 id: P4-02
 title: WebKeyStore: DeviceKeyStore over non-extractable WebCrypto P-256 and an AES-GCM wrap key
 phase: 4
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -154,3 +154,11 @@ CHANGES REQUESTED, four findings accepted. Direction (small decision, no stored 
   resolves without touching the store: what it had to erase no longer exists.
 - The key pair is committed in one transaction, and a stored private key that does not match the
   stored public key is a `KeyStoreError`, never a signature.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor (findings 1-4)
+
+Added `putAllIfAbsent(absent, records, guard?)` and `clearIf(guard)` to both stores. `open()` writes `generation` and `hwk` in one transaction; the key pair (`dsk-private`, fixed name, and `dsk-public`) is one more, guarded by the generation. Reads check the generation after the value; `sign` and `publicKey` verify a signature against the stored public key. Each fix, removed in turn, fails a test. No real browser (P4-04). Own readings (please check):
+
+- Requirements 1 and 7 are superseded in wording: one guarded write instead of `putIfAbsent`, `clearIf` instead of `store.clear()`; the key pair is read on use, not at `open()` (finding 5), so a damaged pair opens and can be wiped. A non-string `generation` makes `open()` throw: clearing such a store is the app's job through `store.clear()`.
+- `publicKey()` signs a fixed probe (never returned), so a mismatched pair fails there too; non-canonical coordinates are refused.
+- Not covered: other writers of the store (P4-03 pickle) are not bound to the generation, so a stale tab can still `put` after a logout.

@@ -1,14 +1,18 @@
 import {
   jwkFromPublicKey,
   KeyStoreError,
+  publicKeyFromJwk,
+  verifyEs256,
   type DeviceKeyStore,
   type PublicKeyJwk,
 } from '@moneta/crypto';
 import type { KeyValueStore } from './idb-store';
 
+// A random id per store lifetime: wipe() removes it and no later open() can bring it back.
+const GENERATION = 'generation';
 const WRAP_KEY = 'hwk';
 const PUBLIC_KEY = 'dsk-public';
-const privateKeyName = (jwk: PublicKeyJwk) => `dsk-private:${jwk.x}`;
+const PRIVATE_KEY = 'dsk-private';
 
 const WRAP_VERSION = 0x02;
 const IV_LENGTH = 12;
@@ -43,54 +47,66 @@ function parsePublicJwk(value: unknown): PublicKeyJwk {
   if (jwk.kty !== 'EC' || jwk.crv !== 'P-256' || !isCoordinate(jwk.x) || !isCoordinate(jwk.y)) {
     throw new KeyStoreError('missing or invalid public key');
   }
-  return { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
+  const parsed: PublicKeyJwk = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
+  const canonical = jwkFromPublicKey(publicKeyFromJwk(parsed));
+  if (canonical.x !== parsed.x || canonical.y !== parsed.y) {
+    throw new KeyStoreError('non-canonical public key');
+  }
+  return parsed;
 }
 
-// Keys are read from the store on every call, so a wipe made by another tab takes effect here.
+const randomId = () =>
+  Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+
+// Keys are read on every call and only used while the store still holds this instance's generation.
 export class WebKeyStore implements DeviceKeyStore {
   readonly #store: KeyValueStore;
+  readonly #generation: string;
   #wiped = false;
 
-  private constructor(store: KeyValueStore) {
+  private constructor(store: KeyValueStore, generation: string) {
     this.#store = store;
+    this.#generation = generation;
   }
 
   static async open({ store }: { store: KeyValueStore }): Promise<WebKeyStore> {
-    if ((await store.get(WRAP_KEY)) === undefined) {
+    let generation = await store.get(GENERATION);
+    if (generation === undefined) {
       const key = await globalThis.crypto.subtle.generateKey(AES, false, ['encrypt', 'decrypt']);
-      // Never put(): another tab may already have wrapped data with its own key.
-      await store.putIfAbsent(WRAP_KEY, key);
+      // One write, so a generation never exists without its wrap key; a racing open() wins or loses both.
+      await store.putAllIfAbsent(GENERATION, { [GENERATION]: randomId(), [WRAP_KEY]: key });
+      generation = await store.get(GENERATION);
     }
-    return new WebKeyStore(store);
+    if (typeof generation !== 'string') {
+      throw new KeyStoreError('missing or invalid key store generation');
+    }
+    return new WebKeyStore(store, generation);
   }
 
   async generateSigningKey(): Promise<PublicKeyJwk> {
     const pair = await globalThis.crypto.subtle.generateKey(ECDSA, false, ['sign', 'verify']);
     const raw = await globalThis.crypto.subtle.exportKey('raw', pair.publicKey);
     const jwk = jwkFromPublicKey(new Uint8Array(raw));
-    // Each write follows its own check with no await between, so none can land after wipe().
+    const records = { [PRIVATE_KEY]: pair.privateKey, [PUBLIC_KEY]: { ...jwk } };
+    // No await between this check and the write, so none can start after this instance's wipe().
     this.#requireLive();
-    await this.#store.put(privateKeyName(jwk), pair.privateKey);
-    this.#requireLive();
-    // The public key record commits the identity: one atomic write decides between racing tabs.
-    if (!(await this.#store.putIfAbsent(PUBLIC_KEY, { ...jwk }))) {
-      await this.#store.delete(privateKeyName(jwk));
+    const guard = [GENERATION, this.#generation] as const;
+    if (!(await this.#store.putAllIfAbsent(PUBLIC_KEY, records, guard))) {
+      await this.#read(PUBLIC_KEY);
       throw new KeyStoreError('a signing key already exists');
     }
     return jwk;
   }
 
   async sign(data: Uint8Array): Promise<Uint8Array> {
-    const jwk = await this.publicKey();
-    const key = requireKey(await this.#store.get(privateKeyName(jwk)), ECDSA, ['sign']);
-    const algorithm = { name: 'ECDSA', hash: 'SHA-256' };
-    const copy = new Uint8Array(data);
-    return new Uint8Array(await globalThis.crypto.subtle.sign(algorithm, key, copy));
+    return (await this.#signVerified(new Uint8Array(data))).signature;
   }
 
   async publicKey(): Promise<PublicKeyJwk> {
-    this.#requireLive();
-    return parsePublicJwk(await this.#store.get(PUBLIC_KEY));
+    const probe = new TextEncoder().encode('moneta:dsk-probe');
+    return (await this.#signVerified(probe)).jwk;
   }
 
   async wrap(plain: Uint8Array): Promise<Uint8Array> {
@@ -129,12 +145,35 @@ export class WebKeyStore implements DeviceKeyStore {
 
   async wipe(): Promise<void> {
     this.#wiped = true;
-    await this.#store.clear();
+    // A generation that is already gone took its records with it; anything stored now is newer.
+    await this.#store.clearIf([GENERATION, this.#generation]);
   }
 
   async #wrapKey(): Promise<CryptoKey> {
+    return requireKey(await this.#read(WRAP_KEY), AES, ['encrypt', 'decrypt']);
+  }
+
+  // Check after the read: a wiped generation never returns, so a match also covers the value read.
+  async #read(name: string): Promise<unknown> {
     this.#requireLive();
-    return requireKey(await this.#store.get(WRAP_KEY), AES, ['encrypt', 'decrypt']);
+    const value = await this.#store.get(name);
+    if ((await this.#store.get(GENERATION)) !== this.#generation) {
+      throw new KeyStoreError('key store was wiped');
+    }
+    this.#requireLive();
+    return value;
+  }
+
+  // Verifying the signature proves the two stored halves still belong together.
+  async #signVerified(data: Uint8Array<ArrayBuffer>) {
+    const jwk = parsePublicJwk(await this.#read(PUBLIC_KEY));
+    const key = requireKey(await this.#read(PRIVATE_KEY), ECDSA, ['sign']);
+    const algorithm = { name: 'ECDSA', hash: 'SHA-256' };
+    const signature = new Uint8Array(await globalThis.crypto.subtle.sign(algorithm, key, data));
+    if (!verifyEs256(publicKeyFromJwk(jwk), data, signature)) {
+      throw new KeyStoreError('the stored signing key pair does not match');
+    }
+    return { jwk, signature };
   }
 
   #requireLive(): void {

@@ -1,10 +1,25 @@
-import { publicKeyFromJwk, KeyStoreError, verifyEs256, type PublicKeyJwk } from '@moneta/crypto';
+import {
+  deviceCertCodec,
+  encryptRecord,
+  generateSpaceKey,
+  generateUserKeys,
+  KeyStoreError,
+  publicKeyFromJwk,
+  signObject,
+  verifyEs256,
+  verifyRecord,
+  type DeviceCert,
+  type PublicKeyJwk,
+  type RecordHeader,
+} from '@moneta/crypto';
 import { openIdbStore, WebKeyStore, type KeyValueStore } from '@moneta/keystore-web';
 import { createMemoryStore } from '@moneta/keystore-web/testing';
+import type { StoredValue } from '../src/idb-store';
 import { IDBFactory } from 'fake-indexeddb';
 import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 beforeEach(() => {
+  vi.restoreAllMocks();
   vi.stubGlobal('indexedDB', new IDBFactory());
 });
 
@@ -43,6 +58,10 @@ describe.each(['memory', 'indexedDB'])('WebKeyStore over %s', (backend) => {
     expect(verifies(jwk, signature, Uint8Array.of(9))).toBe(false);
     expect(await keys.publicKey()).toEqual(jwk);
     expect(Object.keys(await keys.publicKey()).sort()).toEqual(['crv', 'kty', 'x', 'y']);
+    const view = Uint8Array.of(9, 4, 5, 9).subarray(1, 3);
+    expect(verifies(jwk, await keys.sign(view), Uint8Array.of(4, 5))).toBe(true);
+    expect(await keys.unwrap(await keys.wrap(view))).toEqual(Uint8Array.of(4, 5));
+    expect(await keys.unwrap(await keys.wrap(new Uint8Array()))).toEqual(new Uint8Array());
     expect(keys.securityLevel()).toBe('software');
     await store.put('dsk-public', { ...jwk, ext: true });
     expect(await keys.publicKey()).toEqual(jwk);
@@ -52,7 +71,6 @@ describe.each(['memory', 'indexedDB'])('WebKeyStore over %s', (backend) => {
     const store = await newStore();
     const first = await WebKeyStore.open({ store });
     const second = await WebKeyStore.open({ store });
-    const remove = vi.spyOn(store, 'delete');
     const results = await Promise.allSettled([
       first.generateSigningKey(),
       second.generateSigningKey(),
@@ -66,8 +84,6 @@ describe.each(['memory', 'indexedDB'])('WebKeyStore over %s', (backend) => {
       expect(await keys.publicKey()).toEqual(winner.value);
       expect(verifies(winner.value, await keys.sign(data))).toBe(true);
     }
-    expect(remove).toHaveBeenCalledOnce();
-    expect(remove).not.toHaveBeenCalledWith(`dsk-private:${winner.value.x}`);
   });
 
   it('keeps the winning wrap key when another open() writes late', async () => {
@@ -78,15 +94,10 @@ describe.each(['memory', 'indexedDB'])('WebKeyStore over %s', (backend) => {
     const writing = new Promise<void>((resolve) => (reached = resolve));
     const late: KeyValueStore = {
       ...store,
-      put: async (key, value) => {
+      putAllIfAbsent: async (absent, records, guard) => {
         reached();
         await gate;
-        await store.put(key, value);
-      },
-      putIfAbsent: async (key, value) => {
-        reached();
-        await gate;
-        return store.putIfAbsent(key, value);
+        return store.putAllIfAbsent(absent, records, guard);
       },
     };
     const slow = WebKeyStore.open({ store: late });
@@ -129,12 +140,17 @@ it('keeps identity and wrapped data across a reopen', async () => {
 
 it('writes a versioned AES-GCM blob with a fresh IV and the HWK label', async () => {
   const { store, keys } = await setup();
+  const random = vi.spyOn(crypto, 'getRandomValues');
   const plain = new Uint8Array(200_000).fill(7);
   const blob = await keys.wrap(plain);
   const again = await keys.wrap(plain);
   expect(blob).toHaveLength(1 + 12 + plain.length + 16);
   expect(blob[0]).toBe(0x02);
   expect(again.subarray(1, 13)).not.toEqual(blob.subarray(1, 13));
+  expect(random.mock.results.map((r) => r.value as unknown)).toEqual([
+    blob.slice(1, 13),
+    again.slice(1, 13),
+  ]);
   const key = await store.get<CryptoKey>('hwk');
   expect.assert(key);
   const algorithm = {
@@ -152,7 +168,7 @@ it('rejects every malformed or foreign blob with KeyStoreError', async () => {
   const flip = (index: number) => blob.map((b, i) => (i === index ? b ^ 1 : b));
   const foreign = await (await WebKeyStore.open({ store: createMemoryStore() })).wrap(data);
   const bad = [
-    flip(0),
+    ...[0x00, 0x01, 0x03, 0xff].map((version) => blob.map((b, i) => (i === 0 ? version : b))),
     flip(1),
     flip(13),
     flip(blob.length - 1),
@@ -166,7 +182,8 @@ it('rejects every malformed or foreign blob with KeyStoreError', async () => {
 
 it('exposes no private or wrap key bytes', async () => {
   const { store, keys, jwk } = await setup();
-  for (const name of [`dsk-private:${jwk.x}`, 'hwk']) {
+  expect(await store.get('dsk-public')).toEqual(jwk);
+  for (const name of ['dsk-private', 'hwk']) {
     const key = await store.get<CryptoKey>(name);
     expect.assert(key);
     for (const format of ['pkcs8', 'raw', 'jwk'] as const) {
@@ -176,54 +193,214 @@ it('exposes no private or wrap key bytes', async () => {
   expect(Reflect.ownKeys(keys)).toEqual([]);
 });
 
-it.each([
-  ['while the key is generated', undefined],
-  ['between the two writes', 'put'],
-] as const)('leaves nothing behind when wiped %s', async (_, during) => {
-  const store = createMemoryStore();
-  const written = new Set<string>();
-  let wiping: Promise<void> | undefined;
-  const keys: WebKeyStore = await WebKeyStore.open({
-    store: {
-      ...store,
-      put: async (key, value) => {
-        written.add(key);
-        await store.put(key, value);
-        if (during) wiping = keys.wipe();
-      },
-      putIfAbsent: async (key, value) => {
-        written.add(key);
-        return store.putIfAbsent(key, value);
-      },
-    },
+async function identity(store: KeyValueStore) {
+  const { keys, jwk } = await setup(store);
+  const blob = await keys.wrap(data);
+  await store.put('pickle', blob);
+  return { keys, jwk, blob };
+}
+
+async function logoutAndLogin(store: KeyValueStore) {
+  await (await WebKeyStore.open({ store })).wipe();
+  return identity(store);
+}
+
+async function expectIntact(store: KeyValueStore, next: Awaited<ReturnType<typeof identity>>) {
+  expect(await next.keys.publicKey()).toEqual(next.jwk);
+  expect(await next.keys.unwrap(next.blob)).toEqual(data);
+  expect(await store.get('pickle')).toEqual(next.blob);
+}
+
+it.each([false, true])(
+  'never wipes a later login again, also when the first clear failed: %s',
+  async (failed) => {
+    const [a, b] = [await openIdb(), await openIdb()];
+    const failure = new Error('clear failed');
+    const clearIf = vi.fn((guard: Parameters<KeyValueStore['clearIf']>[0]) => a.clearIf(guard));
+    if (failed) clearIf.mockRejectedValueOnce(failure);
+    const { keys } = await identity({ ...a, clearIf });
+    if (failed) await expect(keys.wipe()).rejects.toBe(failure);
+    else await keys.wipe();
+    await expect(keys.publicKey()).rejects.toBeInstanceOf(KeyStoreError);
+    const next = await logoutAndLogin(b);
+    await keys.wipe();
+    expect(clearIf).toHaveBeenCalledTimes(2);
+    await expectIntact(b, next);
+  },
+);
+
+it('never signs a record with the identity that replaced its own', async () => {
+  const [a, b] = [await openIdb(), await openIdb()];
+  const { keys, jwk, blob } = await identity(a);
+  const user = { userId: 'u_abc234', serverName: 'example.com' };
+  const umk = generateUserKeys().umk;
+  const cert: DeviceCert = {
+    ...user,
+    deviceId: '01890a5d-ac96-774b-bcce-b302099a8057',
+    dskPub: publicKeyFromJwk(jwk),
+    securityLevel: keys.securityLevel(),
+    createdAt: 1_765_800_000_000,
+  };
+  const header: RecordHeader = {
+    spaceId: '01890a5d-ac96-774b-bcce-b302099a0001',
+    recordId: '01890a5d-ac96-774b-bcce-b302099a0002',
+    epoch: 1,
+    schemaVersion: 1,
+    authorDeviceId: cert.deviceId,
+    version: 1,
+    devSeq: 1,
+    prevHash: new Uint8Array(32),
+  };
+  const inner = {
+    payload: {},
+    deleted: false,
+    seen: {},
+    keyringHead: { recordId: header.recordId, version: 1, hash: 'A'.repeat(43) },
+  };
+  const ek = generateSpaceKey();
+  const reading = verifyRecord(await encryptRecord(header, inner, ek, keys), {
+    cert,
+    certSig: signObject(deviceCertCodec, cert, umk.secretKey),
+    author: { ...user, umkPub: umk.publicKey, trust: 'pinned' },
+    canWrite: () => true,
+    keys: [ek],
   });
-  const generating = keys.generateSigningKey();
-  if (!during) wiping = keys.wipe();
-  await expect(generating).rejects.toBeInstanceOf(KeyStoreError);
-  await wiping;
-  for (const key of written) expect(await store.get(key)).toBeUndefined();
+  expect(reading).toBeDefined();
+
+  const next = await logoutAndLogin(b);
+  await expect(encryptRecord(header, inner, ek, keys)).rejects.toBeInstanceOf(KeyStoreError);
+  await rejectsAll(keys, blob);
+  await rejectsAll(keys, next.blob);
+  await expect(keys.generateSigningKey()).rejects.toBeInstanceOf(KeyStoreError);
+  await expectIntact(b, next);
 });
 
-it('rejects a wipe whose clear fails and can retry it', async () => {
-  const store = createMemoryStore();
-  const failure = new Error('clear failed');
-  const clear = vi.fn(() => store.clear()).mockRejectedValueOnce(failure);
-  const { keys } = await setup({ ...store, clear });
-  await expect(keys.wipe()).rejects.toBe(failure);
-  await expect(keys.publicKey()).rejects.toBeInstanceOf(KeyStoreError);
-  await keys.wipe();
-  expect(await store.get('dsk-public')).toBeUndefined();
+it.each([
+  ['dsk-public', (keys: WebKeyStore) => keys.sign(data)],
+  ['dsk-private', (keys: WebKeyStore) => keys.sign(data)],
+  ['hwk', (keys: WebKeyStore) => keys.wrap(data)],
+])('rejects when the identity is replaced just before %s is read', async (record, use) => {
+  const [a, b] = [await openIdb(), await openIdb()];
+  let armed = false;
+  const get: KeyValueStore['get'] = async <T extends StoredValue>(name: string) => {
+    if (armed && name === record) {
+      armed = false;
+      await logoutAndLogin(b);
+    }
+    return a.get<T>(name);
+  };
+  const { keys } = await identity({ ...a, get });
+  armed = true;
+  await expect(use(keys)).rejects.toBeInstanceOf(KeyStoreError);
 });
+
+it.each(['while the key is generated', 'just before the commit'])(
+  'commits nothing when another tab logs out %s',
+  async (moment) => {
+    const [a, b] = [await openIdb(), await openIdb()];
+    const logout = async () => {
+      await (await WebKeyStore.open({ store: b })).wipe();
+      await WebKeyStore.open({ store: b });
+    };
+    let armed = false;
+    const keys = await WebKeyStore.open({
+      store: {
+        ...a,
+        putAllIfAbsent: async (...args) => {
+          if (armed && moment === 'just before the commit') await logout();
+          return a.putAllIfAbsent(...args);
+        },
+      },
+    });
+    armed = true;
+    if (moment === 'while the key is generated') {
+      const generate = crypto.subtle.generateKey.bind(crypto.subtle);
+      vi.spyOn(crypto.subtle, 'generateKey').mockImplementationOnce(async (...args) => {
+        const pair = await generate(...args);
+        await logout();
+        return pair;
+      });
+    }
+    await expect(keys.generateSigningKey()).rejects.toBeInstanceOf(KeyStoreError);
+    expect(await b.get('dsk-public')).toBeUndefined();
+    expect(await b.get('dsk-private')).toBeUndefined();
+  },
+);
+
+// Runs `then` once, right after the first write made through the returned store.
+function afterFirstWrite(store: KeyValueStore, then: () => Promise<void>): KeyValueStore {
+  let done = false;
+  const hook = async <T>(write: Promise<T>) => {
+    const result = await write;
+    if (!done) {
+      done = true;
+      await then();
+    }
+    return result;
+  };
+  return {
+    ...store,
+    put: (...args) => hook(store.put(...args)),
+    putIfAbsent: (...args) => hook(store.putIfAbsent(...args)),
+    putAllIfAbsent: (...args) => hook(store.putAllIfAbsent(...args)),
+  };
+}
+
+it('leaves no half identity when another tab logs out after the first write', async () => {
+  const [a, b] = [await openIdb(), await openIdb()];
+  await WebKeyStore.open({ store: a });
+  const logout = async () => (await WebKeyStore.open({ store: b })).wipe();
+  const keys = await WebKeyStore.open({ store: afterFirstWrite(a, logout) });
+  await keys.generateSigningKey();
+  for (const name of ['generation', 'hwk', 'dsk-public', 'dsk-private']) {
+    expect(await b.get(name)).toBeUndefined();
+  }
+});
+
+it('shows other tabs a generation only together with its wrap key', async () => {
+  const [a, b] = [await openIdb(), await openIdb()];
+  const join = async () => {
+    const other = await WebKeyStore.open({ store: b });
+    expect(await other.unwrap(await other.wrap(data))).toEqual(data);
+  };
+  await WebKeyStore.open({ store: afterFirstWrite(a, join) });
+});
+
+it('refuses to open on a generation that is gone or damaged', async () => {
+  const store = createMemoryStore();
+  const wiped = afterFirstWrite(store, () => store.clear());
+  await expect(WebKeyStore.open({ store: wiped })).rejects.toBeInstanceOf(KeyStoreError);
+  await store.put('generation', 7);
+  await expect(WebKeyStore.open({ store })).rejects.toBeInstanceOf(KeyStoreError);
+});
+
+const p256 = async () => (await ecKey('P-256')).privateKey;
+const otherY = async () => (await (await setup()).keys.publicKey()).y;
+
+// An unusable public key is off the curve; a foreign private key does not match the public one.
+it.each(['dsk-public', 'dsk-private'])('rejects a %s replaced by another tab', async (record) => {
+  const [a, b] = [await openIdb(), await openIdb()];
+  const { keys, jwk } = await identity(a);
+  await b.put(record, record === 'dsk-public' ? { ...jwk, y: await otherY() } : await p256());
+  await expect(keys.sign(data)).rejects.toBeInstanceOf(KeyStoreError);
+  await expect(keys.publicKey()).rejects.toBeInstanceOf(KeyStoreError);
+});
+
+// Sets one of the two bits that base64url decoding drops, so the bytes stay the same.
+const nonCanonical = (coordinate: string) => {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  return coordinate.slice(0, -1) + alphabet.charAt(alphabet.indexOf(coordinate.slice(-1)) + 1);
+};
 
 it('propagates store failures from open(), generate and sign', async () => {
   const failure = new Error('store failed');
-  for (const method of ['get', 'put', 'putIfAbsent'] as const) {
+  for (const method of ['get', 'putAllIfAbsent'] as const) {
     const store = createMemoryStore();
     const keys = await WebKeyStore.open({ store });
     vi.spyOn(store, method).mockRejectedValue(failure);
     await expect(keys.generateSigningKey().then(() => keys.sign(data))).rejects.toBe(failure);
     await store.clear();
-    if (method !== 'put') await expect(WebKeyStore.open({ store })).rejects.toBe(failure);
+    await expect(WebKeyStore.open({ store })).rejects.toBe(failure);
   }
 });
 
@@ -243,20 +420,30 @@ it.each([
   ['dsk-public', 'on another curve', async (jwk: PublicKeyJwk) => ({ ...jwk, crv: 'P-384' })],
   ['dsk-public', 'bad in x', async (jwk: PublicKeyJwk) => ({ ...jwk, x: 'short' })],
   ['dsk-public', 'bad in y', async (jwk: PublicKeyJwk) => ({ ...jwk, y: 7 })],
+  [
+    'dsk-public',
+    'not canonical',
+    async (jwk: PublicKeyJwk) => ({ ...jwk, x: nonCanonical(jwk.x) }),
+  ],
   ['hwk', 'too short', () => aesKey(128, ['encrypt', 'decrypt'])],
   ['hwk', 'another cipher', () => aesKey(256, ['encrypt', 'decrypt'], 'AES-CBC')],
   ['hwk', 'encrypt only', () => aesKey(256, ['encrypt'])],
+  [
+    'hwk',
+    'extractable',
+    () => crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']),
+  ],
 ])('refuses a %s record that is %s, and can still wipe', async (record, _, make) => {
   const store = createMemoryStore();
   const planted = new Map<string, unknown>();
   const get: KeyValueStore['get'] = async <T>(name: string) =>
-    (planted.has(name.split(':', 1).join()) ? planted.get(record) : await store.get(name)) as T;
+    (planted.has(name) ? planted.get(name) : await store.get(name)) as T;
   const { keys, jwk } = await setup({ ...store, get });
   const blob = await keys.wrap(data);
   planted.set(record, await make(jwk));
   const ops = {
     hwk: [() => keys.wrap(data), () => keys.unwrap(blob)],
-    'dsk-private': [() => keys.sign(data)],
+    'dsk-private': [() => keys.sign(data), () => keys.publicKey()],
     'dsk-public': [() => keys.sign(data), () => keys.publicKey()],
   }[record];
   assert(ops);
