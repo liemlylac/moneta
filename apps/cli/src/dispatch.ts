@@ -20,7 +20,7 @@ export const Script = z.strictObject({
 
 // Closed to ids, numbers and reason codes: a warning can never carry content (INVARIANT #3).
 export const Warning = z.strictObject({
-  id: z.string().regex(/^W([1-9]|1[0-9]|2[0-3]|1b|5b)$/),
+  id: z.string().regex(/^W([1-9]|1[0-9]|2[0-4]|1b|5b)$/),
   spaceId: z.uuidv7().optional(),
   recordId: z.uuidv7().optional(),
   deviceId: z.uuidv7().optional(),
@@ -100,10 +100,11 @@ export async function runCli(io: CliIo): Promise<number> {
   const sessions = new Map<string, Session>();
   let at: { index?: number; actor: string; command?: string } | undefined;
   const state = { failed: false };
+  // A call, so that one check does not narrow the next: warn() sets the flag during an await.
+  const hasFailed = () => state.failed;
   const fail = (error: unknown) => {
-    if (!(error instanceof CliError)) throw error;
     state.failed = true;
-    emit({ type: 'error', code: error.code, ...at });
+    emit({ type: 'error', code: error instanceof CliError ? error.code : 'internal', ...at });
   };
 
   try {
@@ -136,8 +137,10 @@ export async function runCli(io: CliIo): Promise<number> {
       const spec = Object.hasOwn(session.commands, name) ? session.commands[name] : undefined;
       if (!spec) throw new CliError('unknown_command');
       const input = await guard('invalid_args', () => spec.args.parse(args));
+      // The factory may already have failed the run through warn().
+      if (hasFailed()) break;
       const output = await guard('command_failed', () => spec.run(input));
-      if (state.failed) break;
+      if (hasFailed()) break;
       // JSON.stringify throws on a bigint, so printing belongs inside the guard.
       await guard('invalid_result', () => {
         emit({ type: 'result', ...at, result: spec.result.parse(output) });

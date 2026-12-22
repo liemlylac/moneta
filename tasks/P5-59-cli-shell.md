@@ -2,7 +2,7 @@
 id: P5-59
 title: Run scripted commands with isolated software devices
 phase: 5′
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -25,7 +25,7 @@ max_diff_lines: 500
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-59-cli-shell
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -96,3 +96,10 @@ stdout; a command's `result` schema must be closed, it is the redaction boundary
   ticket maps contact and server warnings to the ids it has. Revisit if: the hostile suites cannot tell
   who is affected.
 - "Deterministic test mode" means the clock only; keys and ids stay random.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor (review findings)
+
+Findings 1, 2, 3, 7 and W24 done; gate passed on run 2 (run 1: one lint error). Every named mutation
+fails the suite. Readings: `main()` exits 1 at once on an uncaught error, without `close()` (sessions
+and their keys are in memory only); `dist/main` without extension runs; the separate
+`unhandledRejection` handler is tested with `--unhandled-rejections=none`.

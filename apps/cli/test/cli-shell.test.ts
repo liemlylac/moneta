@@ -49,8 +49,17 @@ describe('schemas', () => {
     for (const bad of [{ commands: [] }, JSON.parse(script(['A', 'x'])) as unknown, { k: 1 }])
       expect(Script.safeParse(bad).success).toBe(false);
     expect(Warning.parse(W3)).toEqual(W3);
-    for (const bad of [{ id: 'W24' }, { ...W3, reason: 'Free text' }, { ...W3, note: 'x' }])
+    expect(Warning.parse({ id: 'W24' })).toEqual({ id: 'W24' });
+    for (const bad of [{ id: 'W25' }, { ...W3, reason: 'Free text' }, { ...W3, note: 'x' }])
       expect(Warning.safeParse(bad).success).toBe(false);
+  });
+
+  it('accepts at most 1000 commands', () => {
+    const commands = (length: number) => ({
+      commands: Array.from({ length }, () => ({ actor: 'a', command: 'x' })),
+    });
+    expect(Script.safeParse(commands(1000)).success).toBe(true);
+    expect(Script.safeParse(commands(1001)).success).toBe(false);
   });
 });
 
@@ -79,6 +88,17 @@ describe('runCli', () => {
     expect(out.lines).toContainEqual({ type: 'actor', actor: 'b', securityLevel: 'software' });
     expect(out.lines).toContainEqual({ type: 'warning', actor: 'b', ...W3 });
     expect(out.lines.at(-1)).toMatchObject({ type: 'result', index: 2, result: { n: 3 } });
+  });
+
+  it('uses the wall clock outside test mode', async () => {
+    const times: number[] = [];
+    const before = Date.now();
+    await run(script(['a', 'echo', { n: 1 }]), async (context) => {
+      times.push(context.now());
+      return factory(context);
+    });
+    expect(times[0]).toBeGreaterThanOrEqual(before);
+    expect(times[0]).toBeLessThanOrEqual(Date.now());
   });
 
   it.each([
@@ -112,10 +132,34 @@ describe('runCli', () => {
       ...(await factory(c)),
       close: () => Promise.reject(new Error(SECRET)),
     }));
-    expect(out.lines.slice(1)).toMatchObject([
-      { code: 'command_failed', index: 0 },
-      { code: 'close_failed', actor: 'a' },
+    expect(out.lines.slice(1)).toEqual([
+      { type: 'error', code: 'command_failed', index: 0, actor: 'a', command: 'boom' },
+      { type: 'error', code: 'close_failed', actor: 'a' },
     ]);
+    expect(out.text).not.toContain(SECRET);
+  });
+
+  it('reports an unforeseen error as internal without quoting it', async () => {
+    const lines: string[] = [];
+    const code = await runCli({
+      argv: [],
+      stdin: {
+        [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(new Error(SECRET)) }),
+      },
+      write: (line) => lines.push(line),
+    });
+    expect([code, lines]).toEqual([1, ['{"type":"error","code":"internal"}\n']]);
+  });
+
+  it('runs no command after the factory raised a malformed warning', async () => {
+    let ran = 0;
+    const out = await run(script(['a', 'echo', { n: 1 }]), async ({ warn }) => {
+      warn({ id: 'W3', reason: SECRET });
+      return { commands: { echo: { ...echo, run: async () => ({ n: ++ran }) } } };
+    });
+    expect([out.code, ran]).toEqual([1, 0]);
+    expect(out.lines.slice(1)).toMatchObject([{ type: 'actor' }]);
+    expect(out.lines[0]).toMatchObject({ code: 'invalid_warning' });
     expect(out.text).not.toContain(SECRET);
   });
 
@@ -142,16 +186,23 @@ describe('built CLI subprocess', () => {
       `import zod from ${JSON.stringify(zod)};
        import { main } from './main.js';
        const n = zod.z.strictObject({ n: zod.z.int() });
-       await main(async ({ warn }) => ({ commands: { warn: {
-         args: n, result: n, run: async (a) => (warn(${JSON.stringify(W3)}), a) } } }));`,
+       const command = (run) => ({ args: n, result: n, run });
+       const secret = () => new Error(${JSON.stringify(SECRET)});
+       const later = (a) => new Promise((done) => setTimeout(done, 50, a));
+       await main(async ({ warn }) => ({ commands: {
+         warn: command(async (a) => (warn(${JSON.stringify(W3)}), a)),
+         floating: command((a) => (void Promise.reject(secret()), later(a))),
+         timer: command((a) => (setTimeout(() => { throw secret(); }), later(a))),
+       } }));`,
     );
   }, 60_000);
   afterAll(() => {
     rmSync(out, { recursive: true, force: true });
   });
 
-  const spawn = (file: string, input: string) => {
-    const child = spawnSync(process.execPath, [join(out, file)], { input, encoding: 'utf8' });
+  const spawn = (file: string, input: string, flags: string[] = []) => {
+    const argv = [...flags, join(out, file)];
+    const child = spawnSync(process.execPath, argv, { input, encoding: 'utf8' });
     const lines = child.stdout.split('\n').filter(Boolean);
     return { ...child, lines: lines.map((line) => JSON.parse(line) as unknown) };
   };
@@ -161,6 +212,24 @@ describe('built CLI subprocess', () => {
     expect([child.status, child.stderr]).toEqual([0, '']);
     expect(child.lines).toContainEqual({ type: 'warning', actor: 'b', ...W3 });
     expect(child.lines).toHaveLength(6);
+  });
+
+  it.each([
+    ['floating'],
+    ['timer'],
+    // Without its own handler, this mode would drop the rejection and exit 0.
+    ['floating', '--unhandled-rejections=none'],
+  ])('hides a %s error outside any awaited call %s', (command, ...flags) => {
+    const child = spawn('harness.js', script(['a', command, { n: 1 }]), flags);
+    expect([child.status, child.stderr]).toEqual([1, '']);
+    expect(child.lines.at(-1)).toEqual({ type: 'error', code: 'internal' });
+    expect(child.stdout).not.toContain(SECRET);
+  });
+
+  it('runs when the entry is named without its extension', () => {
+    const child = spawn('main', script(['a', 'warn', { n: 1 }]));
+    expect([child.status, child.stderr]).toEqual([1, '']);
+    expect(child.lines).toEqual([{ type: 'error', code: 'no_session' }]);
   });
 
   it('exits nonzero on invalid input or no binding, without leaking', () => {
