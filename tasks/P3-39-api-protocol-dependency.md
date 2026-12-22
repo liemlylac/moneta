@@ -2,7 +2,7 @@
 id: P3-39
 title: Declare the @moneta/protocol workspace dependency in apps/api
 phase: 3
-status: review
+status: done
 size: S
 risk: low
 tier: C
