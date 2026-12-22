@@ -2,7 +2,7 @@
 id: P2b-05d
 title: Spec what a session may do before its first device certificate (INVARIANT #12 versus #19)
 phase: 2b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -23,8 +23,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 260
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P2b-05d-spec-provisional-session
 attempts: 0
 ---
 
