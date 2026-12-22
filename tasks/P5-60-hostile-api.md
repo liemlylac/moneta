@@ -2,7 +2,7 @@
 id: P5-60
 title: Build a request-scoped lying API test double
 phase: 5′
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -20,7 +20,7 @@ verify:
   - pnpm -F @moneta/cli typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by: codex
+claimed_by: Claude Sonnet 5.6
 branch: task/P5-60-hostile-api
 attempts: 0
 ---
@@ -55,12 +55,12 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`. Tooling uses
 
 ## Acceptance criteria
 
-- [ ] Test independent clients, mutation once, identical replay, restored honest response and propagated fixture error.
-- [ ] Compare the manifest with the attack table.
-- [ ] Verify authentic control signatures before mutation.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-60-hostile-api.md` passes.
+- [x] Test independent clients, mutation once, identical replay, restored honest response and propagated fixture error.
+- [x] Compare the manifest with the attack table.
+- [x] Verify authentic control signatures before mutation.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-60-hostile-api.md` passes.
 
 ## Out of scope
 
@@ -76,3 +76,16 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Took over from codex (claim only). Added `createHostileApi` (injected `honest` peer; mutation by
+operation, actor, call; `baseline(n)` for replay; id-only warning sink and write spy), signed
+fixtures and the 35-attack manifest, which a test compares with the doc table.
+
+Prior art (from memory, not re-checked): MSW and nock (MIT), Polly.js (Apache-2.0) intercept HTTP
+by URL; this ticket bans endpoint strings and leaves HTTP injected, so a small own port instead.
+
+Readings: operation keys are `pull`, `push`, `directory`, `members`, `serverKey` (changeable in
+P5-61); the write spy records client writes; the manifest holds description and ordinal only.
+The stub fixture is version 1 of the row's record, served beside version 2 as `old`.
