@@ -1,3 +1,4 @@
+import type { RecordEnvelope } from '@moneta/crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { localStoreConformance } from './conformance.js';
 import { checkCommit, emptySpace, type SpaceData } from './local-store.js';
@@ -33,8 +34,25 @@ const version = (n: number) => (d: SpaceData) => {
 const counter = (devSeq: number, length: number) => (d: SpaceData) => {
   d.counters.set(ID, { devSeq, prevHash: new Uint8Array(length) });
 };
-const head = (epoch: number, hash: string) => (d: SpaceData) => {
-  d.appliedHeads.set(epoch, { recordId: ID, version: 1, hash });
+const head =
+  (epoch: number, hash: string, version = 1) =>
+  (d: SpaceData) => {
+    d.appliedHeads.set(epoch, { recordId: ID, version, hash });
+  };
+const NEW = '01938c2a-0000-7000-8000-0000000000e3';
+const newVersion = (d: SpaceData) => {
+  d.versions.set(NEW, { version: NaN, authorDeviceId: ID });
+};
+const newCounter = (d: SpaceData) => {
+  d.counters.set(NEW, { devSeq: -1, prevHash: new Uint8Array(32) });
+};
+const record = { spaceId: ID, recordId: ID } as RecordEnvelope;
+const winnerSeq = (d: SpaceData) => {
+  const times = { updatedAt: null, deletedAt: null, receivedAt: 1 };
+  d.winners.set(ID, { record, seq: -1, state: 'verified', dirty: false, ...times });
+};
+const deferredSeq = (d: SpaceData) => {
+  d.deferred.push({ record, seq: 1.5, receivedAt: 1 });
 };
 const clear = (key: 'versions' | 'counters' | 'appliedHeads') => (d: SpaceData) => {
   d[key].clear();
@@ -58,6 +76,13 @@ describe('checkCommit', () => {
     ['rewritten hash', back, counter(2, 1)],
     ['removed head', back, clear('appliedHeads')],
     ['replaced head', back, head(0, 'b')],
+    ['changed head version', back, head(0, 'a', 2)],
+    ['NaN record version', bad, newVersion],
+    ['negative dev_seq', bad, newCounter],
+    ['NaN head version', bad, head(1, 'b', NaN)],
+    ['negative winner seq', bad, winnerSeq],
+    ['fractional deferred seq', bad, deferredSeq],
+    ['negative rejection seq', bad, reject({ seq: -1 })],
     ['negative cursor', bad, field('cursor', -1)],
     ['fractional sync time', bad, field('syncedAt', 1.5)],
     ['server text as record id', bad, reject({ recordId: 'x' })],

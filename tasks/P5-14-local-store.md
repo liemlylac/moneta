@@ -2,7 +2,7 @@
 id: P5-14
 title: Define atomic per-space storage and a memory reference adapter
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -22,7 +22,7 @@ max_diff_lines: 600
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-14-local-store
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -95,3 +95,9 @@ CHANGES REQUESTED: findings 1-7 accepted. Decided alone, no stored data depends 
   `deferred: { record, seq, receivedAt }[]`, not a place inside `evidence`: the cursor moves past them,
   so they must be stored, and they are neither verified winners nor evidence.
 - No wipe on this port: logout deletes the whole database (P5-40).
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor (review fixes)
+
+Findings 1-7 fixed, `deferred` added. Each named mutation fails a test. Also validated: the version
+of a new applied head (finding 4 would otherwise let `NaN` block every later commit).
+Not checked, unchanged: the `seq` of an evidence entry and queue numbers.

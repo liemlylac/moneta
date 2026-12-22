@@ -40,12 +40,20 @@ export interface QueuedCopy {
   receipt: { outcome: string; seq: number | null; reason: string | null } | null;
 }
 
+// Held back until the predecessor or history it needs arrives.
+export interface Deferred {
+  record: RecordEnvelope;
+  seq: number;
+  receivedAt: number;
+}
+
 export interface SpaceData {
   revision: number; // +1 per commit, set by the store
   cursor: number;
   syncedAt: number | null; // local clock
   winners: Map<string, StoredRecord>; // by recordId
   evidence: Evidence[];
+  deferred: Deferred[];
   versions: Map<string, { version: number; authorDeviceId: string }>; // by recordId
   rejected: Map<string, Rejection>; // by a local key
   appliedHeads: Map<number, KeyringHead>; // by epoch
@@ -81,6 +89,7 @@ export const emptySpace = (): SpaceData => ({
   syncedAt: null,
   winners: new Map(),
   evidence: [],
+  deferred: [],
   versions: new Map(),
   rejected: new Map(),
   appliedHeads: new Map(),
@@ -98,6 +107,7 @@ export function checkCommit(spaceId: string, before: SpaceData, after: SpaceData
     ...[...after.winners.values()].map((w) => w.record),
     ...after.evidence.map((e) => (e.kind === 'stub' ? e.stub : e.record)),
     ...after.queue.map((q) => q.record),
+    ...after.deferred.map((d) => d.record),
   ];
   if (copies.some((c) => c.spaceId !== spaceId)) throw new LocalStoreError('foreign_space');
 
@@ -105,6 +115,10 @@ export function checkCommit(spaceId: string, before: SpaceData, after: SpaceData
     count(after.cursor) &&
     count(after.syncedAt) &&
     [...after.winners].every(([id, w]) => id === w.record.recordId && count(w.seq)) &&
+    after.deferred.every((d) => count(d.seq)) &&
+    [...after.versions.values()].every((v) => count(v.version)) &&
+    [...after.counters.values()].every((c) => count(c.devSeq)) &&
+    [...after.appliedHeads.values()].every((h) => count(h.version)) &&
     [...after.rejected.values()].every(
       (r) => count(r.seq) && optionalId(r.recordId) && optionalId(r.authorDeviceId),
     ) &&
@@ -123,7 +137,9 @@ export function checkCommit(spaceId: string, before: SpaceData, after: SpaceData
     }) &&
     [...before.appliedHeads].every(([epoch, held]) => {
       const next = after.appliedHeads.get(epoch);
-      return next?.recordId === held.recordId && next.hash === held.hash;
+      return (
+        next?.recordId === held.recordId && next.version === held.version && next.hash === held.hash
+      );
     });
   if (!kept) throw new LocalStoreError('guard_regression');
 }
