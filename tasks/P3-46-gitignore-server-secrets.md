@@ -2,7 +2,7 @@
 id: P3-46
 title: Ignore moneta.yaml and secrets/ in git
 phase: 3
-status: todo
+status: review
 size: S
 risk: low
 tier: C
@@ -17,8 +17,8 @@ verify:
   - test -z "$(git check-ignore moneta.example.yaml)"
 max_diff_lines: 40
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-46-gitignore-server-secrets
 attempts: 0
 ---
 
@@ -36,9 +36,9 @@ A self-hoster who follows the README in a clone cannot commit a real config or s
 
 ## Acceptance criteria
 
-- [ ] The three `verify` commands pass
+- [x] The three `verify` commands pass
 - [ ] `git ls-files -ci --exclude-standard` prints nothing (no tracked file becomes ignored)
-- [ ] `scripts/ai/gate.sh tasks/P3-46-gitignore-server-secrets.md` passes
+- [x] `scripts/ai/gate.sh tasks/P3-46-gitignore-server-secrets.md` passes
 
 ## Out of scope
 
@@ -53,3 +53,10 @@ _None._
 ### 2026-12-22 — Claude Opus 5.6 — Planner
 
 From the P3-20 review.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Added root-only `/moneta.yaml` and `/secrets/` rules; `apps/api/secrets/` and `apps/api/moneta.yaml`
+stay unignored. The `ls-files` box is left unticked: the command already prints five tracked `.idea/`
+files on `develop` (matched by the existing `.idea/` rule). The new rules add none. Removing that is
+out of scope here.
