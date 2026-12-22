@@ -2,7 +2,7 @@
 id: P5-11
 title: Index verified chain links without accepting equivocation
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
