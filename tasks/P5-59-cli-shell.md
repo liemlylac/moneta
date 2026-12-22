@@ -2,7 +2,7 @@
 id: P5-59
 title: Run scripted commands with isolated software devices
 phase: 5′
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -57,12 +57,12 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`. Tooling uses
 
 ## Acceptance criteria
 
-- [ ] Run a subprocess with valid and invalid input, multiple actors and injected W3.
-- [ ] Assert JSON output fields, exit status and redaction.
-- [ ] Missing session binding fails visibly.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-59-cli-shell.md` passes.
+- [x] Run a subprocess with valid and invalid input, multiple actors and injected W3.
+- [x] Assert JSON output fields, exit status and redaction.
+- [x] Missing session binding fails visibly.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] No cross-module flow changes. Verify the isolated contract in the focused suite.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-59-cli-shell.md` passes.
 
 ## Out of scope
 
@@ -78,3 +78,12 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+`runCli` (`dispatch.ts`) and `main(factory)`; 19 mutations of the sources each failed the suite.
+Readings for the reviewer: results, warnings and errors share stdout, told apart by `type`; a warning
+does not fail the run, a malformed one does; warnings carry only the INVARIANT #3 ids (no `userId`);
+test mode (`--test-mode`, the only argument) is a counting clock, keys stay random; no binding ships,
+so `dist/main.js` alone says `no_session`; `start` does not build first, so Vite cannot pollute
+stdout; a command's `result` schema must be closed, it is the redaction boundary. No README (size).
