@@ -2,7 +2,7 @@
 id: P3-47
 title: Allow the operational log fields of INVARIANT #3
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: medium
 tier: B
@@ -19,8 +19,8 @@ verify:
   - pnpm -F @moneta/observability test
 max_diff_lines: 260
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-47-operational-log-fields
 attempts: 0
 ---
 
