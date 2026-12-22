@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { v2 } from '@moneta/crypto';
+import * as v2 from '@moneta/crypto';
 import { v7 as uuidv7 } from 'uuid';
 import {
   acceptShare,
