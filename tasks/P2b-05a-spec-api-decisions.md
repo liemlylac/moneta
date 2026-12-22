@@ -2,7 +2,7 @@
 id: P2b-05a
 title: Spec the client API design decisions (login identity, pepper, contact note, sessions, genesis, DTO strictness, seen)
 phase: 2b
-status: review
+status: done
 size: M
 risk: high
 tier: A
