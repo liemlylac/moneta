@@ -2,7 +2,7 @@
 id: P3-48
 title: Apply the SSO, reserved-name and S3 credential decisions to the config
 phase: 3
-status: review
+status: done
 size: S
 risk: low
 tier: B
