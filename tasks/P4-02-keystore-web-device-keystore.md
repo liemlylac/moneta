@@ -2,7 +2,7 @@
 id: P4-02
 title: WebKeyStore: DeviceKeyStore over non-extractable WebCrypto P-256 and an AES-GCM wrap key
 phase: 4
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -12,17 +12,24 @@ allowed_paths:
   - packages/keystore-web/src/web-keystore.ts
   - packages/keystore-web/src/index.ts
   - packages/keystore-web/test/web-keystore.test.ts
-allow_protected: []
+  - packages/keystore-web/src/idb-store.ts
+  - packages/keystore-web/src/memory-store.ts
+  - packages/keystore-web/src/testing.ts
+  - packages/keystore-web/test/idb-store.test.ts
+  - packages/keystore-web/test/memory-store.test.ts
+allow_protected:
+  - packages/keystore-web/test/idb-store.test.ts
+  - packages/keystore-web/test/memory-store.test.ts
 verify:
   - pnpm -F @moneta/keystore-web --fail-if-no-match exec vitest run test/web-keystore.test.ts --passWithNoTests=false
   - pnpm -F @moneta/keystore-web --fail-if-no-match test
   - pnpm -F @moneta/keystore-web --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 450
+max_diff_lines: 850
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P4-02-keystore-web-device-keystore
-attempts: 2
+attempts: 0
 ---
 
 ## Goal
@@ -132,3 +139,18 @@ Added `WebKeyStore`; 31 mutations of the source were each caught, then restored.
 - Records: `hwk`, `dsk-private:<x>`, `dsk-public` (JWK). `putIfAbsent` of `dsk-public` is the single commit between racing tabs; the loser deletes its private key, a crash in between leaves a harmless orphan that `wipe()` removes.
 - Keys are not cached: each call reads the store (this is the re-read after `putIfAbsent`), so a wipe in one tab stops the others. A tab left open across wipe plus new login uses the new keys: the app must reload tabs on logout.
 - `wipe()` marks the instance dead before `clear()`, so a generation in flight cannot write afterwards; if `clear` fails it rejects, the instance stays unusable and `wipe()` can be retried. `generateSigningKey()` also throws after a wipe. `open()` does not validate existing records, so a damaged store can still be wiped; damage throws `KeyStoreError` on use and never regenerates. Store errors pass through unchanged. The public JWK comes from `exportKey('raw')` through `jwkFromPublicKey`, so it has only `kty, crv, x, y`. Unlike `MemoryKeyStore`, a second `generateSigningKey()` rejects instead of replacing the key.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (after review of 824713c)
+
+CHANGES REQUESTED, four findings accepted. Direction (small decision, no stored data exists yet):
+
+- Each opened store has a **generation**: a random id record created with `putIfAbsent` at `open()`.
+  An instance is bound to the generation it opened; every operation throws `KeyStoreError` once the
+  stored generation differs or is gone, even when valid replacement keys exist.
+- The check and the write must be one atomic step. The `KeyValueStore` contract is therefore
+  extended here (scope widened to the store files and their tests; existing cases may only be added
+  to, not changed): a guarded clear, and a guarded write of several records in one transaction.
+- `wipe()` clears only the instance's own generation. When that generation is already gone it
+  resolves without touching the store: what it had to erase no longer exists.
+- The key pair is committed in one transaction, and a stored private key that does not match the
+  stored public key is a `KeyStoreError`, never a signature.
