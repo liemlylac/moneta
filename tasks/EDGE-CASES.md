@@ -258,3 +258,11 @@ scenario in one or two lines, the current behaviour, a proposed fix, and status 
 | ------ | --------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------- |
 | EC-188 | P1b-36 Q2 | A room admin writes an invalid transition after some of its author's records were purged                        | It stays pending for everybody (W5, writes blocked) instead of being skipped. Needs a room admin      | accepted |
 | EC-189 | P1b-36    | The server withholds a `key_share` covered by a transition under a forged floor, and the transition adds nobody | The transition applies; that client keeps the member's old `historyFrom` until the next `member_list` | open     |
+
+## Request context review (P3-25)
+
+| ID     | Source | Scenario                                                                     | Current behaviour                                                                                                | Status |
+| ------ | ------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------ |
+| EC-190 | P3-25  | A malformed URL (`/%`) is answered before the hooks run, also in maintenance | 400 without a request id. Same family as EC-171, fix in P3-30                                                    | open   |
+| EC-191 | P3-25  | The server listens on a Unix socket behind a proxy                           | The client IP is `undefined`, the proxy is never trusted. The rate-limit ticket must refuse or define this setup | open   |
+| EC-192 | P3-25  | A browser preflight during maintenance gets the 503                          | The web client sees a network error instead of `disabled_message`. Fix when CORS is wired                        | open   |
