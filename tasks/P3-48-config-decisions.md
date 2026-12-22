@@ -2,7 +2,7 @@
 id: P3-48
 title: Apply the SSO, reserved-name and S3 credential decisions to the config
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: low
 tier: B
@@ -26,8 +26,8 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/config
 max_diff_lines: 240
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-48-config-decisions
 attempts: 0
 ---
 
