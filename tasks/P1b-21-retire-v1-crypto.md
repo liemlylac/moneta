@@ -2,7 +2,7 @@
 id: P1b-21
 title: Retire v1 crypto; export v2 from packages/crypto
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -23,8 +23,8 @@ verify:
 max_diff_lines: 700
 roadmap:
   - Upgrade `@noble/*` 1 → 2 and `@scure/bip39`; retire the v1 code and `vectors.json` together
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-21-retire-v1-crypto
 attempts: 0
 ---
 
