@@ -2,7 +2,7 @@
 id: P3-46
 title: Ignore moneta.yaml and secrets/ in git
 phase: 3
-status: review
+status: done
 size: S
 risk: low
 tier: C

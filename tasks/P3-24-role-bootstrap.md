@@ -2,7 +2,7 @@
 id: P3-24
 title: Role-based bootstrap: one Nest module group per role, run in all mode
 phase: 3
-status: review
+status: done
 size: M
 risk: medium
 tier: B

@@ -2,7 +2,7 @@
 id: P5-01
 title: Prepare offline web and CLI workspaces and sync tests
 phase: 5
-status: review
+status: done
 size: L
 risk: low
 tier: B

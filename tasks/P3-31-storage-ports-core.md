@@ -2,7 +2,7 @@
 id: P3-31
 title: Storage ports core: errors, ServerMeta, Lookups, Outbox, in-memory adapter, conformance harness
 phase: 3
-status: review
+status: done
 size: M
 risk: medium
 tier: B
