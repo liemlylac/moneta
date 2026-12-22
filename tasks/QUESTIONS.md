@@ -71,6 +71,14 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **Purge floor sentence → yes.** `crypto-spec.md` § Epoch transitions states that a transition relying on
   a purge floor is never judged invalid (P1b-36 implements it; P5-32 writes the sentence).
 
+### P1b-36, P3-31, P3-48 — 2026-12-22 (small)
+
+- **P1b-36 Q2 → A.** A transition that needed a purge floor and fails validation stays pending, never
+  invalid. Only a room admin can cause it, and it is visible. Revisit if: honest transitions get stuck.
+- **P3-31, finding pending outbox entries.** The port lists partitions with pending entries for the
+  background sweep, so a lost queue notification only delays an update.
+- **P3-48, S3 example → A.** The example config names both S3 credentials (the secret as a file path).
+
 ### Config gaps — 2026-12-22 (tickets P3-18, P3-19b; built by P3-48)
 
 Researched in Synapse, Matrix Authentication Service (MAS) and synapse-s3-storage-provider.
@@ -101,6 +109,22 @@ Researched in Synapse, Matrix Authentication Service (MAS) and synapse-s3-storag
 - **S1 → A.** A `push_refusals` table keeps the refusal reason. B can lose an edit silently.
 - **S2 → B.** Outbound calls are counted in metrics, not logged (#3 as written).
 - **R5** is recorded in P2b-05d and waits for its answer.
+- **Q8 → A.** A linked space counts as a chat when its genesis is applied and it holds no ledger or
+  personal record; B withholds every add until somebody writes. **Q9 → A.** An invite never makes a
+  link trusted. **Q10 → A.** Role changes are mirrored. **Q11 → A.** A restore confirms its pair after
+  the device certificate is uploaded.
+- **T1, escrow setup interrupted twice.** Pairs get an id and the cloud value names its pair; the
+  server keeps up to 3 pending pairs, never dropping the one the cloud value names.
+- **T2, wrong attempts.** Charged when a check starts, so an abandoned exchange counts.
+- **T3, last writes of a removed user.** One closing `checkpoint` per removal keeps the evidence that
+  lets a fresh device notice a withheld transaction.
+- **T4, who may retire a wallet's chat link.** Only a wallet admin; anyone else's change is ignored for
+  removals and warned about (W24).
+- **Q12 → A.** At the cap every pepper is deleted and the counter is set to cap − 1, so a new setup can
+  be confirmed but one wrong attempt ends it. B leaves an unmetered check.
+- **Q13 → A.** An admin's device re-writes a link that a non-admin deleted, before the 90-day purge
+  can hide it. B lets a member silently keep reading the chat. Rest: EC-185.
+- Revisit if: closing checkpoints pile up in a space with many removals.
 
 ### plan-3 — 2026-12-22 (Log entries "Planner (review round 1)" on `task/plan-3a-3b-keystore-web`)
 

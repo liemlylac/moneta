@@ -71,6 +71,9 @@ Read before starting:
    power loss can bring back an older pickle after a save was reported done. The compare-and-set covers
    the pickle alone, so after sealing, `save` re-reads the wrapped `pickle_key` and throws
    `VaultStaleError` if a wipe replaced it meanwhile.
+   The vault is bound to the store's generation (P4-02: the `generation` record, `Guard`): its writes
+   carry that guard, so a tab left open across a logout and a new login writes nothing into the new
+   store. Test it with two connections.
 3. `load(owner)`: unwraps `pickle_key`, calls `unpickle`, returns `{ keys, revision }`; a missing
    record returns `undefined`; a wrong owner, a tampered pickle or a wrap that does not unwrap
    throws a typed `VaultError` (caller treats it as "log in again"), never partial data.

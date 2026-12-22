@@ -2,7 +2,7 @@
 id: P3-24
 title: Role-based bootstrap: one Nest module group per role, run in all mode
 phase: 3
-status: todo
+status: done
 size: M
 risk: medium
 tier: B
@@ -22,10 +22,10 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match test
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 550
+max_diff_lines: 800
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-24-role-bootstrap
 attempts: 0
 ---
 
@@ -84,14 +84,14 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] `roles: [all]` mounts every module group; `roles: [sync]` mounts only `sync` (no health,
+- [x] `roles: [all]` mounts every module group; `roles: [sync]` mounts only `sync` (no health,
       discovery or root unless `generic` is on)
-- [ ] A fixture controller with a mismatched prefix makes `createApp` throw naming controller and role
-- [ ] The health, discovery and root paths are accepted for `generic` and refused for any other role
-- [ ] A route-table test lists every registered route and asserts each belongs to exactly one role
-- [ ] `federation_*` roles are rejected unless `outbound.federation.allow` is non-empty
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-24-role-bootstrap.md` passes
+- [x] A fixture controller with a mismatched prefix makes `createApp` throw naming controller and role
+- [x] The health, discovery and root paths are accepted for `generic` and refused for any other role
+- [x] A route-table test lists every registered route and asserts each belongs to exactly one role
+- [x] `federation_*` roles are rejected unless `outbound.federation.allow` is non-empty
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-24-role-bootstrap.md` passes
 
 ## Out of scope
 
@@ -101,10 +101,20 @@ Read before starting:
 
 ## Open questions
 
-_None._
+_None. Answered under Decisions._
 
 ## Decisions
 
+- **Ownership enforcement (orchestrator, 2026-12-22): option B.** Every controller in a role-based
+  application, including controllers from additional imports, must declare a role and satisfy the
+  ownership check; an undeclared one fails startup. Production startup must use role-based bootstrap
+  (P3-30 wires it). `createApp` without a role selection may mount undecorated fixture controllers,
+  so existing tests stay unchanged; a controller that does declare a role is checked there too.
+- **`generic` prefixes (orchestrator, 2026-12-22): option A.** The explicit list `auth`, `sso`,
+  `devices`, `pushers`, `users`, `contacts`, `spaces`, `admin` under `/_moneta/client/v1/`. A new
+  generic prefix is added to the table explicitly. `admin` is provisional: `docs/server.md` names the
+  admin API without a literal prefix. "Anything unclaimed" stays a proxy routing default: such a
+  request gets the 404 of requirement 6.
 - Provisional `Role` / `ROLE_PREFIXES` copy: P2b-10 defines the same table in `@moneta/protocol`,
   but this ticket must not wait for Phase 2b. P3-42 replaces the copy and adds a drift test.
 - Health, discovery and `GET /` sit outside `/_moneta/client/v1/` on purpose (load balancers and
@@ -130,3 +140,87 @@ Added `health/` to the allowed paths, the unversioned-route exemption (health, d
 
 Finding 7: the unversioned routes are documented by P2b-15b, provisional until then. Finding 10:
 worker roles and HTTP-owning roles are separate exports.
+
+### 2026-12-22 — Executor
+
+Blocked before implementation on the ownership rules under Open questions. Confirmed the
+fixture conflict in `app.test.ts`, `errors.test.ts` and the gate's existing-test check. No gate
+attempts were used and no acceptance boxes were checked.
+
+Read `AGENTS.md` (including INVARIANTS #18, #22 and #23), `docs/ai-workflow.md`,
+`tasks/README.md`, `docs/server.md` (Worker roles, instance declaration and N instances per
+role), `docs/configuration.md` (server and per-instance settings), `docs/architecture.md` (D21),
+and P2b-10 requirement 2. Inspected `app.ts`, `app.module.ts`, `health/`, and
+`config/config.module.ts`.
+
+- **from memory, not checked:** NestJS (MIT) supports dynamic modules that compose a single
+  entry point from runtime configuration. Separate Nest application entry points make role
+  selection visible in the deployment command and require separate bootstrap targets.
+- **from memory, not checked:** Synapse's worker configuration selects a worker application
+  with `worker_app`; listener resources and reverse-proxy routing participate in deciding which
+  requests reach that worker. Synapse licensing varies by revision and was not verified.
+
+The ticket and D21 specify config-driven composition in one deployment image. That local
+requirement determines the choice of dynamic modules. The unverified comparisons do not
+resolve either ownership question, and no external code was copied.
+
+### 2026-12-22 — Planner (autonomous decision)
+
+Small questions, decided by the orchestrator alone: see Decisions. The options are in the commit
+before this one. Back to in-progress, attempts 0.
+
+### 2026-12-22 — Executor
+
+Read AGENTS.md (#18, #22, #23), the workflow and ticket README, server worker roles and
+instance scaling, configuration's server and per-instance sections, architecture D21, and
+P2b-10 requirement 2. Inspected the app, health controller, config module, and installed Nest
+router source. Startup checks effective handler paths before registration, including module prefixes.
+Repeated roles are deduplicated. In mixed lists, `all` expands to local roles and explicit
+federation entries still require the allow-list.
+
+- NestJS (MIT) supports dynamic modules with one bootstrap. Separate entry points move role selection
+  into deployment commands and require more bootstrap targets — from memory, not checked.
+- Synapse uses `worker_app`, listener resources and proxy routing to split work — from memory, not
+  checked. No Synapse code was reused and its licensing was not verified.
+
+D21 and the ticket select config-driven dynamic modules independently of the comparison.
+
+The first gate run found diff-size and lint failures. Fixed both across the next two runs.
+On attempt 3, scope, typecheck, lint, format, and all 14 targeted tests passed. Both full test
+commands failed on the same existing `errors.test.ts` case with `listen EPERM` on
+`127.0.0.1`. The approval request for a loopback-capable rerun failed. Status is blocked
+after three attempts. The remaining check requires an environment that permits loopback TCP.
+
+### 2026-12-22 — Orchestrator
+
+Read the diff and ran the gate against develop outside the Codex sandbox, where the loopback test can
+bind `127.0.0.1`: PASS, 548 lines. The three failed attempts were the sandbox's network denial, not the
+code, so attempts go back to 0. Acceptance boxes ticked; status review.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (review of 8f22a96: CHANGES REQUESTED)
+
+Fix findings 1–6. Small decisions:
+
+- The ownership rules run on every Fastify route through an `onRoute` hook installed before Nest builds
+  the app; a route registered on Fastify needs the same declaration as a controller route. Nest
+  middleware cannot be seen there: middleware that answers under a role prefix is not allowed, stated
+  in one line where a developer would look.
+- `POST /_moneta/client/v1/realtime/ticket` belongs to `generic` (sync-protocol § Realtime,
+  server.md § Worker roles); the rest of `/realtime` belongs to `realtime`.
+- `all` keeps leaving out the federation roles; Phase 11 revisits it.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor (review round 1 fixes)
+
+- Finding 1: `guardRouteOwnership` adds an `onRoute` hook before Nest builds the app. A raw route
+  declares `config.role`; a controller route is matched by method and URL. Without a role
+  selection, undeclared raw routes are still allowed, as for controllers (decision B).
+- Reading: only `OPTIONS *` (the `@fastify/cors` preflight catch-all) needs no role.
+- A violation in a synchronous Fastify plugin is an uncaught exception, not a rejected
+  `createApp`: avvio does not catch it. The process still does not start.
+- A plugin that is still queued when `createApp` returns is checked when it loads (at `listen`).
+- Finding 2: `EXACT_ROUTES` gives `/realtime/ticket` to `generic`; P3-42 has to keep it.
+- Finding 3: the route-table test no longer expects an exact set and mounts nothing at discovery or
+  root, so P3-29 can add them. Findings 5 and 6 done. Finding 4: the limit is 800 lines now.
+- Finding 7 was not in the round's list; P3-30 must pass `buildRoleModules()` to `createApp` directly.
+- No metrics route exists yet; a later listener has to declare a role if it uses this Fastify app.
+- Each new test fails when its fix is reverted (hook, ticket route, HEAD, preflight, `close`).
