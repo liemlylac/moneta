@@ -2,7 +2,7 @@
 id: P1b-35
 title: Ephemeral event seal/open and its vector
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
