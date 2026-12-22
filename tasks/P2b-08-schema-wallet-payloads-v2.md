@@ -2,7 +2,7 @@
 id: P2b-08
 title: v2 wallet payloads (opening snapshot, balance adjustment) and the full record-kind union
 phase: 2b
-status: review
+status: done
 size: M
 risk: medium
 tier: B
@@ -114,3 +114,8 @@ v2 rules (P2b-04) change the attachment shape; no assertion may be weakened.
 - Reading: the space-kind and key-class rules of § Record kinds need record context, so the union does not check them. `contact.serverName` keeps the looser v1 `ServerName` regex (not changed here).
 - Fixtures: `payload.test.ts` (v2 attachment, `occurredAt` in ms), `payload-chat.test.ts` (shared v2 attachment replaces the `nonce` form). No assertion changed.
 - For the reviewer: `history.ts` is not exported from `@moneta/crypto`, so the e2e test writes its snapshot/adjustment shapes as literals instead of calling `balanceOf`/`adjustmentsFor`.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `6d24d13`; orchestrator confirmed. Gate passes; fields, bounds and caps match the spec; 71
+of 76 mutants killed, the rest are test nits. Edge cases and spec questions: EC-156..EC-159.
