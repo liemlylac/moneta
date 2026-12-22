@@ -47,11 +47,12 @@ Test withholding and writer blocks.
 | Case | API attack                               | Required outcome            |
 | ---- | ---------------------------------------- | --------------------------- |
 | 5    | Hide or stub an `epoch` / `remove`       | W5 / W5b until it is served |
-| 15   | Withhold or stub one transition record   | pending, W5, W5b; no write  |
-| 16   | Member names a bogus `keyringHead`       | W5b; badge once removed     |
-| 17   | Revoked device names a withheld `epoch`  | W5b; revocation no exit     |
-| 26   | Record naming a pending transition       | waits, no write             |
-| 34   | Non-admin transition missing a `dev_seq` | skipped at once, W10        |
+| 16   | Withhold or stub one transition record   | pending, W5, W5b; no write  |
+| 17   | Member names a bogus `keyringHead`       | W5b; badge once removed     |
+| 18   | Revoked device names a withheld `epoch`  | W5b; revocation no exit     |
+| 27   | Record naming a pending transition       | waits, no write             |
+| 35   | Non-admin transition missing a `dev_seq` | skipped at once, W10        |
+| 37   | Withhold a removed user's last write     | W5 badge naming the device  |
 
 ### npm dependencies
 
@@ -79,3 +80,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Split by failure mode so each suite owns one new file.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner
+
+Rows follow the 38-row attack table of P2b-05a; the new rows are assigned here.

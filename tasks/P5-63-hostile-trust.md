@@ -44,16 +44,18 @@ Test false directory, membership and genesis claims.
 3. Use the P5-61 driver for a distinct named Vitest case per row below. Register the listed table numbers with the manifest. Run a clean control, mutate at the API boundary, and assert exact warning codes or silence, attribution and client state. Do not mock verification or warnings.
 4. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 
-| Case | API attack                                 | Required outcome         |
-| ---- | ------------------------------------------ | ------------------------ |
-| 6    | Serve a key directory without a revocation | W2                       |
-| 7    | Replace a contact's UMK                    | W1b                      |
-| 8    | Add a user to `spaces/*/members` only      | W4, user receives no key |
-| 12   | Change the server key                      | W7                       |
-| 13   | `membership` not from its `epoch`'s device | W14                      |
-| 14   | Serve a non-admin's `add` or `key_share`   | W10, state unchanged     |
-| 20   | Serve a second `epoch = 0` record          | W15, state unchanged     |
-| 21   | Serve a fake genesis first to a new device | own user's chain kept    |
+| Case | API attack                                 | Required outcome            |
+| ---- | ------------------------------------------ | --------------------------- |
+| 6    | Serve a key directory without a revocation | W2                          |
+| 7    | Replace a contact's UMK                    | W1b                         |
+| 8    | Add a user to `spaces/*/members` only      | W4, user receives no key    |
+| 13   | Change the server key                      | W7                          |
+| 14   | `membership` not from its `epoch`'s device | W14                         |
+| 15   | Serve a non-admin's `add` or `key_share`   | W10, state unchanged        |
+| 21   | Serve a second `epoch = 0` record          | W15, state unchanged        |
+| 22   | Serve a fake genesis first to a new device | own user's chain kept       |
+| 9    | Serve a wrong `parentSpaceId`              | wallet's chat unchanged     |
+| 38   | Member deletes the chat link               | W24 until an admin restores |
 
 ### npm dependencies
 
@@ -81,3 +83,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Split by failure mode so each suite owns one new file.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner
+
+Rows follow the 38-row attack table of P2b-05a; the new rows are assigned here.

@@ -45,12 +45,12 @@ Test stub substitution, withdrawals and redo limits.
 
 | Case | API attack                                 | Required outcome            |
 | ---- | ------------------------------------------ | --------------------------- |
-| 22   | Refuse every push at the applied epoch     | W12, one redo per epoch     |
-| 23   | Stub an honest push as refused             | W12, one redo, then W5      |
-| 24   | Serve an accepted new record only as stub  | W5 naming its author device |
-| 25   | Serve the LWW winner as stub, loser as row | W5 naming its author device |
-| 27   | Tell an author "refused", serve rows to C  | W22 at C, names both        |
-| 28   | Stub an honest LWW loser or old version    | no warning                  |
+| 23   | Refuse every push at the applied epoch     | W12, one redo per epoch     |
+| 24   | Stub an honest push as refused             | W12, one redo, then W5      |
+| 25   | Serve an accepted new record only as stub  | W5 naming its author device |
+| 26   | Serve the LWW winner as stub, loser as row | W5 naming its author device |
+| 28   | Tell an author "refused", serve rows to C  | W22 at C, names both        |
+| 29   | Stub an honest LWW loser or old version    | no warning                  |
 
 ### npm dependencies
 

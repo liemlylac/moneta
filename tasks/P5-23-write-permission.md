@@ -81,3 +81,8 @@ Software scope only. Dependencies refer to the working v2 plan.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 7: write rules take floors (P1b-36, through P5-21).
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (from the P5-12 review)
+
+W5b and W20 need `causeRecordId` (the held record or stub; the skipped `epoch` record): one warning per
+cause, so that a later badge never lifts another cause's write block.

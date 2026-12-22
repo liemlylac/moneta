@@ -45,13 +45,13 @@ Test competing branches and joiner freezes.
 
 | Case | API attack                                | Required outcome          |
 | ---- | ----------------------------------------- | ------------------------- |
-| 18   | Serve a lower-`seq` competitor late       | W16, state unchanged      |
-| 19   | Pick the winner by assigning `seq`        | accepted; W16 where seen  |
-| 29   | Admin rival below a joiner's admission    | redo awaited, then W21    |
-| 30   | Admin `epoch` on a skipped competitor     | W16, W19 (accepted risk)  |
-| 31   | Invalid lowest-`seq` tip naming one admin | W12 held, W19 (accepted)  |
-| 32   | Record naming a skipped branch            | W20; blocks if it removes |
-| 33   | Serve W20 author's checkpoint, withdrawal | W20 block stays           |
+| 19   | Serve a lower-`seq` competitor late       | W16, state unchanged      |
+| 20   | Pick the winner by assigning `seq`        | accepted; W16 where seen  |
+| 30   | Admin rival below a joiner's admission    | redo awaited, then W21    |
+| 31   | Admin `epoch` on a skipped competitor     | W16, W19 (accepted risk)  |
+| 32   | Invalid lowest-`seq` tip naming one admin | W12 held, W19 (accepted)  |
+| 33   | Record naming a skipped branch            | W20; blocks if it removes |
+| 34   | Serve W20 author's checkpoint, withdrawal | W20 block stays           |
 
 ### npm dependencies
 

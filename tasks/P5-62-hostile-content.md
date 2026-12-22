@@ -50,10 +50,10 @@ Test record corruption, replay and ordering.
 | 2    | Swap two records' ciphertexts              | W3                   |
 | 3    | Replay an old version of a record          | dropped silently     |
 | 4    | Drop a record from the middle of a device  | W5 after resync      |
-| 9    | Inject a record from an unknown device     | W3                   |
-| 10   | Reorder `seq` of non-competing records     | same derived state   |
-| 11   | Return the same `dev_seq` twice, differing | W9                   |
-| 35   | Server changes a record's `format`         | W3                   |
+| 10   | Inject a record from an unknown device     | W3                   |
+| 11   | Reorder `seq` of non-competing records     | same derived state   |
+| 12   | Return the same `dev_seq` twice, differing | W9                   |
+| 36   | Server changes a record's `format`         | W3                   |
 
 ### npm dependencies
 
