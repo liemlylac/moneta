@@ -2,7 +2,7 @@
 id: P5-70
 title: Describe unstyled developer screens and actions
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
