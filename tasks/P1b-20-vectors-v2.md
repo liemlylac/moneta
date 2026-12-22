@@ -2,7 +2,7 @@
 id: P1b-20
 title: vectors-v2.json and its test
 phase: 1b
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -34,7 +34,7 @@ roadmap:
   - `vectors-v2.json`
 claimed_by: Claude Opus 5.5
 branch: task/P1b-20-vectors-v2-wip
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -67,9 +67,9 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Every format in the list has at least one vector
-- [ ] The generator is not part of the runtime API
-- [ ] `scripts/ai/gate.sh tasks/P1b-20-vectors-v2.md` passes
+- [x] Every format in the list has at least one vector
+- [x] The generator is not part of the runtime API
+- [x] `scripts/ai/gate.sh tasks/P1b-20-vectors-v2.md` passes
 
 ## Out of scope
 
@@ -159,3 +159,35 @@ Branch `task/P1b-20-vectors-v2` from `develop` (b9f7162). **Blocked only on the 
 Open question 1 → A: `max_diff_lines` raised 500 → 680 (the keyring fixture of requirements 3–4 was
 added on 2026-12-19 without raising the limit; splitting would edit the frozen file twice). This is a
 diff budget, not a spec decision. Status review.
+
+### 2026-12-22 — Claude Opus 5.5 — Executor
+
+Review findings on c63e66d. Orchestrator: option A — docs/crypto-spec.md:759 is normative
+('vectors-v2.json covers each object below'), so P1b-20 is widened rather than split.
+`max_diff_lines` 680 → 900 (the change needs 851 before this entry). Branch
+`task/P1b-20-vectors-v2-wip`; gate failed once on the formatting of this ticket, then passed.
+
+- #1: new vectors `deviceRevocation` (two cutoffs; read back through `buildRevocationIndex` /
+  `withinRevocationCutoff`), `umkRotation` (fixed new keys `0x14` / `0x15`; `keys_changed`, and
+  `blocked` when the new-UMK signature is wrong), `keyShare` (sealed with `sealBase` and a fixed
+  ephemeral, opened with `openKeyShare`), `deviceLink` (link QR, `link_key` with its `info`, three
+  messages: old→new 0 and 1, new→old 0, each with its AAD), `verifyQr`, `dpop` (proof; jti is a
+  16-byte draw, so zeros) and a stub check on data version 1. Records, backup, pickle and file
+  vectors are byte-identical to c63e66d.
+- #2: escrow password `'Mật khẩu ｆｕｌｌ'` in NFD; the test asserts NFKC changes it.
+- #3: the bare-label HKDF entries for `device-link` / `sas` are gone; the real derivations stand.
+- #4: HPKE uses a fixed `ephemeralSecret` (recorded); handle claim and revocation times in `inputs`.
+- #5: `none` moved under `fields`; `lp.in` is a list of hex fields the test re-encodes.
+- #6 (LWW on versions 2 / 3): not added, to keep the diff down.
+- Spec readings: the old device's side of the link is built as `new LinkChannel(link_key,
+'old-to-new')`, because `acceptLinkQr` draws its own ephemeral key. The key-share `info` and
+  the link AADs are built by the generator from the spec formulas; the code's readers must open
+  them, so a difference fails the run.
+- Mutations, each reverted, each failing the test: NFKC removed; cutoff field order; rotation
+  field order; new-UMK signature not checked; key-share `info` order; share item order; link
+  salt dropped; link `info` order; link AAD order; link QR type and format bytes; verify QR type;
+  verify QR optional; DPoP `typ`; HKDF salt ignored; stub `ciphertextHash`.
+- **Not covered: ephemeral events** (`moneta:ephemeral:v2`). `src/v2` has no code for them
+  (ROADMAP Phase 7), so they have no vector, and the ROADMAP `vectors-v2.json` box stays unticked.
+  The spec freezes § Encodings at the end of Phase 1b, so the orchestrator should pick: add the
+  ephemeral AEAD to `packages/crypto` in Phase 1b, or freeze its vector later.
