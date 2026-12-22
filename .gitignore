@@ -22,3 +22,7 @@ yarn.lock
 
 # orchestrator progress reports (local only)
 /reports/
+
+# Real server config and secret files
+/moneta.yaml
+/secrets/

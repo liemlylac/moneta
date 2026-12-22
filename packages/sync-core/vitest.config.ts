@@ -3,8 +3,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['test/**/*.test.ts'],
-    // No tests yet — Phase 4 adds them.
+    include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    // No tests yet; drop this with the first suite.
     passWithNoTests: true,
   },
 });

@@ -64,7 +64,7 @@ sso:
 
 escrow:
   enabled: true
-  max_pin_attempts: 10
+  max_password_attempts: 10
 
 rate_limits:
   global:
@@ -90,7 +90,12 @@ redis: { host: redis, port: 6379 }
 
 media:
   driver: s3
-  s3: { endpoint: https://s3.example.com, bucket: moneta-media, region: auto }
+  s3:
+    endpoint: https://s3.example.com
+    bucket: moneta-media
+    region: auto
+    access_key_id: moneta-media-key-id
+    secret_access_key_path: /secrets/s3_secret_access_key
   max_upload_size: 50M
   quota_per_user: 1G
 
@@ -163,13 +168,13 @@ cors:
 
 ## `usernames`
 
-| Key                         | Default       | Notes                                                                                    |
-| --------------------------- | ------------- | ---------------------------------------------------------------------------------------- |
-| `enabled`                   | `true`        | Users may claim a `@username`. Off: users are reachable only by invite link. _published_ |
-| `min_length` / `max_length` | `3` / `32`    | After normalisation (NFKC, lowercase, `[a-z0-9._-]`).                                    |
-| `reserved`                  | built-in list | Extra names nobody may claim (`admin`, `support`, …). Patterns allowed.                  |
-| `release_cooldown`          | `30d`         | How long a released username stays unclaimable by others.                                |
-| `allow_change`              | `true`        | Users may change their username.                                                         |
+| Key                         | Default       | Notes                                                                                                                                              |
+| --------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`                   | `true`        | Users may claim a `@username`. Off: users are reachable only by invite link. _published_                                                           |
+| `min_length` / `max_length` | `3` / `32`    | After normalisation (NFKC, lowercase, `[a-z0-9._-]`).                                                                                              |
+| `reserved`                  | built-in list | Extra names nobody may claim (`admin`, `support`, …). Characters `a-z 0-9 . _ -`; `*` matches any run of characters (`admin*`), but not `*` alone. |
+| `release_cooldown`          | `30d`         | How long a released username stays unclaimable by others.                                                                                          |
+| `allow_change`              | `true`        | Users may change their username.                                                                                                                   |
 
 ## `password`
 
@@ -200,13 +205,13 @@ published and enforced by clients; it is a UX rule, not a security boundary.
 
 ## `sso`
 
-| Key                                        | Default | Notes                                                                                                                                                                                                     |
-| ------------------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `native.google.enabled` / `.apple.enabled` | `true`  | Accept native ID tokens. _published_                                                                                                                                                                      |
-| `native.<provider>.client_ids`             | `[]`    | Accepted `aud` values: the official app's client IDs and those of any app build you trust.                                                                                                                |
-| `browser_providers[]`                      | `[]`    | Server-side OIDC for web/desktop. Each: `id`, `name`, `issuer`, `discover` (`true`), `client_id`, `client_secret`, `scopes` (`[openid, email]`), `pkce` (`always`), and endpoints when `discover: false`. |
-| `allowed_client_redirects`                 | `[]`    | Client origins / URL schemes the browser flow may redirect to after login (e.g. `moneta://sso`, `https://app.example.com`).                                                                               |
-| `auto_link_by_email`                       | —       | Not configurable: never linked automatically (account-takeover risk). Linking happens inside a session.                                                                                                   |
+| Key                                        | Default | Notes                                                                                                                                                                                                                                                                 |
+| ------------------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `native.google.enabled` / `.apple.enabled` | `true`  | Accept native ID tokens. _published_                                                                                                                                                                                                                                  |
+| `native.<provider>.client_ids`             | `[]`    | Accepted `aud` values: the official app's client IDs and those of any app build you trust.                                                                                                                                                                            |
+| `browser_providers[]`                      | `[]`    | Server-side OIDC for web/desktop. Each: `id`, `name`, `issuer`, `discover` (`true`), `client_id`, `client_secret`, `scopes` (`[openid, email]`), `pkce` (`always`), and `authorization_endpoint`, `token_endpoint`, `jwks_uri` (only and all with `discover: false`). |
+| `allowed_client_redirects`                 | `[]`    | Client origins / URL schemes the browser flow may redirect to after login (e.g. `moneta://sso`, `https://app.example.com`).                                                                                                                                           |
+| `auto_link_by_email`                       | —       | Not configurable: never linked automatically (account-takeover risk). Linking happens inside a session.                                                                                                                                                               |
 
 Provider hosts are added to `outbound.sso` automatically.
 
@@ -267,7 +272,7 @@ with `Retry-After`.
 | Key                        | Default | Notes                                                                                                                                            |
 | -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `max_request_body`         | `2M`    | Every endpoint except media upload. Also set on the reverse proxy.                                                                               |
-| `max_record_size`          | `64K`   | Ciphertext of one record after padding.                                                                                                          |
+| `max_record_size`          | `64K`   | Ciphertext of one record after padding; at most the protocol ceiling `MAX_RECORD_SIZE = 65536`.                                                  |
 | `max_records_per_push`     | `500`   | At most the protocol ceiling `MAX_PUSH_RECORDS = 500`.                                                                                           |
 | `max_pull_page`            | `500`   | Upper bound for `limit` on pull; at most the protocol ceiling `MAX_PULL_LIMIT = 500`.                                                            |
 | `max_ephemeral_size`       | `1K`    | One ephemeral event.                                                                                                                             |
@@ -304,18 +309,18 @@ with `Retry-After`.
 
 ## `media`
 
-| Key                                                                                              | Default       | Notes                                                                            |
-| ------------------------------------------------------------------------------------------------ | ------------- | -------------------------------------------------------------------------------- |
-| `driver`                                                                                         | `local`       | `local` or `s3`.                                                                 |
-| `local.path`                                                                                     | `/data/media` |                                                                                  |
-| `s3.endpoint` / `bucket` / `region` / `access_key_id` / `secret_access_key` / `force_path_style` | —             | S3, R2, MinIO.                                                                   |
-| `presign_lifetime`                                                                               | `5m`          | Upload and download URLs.                                                        |
-| `max_upload_size`                                                                                | `50M`         | _published_                                                                      |
-| `quota_per_user`                                                                                 | `1G`          | `null` = no quota. _published_                                                   |
-| `upload_limits[]`                                                                                | `[]`          | Extra caps over time: `{ period: 1d, max_size: 500M }`.                          |
-| `max_pending_uploads`                                                                            | `5`           | Presigned but not completed, per user.                                           |
-| `unused_upload_expiry`                                                                           | `24h`         | Objects never referenced by a record are purged after this (`media_purge` task). |
-| `download_rate`                                                                                  | `null`        | `{ per_second: 87K, burst: 500M }` per user for the `local` driver.              |
+| Key                                                                                              | Default       | Notes                                                                                   |
+| ------------------------------------------------------------------------------------------------ | ------------- | --------------------------------------------------------------------------------------- |
+| `driver`                                                                                         | `local`       | `local` or `s3`.                                                                        |
+| `local.path`                                                                                     | `/data/media` |                                                                                         |
+| `s3.endpoint` / `bucket` / `region` / `access_key_id` / `secret_access_key` / `force_path_style` | —             | S3, R2, MinIO. `access_key_id` and `secret_access_key` are required with an `s3` block. |
+| `presign_lifetime`                                                                               | `5m`          | Upload and download URLs.                                                               |
+| `max_upload_size`                                                                                | `50M`         | _published_                                                                             |
+| `quota_per_user`                                                                                 | `1G`          | `null` = no quota. _published_                                                          |
+| `upload_limits[]`                                                                                | `[]`          | Extra caps over time: `{ period: 1d, max_size: 500M }`.                                 |
+| `max_pending_uploads`                                                                            | `5`           | Presigned but not completed, per user.                                                  |
+| `unused_upload_expiry`                                                                           | `24h`         | Objects never referenced by a record are purged after this (`media_purge` task).        |
+| `download_rate`                                                                                  | `null`        | `{ per_second: 87K, burst: 500M }` per user for the `local` driver.                     |
 
 ## `presence` and ephemeral events
 

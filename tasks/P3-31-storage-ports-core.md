@@ -2,7 +2,7 @@
 id: P3-31
 title: Storage ports core: errors, ServerMeta, Lookups, Outbox, in-memory adapter, conformance harness
 phase: 3
-status: todo
+status: done
 size: M
 risk: medium
 tier: B
@@ -28,10 +28,10 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 700
+max_diff_lines: 900
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-31-storage-ports-core
 attempts: 0
 ---
 
@@ -93,16 +93,16 @@ Promise<StorageHandle>`, which uses the default registry, where
 
 ## Acceptance criteria
 
-- [ ] `memory.test.ts` runs every suite against the memory adapter
-- [ ] Failure paths: duplicate `insertIfAbsent`, `delete` with the wrong `expectedUserId`, `ack` of an unknown id (idempotent), invalid canonical ids rejected by the branded constructors
-- [ ] A test proves two `createMemoryStorage()` instances are isolated
-- [ ] No file under `apps/api/src` outside `storage/` imports from `storage/memory`; domain code imports only `storage/index.ts`
-- [ ] `StorageModule.forRoot(storage)` makes `@Inject(STORAGE)` resolve to that storage
-- [ ] A fresh `createStorageRegistry()` rejects every driver with the typed "not registered" error;
+- [x] `memory.test.ts` runs every suite against the memory adapter
+- [x] Failure paths: duplicate `insertIfAbsent`, `delete` with the wrong `expectedUserId`, `ack` of an unknown id (idempotent), invalid canonical ids rejected by the branded constructors
+- [x] A test proves two `createMemoryStorage()` instances are isolated
+- [x] No file under `apps/api/src` outside `storage/` imports from `storage/memory`; domain code imports only `storage/index.ts`
+- [x] `StorageModule.forRoot(storage)` makes `@Inject(STORAGE)` resolve to that storage
+- [x] A fresh `createStorageRegistry()` rejects every driver with the typed "not registered" error;
       a factory registered on it receives `roles` and `mayMigrate` unchanged. No test asserts that
       the default registry lacks `postgres`
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-31-storage-ports-core.md` passes
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-31-storage-ports-core.md` passes
 
 ## Out of scope
 
@@ -112,7 +112,19 @@ Promise<StorageHandle>`, which uses the default registry, where
 
 ## Open questions
 
-_None._
+_None. Answered under Decisions._
+
+## Decisions
+
+- **`EmailHash` form (orchestrator, 2026-12-22): option B.** Unpadded base64url of the 32-byte digest,
+  exactly its 43-character canonical encoding (unused bits zero); other spellings are rejected.
+  Storage validates the encoding only; deriving the digest belongs in `packages/crypto`.
+- **Outbox routing (orchestrator, 2026-12-22): option B.** An outbox id contains the source partition
+  kind, source partition key and local entry id. `ack(id)` marks the entry processed after successful
+  idempotent delivery, even if its lease expired or it was reclaimed; unknown ids and repeated acks
+  are no-ops. `purgeProcessed(partition, olderThan)` replaces `purgeProcessed(olderThan)` of
+  requirement 3 and removes processed entries of that partition only (INVARIANT #22). Consumers must
+  be idempotent.
 
 ## Log
 
@@ -129,3 +141,84 @@ later adapter and domain ticket depends on.
 
 Finding 11: the "not registered" test uses an isolated empty registry, so P3-37 need not edit it;
 the factory receives the enabled roles and an explicit `mayMigrate`.
+
+### 2026-12-22 — Executor
+
+Read `AGENTS.md` INVARIANTS #2, #22 and #25, `docs/ai-workflow.md` § Session protocol,
+`tasks/README.md`, `docs/server.md` §§ Least privilege, Scaling and Storage ports,
+`docs/architecture.md` D20 and D23, `docs/configuration.md` § Storage,
+`docs/crypto-spec.md` §§ Field types and JSON forms, and `docs/identity-and-auth.md` § Identity.
+Checked the downstream Postgres schema and conformance requirements in P3-36 and P3-37.
+
+- Synapse uses database-backed tests across SQLite and PostgreSQL with homeserver fixtures
+  (from memory, not checked). Its server fixtures exercise integration at the cost of additional
+  setup. Recent Synapse releases use AGPL (from memory, not checked).
+- Abstract-level uses reusable contract tests supplied with a backend factory
+  (from memory, not checked). That shape keeps setup and teardown backend-specific, while the
+  shared assertions exercise the public API. Its license is MIT (from memory, not checked).
+
+The proposed harness follows the local contract in `docs/server.md` and this ticket: one shared
+suite per port and a fresh adapter fixture with a close hook. The comparison is background
+only, and no external code is needed.
+
+Blocked before implementation on the two contract decisions above. No gate run was made
+under the Session protocol's ambiguity path. Acceptance boxes remain open.
+
+### 2026-12-22 — Planner (autonomous decision)
+
+Small questions, decided by the orchestrator alone: see Decisions. The options are in the commit
+before this one. Back to in-progress, attempts 0.
+
+### 2026-12-22 — Executor
+
+Read AGENTS.md (#22, #25), the Session protocol, tasks/README.md, server.md (Least privilege,
+Scaling, Storage ports), architecture.md (D20, D23), configuration.md (storage, usernames),
+crypto-spec.md (Field types, JSON forms), identity-and-auth.md (Identity), and spaces.md (Spaces).
+Checked the downstream adapter and schema tickets P3-36 and P3-37.
+
+- Synapse uses homeserver fixtures for multi-database tests (from memory, not checked), an
+  integration-heavy approach. Recent releases are AGPL (from memory, not checked).
+- Abstract-level uses factory-driven backend contract tests (from memory, not checked), with
+  adapter-specific setup. Its license is MIT (from memory, not checked).
+
+The local storage spec drives the fresh-fixture, one-suite-per-port design. The fixture exposes an
+internal writer for outbox seeding. Callers supply the absolute username release deadline so the
+adapter does not own the configurable cooldown. Missing deletes are idempotent, and retries against
+a released username preserve the original deadline. No external code was used.
+
+Gate attempt 1 found type and lint issues, which were fixed. Attempts 2 and 3 passed scope,
+typecheck, lint, formatting, and all 23 storage tests. The full test command still fails at
+the existing API test “cuts a started response and logs the exception” with `listen EPERM` on
+`127.0.0.1`. The escalated gate request could not launch. Blocked pending a gate run with loopback.
+
+### 2026-12-22 — Orchestrator
+
+Read the diff and ran the gate against develop outside the Codex sandbox, where the loopback test can
+bind `127.0.0.1`: PASS, 691 lines. The three failed attempts were the sandbox's network denial, not the
+code, so attempts go back to 0. Acceptance boxes ticked; status review.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (review of efa41e3: CHANGES REQUESTED)
+
+Fix findings 1–6 and 8 of the review. Small decisions:
+
+- **Finding pending partitions.** The `Outbox` port gets `listPending(limit)`: partitions that hold an
+  unprocessed, unleased entry, oldest first. Only the `outbox` task calls it, as a sweep behind the
+  queue notification, so a lost notification delays an index update and never loses it. It is not a
+  request path (server.md § Storage ports rule 1 speaks of request paths); each adapter may answer it
+  shard by shard.
+- `purgeProcessed` returns the number of entries it removed.
+- Finding 9: a delete of an expired released name is a no-op for everybody, as `get()` says it is free.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor (review round 1 fixes)
+
+- Finding 2: suite test with two non-owners claiming an expired released name; findings 3, 4:
+  `purgeProcessed` returns the count, many entries and consumers in the claim race.
+- Finding 5: invalid-argument tests moved into the suites. Finding 6 (reading): invalid `limit`,
+  `leaseMs`, `releasedUntil` throw `RangeError`, a caller bug and not a storage outcome.
+  `releasedUntil` is now checked even when the row is missing.
+- Finding 8: `2024` and `0x7f.1` pass the schema and only `canonicalHost` rejects them.
+- Finding 9: deleting an expired released name is a no-op for everybody.
+- `listPending(limit)` added. "Oldest" means the oldest unprocessed, unleased entry of a partition.
+- Finding 1: the ticket limit is 900 lines now. Finding 7 was not in the round's list.
+- Each new test fails under a matching mutation of the memory adapter or `keys.ts` (the
+  reviewer's `await` between check and write included).

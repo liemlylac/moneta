@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_PULL_LIMIT, MAX_PUSH_RECORDS } from '../ceilings.js';
+import { MAX_PULL_LIMIT, MAX_PUSH_RECORDS, MAX_RECORD_SIZE } from '../ceilings.js';
 import { size } from '../units.js';
 
 const byteSize = (value: string) =>
@@ -12,7 +12,7 @@ const count = (value: number) => z.number().int().min(1).default(value);
 export const limitsSchema = z
   .object({
     max_request_body: byteSize('2M'),
-    max_record_size: byteSize('64K'),
+    max_record_size: byteSize('64K').pipe(z.number().max(MAX_RECORD_SIZE)),
     max_records_per_push: count(500).pipe(z.number().max(MAX_PUSH_RECORDS)),
     max_pull_page: count(500).pipe(z.number().max(MAX_PULL_LIMIT)),
     max_ephemeral_size: byteSize('1K'),

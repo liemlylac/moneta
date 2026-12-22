@@ -68,7 +68,12 @@ redis: { host: redis, port: 6379 }
 
 media:
   driver: s3
-  s3: { endpoint: https://s3.example.com, bucket: moneta-media, region: auto }
+  s3:
+    endpoint: https://s3.example.com
+    bucket: moneta-media
+    region: auto
+    access_key_id: moneta-media-key-id
+    secret_access_key_path: secrets/s3_secret_access_key
   max_upload_size: 50M
   quota_per_user: 1G
 

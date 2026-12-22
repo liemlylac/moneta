@@ -19,7 +19,9 @@ function failingKeys(schema: z.ZodType, input: unknown): string[] {
   return configErrorFromZod(result.error).issues.map((i) => i.key);
 }
 
-const s3 = { endpoint: 'https://s3.example.com', bucket: 'moneta-media', region: 'auto' };
+const location = { endpoint: 'https://s3.example.com', bucket: 'moneta-media', region: 'auto' };
+const credentials = { access_key_id: 'id', secret_access_key: 'secret' };
+const s3 = { ...location, ...credentials };
 
 const sections = {
   media: media.mediaSchema,
@@ -98,8 +100,6 @@ describe('media section', () => {
   it('accepts the s3 driver with its block', () => {
     expect(media.mediaSchema.parse({ driver: 's3', s3 }).s3).toEqual({
       ...s3,
-      access_key_id: null,
-      secret_access_key: null,
       force_path_style: false,
     });
   });
@@ -155,7 +155,15 @@ describe('rejected values', () => {
     ['media', { presign_lifetime: '0s' }, 'presign_lifetime'],
     ['media', { max_pending_uploads: 0 }, 'max_pending_uploads'],
     ['media', { driver: 's3', s3: { ...s3, endpoint: 's3.example.com' } }, 's3.endpoint'],
-    ['media', { driver: 's3', s3: { endpoint: s3.endpoint, region: 'auto' } }, 's3.bucket'],
+    [
+      'media',
+      { driver: 's3', s3: { ...credentials, endpoint: s3.endpoint, region: 'auto' } },
+      's3.bucket',
+    ],
+    ['media', { s3: { ...location, secret_access_key: 'secret' } }, 's3.access_key_id'],
+    ['media', { s3: { ...location, access_key_id: 'id' } }, 's3.secret_access_key'],
+    ['media', { s3: { ...s3, access_key_id: '' } }, 's3.access_key_id'],
+    ['media', { s3: { ...s3, secret_access_key: null } }, 's3.secret_access_key'],
     ['media', { local: { dir: '/x' } }, 'local.dir'],
     ['presence', { offline_timeout: '0s' }, 'offline_timeout'],
     ['presence', { max_subscriptions: 0 }, 'max_subscriptions'],
@@ -209,7 +217,10 @@ describe('secretPaths', () => {
 
   it('resolves a _path key into the schema', async () => {
     const raw = {
-      media: { driver: 's3', s3: { ...s3, secret_access_key_path: import.meta.filename } },
+      media: {
+        driver: 's3',
+        s3: { ...location, access_key_id: 'id', secret_access_key_path: import.meta.filename },
+      },
     };
     const resolved = await resolveSecretPaths(raw, declared);
     expect(media.mediaSchema.parse(resolved.media).s3?.secret_access_key).toContain('secretPaths');
