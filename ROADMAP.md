@@ -89,7 +89,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 - [x] DPoP proof creation/verification (ES256 via `DeviceKeyStore`)
 - [x] Short authentication string (emoji/number) for user-to-user verification
 - [x] File keys wrapped per epoch
-- [ ] `vectors-v2.json`
+- [x] `vectors-v2.json`
 - [ ] E2E flow tests in `packages/crypto/test/v2/e2e/`, extended by every ticket that adds a step
       (started in P1b-23: identity, pinning, sealed space keys, pickle, DPoP, SSO nonce)
 - [x] Scenario tests: register → link 2nd device → wallet → share with B → B verifies A →
