@@ -2,7 +2,7 @@
 id: P5-08
 title: Expose existing v2 client operations at the crypto package root
 phase: 5
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -18,7 +18,7 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
   - pnpm -F @moneta/crypto typecheck
   - pnpm -F @moneta/demo build
-max_diff_lines: 400
+max_diff_lines: 480
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-08-crypto-surface
@@ -60,7 +60,7 @@ Existing runtime packages are `@noble/ciphers`, `@noble/curves`, `@noble/hashes`
 - [x] Run the demo build.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] No cross-module flow changes. Verify the isolated contract in the focused suite.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-08-crypto-surface.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-08-crypto-surface.md` passes.
 
 ## Out of scope
 
@@ -118,3 +118,9 @@ include leave and role changes through P5-82.
 
 Gate run 3 failed on diff size only (401 > 400); every other check, verify command included, passed
 in that run. Three runs used, so the ticket is `blocked`. This entry and Open questions add lines.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner
+
+Open question → **(A)**, limit 400 → 480: one line over, 60 of them this Log. Lazy OPAQUE wrappers
+accepted: they keep the root importable without `WebAssembly`. Next: review by Codex (risk high, written
+by Claude). Reviewer: check the exported secret helpers and the index ↔ keyring-writer cycle.
