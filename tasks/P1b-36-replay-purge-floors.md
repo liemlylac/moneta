@@ -2,7 +2,7 @@
 id: P1b-36
 title: Accept purge floors in keyring replay, joiner admission and write rules
 phase: 1b
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -20,7 +20,7 @@ verify:
   - pnpm -F @moneta/crypto exec vitest run --passWithNoTests=false
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
   - pnpm -F @moneta/crypto typecheck
-max_diff_lines: 400
+max_diff_lines: 640
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P1b-36-replay-purge-floors
@@ -63,25 +63,7 @@ A `dev_seq` at or below its device's purge floor counts as held, so purged stubs
 
 ## Open questions
 
-**Q1 (blocks the gate).** The diff is 578 lines, over `max_diff_lines: 400`: about 65 source
-lines, the rest the required unit and e2e tests and this file. Every other gate check passes.
-
-- (A, recommended) Rule text: `max_diff_lines: 600` (precedent: P3-17).
-- (B) Keep 400 and cut about 150 test lines. That drops cases which each kill a mutant or cover an
-  acceptance criterion (stubs in the batch range, the stub-on-top floor pass-through, gap-only
-  detection, genesis, `replayFrom`, bad floors).
-
-**Q2 (does not block; spec reading to confirm).** Implemented literally (requirement 4): a floor is
-"needed" when the batch walk ends at a missing `dev_seq`, or any `dev_seq` in `1..seen[d]` is
-missing. Every writer puts its own `dev_seq - 1` in `seen`, so once any record of the author (or of a
-device in `seen`) is purged, a failing transition from it is never W10 / W19 again. An invalid
-lowest-`seq` candidate then holds the decision (W5, W5b, no exit) instead of being skipped.
-
-- (A, implemented) Rule text: "a transition that needed a floor, in its batch range or for a `seen`
-  entry, and then fails validation is incomplete".
-- (B) Rule text: "... needed a floor for a `dev_seq` above the parent `epoch` record's `seen` entry
-  for that device ...". Records at `e` and `e+1` are above it, so withheld ones are still covered. It
-  trusts the parent's author not to inflate `seen`; not analysed further.
+_None._ Q1 and Q2 are answered in the last Log entry.
 
 ## Log
 
@@ -109,3 +91,13 @@ for Q1.
   `add`, still validates; this client then keeps that member's `historyFrom` without a warning (no
   check reads it until a later `member_list`). Requirement 4 only covers failing transitions.
 - Mutation check: 13 mutants of the new source lines, all killed.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+- **Q1 → A.** `max_diff_lines: 640`; the tests are what the acceptance criteria ask for.
+- **Q2 → A**, as the ticket says: a transition that needed a floor, in its batch range or for a `seen`
+  entry, and then fails validation is incomplete. Only a room admin can write such a transition, the
+  freeze is visible (W5, W5b), and a room admin can already remove everyone. (B) judges a transition
+  on evidence the parent's author wrote. No stored format depends on it. Revisit if: honest
+  transitions are ever found stuck this way (EC-188).
+- A withheld `key_share` under a forged floor is EC-189.
