@@ -3,7 +3,7 @@ id: P2b-14
 title: Protocol DTOs for the realtime socket and the push gateway; complete the endpoint list
 phase: 2b
 status: todo
-size: S
+size: M
 risk: medium
 tier: B
 human_review: optional

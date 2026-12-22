@@ -194,6 +194,12 @@ autonomous decision (`docs/ai-workflow.md`) chose it and is logged here.
     `fixed P2b-04 (spec)`; add an entry: an edit to a pre-join config record (`category`,
     `budget`, `wallet_meta`) goes under `HK` by `editKeyClass`, so a from-join member never sees
     a rename of a category copied into its snapshot — status open, spec decision before Phase 7.
+    Add a second entry: the plaintext push hint `deleted` (item 12) and the signed
+    `inner.deleted` can disagree — a lying client sets `deleted: true` on a live record (the
+    server purges a row other members still need after 90 days; a fresh client then sees a W5
+    gap) or `false` on a deletion (never purged); clients never trust `deleted_at` (INVARIANT
+    #10), so no wrong data is shown. Proposed fix: readers compare a returned `deletedAt` with
+    `inner.deleted` and badge a mismatch naming the author device. Status open.
     EC-67's spec half (what a deletion's payload holds) is closed by item 3: set it to
     `fixed P2b-04 (spec)` for that half. EC-100 and EC-101 stay open (balance logic, Phase 5).
 
@@ -229,7 +235,9 @@ P2b-05a Q7); `umk_rotation` recommendation (F5); alternatives only on a written 
 logged autonomous decision (F5); protocol ceilings (F8); response strictness moved to P2b-05a Q6;
 EC-67 spec half closed here.
 
-Candidate edge case for the orchestrator to add to `tasks/EDGE-CASES.md` (F7): the plaintext push
+Review round 2 (N5): the edge case below is now item 16's second entry, added by the executor.
+
+Candidate edge case (F7): the plaintext push
 hint `deleted` and the signed `inner.deleted` can disagree. A client that lies sets
 `deleted: true` on a live record (the server purges a row other members still need after 90
 days) or `false` on a deletion (never purged). Clients never trust `deleted_at` (INVARIANT #10),

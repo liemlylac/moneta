@@ -15,6 +15,8 @@ allowed_paths:
   - docs/spaces.md
   - docs/server.md
   - docs/client-verification.md
+  - docs/architecture.md
+  - docs/configuration.md
   - tasks/P2b-05a-spec-api-decisions.md
   - tasks/QUESTIONS.md
 allow_protected:
@@ -24,6 +26,8 @@ allow_protected:
   - docs/spaces.md
   - docs/server.md
   - docs/client-verification.md
+  - docs/architecture.md
+  - docs/configuration.md
 verify:
   - grep -q '^#### Pepper transport' docs/crypto-spec.md
   - grep -q '^### Sessions without a device certificate' docs/identity-and-auth.md
@@ -127,10 +131,14 @@ The note is content (INVARIANT #1 spirit), and the request is server-mediated.
 - **(A)** Rule text: "The note is sealed with HPKE to the recipient's UEK, with
   `info = lp(label, request_id, from_user, from_server, to_user, to_server)` and
   `label = "moneta:contact-note:v2"` (sender and recipient as `user_id` / `server_name`), padded
-  to 256 bytes, at most 200 characters, and signed by the sender's UMK over
-  `lp(label, request_id, enc, ct)`; the recipient shows it only after the signature verifies
-  against the sender's pinned or first-use UMK." Needs a `packages/crypto` follow-up (HPKE seal
-  of a note, signature codec).
+  to 256 bytes, at most 200 characters, and signed by the sending device's DSK (ES256) over
+  `lp(label, request_id, enc, ct)`, with that device's certificate attached; the recipient shows
+  the note only after the signature verifies and the certificate chains to the sender's pinned or
+  first-use UMK (the INVARIANT #12 pattern used for records)." Needs a `packages/crypto`
+  follow-up (HPKE seal of a note, signing input).
+- **(A′)** As (A), but signed by the sender's UMK instead of a DSK, verified directly against the
+  pinned or first-use UMK. No certificate to attach; it puts UMK signing (today for certificates,
+  handle claims, cross-signs, revocations) on a routine per-request path.
 - **(B)** Rule text: "Contact requests carry no note in v1." No crypto change; a note can be added
   later behind a capability.
 
@@ -141,9 +149,14 @@ account → recovery key → escrow → keys uploaded), a session exists with a 
 certificate in the key directory.
 
 - **(A)** Rule text: "A session whose DPoP key has no registered device certificate may call only:
-  keys upload (UMK, UEK binding, its own device certificate, backup blob), escrow registration
-  and check, device-link and to-device inbox endpoints for its own user, logout, and devices list.
-  Everything else returns `forbidden` with code `device_not_registered`."
+  its own device-certificate upload; escrow registration and check; the to-device inbox for its
+  own user (which carries the device-link channel); logout. It may upload the UMK, UEK binding
+  and backup blob only while the account has no UMK yet (first registration). Once a UMK exists,
+  the user's keys change only through a `umk_rotation` signed by the old and the new UMK, and a
+  backup-blob put needs a session with a certified device. Everything else returns `forbidden`
+  with code `device_not_registered`." The devices list is left out: an uncertified session (a
+  stolen password on a fresh machine) would learn the user's device set, and the restore flow
+  does not need it.
 - **(B)** Rule text: "Registration finish and login finish require the device certificate in the
   same request; no session exists without one." A fresh device that recovers by device link or
   escrow must then hold the UMK before it can log in, which reorders the restore flow.
@@ -176,9 +189,10 @@ Rule 4 says `seen` lists "every device that has written in the space and is not 
 counting, so `seen` (and `floors`) can exceed 30 entries over the life of a space. P2b-06 caps
 neither beyond the padded-record bound (`limits.max_record_size`).
 
-- **(A)** Rule text: "`seen` and `floors` list only devices of users who are members in the
-  writer's applied state; a removed user's devices drop out at the transition that removes them.
-  At most 30 entries." Readers then cannot account for a removed user's tail writes after removal.
+- **(A)** Rule text: "A writer lists in `seen` and `floors` only devices of users who are members
+  in its applied state (at most 30); a removed user's devices drop out at the transition that
+  removes them. Readers do not cap the count." Readers then cannot account for a removed user's
+  tail writes after removal; P2b-04's uncapped reader rule and P2b-06's 31-device test hold.
 - **(B)** Rule text: "`seen` and `floors` list every non-revoked device that has written in the
   space, members or not; the 30 figure is not a cap. The only bound is `limits.max_record_size`."
   Keeps full accounting; records grow with churn.
@@ -191,3 +205,10 @@ Created from review round 1 of the Phase 2b plan (finding F1, F2): the decisions
 catalogue ticket. `blocked` on Q1–Q7. Settled points (account enumeration, key-directory answer,
 media) are rules in P2b-05b / P2b-05c; the device-link relay rides the to-device inbox
 (crypto-spec:131), so it is not a question.
+
+### 2026-12-22 — Claude Opus 5.5 — Planner (review round 2)
+
+Q7(A) reworded so readers never cap the count under either answer (N1); Q4(A) limits key upload
+by an uncertified session to an account without a UMK and drops the devices list (N2); Q3 gains
+the DSK-signed variant and names the signer in each option (N3); architecture.md (accepted
+leakage, e.g. Q1 B) and configuration.md (limits) added to the allowed docs (N4).

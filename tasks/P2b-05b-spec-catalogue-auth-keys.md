@@ -89,7 +89,10 @@ Read before starting:
      form; any authenticated user may query it, rate-limited; a client checks every signature
      against the pinned UMK and warns as client-verification says when one fails or a held
      revocation is missing.
-   - **To-device inbox:** opaque ciphertext, type `sas` | `verify` | `link`, a TTL and a size cap;
+   - **To-device inbox:** opaque ciphertext, type `sas` | `verify` | `link`; the TTL and size cap
+     are configuration keys added to configuration.md § `limits`: `inbox_message_ttl` (default
+     `7d`) and `max_inbox_message_size` (default `64K`), plus `max_inbox_messages_per_device`
+     (default `1000`);
      the device-link channel uses it (crypto-spec:131), with no separate rendezvous endpoint.
    - **Devices:** the 5-device protocol cap (identity-and-auth § Devices); the DPoP key of a
      device is its certificate's `dsk_pub`; where the first certificate is registered follows
