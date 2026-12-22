@@ -137,3 +137,8 @@ Finding 1: proxy mode now resolves and validates locally, sends `CONNECT` to the
 address and keeps TLS on the host name; the "documented limit" text and its pinning test are
 replaced by private-destination rejection tests (EC-136 closed). Finding 6: no outbound log line,
 counters only (P3-43, P2b-05a). Finding 8: after P3-39 (`apps/api/package.json`, lockfile).
+
+### 2026-12-22 — Planner
+
+`docs/reuse.md` applies: if `request-filtering-agent` (MIT) fits, copy or install it instead of
+writing the connect-time check again. It is an `http.Agent` and does not work with `fetch`.

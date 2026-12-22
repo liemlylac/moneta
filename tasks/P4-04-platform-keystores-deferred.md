@@ -70,3 +70,9 @@ it out of every executor's pick list.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Depends on P4-03 as well, and is the only ticket of the group that ticks the Phase 4 ROADMAP box (P4-01..P4-03 carry no `roadmap` entry).
+
+### 2026-12-22 — Planner
+
+When un-deferred, start `keystore-expo` from `@animo-id/expo-secure-environment` (`docs/reuse.md`).
+Its README documents P-256 signing, StrongBox / TEE selection and the storage level, but no
+`wrap` / `unwrap`, which `DeviceKeyStore` needs.
