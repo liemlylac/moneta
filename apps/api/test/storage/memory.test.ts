@@ -38,7 +38,15 @@ it.each([
   [
     serverName,
     'xn--bcher-kva.example:8443',
-    ['B.example', 'a.example:443', 'a.example:0444', 'a..example', 'https://a.example'],
+    [
+      '2024',
+      '0x7f.1',
+      'B.example',
+      'a.example:443',
+      'a.example:0444',
+      'a..example',
+      'https://a.example',
+    ],
   ],
   [username, 'my.name-1', ['MY.NAME-1', 'admin', '@alice', 'ａｌｉｃｅ']],
   [emailHash, 'A'.repeat(43), ['A'.repeat(42), 'A'.repeat(42) + 'B', 'A'.repeat(43) + '=']],
@@ -76,13 +84,6 @@ it('isolates instance state across all ports and snapshots outbox payloads', asy
   expect(await first.storage.outbox.claim(partition, 1, 1000)).toEqual([
     { id, kind: 'index', payload: { revision: 1 } },
   ]);
-  await expect(first.storage.outbox.claim(partition, -1, 1000)).rejects.toBeInstanceOf(
-    ConflictError,
-  );
-  await expect(first.storage.outbox.claim(partition, 1, 0)).rejects.toBeInstanceOf(ConflictError);
-  await expect(first.storage.lookups.delete('username', name, alice, NaN)).rejects.toBeInstanceOf(
-    ConflictError,
-  );
   await first.close();
   await second.close();
 });

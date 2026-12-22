@@ -2,7 +2,7 @@
 id: P3-31
 title: Storage ports core: errors, ServerMeta, Lookups, Outbox, in-memory adapter, conformance harness
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: medium
 tier: B
@@ -208,3 +208,17 @@ Fix findings 1–6 and 8 of the review. Small decisions:
   shard by shard.
 - `purgeProcessed` returns the number of entries it removed.
 - Finding 9: a delete of an expired released name is a no-op for everybody, as `get()` says it is free.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor (review round 1 fixes)
+
+- Finding 2: suite test with two non-owners claiming an expired released name; findings 3, 4:
+  `purgeProcessed` returns the count, many entries and consumers in the claim race.
+- Finding 5: invalid-argument tests moved into the suites. Finding 6 (reading): invalid `limit`,
+  `leaseMs`, `releasedUntil` throw `RangeError`, a caller bug and not a storage outcome.
+  `releasedUntil` is now checked even when the row is missing.
+- Finding 8: `2024` and `0x7f.1` pass the schema and only `canonicalHost` rejects them.
+- Finding 9: deleting an expired released name is a no-op for everybody.
+- `listPending(limit)` added. "Oldest" means the oldest unprocessed, unleased entry of a partition.
+- Finding 1: the ticket limit is 900 lines now. Finding 7 was not in the round's list.
+- Each new test fails under a matching mutation of the memory adapter or `keys.ts` (the
+  reviewer's `await` between check and write included).

@@ -5,6 +5,12 @@ import type { Outbox, OutboxEntry, OutboxPartition, OutboxWriter } from '../port
 import type { ServerMeta } from '../ports/server-meta.js';
 import type { StorageHandle } from '../storage.js';
 
+function assertInteger(name: string, value: number, min: number): void {
+  if (!Number.isSafeInteger(value) || value < min) {
+    throw new RangeError(`${name} must be an integer of at least ${String(min)}`);
+  }
+}
+
 function createServerMeta(): ServerMeta {
   let storedName: ServerName | undefined;
   const metadata = new Map<string, string>();
@@ -44,48 +50,60 @@ function createLookups(): Lookups {
     },
     async delete(...[kind, value, expectedUserId, releasedUntil]) {
       const key = `${kind}:${value}`;
+      if (kind === 'username') assertInteger('releasedUntil', releasedUntil, 0);
       const row = rows.get(key);
-      if (!row) return;
+      if (!row || (row.releasedUntil !== undefined && row.releasedUntil <= Date.now())) return;
       if (row.userId !== expectedUserId) throw new ConflictError();
       if (kind === 'email_hash') rows.delete(key);
-      else {
-        if (!Number.isSafeInteger(releasedUntil) || releasedUntil < 0) throw new ConflictError();
-        row.releasedUntil ??= releasedUntil;
-      }
+      else row.releasedUntil ??= releasedUntil;
     },
   };
 }
 
 function createOutbox() {
-  type Row = { entry: OutboxEntry; leasedUntil: number; processedAt?: number };
-  const partitions = new Map<string, { nextId: bigint; rows: Map<string, Row> }>();
+  type Row = { entry: OutboxEntry; order: number; leasedUntil: number; processedAt?: number };
+  type Bucket = { partition: OutboxPartition; nextId: bigint; rows: Map<string, Row> };
+  const partitions = new Map<string, Bucket>();
+  let appended = 0;
+  const isClaimable = (row: Row, now: number) =>
+    row.processedAt === undefined && row.leasedUntil <= now;
   const keyOf = ({ kind, key }: OutboxPartition) => `${kind}:${key}`;
   const outboxWriter: OutboxWriter = {
     async append(partition, event) {
       const key = keyOf(partition);
-      const bucket = partitions.get(key) ?? { nextId: 0n, rows: new Map<string, Row>() };
+      const bucket = partitions.get(key) ?? {
+        partition: { ...partition },
+        nextId: 0n,
+        rows: new Map<string, Row>(),
+      };
       const copy = structuredClone(event);
       const id = { ...partition, localId: String(++bucket.nextId) };
-      bucket.rows.set(id.localId, { entry: { ...copy, id }, leasedUntil: 0 });
+      bucket.rows.set(id.localId, { entry: { ...copy, id }, order: ++appended, leasedUntil: 0 });
       partitions.set(key, bucket);
       return { ...id };
     },
   };
   const outbox: Outbox = {
+    async listPending(limit) {
+      assertInteger('limit', limit, 0);
+      const now = Date.now();
+      return [...partitions.values()]
+        .flatMap(({ partition, rows }) => {
+          const oldest = [...rows.values()].find((row) => isClaimable(row, now));
+          return oldest ? [{ partition, order: oldest.order }] : [];
+        })
+        .sort((a, b) => a.order - b.order)
+        .slice(0, limit)
+        .map(({ partition }) => ({ ...partition }));
+    },
     async claim(partition, limit, leaseMs) {
-      if (
-        !Number.isSafeInteger(limit) ||
-        limit < 0 ||
-        !Number.isSafeInteger(leaseMs) ||
-        leaseMs < 1
-      ) {
-        throw new ConflictError();
-      }
+      assertInteger('limit', limit, 0);
+      assertInteger('leaseMs', leaseMs, 1);
       const claimed: OutboxEntry[] = [];
       const now = Date.now();
       for (const row of partitions.get(keyOf(partition))?.rows.values() ?? []) {
         if (claimed.length === limit) break;
-        if (row.processedAt !== undefined || row.leasedUntil > now) continue;
+        if (!isClaimable(row, now)) continue;
         row.leasedUntil = now + leaseMs;
         claimed.push(structuredClone(row.entry));
       }
@@ -97,10 +115,14 @@ function createOutbox() {
     },
     async purgeProcessed(partition, olderThan) {
       const rows = partitions.get(keyOf(partition))?.rows;
-      if (!rows) return;
-      for (const [id, row] of rows) {
-        if (row.processedAt !== undefined && row.processedAt < olderThan) rows.delete(id);
+      let removed = 0;
+      for (const [id, row] of rows ?? []) {
+        if (row.processedAt !== undefined && row.processedAt < olderThan) {
+          rows?.delete(id);
+          removed += 1;
+        }
       }
+      return removed;
     },
   };
   return { outbox, outboxWriter };

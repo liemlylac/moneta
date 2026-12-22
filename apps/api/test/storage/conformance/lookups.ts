@@ -21,6 +21,39 @@ export function lookupsSuite(ctx: Context): void {
     expect(await lookups.get('username', name)).toBe(winner === 0 ? alice : bob);
   });
 
+  it('allows exactly one concurrent claim of a released, expired username', async () => {
+    const { lookups } = ctx().storage;
+    const carol = userId('u_' + 'c'.repeat(25) + 'i');
+    await lookups.insertIfAbsent('username', name, alice);
+    await lookups.delete('username', name, alice, 0);
+    const claimants = [bob, carol];
+    const results = await Promise.allSettled(
+      claimants.map((claimant) => lookups.insertIfAbsent('username', name, claimant)),
+    );
+    const winner = results.findIndex((result) => result.status === 'fulfilled');
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results[1 - winner]).toMatchObject({ reason: { kind: 'already_exists' } });
+    expect(await lookups.get('username', name)).toBe(claimants[winner]);
+  });
+
+  it('ignores a delete of an expired released name from any user', async () => {
+    const { lookups } = ctx().storage;
+    await lookups.insertIfAbsent('username', name, alice);
+    await lookups.delete('username', name, alice, 0);
+    await expect(lookups.delete('username', name, bob, 0)).resolves.toBeUndefined();
+    await expect(lookups.delete('username', name, alice, 0)).resolves.toBeUndefined();
+    expect(await lookups.get('username', name)).toBeUndefined();
+  });
+
+  it.each([-1, 1.5, NaN, Infinity])('rejects releasedUntil %s', async (releasedUntil) => {
+    const { lookups } = ctx().storage;
+    await lookups.insertIfAbsent('username', name, alice);
+    await expect(lookups.delete('username', name, alice, releasedUntil)).rejects.toBeInstanceOf(
+      RangeError,
+    );
+    expect(await lookups.get('username', name)).toBe(alice);
+  });
+
   it('hides a released name while reserving it for its owner', async () => {
     const { lookups } = ctx().storage;
     await lookups.insertIfAbsent('username', name, alice);

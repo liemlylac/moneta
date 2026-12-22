@@ -11,11 +11,15 @@ export type OutboxEvent = { kind: string; payload: Json };
 export type OutboxEntry = OutboxEvent & { id: OutboxId };
 
 export interface Outbox {
+  // For the sweep behind the queue notification, never a request path. Lists partitions holding an
+  // unprocessed, unleased entry, oldest such entry first.
+  listPending(limit: number): Promise<OutboxPartition[]>;
   claim(partition: OutboxPartition, limit: number, leaseMs: number): Promise<OutboxEntry[]>;
   // Delivery is idempotent, so even a consumer with an expired lease can ack.
   ack(id: OutboxId): Promise<void>;
   // olderThan is an exclusive Unix timestamp in milliseconds.
-  purgeProcessed(partition: OutboxPartition, olderThan: number): Promise<void>;
+  // Returns the number of entries removed.
+  purgeProcessed(partition: OutboxPartition, olderThan: number): Promise<number>;
 }
 
 // Bind the writer to the same transaction as the authoritative write.
