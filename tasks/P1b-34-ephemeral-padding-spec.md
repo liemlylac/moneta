@@ -2,7 +2,7 @@
 id: P1b-34
 title: Pad ephemeral event plaintext in the spec
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
