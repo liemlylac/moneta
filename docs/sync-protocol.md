@@ -22,7 +22,8 @@ Reads the caller's `user_spaces` index: `{ spaceId, kind, parentSpaceId?, homeSe
 The index is updated through the outbox and may lag by milliseconds
 ([`server.md`](server.md#storage-ports)); access is always checked against the space's own
 membership. `parentSpaceId` is only a hint for listing: a client takes the wallet → chat link from
-the verified `linked_chat` record ([spaces.md](spaces.md#the-wallets-chat-linked_chat)).
+the verified `linked_chat` record; the hint may also list candidate chats for the user to pick
+([spaces.md](spaces.md#the-wallets-chat-linked_chat), rule 8).
 
 ### Before genesis
 

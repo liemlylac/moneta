@@ -160,12 +160,12 @@ A short password alone is weak offline, so it is combined with a secret the serv
 after a rate-limited password check:
 
 ```
-pepper      = 32 random bytes, drawn and stored by the Moneta server per user (keys role)
+pepper      = 32 random bytes, drawn and stored by the Moneta server per escrow pair (keys role)
 stretched   = Argon2id(NFKC(password), salt_e, m = 19456 KiB, t = 2, p = 1, 32 bytes)
 escrow_key  = HKDF( stretched || pepper, "moneta:escrow:v2" )
 escrow_blob = XChaCha20-Poly1305(escrow_key, nonce, recovery_key entropy,
                                  AAD = lp("moneta:escrow-blob:v2", user_id, server_name))
-cloud record key = "<user_id>:<server_name>", value { v: 2, salt_e, escrow_blob }
+cloud record key = "<user_id>:<server_name>", value { v: 2, pair_id, salt_e, escrow_blob }   // pair_id: see below
 ```
 
 - The server checks the password with a **second OPAQUE registration** (escrow password as the
@@ -175,41 +175,56 @@ cloud record key = "<user_id>:<server_name>", value { v: 2, salt_e, escrow_blob 
   ([identity-and-auth § Login](identity-and-auth.md#email--password-opaque)); the server identity is
   `server_name` for both. The two registrations have separate OPRF keys and neither record verifies
   as the other. On success the server returns `pepper` sealed inside the OPAQUE session
-  ([below](#pepper-transport)). After **10** wrong attempts it deletes `pepper`: escrow is dead, the
-  paper key still works.
+  ([below](#pepper-transport)). Attempts are capped at `escrow.max_password_attempts`
+  (default 10, [configuration.md § `escrow`](configuration.md#escrow)); at the cap the server deletes
+  every `pepper`: escrow is dead, the paper key still works.
 - Only the cloud blob **and** the server's `pepper` together allow brute-forcing the password —
   never the iCloud/Google account alone, never the server alone.
 - **The server can test guesses offline.** It holds the OPAQUE registration record, so the
-  10-attempt lockout does not bind the server itself. A weak escrow password can be learned by the
+  attempt cap does not bind the server itself. A weak escrow password can be learned by the
   server; it still lacks the cloud blob, so the recovery key stays safe, but a password reused
   elsewhere leaks. Hence the 8-character minimum and the reuse warning.
-- Restore: log in (email/SSO) → enter escrow password → escrow check → `pepper` → decrypt
-  `escrow_blob` → decrypt `backup_blob`.
+- Restore: log in (email/SSO) → read the cloud value → enter escrow password → escrow check of the
+  pair it names → `pepper` → decrypt `escrow_blob` → decrypt `backup_blob`.
 - Changing the escrow password rotates `pepper` and `salt_e` and rewrites the escrow blob
   ([below](#setup-password-change-and-restore)). The user may turn escrow off.
 - Each server, self-hosted included, holds its own users' `pepper`.
 
 #### Setup, password change and restore
 
-The server draws `pepper`. It leaves the server only as `sealed_pepper`
-([below](#pepper-transport)). It keeps up to two pairs of escrow OPAQUE record and `pepper`:
-**active** and **pending**. Setup and password change:
+The server draws `pepper`, which leaves it only as `sealed_pepper` ([below](#pepper-transport)). A
+pair is one escrow OPAQUE record and its `pepper`, named by a random `pair_id` (uuid) that the server
+draws. The server keeps the **active** pair and at most 3 **pending** pairs. Setup and password
+change:
 
-1. The client registers the new escrow OPAQUE record. The server draws a new `pepper` and keeps both
-   as the pending pair, beside the active one.
-2. The client runs one escrow check against the pending record and opens `sealed_pepper`.
-3. It builds the cloud value and stores it.
-4. It confirms. The server replaces the active pair with the pending one and deletes the old pair.
+1. The client reads the cloud value, if there is one, and registers the new escrow OPAQUE record. The
+   setup request carries `keepPairId`, the `pair_id` of that cloud value (absent when there is none).
+   The server draws `pair_id` and `pepper` and keeps the new pair as pending. A setup beyond 3 pending
+   pairs drops the oldest pending pair that is not `keepPairId`.
+2. The client runs one escrow check against that pair and opens `sealed_pepper`.
+3. It builds the cloud value, with that `pair_id`, and stores it.
+4. It confirms, naming the pair. That pair becomes active and every pair created before it is
+   deleted; a pending pair created later stays. The server refuses to confirm a pair it no longer
+   holds, and the client runs the setup again.
 
-- A pending pair does not expire. A newer setup replaces it.
-- Wrong attempts on either pair count in one counter. Only a successful check of the active pair or a
-  confirm resets it; registering a pending pair does not. At the cap the server deletes both peppers.
+- A pending pair does not expire.
+- **An attempt is charged when it starts.** The server atomically adds 1 to the account's one counter
+  before it answers a check start. A check start that finds the counter at
+  `escrow.max_password_attempts` is refused, and the server deletes every `pepper`. An abandoned
+  exchange stays charged. A finished check of the active pair, or a confirm, resets the counter to 0;
+  a finished check of a pending pair only takes back its own charge. Registering a pair resets nothing.
 - A lockout does not end escrow for good: a certified device may start a new setup. Until its confirm
   resets the counter, one wrong attempt deletes the new pending `pepper` too.
-- A restore checks the active record, then the pending one if there is one, both under the same cap
-  of 10 wrong attempts. If the pending pair's `pepper` is the one that opens `escrow_blob`, the
-  client confirms that pair, after it has uploaded its device certificate. A crash before the
-  confirm leaves the pending pair, which the next restore finds.
+  (open: P2b-05a Q12)
+- A restore reads the cloud value first and checks **only** the pair it names, so a correct password
+  never costs a wrong attempt. When the server does not hold that pair, the client says so and offers
+  the recovery key. When the pair is pending, the client confirms it, after it has uploaded its device
+  certificate. A crash before the confirm leaves the pending pair, which the next restore checks.
+- A certified device that can read the cloud value and finds that it names no pair the server holds,
+  or a pending one, says so and offers the setup again (or confirms, if it holds the password's
+  session).
+- Residual risk: several setups interleaved with crashes can leave a cloud value whose pair is gone.
+  It is visible (the two bullets above), and the recovery key still works.
 - Once the account has a UMK, setup and password change need a session of a certified device.
 
 #### Pepper transport
@@ -294,7 +309,9 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
   - `deleted`: boolean.
   - `seen`: an object keyed by canonical `device_id`, each value a `dev_seq` ≥ 1. Readers set no
     count cap beyond what fits in `limits.max_record_size` once padded; a writer lists only devices
-    of users who are members in its applied state ([rule 4](#integrity-against-a-withholding-server)).
+    of users who are members in its applied state ([rule 4](#integrity-against-a-withholding-server);
+    a closing checkpoint also lists removed users' devices,
+    [rule 6](#integrity-against-a-withholding-server)).
   - `keyringHead`: `{ recordId, version, hash }` (`hash` 32 bytes) or `null` (rule 4 below).
 
 ### Record kinds
@@ -321,7 +338,8 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
   kinds or under a key class the table does not give it is `invalid` (`bad_payload`, W3).
 - **`checkpoint`**: `{ kind: "checkpoint", floors: { <device_id>: <dev_seq ≥ 1> } }` (rule 7), with
   no reader cap beyond `limits.max_record_size`, as `seen` (a writer lists only devices of users who
-  are members in its applied state, as in rule 4); `seen` and `keyringHead` stay in `inner`
+  are members in its applied state, as in rule 4; the `seen` of a closing checkpoint, rule 6, also
+  lists removed users' devices); `seen` and `keyringHead` stay in `inner`
   (rules 6 and 7). Always under `EK`: every member needs it for accounting.
 - **Personal-space signed objects**: `{ kind: "cross_sign", object, signature }`,
   `{ kind: "device_revocation", object, signature }` and
@@ -382,8 +400,9 @@ schema_version, format, nonce, SHA-256(ciphertext), signature)` — about 200 by
 4. **Inside `inner`**, every record carries `seen: { deviceId: highest dev_seq held }` for the space
    (every non-revoked device that has written in the space and whose user is a member in the
    author's applied state: at most 30 with the caps in [`spaces.md`](spaces.md#spaces); a removed
-   user's devices drop out at the transition that removes them, and readers cap nothing) and `keyringHead` (`{ recordId, version, hash }`, `hash` being
-   the `record_hash`, of the `epoch` record of the newest transition the author has applied, null
+   user's devices drop out at the transition that removes them, except in a closing checkpoint,
+   rule 6; readers cap nothing) and `keyringHead` (`{ recordId, version, hash }`, `hash` being the
+   `record_hash`, of the `epoch` record of the newest transition the author has applied, null
    before genesis; in an `epoch` record, its parent, [below](#epoch-transitions)). A `keyringHead`
    matches only the record with that `record_hash`. A held record that references something the
    reader lacks marks the space **incomplete**: the client re-pulls; if it is still missing after a
@@ -410,12 +429,24 @@ schema_version, format, nonce, SHA-256(ciphertext), signature)` — about 200 by
 6. **Checkpoints** close the tail gap (the newest writes, which no later record references yet): a
    client writes a small `checkpoint` record (`seen` + `keyringHead` only) right after applying a
    keyring change and at most once a day per space it opened. A device keeps one `checkpoint`
-   record per space and updates it in place.
+   record per space and updates it in place; closing checkpoints are the one exception.
+
+   **Closing checkpoint.** It keeps the evidence of a removed user's writes. Right after a device
+   applies a transition that removes a user, and before any other write in that space, it writes one
+   extra `checkpoint` record, with a new `record_id`, never updated afterwards. Its `seen` still lists
+   the devices of the users that transition removes, at the highest `dev_seq` the device holds. Its
+   `floors` leave those devices out. The device that wrote the transition always writes it; another
+   device only if it holds a higher `dev_seq` for one of those devices than every closing checkpoint
+   it holds. Its `seen` is bounded by the devices of the members before the removal and of the members
+   after it. Readers need no extra rule: every held record's `seen` counts, so a withheld last write
+   of a removed user is a gap: W5, a badge (rule 3). Residual risk: after the 90-day purge of a
+   removed user's superseded copies, a reader may show that badge for writes that were only purged.
+
 7. **Purge horizon.** A `checkpoint` also carries `floors: { deviceId: dev_seq }`: for each device
    of a member user in the writer's applied state (as `seen`, rule 4), the highest `dev_seq` up to
-   which the writer has verified the space complete. A removed user's devices drop out of `floors`;
-   a W5 caused by such a device is a badge, not a block (rule 3). Stubs and
-   tombstones are purged after 90 days; a reader accepts a gap in a device's `dev_seq` only below the
+   which the writer has verified the space complete. A removed user's devices drop out of `floors`,
+   closing checkpoints included; a W5 caused by such a device is a badge, not a block (rule 3).
+   Stubs and tombstones are purged after 90 days; a reader accepts a gap in a device's `dev_seq` only below the
    highest floor for that device among the valid checkpoints it holds (from non-revoked member
    devices). A malicious member colluding with the server can thus hide old records — accepted, since
    members can already write. A writer's floor never passes a stub on top whose author can still
@@ -760,7 +791,9 @@ applied.
   re-writes its own superseded and refused records (keyring records excepted: a refused one is
   withdrawn) as new versions under the newest applied epoch (writer rule 5), with the key class
   [D18](spaces.md#history-visibility) requires: for a from-join member admitted at or after the
-  superseded record's epoch a re-write is pre-join, so it goes under `HK`. A re-write never goes
+  superseded record's epoch a re-write is pre-join, so it goes under `HK`. `linked_chat` is the
+  exception: its re-write is always under `EK` (it holds only a space id, no transaction, so
+  INVARIANT #14 holds). A re-write never goes
   under an epoch sealed to a user the losing transition removed; such a record waits, with a badge
   ([client-verification W18](client-verification.md#warning-catalogue)), until an epoch qualifies.
 - Residual risk: a superseded record was readable by every recipient the losing `epoch` record
@@ -956,7 +989,7 @@ request and response bodies) maps spec fields this way; the Zod schemas implemen
   `{ "object": …, "signatures": { "old": …, "new": … } }`. The verifier rebuilds
   `lp(label, enc(object))` from the parsed fields; JSON key order and whitespace play no part.
 - **Stored blobs**: `backupBlob` is base64url of the stored blob (113 bytes for format `0x02`). The
-  escrow cloud value is `{ "v": 2, "saltE": <16 bytes>, "escrowBlob": <57 bytes> }`.
+  escrow cloud value is `{ "v": 2, "pairId": <uuid>, "saltE": <16 bytes>, "escrowBlob": <57 bytes> }`.
 
 ### Signed objects
 

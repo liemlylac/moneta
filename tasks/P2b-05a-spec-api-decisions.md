@@ -2,7 +2,7 @@
 id: P2b-05a
 title: Spec the client API design decisions (login identity, pepper, contact note, sessions, genesis, DTO strictness, seen)
 phase: 2b
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -241,6 +241,35 @@ device". The spec text now states both as decided and does not say which covers 
   dependency on P2b-05d; a crash before that leaves the pending pair, which the next restore finds.
 - **(B)** Rule text: "The confirm of a restore is allowed to the uncertified session that passed the
   pending check." Then P2b-05d's allow-list must include it.
+
+### Q12 — T2 against "a lockout does not end escrow for good" (crypto-spec § Setup)
+
+T2 refuses a check start that finds the counter at the cap. After a lockout the counter is at the cap,
+and only a finished check of the active pair or a confirm resets it. So the check of step 2 of a new
+setup is refused, no pair can be confirmed, and escrow is dead for good, against the rule that a
+certified device may start a new setup.
+
+- **(A)** Rule text: "A refusal at the cap deletes every `pepper` and sets the counter to
+  `escrow.max_password_attempts − 1`; the refused start is not charged." A new setup has exactly one
+  attempt, as today: its finished check takes the charge back and its confirm resets the counter; a
+  wrong or abandoned one locks out again.
+- **(B)** Rule text: "A check of a pending pair by the session that registered it is not charged and
+  is answered also at the cap." The sentence "one wrong attempt deletes the new pending `pepper` too"
+  goes. It needs the server to bind a pending pair to a session.
+
+### Q13 — T4 against the purge of deleted rows (spaces.md § `linked_chat` rule 8)
+
+A member deletes the `linked_chat` record and pushes it with the delete hint. The server sets
+`deleted_at` and purges the row after 90 days (INVARIANT #10, sync-protocol § Deletion). A fresh
+device then holds no `linked_chat` record, so by "a wallet with no `linked_chat` record at all has no
+chat" the member's deletion has retired the link, silently.
+
+- **(A)** Rule text: "A wallet admin's device that holds a trusted link and sees a winning version by
+  an author who is not a wallet admin writes the next version naming that chat, when its user is an
+  admin of both spaces." The row is live again, so nothing is purged; W24 clears. Residual, to record
+  in EDGE-CASES: no such device syncs within 90 days.
+- **(B)** Rule text: "Residual risk: after the purge of a non-admin's deletion, a fresh device treats
+  the wallet as having no chat." No behaviour change; record it in EDGE-CASES.
 
 ## Log
 
@@ -514,3 +543,40 @@ is stored yet. Rule text to write:
 
 Revisit if: a server-side escrow pair table proves too heavy (T1), or closing checkpoints pile up in a
 space with many removals (T3).
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Blocked on Q12 (T2) and Q13 (T4). T1–T6 are written as decided, with "open: P2b-05a Q12 / Q13" at
+the two places; the lockout sentence is left unchanged until Q12 is answered.
+
+- T1: crypto-spec cloud value (`pair_id`), restore bullet, § Setup, password change and restore
+  (rewritten), § JSON forms (`pairId`); server.md `Keys` port.
+- T2: crypto-spec § Recovery-key escrow and § Setup; configuration.md `max_password_attempts`.
+- T3: crypto-spec § Records `seen` bullet, checkpoint bullet, § Integrity rules 4, 6, 7;
+  client-verification test row.
+- T4: spaces.md § `linked_chat` rules 1, 4 and new rule 8; sync-protocol § Listing spaces;
+  client-verification input row, W24, note under the catalogue, test row.
+- T5: spaces.md rule 2. T6: crypto-spec § Concurrent transitions; spaces.md § History visibility.
+
+Own readings:
+
+- "At the cap" (T2): the start that finds the counter already at the cap is refused, so exactly
+  `max_password_attempts` checks are answered.
+- A non-admin's version "names no chat" (from "cannot know the chat's name"): rule 4's "name it and
+  ask" stays only for a wallet admin's untrusted link, and rule 5 does not count such a version.
+  Adds are not mirrored over a kept link: T4 keeps it for removals (and demotions, rule 6) only.
+- The closing checkpoint is written "before any other write in that space" (from "before a device
+  drops"). "Closing checkpoints it holds" are recognisable without a marker: a `checkpoint` whose
+  `keyringHead` is at or after the removing transition and whose `seen` lists a removed device.
+- "Holds the password's session" (T1) is written as in the decision; which answer tells a certified
+  device the pairs the server holds is left to the catalogue (P2b-05b).
+
+For the Planner / reviewer:
+
+- T4 reads admin status in the applied state, so a link written by an admin who was later demoted or
+  removed also counts as a non-admin's on a fresh device until an admin re-writes it (rule 7).
+- A kept link (T4) lives outside `records_enc`, whose row is the non-admin's winner; a rebuild of the
+  derived tables must not drop it (P5 client storage).
+- `packages/crypto` follow-ups: `escrow.ts` cloud value gains `pairId` (T1); writer helper for the
+  closing checkpoint's `seen` in `integrity.ts` (T3); `write-rules.ts` `rewriteTarget` keeps
+  `linked_chat` under `EK` (T6). T2, T4, T5 need no `packages/crypto` change.

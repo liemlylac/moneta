@@ -212,11 +212,11 @@ Provider hosts are added to `outbound.sso` automatically.
 
 ## `escrow`
 
-| Key                     | Default | Notes                                                                              |
-| ----------------------- | ------- | ---------------------------------------------------------------------------------- |
-| `enabled`               | `true`  | Offer recovery-key escrow (escrow password + server `pepper`). _published_         |
-| `max_password_attempts` | `10`    | Wrong checks before `pepper` is deleted. Lowering it later never revives attempts. |
-| `password_min_length`   | `8`     | Characters; values below 8 are rejected at startup. _published_                    |
+| Key                     | Default | Notes                                                                           |
+| ----------------------- | ------- | ------------------------------------------------------------------------------- |
+| `enabled`               | `true`  | Offer recovery-key escrow (escrow password + server `pepper`). _published_      |
+| `max_password_attempts` | `10`    | Check attempts before `pepper` is deleted. Lowering it later never revives any. |
+| `password_min_length`   | `8`     | Characters; values below 8 are rejected at startup. _published_                 |
 
 ## `rate_limits`
 

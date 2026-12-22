@@ -239,7 +239,7 @@ already addressed by a partition key, which is the NoSQL data model.
 | `UserSpaces`      | `user_id`                     | add / remove index entry (outbox-driven), list                                                                     |
 | `Users`/`Devices` | `user_id`                     | OPAQUE record, devices, device certs, refresh-token family CAS, revocation                                         |
 | `Lookups`         | `username` / `email_hash`     | insert-if-absent, delete, get → `user_id`                                                                          |
-| `Keys`            | `user_id`                     | UMK/UEK public keys, cross-signatures, to-device inbox, escrow active and pending pairs + attempt counter CAS      |
+| `Keys`            | `user_id`                     | UMK/UEK public keys, cross-signatures, to-device inbox, escrow active pair, up to 3 pending, attempt counter CAS   |
 | `Media`           | `user_id`                     | object metadata, quota counter                                                                                     |
 | `Outbox`/`Jobs`   | partition of the source write | append with the source write, claim, ack                                                                           |
 

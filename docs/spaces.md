@@ -48,20 +48,21 @@ A `linked_chat` record in the wallet's `ledger` space names the wallet's chat
 ([payload](#wallet-payloads)). It is always under `EK`, never `HK`. A record is **live** when its
 winning verified copy is not a deletion.
 
-1. A client takes the wallet → chat link only from the winning verified `linked_chat` record, never
-   from the server's `parentSpaceId`, which stays a listing hint
+1. A client takes the wallet → chat link only from the winning verified `linked_chat` record (or the
+   one it keeps under rule 8), never from the server's `parentSpaceId`, which stays a listing hint
    ([sync-protocol § Listing spaces](sync-protocol.md#listing-spaces)).
 2. The link is **trusted** only if the record's author is an `admin` in the wallet's applied state
    **and** in the named chat's applied state, and the client uses the named space neither as a wallet nor as
-   its personal space: it has applied its genesis and holds no verified record in it of a
-   `ledger`-only or `personal`-only kind.
+   its personal space: it has applied its genesis (a from-join member: its verified admitting
+   transition) and holds no verified record in it of a `ledger`-only or `personal`-only kind.
 3. An add is mirrored only over a trusted link, and only if every chat member is already a wallet
    member before the change. Else the client adds to the wallet only and says so
    ([client-verification W24](client-verification.md#warning-catalogue)).
 4. A removal is applied to the named chat in the same operation over a trusted link. Over an
-   untrusted link the client removes nobody from the chat by itself: it names the chat and asks its
-   user, if they are an `admin` there. Whenever the chat keeps the removed user, the client warns that
-   they can still read it (W24). A half-finished operation is retried at the next sync.
+   untrusted link (rule 8 has its own cases) the client removes nobody from the chat by itself: it
+   names the chat and asks its user, if they are an `admin` there. Whenever the chat keeps the removed
+   user, the client warns that they can still read it (W24). A half-finished operation is retried at
+   the next sync.
 5. While two live `linked_chat` records name different chats, adds are withheld with a warning (W24)
    and rule 4 applies to each of them.
 6. A promotion is mirrored like an add (rule 3), for a user who is already in the chat; a demotion like
@@ -71,6 +72,16 @@ winning verified copy is not a deletion.
    of the chat: an invite never makes a link trusted or untrusted. Otherwise it writes none and says
    that the joiner holds no chat link (W24). An admin of both spaces may re-write an untrusted link
    after confirming the chat by name.
+8. Only a wallet admin's version retires or replaces the link; a deletion by a wallet admin retires
+   it. A winning version, deletion included, by an author who is not an `admin` in the wallet's applied
+   state retires and replaces nothing and names no chat (open: P2b-05a Q13):
+   - a device that held a trusted link keeps using it for removals (rule 4) and shows W24;
+   - a device that never held it cannot know the chat's name: on every removal it shows W24, saying
+     that the chat link was changed by a non-admin and the removed user may still read the chat, and
+     lists as candidates the chats its user administers whose `parentSpaceId` hint names this wallet,
+     for the user to pick. The hint never causes a removal by itself.
+
+A wallet with no `linked_chat` record at all has no chat.
 
 Whoever can set a trusted link can already add anyone to that chat, so the link grants nothing new.
 
@@ -148,7 +159,8 @@ When no from-join member exists nothing is written under `HK_e`; it costs nothin
 **Edits to pre-join records** while a from-join member exists: the editing client encrypts the new
 version under `HK_current` (unreadable to the joiner, still current for revocation) and writes a
 **balance adjustment** under `EK_current` containing only `{ currency, delta, at }`. Deleting a
-pre-join transaction works the same: hidden version + adjustment.
+pre-join transaction works the same: hidden version + adjustment. `linked_chat` is the exception:
+every version is under `EK` ([the wallet's chat](#the-wallets-chat-linked_chat)).
 
 - Balance = opening snapshot + transactions after the join + adjustments.
 - The joiner trusts the snapshot's author (signature verified; the author must be an admin). A wrong
