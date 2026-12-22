@@ -2,7 +2,7 @@
 id: P2b-08
 title: v2 wallet payloads (opening snapshot, balance adjustment) and the full record-kind union
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -26,8 +26,8 @@ verify:
 max_diff_lines: 450
 roadmap:
   - message, contact, opening_snapshot, balance_adjustment payloads; username rules
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P2b-08-schema-wallet-payloads-v2
 attempts: 0
 ---
 
