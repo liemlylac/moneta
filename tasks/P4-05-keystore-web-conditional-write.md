@@ -2,7 +2,7 @@
 id: P4-05
 title: keystore-web: atomic conditional write in KeyValueStore
 phase: 4
-status: review
+status: done
 size: S
 risk: medium
 tier: B
@@ -82,3 +82,8 @@ Added `replace` and the value guard. A listener exception aborts with a generic 
 Own readings: any non-plain object (`Map`, `Set`, `Blob`, class instance) is refused since it can
 hide bytes or keys; only a literal `true` writes (an async predicate writes nothing); the value is
 snapshotted and checked at call time, even on no match. 23 mutations of `replace.test.ts` killed.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `3ec2b0e`; orchestrator confirmed. 15/15 mutants killed; the P4-02 key store works on top.
+Follow-ups in P4-03 (durability, `pickle_key` re-created mid-save); edge case EC-175.
