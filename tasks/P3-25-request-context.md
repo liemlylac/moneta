@@ -2,7 +2,7 @@
 id: P3-25
 title: Request context: trusted-proxy client IP, request id, maintenance switch
 phase: 3
-status: todo
+status: review
 size: S
 risk: medium
 tier: B
@@ -18,9 +18,9 @@ verify:
   - pnpm lint
 max_diff_lines: 350
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-25-request-context
+attempts: 2
 ---
 
 ## Goal
@@ -57,13 +57,13 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Spoofed `X-Forwarded-For` from an untrusted peer is ignored; from a trusted proxy it is used; a two-proxy chain resolves to the first untrusted hop
-- [ ] Request id: header accepted, over-long or non-ASCII header replaced by a generated id; the
+- [x] Spoofed `X-Forwarded-For` from an untrusted peer is ignored; from a trusted proxy it is used; a two-proxy chain resolves to the first untrusted hop
+- [x] Request id: header accepted, over-long or non-ASCII header replaced by a generated id; the
       id is in the response header and in no log output (capture the sink during a request)
-- [ ] `disabled: true` → 503 body with `disabled_message` and `Retry-After`; health and a fixture
+- [x] `disabled: true` → 503 body with `disabled_message` and `Retry-After`; health and a fixture
       route at `DISCOVERY_PATH` still answer; any other route gets the 503
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-25-request-context.md` passes
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-25-request-context.md` passes
 
 ## Out of scope
 
@@ -95,3 +95,10 @@ Request id no longer goes into logs. Maintenance exemptions come from P3-24 cons
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Finding 9: `--fail-if-no-match` on verify; export tests required.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Done; gate passes. Fastify `onRequest` hooks (not a Nest guard), so unmatched routes get 503 too; malformed URLs still answer 400 from `app.ts` `frameworkErrors` (outside `allowed_paths`), with no request id.
+Readings: `Retry-After` is a fixed 300 s; the id header is accepted from any peer (not only trusted proxies); generated ids are UUIDv7 from `@moneta/schema`; exemption matches the route template.
+IP: an unreadable XFF entry (port, zone) stops at the last trusted hop; an all-trusted chain gives its leftmost; no IP (Unix socket, `instance.listen.path`) gives `undefined`, so a proxy there cannot be trusted yet.
+`resolveClientProto` (added for `X-Forwarded-Proto`) takes the last value only.
