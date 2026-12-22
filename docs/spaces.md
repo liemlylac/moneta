@@ -121,6 +121,8 @@ are safe integers in the smallest unit; every time is a `time` in milliseconds.
 - Lengths count UTF-16 code units. An attachment is the object of
   [crypto-spec § Files](crypto-spec.md#files). `categoryId` is the `record_id` of a `category`.
 - `occurredAt` is in milliseconds, like `sentAt` and every other `time`.
+- A budget `amount` is at least 0, also in a snapshot; `fxRateMicro`, when present, is above 0.
+  Transaction amounts, balances and `balance_adjustment.delta` keep their sign.
 - `opening_snapshot`: `balances` is a list of `{ currency, amount }`, currencies unique, at most 100;
   `config` is `{ walletMeta?, categories, budgets }`, where `walletMeta` is `{ name, baseCurrency }`
   (absent when the wallet has none), a category is `{ recordId, name, icon?, color? }` (at most 200)
