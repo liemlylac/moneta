@@ -108,6 +108,14 @@ describe('usernames', () => {
     const { reserved } = schema.parse({ reserved: ['bank*', 'admin'] });
     expect(reserved).toEqual([...RESERVED_USERNAMES, 'bank*']);
   });
+
+  it.each(['admin*', '*bank*', 'a.b_c-9'])('accepts the reserved entry %j', (name) => {
+    expect(schema.parse({ reserved: [name] }).reserved).toContain(name);
+  });
+
+  it.each(['Admin', '*', '**', '', 'ad min', 'admin?'])('rejects the reserved entry %j', (name) => {
+    expect(failingKeys(schema, { reserved: [name] })).toEqual(['reserved.0']);
+  });
 });
 
 describe('password', () => {
