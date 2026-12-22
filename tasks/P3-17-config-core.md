@@ -2,7 +2,7 @@
 id: P3-17
 title: Config core: YAML load and merge, durations, sizes, secret paths, server/instance/outbound sections
 phase: 3
-status: blocked
+status: review
 size: M
 risk: medium
 tier: B
@@ -28,7 +28,7 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/config --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 600
+max_diff_lines: 1400
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P3-17-config-core
@@ -96,7 +96,7 @@ federation_reader | federation_sender`, `listen`, `heartbeat_interval`, `logging
       local or CI server may use them)
 - [x] `outbound.blocked_ip_ranges` given by the operator only adds ranges
 - [x] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-17-config-core.md` passes
+- [x] `scripts/ai/gate.sh tasks/P3-17-config-core.md` passes
 
 ## Out of scope
 
@@ -190,3 +190,11 @@ replaced.
 
 For the outbound client ticket: the built-in list has no IPv4-mapped or `64:ff9b::/96` range, so the
 client must check the embedded IPv4 address itself.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Open question → **(A)**, `max_diff_lines` 600 → 1 400. The source is ~530 lines in eight small
+modules; the rest is the failure-path tests the ticket asks for. B splits finished, green code into three
+branches and adds dependencies for no gain in review. Not a design question, so no analyst round.
+Reading 2 confirmed: `server_name` refuses IPv6 literals, since `packages/crypto` cannot verify an identity
+with one; this fails at start, visibly. Revisit if: an operator needs an IPv6-literal server.
