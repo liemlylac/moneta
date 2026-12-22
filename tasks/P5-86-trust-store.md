@@ -2,7 +2,7 @@
 id: P5-86
 title: Define the user-scoped durable trust store
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -21,7 +21,7 @@ max_diff_lines: 700
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-86-trust-store
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -49,7 +49,7 @@ One place for trust that outlives a resync and a restart.
 
 - [x] The conformance suite covers reopen, add-only revocations, kind conflict, mutation of returned byte arrays, atomic obligation update, a server pin surviving reopen and `wipeUser`, gone after `forgetServer` or `wipe`, and empty state after `wipe`.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-86-trust-store.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-86-trust-store.md` passes.
 
 ## Out of scope
 
@@ -93,3 +93,10 @@ validation tests, costs more than the 70 lines.
 
 CHANGES REQUESTED: findings 1-6 and 9 accepted. `max_diff_lines: 700` for the missing conformance cases.
 The port states that a corrupt stored row throws and is never read as absent.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor (review fixes)
+
+Findings 1-6 and 9 fixed; each mutation named in the review now fails a test. Stored bytes are
+copied by the Zod transform, so `parseTrust` no longer clones. Conformance compares signed
+evidence without order. First gate run failed on lint (number in a template), second passed.
+Committed on `task/P5-86-trust-store-wip`: another worktree holds the ticket branch.

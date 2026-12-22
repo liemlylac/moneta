@@ -7,7 +7,11 @@ const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 const token = z.string().regex(/^[\x21-\x7e]{1,512}$/);
 const uint = z.number().int().nonnegative();
 const bytes = (length?: number) =>
-  z.instanceof(Uint8Array).refine((b) => length === undefined || b.length === length);
+  z
+    .instanceof(Uint8Array)
+    .refine((b) => length === undefined || b.length === length)
+    // structuredClone would keep the whole buffer behind a subarray.
+    .transform((b): Uint8Array => new Uint8Array(b));
 const identity = { userId: z.string(), serverName: z.string() };
 const validUser = (u: UserRef) => uekBindingCodec.valid({ ...u, uekPub: new Uint8Array(32) });
 const userRef = z.strictObject(identity).refine(validUser);
@@ -65,6 +69,7 @@ export interface SignedEvidence {
 }
 
 // Trust that outlives a resync and a restart. Callers verify signatures before adding.
+// A corrupt stored row must throw, never read as absent.
 export interface TrustStore {
   pin(scope: PinScope, pin: Pin): Promise<PinCheck>; // never replaces a held pin
   repin(scope: PinScope, expectedUmkPub: Uint8Array, pin: Pin): Promise<void>;
@@ -98,7 +103,7 @@ export class TrustStoreError extends Error {
 function parseTrust<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new TrustStoreError('invalid');
-  return structuredClone(result.data);
+  return result.data;
 }
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');

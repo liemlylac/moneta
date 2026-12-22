@@ -15,6 +15,7 @@ const obligation = {
   ...{ attempts: 0, batchId: null, done: false, dismissed: false },
 };
 const revocation = { ...user, deviceId: ID, reason: 'retired', revokedAt: 1, cutoffs: [] };
+const cut = { spaceId: ID, devSeq: 1 };
 const rotation = { ...user, oldUmkPub: key, newUmkPub: key.map(() => 1), newUekPub: key };
 
 // Values the types forbid, as a corrupt row or a careless caller would pass them.
@@ -35,15 +36,43 @@ describe('TrustStore input validation', () => {
     ['bad kind', (s) => s.pinSpaceKind(ID, bad('wallet'))],
     ['bad space id', (s) => s.pinSpaceKind('x', 'chat')],
     ['bad server name', (s) => s.pinServer({ serverName: 'A', serverKey: key, discovery: '' })],
-    ['bad server key', (s) => s.replaceServerPin({ ...user, serverKey: sig, discovery: '' })],
+    [
+      'bad server key',
+      (s) => s.replaceServerPin({ serverName: 'a.example', serverKey: sig, discovery: '' }),
+    ],
     ['bad obligation', (s) => s.addObligation({ ...obligation, id: 'a b' })],
+    [
+      'revocation with duplicate cutoffs',
+      (s) =>
+        s.addRevocation(
+          bad({ revocation: { ...revocation, cutoffs: [cut, cut] }, signature: sig }),
+        ),
+    ],
+    [
+      'revocation with a bad device id',
+      (s) => s.addRevocation(bad({ revocation: { ...revocation, deviceId: 'd' }, signature: sig })),
+    ],
+    [
+      'obligation with a bad subject user',
+      (s) => s.addObligation({ ...obligation, subjectUser: { ...user, userId: 'bob' } }),
+    ],
   ])('refuses a %s', async (_, call) => {
     await expect(call(new MemoryTrustStore())).rejects.toThrow(/^trust store: invalid$/);
   });
 
+  it('keeps only the bytes of a view into a larger buffer', async () => {
+    const store = new MemoryTrustStore();
+    const umkPub = new Uint8Array(new ArrayBuffer(128), 16, 32).fill(5);
+    await store.pin('contact', { ...user, umkPub });
+    const held = await store.getPin('contact', user);
+    expect(held?.umkPub).toEqual(new Uint8Array(32).fill(5));
+    expect(held?.umkPub.buffer.byteLength).toBe(32);
+  });
+
   it('accepts the valid forms the cases above break', async () => {
     const store = new MemoryTrustStore();
-    await store.addRevocation(bad({ revocation, signature: sig }));
+    const signed = { revocation: { ...revocation, cutoffs: [cut] }, signature: sig };
+    await store.addRevocation(bad(signed));
     await store.addRotation({ rotation, oldSig: sig, newSig: sig });
     await expect(store.addObligation(obligation)).resolves.toBe(true);
   });
