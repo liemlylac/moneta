@@ -2,7 +2,7 @@
 id: P3-47
 title: Allow the operational log fields of INVARIANT #3
 phase: 3
-status: review
+status: done
 size: S
 risk: medium
 tier: B

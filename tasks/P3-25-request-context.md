@@ -2,7 +2,7 @@
 id: P3-25
 title: Request context: trusted-proxy client IP, request id, maintenance switch
 phase: 3
-status: review
+status: done
 size: S
 risk: medium
 tier: B
