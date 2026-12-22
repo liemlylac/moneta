@@ -2,7 +2,7 @@
 id: P2b-10
 title: Create packages/protocol with the endpoint registry, errors, sync DTOs and record codecs
 phase: 2b
-status: review
+status: done
 size: M
 risk: medium
 tier: B
