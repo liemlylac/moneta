@@ -19,10 +19,12 @@ allow_protected:
   - apps/demo/test/*
 verify:
   - test ! -d packages/crypto/src/v2
+  - test ! -d packages/crypto/test/v2
+  - git diff --quiet develop -- packages/crypto/test/vectors-v2.json
   - pnpm test
   - pnpm typecheck
   - pnpm lint
-max_diff_lines: 700
+max_diff_lines: 800
 roadmap: []
 claimed_by:
 branch:
@@ -48,8 +50,11 @@ Read before starting:
 1. `git mv packages/crypto/src/v2/* packages/crypto/src/` and `test/v2/*` → `test/`; rewrite
    import paths only.
 2. `src/index.ts` exports the API flat; remove `export * as v2`.
-3. Migrate `apps/demo` (`src/flow.ts`, `test/flow.test.ts`) from `v2.x` to flat imports.
-4. `packages/crypto/test/vectors-v2.json` stays byte-identical and its test green (INVARIANT #8);
+3. Migrate `apps/demo` (`src/flow.ts`, `test/flow.test.ts`) off the removed alias; `import * as v2
+from '@moneta/crypto'` is fine and keeps the diff small.
+4. In `test/index.test.ts`, drop `encryptFile` / `decryptFile` from the v1-only list: they are also
+   the v2 `files.ts` names and would break the test when `files` gets a root export.
+5. `packages/crypto/test/vectors-v2.json` stays byte-identical and its test green (INVARIANT #8);
    if any move would change it, stop and set blocked.
 
 ## Acceptance criteria
@@ -70,4 +75,5 @@ _None._
 
 ### 2026-12-22 — Claude Opus 5.5 — Planner
 
-Created by splitting P1b-21 (Q1 → A).
+Created by splitting P1b-21 (Q1 → A). Updated after the P1b-21 review: mechanical verify for
+`vectors-v2.json` and `test/v2`, limit 800, demo may use a namespace import, Req 5.

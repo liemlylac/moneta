@@ -2,7 +2,7 @@
 id: P1b-21
 title: Retire v1 crypto; export v2 from packages/crypto
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
