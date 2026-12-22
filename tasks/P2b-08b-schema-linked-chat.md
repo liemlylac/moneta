@@ -2,7 +2,7 @@
 id: P2b-08b
 title: Zod payload for the linked_chat record kind
 phase: 2b
-status: todo
+status: in-progress
 size: S
 risk: medium
 tier: B
@@ -18,8 +18,8 @@ verify:
   - pnpm -F @moneta/schema typecheck
 max_diff_lines: 160
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P2b-08b-schema-linked-chat
 attempts: 0
 ---
 
