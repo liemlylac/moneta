@@ -2,7 +2,7 @@
 id: P5-86
 title: Define the user-scoped durable trust store
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P5-86-trust-store
 attempts: 0
 ---
 
