@@ -50,7 +50,7 @@ Persist signed evidence and queue state through SQLite.
 7. Use Node’s built-in node:sqlite for tests only. Run under the workspace Node 22 CI version or a newer compatible runtime. No DB driver imports in domain code.
 8. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 9. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
-10. Implement `TrustStore` (P5-86) on the same executor. `wipe` removes it; a resync does not.
+10. Implement `TrustStore` (P5-86) on the same executor. `wipeUser` keeps the server pins, `wipe` removes all; a resync removes nothing.
 
 ### npm dependencies
 
@@ -83,3 +83,7 @@ Software scope only. Dependencies refer to the working v2 plan.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 3: SQLite adapter (desktop and mobile reuse it).
+
+### 2026-12-22 — Claude — Planner (review round 2)
+
+Finding 4: the two wipes.

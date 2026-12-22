@@ -35,14 +35,15 @@ A pure function that lists every transition this client must write or ask for.
 
 ## Requirements
 
-1. `deriveObligations(spaceView, directoryEvidence, stored, now)` returns `{ spaceId, trigger, action: rotate | remove, actor: self | ask_admin }`, using only verified records, verified signed objects, stored obligations and local times. A non-admin never gets `actor: self`.
+1. `deriveObligations(spaceView, directoryEvidence, stored, now)` returns `{ spaceId, trigger, action: rotate | remove, subjectUser?, actor: self | ask_admin }`, using only verified records, verified signed objects, stored obligations and local times. A non-admin never gets `actor: self`.
 2. Leave: a current member's verified leave written since their latest add gives `remove`; the last admin's leave gives nothing until another admin exists.
 3. Own `umk_rotation` or compromised revocation: rotate each space where admin, `ask_admin` elsewhere. The same for a member's valid rotation or compromised revocation seen by this client.
 4. Own retired revocation: rotate where this user is admin. See Open questions for the rest.
 5. Chat only: rotate when the applied epoch is older than an injected interval (default 7 days, from local apply time).
 6. W4 after a full resync with a tip this client skipped: rotate on top of the applied epoch only when it is the tip's parent or another record at the tip's epoch; otherwise nothing.
 7. Own role change left uncovered by the applied transition: rotate while still admin; a skipped one never.
-8. Revocation and rotation triggers record the applied epoch at first sight and are done once an applied transition above it comes from a non-revoked own device. Several triggers of a space merge into one rotation.
+8. A `umk_rotation` or compromised trigger is done only when the applied `epoch` record is from the batch (`batchId`) this device built after storing the obligation. A retired trigger records the applied epoch at first sight and is done once an applied transition above it comes from a non-revoked own device. Several triggers of a space merge into one rotation, which satisfies only those stored before it was built.
+9. A done obligation stays stored with a done marker and is never derived again.
 
 - Keep exports internal to sync-core until P5-58 publishes them through `src/index.ts`.
 - Validate inputs with Zod; cryptography only through `@moneta/crypto`; no keys, payloads or ciphertext in logs.
@@ -52,6 +53,8 @@ A pure function that lists every transition this client must write or ask for.
 - [ ] A table test per trigger, each with its negative case (non-admin, not yet due, already satisfied, left then re-added, last admin).
 - [ ] Another admin's later transition does not satisfy a rotation trigger (it may seal to the old UEK).
 - [ ] Deriving again with the returned state stored gives no duplicate.
+- [ ] A batch this device sealed before the trigger was stored, applied afterwards, does not satisfy a `umk_rotation` or compromised trigger.
+- [ ] A done trigger derived again (restart, full resync) yields nothing.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-83-rotation-obligations.md` passes.
 
@@ -68,3 +71,7 @@ Out of this ticket's scope, not blocking: after a `retired` revocation, who star
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 2, derivation. The retired case for other admins is an open question and outside this scope.
+
+### 2026-12-22 — Claude — Planner (review round 2)
+
+Finding 2: a batch sealed before the trigger was known cannot satisfy it; done markers are kept.

@@ -36,10 +36,10 @@ One place for trust that outlives a resync and a restart.
 
 ## Requirements
 
-1. Define `TrustStore`: contact pins, own-key pins, verification evidence, signed revocations and rotations, pinned space kinds and pending obligations (`id`, `spaceId`, `trigger`, `observedEpoch`, `attempts`, `batchId`).
+1. Define `TrustStore`: contact pins, own-key pins, verification evidence, signed revocations and rotations, pinned space kinds, server discovery pins keyed by `server_name`, and obligations (`id`, `spaceId`, `trigger`, `action`, `subjectUser?`, `chatSpaceId?`, `observedEpoch`, `attempts`, `batchId`, `done`).
 2. Verification evidence is the encrypted personal record copy, re-verified on load: nothing decrypted is persisted.
 3. Revocations and rotations are add-only. `pinSpaceKind` is first-write-wins and reports `conflict`. A pin changes only through an explicit call.
-4. No per-space clear exists; `wipe()` (logout) is the only removal of trust entries. Completed obligations may be removed.
+4. No per-space clear exists. `wipeUser()` removes everything but the server pins, which hold no user data and protect the next login. `wipe()` removes all (web logout: `sync-protocol.md` § Client storage says logout wipes everything). `forgetServer(serverName)` removes that pin. Done obligations are kept.
 5. Supply a memory adapter and a conformance suite in `trust-conformance.ts` that P5-36 and P5-40 run.
 
 - Keep exports internal to sync-core until P5-58 publishes them through `src/index.ts`.
@@ -47,7 +47,7 @@ One place for trust that outlives a resync and a restart.
 
 ## Acceptance criteria
 
-- [ ] The conformance suite covers reopen, add-only revocations, kind conflict, mutation of returned byte arrays, atomic obligation update and empty state after `wipe`.
+- [ ] The conformance suite covers reopen, add-only revocations, kind conflict, mutation of returned byte arrays, atomic obligation update, a server pin surviving reopen and `wipeUser`, gone after `forgetServer` or `wipe`, and empty state after `wipe`.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-86-trust-store.md` passes.
 
@@ -64,3 +64,7 @@ _None._
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 3: split from P5-14 to keep both small.
+
+### 2026-12-22 — Claude — Planner (review round 2)
+
+Findings 3 and 4: obligation fields, done markers and server pins.

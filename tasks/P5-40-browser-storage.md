@@ -48,7 +48,7 @@ Persist only encrypted web state and rebuild on unlock.
 5. Run the same browser conformance cases using fake-indexeddb in Node and memory-only SQLite WASM.
 6. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 7. Keep the IDB transaction short. Run cryptography outside and compare the captured revision when writing. Fence logout against late commits and fail closed on storage errors.
-8. Implement `TrustStore` (P5-86) in IndexedDB. Verification evidence stays the encrypted record copy (INVARIANT #17). Logout wipes it; a resync does not.
+8. Implement `TrustStore` (P5-86) in IndexedDB. Verification evidence stays the encrypted record copy (INVARIANT #17). Web logout calls `wipe()`, server pins included (`sync-protocol.md` § Client storage); a resync removes nothing.
 
 ### npm dependencies
 
@@ -82,3 +82,7 @@ Software scope only. Dependencies refer to the working v2 plan.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 3: web adapter.
+
+### 2026-12-22 — Claude — Planner (review round 2)
+
+Finding 4: the web follows the spec's "logout wipes everything".

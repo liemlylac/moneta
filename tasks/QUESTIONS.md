@@ -68,6 +68,11 @@ assumes 64 KiB.
 - **(A) recommended:** publish the limit in the discovery document (spec and schema ticket).
 - **(B):** make 64 KiB a protocol ceiling.
 
+### plan-5 review round 2 — 2026-12-22 — a spec sentence to add (does not block)
+
+`crypto-spec.md` § Epoch transitions should state: "a transition that relies on a purge floor is
+never judged invalid". It follows from "held fully as rows"; P1b-36 implements it now.
+
 ## Decided without the human
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer

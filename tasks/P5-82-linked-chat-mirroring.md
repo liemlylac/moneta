@@ -40,7 +40,7 @@ A wallet membership change reaches its chat by the rules of spaces.md, surviving
 2. Adds and promotions are mirrored only over a trusted link; an add only if every chat member was already a wallet member before the change; a promotion only for a user already in the chat. Otherwise change the wallet only and return W24.
 3. Removals and demotions apply to each trusted named chat in the same operation, never leaving a chat without an admin. Over an untrusted link change nothing in the chat by itself: ask through the prompt, naming the chat, only if this user is its `admin`. Whenever the chat keeps the removed user, return W24.
 4. While two live links name different chats, withhold adds and apply the removal rule to each.
-5. Persist the mirror intent as a P5-86 obligation before enqueuing the wallet transition; clear it only when the chat's applied state shows the result. Retry at each sync through P5-84; a rerun writes nothing twice.
+5. Persist the mirror intent as a P5-86 obligation before enqueuing the wallet transition; clear it only when the chat's applied state shows the result. The intent carries subject user, action and chat id. Export `recordMirrorIntent` and `retryMirrors` for the session (P5-58) to call; a rerun writes nothing twice.
 
 - Keep exports internal to sync-core until P5-58 publishes them through `src/index.ts`.
 - Validate inputs with Zod; cryptography only through `@moneta/crypto`; no keys, payloads or ciphertext in logs.
@@ -66,3 +66,7 @@ _None._
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 1, write side and retries.
+
+### 2026-12-22 — Claude — Planner (review round 2)
+
+Finding 3: the session composes this with P5-84, so the dependency stays.

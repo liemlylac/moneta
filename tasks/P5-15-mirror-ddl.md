@@ -45,7 +45,7 @@ Create the encrypted mirror and rollback tables.
 5. Exercise in memory with node:sqlite on CI Node 22 with the SQLite flag when required.
 6. Use Node’s built-in node:sqlite for tests only. Run under the workspace Node 22 CI version or a newer compatible runtime. No DB driver imports in domain code.
 7. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
-8. Add user-scoped tables for the `TrustStore` port of P5-86 (pins, verification evidence, signed revocations and rotations, space kinds, obligations). No per-space clear or resync statement touches them; no column holds a decrypted value.
+8. Add user-scoped tables for the `TrustStore` port of P5-86 (pins, verification evidence, signed revocations and rotations, space kinds, server pins, obligations with their subject, action, chat id and done marker). No per-space clear or resync statement touches them; no column holds a decrypted value.
 
 ### npm dependencies
 
@@ -78,3 +78,7 @@ The focused command runs with src as Vitest root while the original package conf
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 3 and edge case: depends on P5-14 and on the trust port.
+
+### 2026-12-22 — Claude — Planner (review round 2)
+
+Findings 3 and 4: columns follow the port.

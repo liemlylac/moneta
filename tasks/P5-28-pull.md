@@ -63,6 +63,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - [ ] Signed multi-page tests show malformed entries advance to nextSeq, malformed pages never advance, persistent damage raises W5, restart after interruption is safe, chat does not skip history and another space completes.
 - [ ] After a full resync a server serving an older version of a held record is still rejected, and held pins and revocations are still present.
 - [ ] A crash between mirror commit and ingest still yields the revocation in the store after restart.
+- [ ] Composed pipeline: with a revocation held in the `TrustStore`, a pulled, validly signed record above the cutoff is not applied to winners or derived state; one at the cutoff is.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-28-pull.md` passes.
@@ -85,3 +86,7 @@ Wire integration waits for the referenced catalogue and shared contracts.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Edge case: `record_versions` across resync. Finding 3: personal records feed the trust store.
+
+### 2026-12-22 — Claude — Planner (review round 2)
+
+Edge case: revocation cutoff through the composed pipeline.

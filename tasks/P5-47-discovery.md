@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-12, P5-17, P2b-13]
+depends_on: [P5-12, P5-17, P2b-13, P5-86]
 allowed_paths:
   - packages/sync-core/src/client/discovery.ts
   - packages/sync-core/test/discovery.test.ts
@@ -47,6 +47,7 @@ Discover and pin the selected server.
 6. Use the published @moneta/protocol registry, Zod schemas and codecs for every wire boundary in scope. Do not define parallel DTOs or new endpoints.
 7. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 8. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+9. Load and store the server pin (server key and pinned discovery data) in the `TrustStore` of P5-86, keyed by `server_name`, before and without any login.
 
 ### npm dependencies
 
@@ -56,6 +57,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 - [ ] Exercise self-hosted delegation, disabled registration, token required, stripped extras, incompatible version, insecure base, changed key and cancel or confirm.
 - [ ] A denied change leaves the pin intact.
+- [ ] After a restart on the same store a changed `serverKey` gives W7 and withholds credentials; after `forgetServer` it is a first use.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-47-discovery.md` passes.
@@ -74,3 +76,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-22 — Claude — Planner (review round 2)
+
+Finding 4: the discovery pin is durable.

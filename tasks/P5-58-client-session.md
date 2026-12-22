@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-49, P5-50, P5-51, P5-53, P5-54, P5-56, P5-57, P5-78, P5-82, P5-84]
+depends_on: [P5-49, P5-50, P5-51, P5-53, P5-54, P5-56, P5-57, P5-78, P5-82, P5-84, P5-81]
 allowed_paths:
   - packages/sync-core/src/index.ts
   - packages/sync-core/src/client/client-session.ts
@@ -18,7 +18,7 @@ verify:
   - test -s packages/sync-core/test/client-session.test.ts && test -s packages/sync-core/test/e2e/client-session.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/client-session.test.ts test/e2e/client-session.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 480
+max_diff_lines: 520
 roadmap: []
 claimed_by:
 branch:
@@ -51,6 +51,8 @@ Compose shared actions for the three software clients.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 8. Keep software issuer and escrow fixtures injected by the test harness. Fail visibly if a required provider is unavailable. Never enroll a synthetic provider for a real account.
 9. Run the P5-84 obligations after each sync and call its `prepareWrite` before sealing any content record.
+10. Compose chat mirroring: pass P5-84 a `beforeEnqueue` that records the P5-82 mirror intent for every wallet removal, leave-driven ones included; run `retryMirrors` after each sync; emit `chatLinkWarnings` (P5-81) as W24 events.
+11. Logout calls `wipeUser()` on mobile, desktop and CLI and `wipe()` on web; "forget this server" calls `forgetServer`.
 
 ### npm dependencies
 
@@ -62,6 +64,8 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - [ ] Cross-owner state cannot leak.
 - [ ] Consumers need no deep imports.
 - [ ] A content write made after a leave was pulled, while online, is sealed under the new epoch.
+- [ ] Through the session API: a member leaves a wallet and after sync both spaces are under new epochs without them.
+- [ ] Through the session API: kill between the wallet and chat transitions of a leave-driven removal, restart, sync: the chat removal is applied once. When the chat keeps the user, a W24 event is visible.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-58-client-session.md` passes.
@@ -84,3 +88,7 @@ Wire integration waits for the referenced catalogue and shared contracts.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 2: the session drives pending rotations.
+
+### 2026-12-22 — Claude — Planner (review round 2)
+
+Finding 3 and finding 4: the session composes obligations, mirroring and W24.
