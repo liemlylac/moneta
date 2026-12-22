@@ -2,7 +2,7 @@
 id: P2b-09
 title: Envelope v2 and record stub matching the server tables; retire the v1 envelope and log fields
 phase: 2b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -126,3 +126,9 @@ Spec readings applied during implementation
 
 The full gate passed against `develop` with zero failed attempts. Separate Node tests confirmed
 all four sync functions still throw or reject with `not implemented`.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `4b0620e`; orchestrator confirmed. Gate passes; both schemas match the two tables and
+§ JSON forms; the test edits weaken nothing. Nits: tests miss the UUID regex anchors, a zone-less
+timestamp and a 144-byte ciphertext. Edge cases: EC-142, EC-143.
