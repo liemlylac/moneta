@@ -6,3 +6,4 @@ export * from './username.js';
 export * from './encoding.js';
 export * from './record.js';
 export * from './keyring.js';
+export * from './identity.js';
