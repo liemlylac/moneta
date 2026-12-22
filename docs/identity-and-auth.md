@@ -100,8 +100,10 @@ D14.
 
 ### Contacts
 
-- Anyone who finds you by username (or holds your invite) can send a **contact request** with a
-  short optional note (rate-limited). You accept or ignore.
+- Anyone who finds you by username (or holds your invite) can send a **contact request**
+  (rate-limited). It carries no note in v1: free text from a stranger would be content, and its
+  authenticity would rest on a first-use UMK the server supplied. You accept or ignore. A note can
+  come later behind a capability, signed by the sender's UMK.
 - A request is server-mediated (the server sees who asked whom); the accepted contact list itself is
   stored E2EE in your `personal` space, one `contact` record per contact:
   `{ kind: "contact", userId, serverName, umkPub, verified, pinnedAt }` (`umkPub` 32 bytes,
@@ -120,6 +122,17 @@ only authenticates; it never touches an encryption key ([crypto-spec](crypto-spe
 
 - Fallback if OPAQUE proves impractical on React Native: Argon2id on the server over TLS — acceptable
   only because no key depends on the password.
+- **Client identity.** The login OPAQUE registration uses `login:<canonical email>` as client
+  identity (canonical email: NFKC, trimmed, lowercased); its credential identifier is `user_id`,
+  held server-side only and found through `email_hash`. A fresh device therefore logs in knowing
+  only its email, and login start never returns a `user_id` for an email: the server returns
+  `userId` in the login finish answer only, and answers an unknown email with a fake OPAQUE
+  response, so the email ↔ `user_id` link stays unavailable to anyone who merely knows an email
+  (the email is private, the `user_id` public through username lookup). Changing the email
+  re-registers OPAQUE with the password. The email enters only the OPAQUE transcript, never a key,
+  signature or membership (INVARIANT #15). SSO accounts are unaffected. The escrow registration
+  keeps `escrow:<user_id>` ([crypto-spec § Recovery-key escrow](crypto-spec.md#recovery-key-escrow-on-by-default)),
+  which the client knows after login.
 - Email verification needs SMTP; a self-hoster may turn it off.
 - Forgot password = reset by email; keys are untouched, data is not lost.
 
@@ -168,6 +181,29 @@ build time, and a self-hosted domain cannot be listed. The web client may add We
 Login gives a session, not keys. Keys come from device link, the escrow password, or the recovery key
 ([crypto-spec § Recovery](crypto-spec.md#recovery)). Registration order: account → recovery key
 shown and confirmed → escrow password set → keys uploaded (UMK/UEK public, device cert, backup blob).
+
+### Sessions without a device certificate
+
+Between registration or login and the upload of the first device certificate, a session has a DPoP
+key but no certificate in the key directory. Such a session may call only:
+
+- its own device-certificate upload;
+- escrow registration and check;
+- the to-device inbox for its own user (it carries the device-link channel);
+- backup-blob download and a read of its own key-directory entry (both needed for recovery-key and
+  escrow restore; the blob is useless without the recovery key, or the escrow password plus
+  `pepper`);
+- logout.
+
+It may upload the UMK, UEK binding and backup blob only while the account has no UMK yet (first
+registration). Once a UMK exists, the user's keys change only through a `umk_rotation` signed by the
+old and the new UMK, and a backup-blob put needs a session with a certified device. Everything else,
+the devices list included (a stolen password on a fresh machine must not learn the device set),
+answers `forbidden` with code `device_not_registered`.
+
+A client treats `device_not_registered` as "finish key setup first", never as a login failure. This
+is access control the server enforces; no client decision rests on it, and every key a client uses
+is verified against the UMK it pins (INVARIANTS #12, #13).
 
 ## DPoP
 

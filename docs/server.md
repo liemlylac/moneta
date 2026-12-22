@@ -53,17 +53,17 @@ container, SSO client IDs, push credentials.
 D21. Every endpoint belongs to exactly one role and its path prefix; a reverse proxy (Caddy, nginx,
 Traefik) routes by prefix. Roles never call each other over HTTP.
 
-| Role                | Owns (prefix under `/_moneta/client/v1/`)                                                                                                                                    | Scales with                       |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| `generic`           | `auth/*`, `sso/*`, `devices/*`, `pushers/*`, `users/*`, `contacts/*`, `spaces/*` (create, members, list), discovery, admin API, anything unclaimed; issues WebSocket tickets | requests / users                  |
-| `sync`              | `sync/*` — pull/push for `ledger` + `personal` spaces (incl. keyring/membership records), `seq` allocation                                                                   | record volume                     |
-| `messages`          | `messages/*` — newest-first pull / push for `chat` spaces; **same code module as `sync`**                                                                                    | message rate                      |
-| `realtime`          | `realtime` — the **one WebSocket per device**: new-`seq` notifications for all spaces, ephemeral events, presence (D22)                                                      | open connections                  |
-| `media`             | `media/*` — presign, `local` driver streaming, quotas                                                                                                                        | bandwidth                         |
-| `keys`              | `keys/*` — key directory, device-link relay, to-device inbox, escrow password check + `pepper` + lockout                                                                     | low volume; isolated for security |
-| `background`        | no HTTP — task queues (below)                                                                                                                                                | queue depth                       |
-| `federation_reader` | Phase 11 — inbound `/_moneta/federation/v1/*`: RFC 9421 signature check, remote key queries, membership and record exchange                                                  | inbound S2S traffic               |
-| `federation_sender` | Phase 11 — outbound S2S queues per destination, batching, retry with backoff                                                                                                 | number of remote servers          |
+| Role                | Owns (prefix under `/_moneta/client/v1/`)                                                                                                                            | Scales with                       |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `generic`           | `auth/*`, `sso/*`, `devices/*`, `pushers/*`, `users/*`, `contacts/*`, `spaces/*` (members, list), discovery, admin API, anything unclaimed; issues WebSocket tickets | requests / users                  |
+| `sync`              | `sync/*` — pull/push for `ledger` + `personal` spaces (incl. keyring/membership records), `seq` allocation                                                           | record volume                     |
+| `messages`          | `messages/*` — newest-first pull / push for `chat` spaces; **same code module as `sync`**                                                                            | message rate                      |
+| `realtime`          | `realtime` — the **one WebSocket per device**: new-`seq` notifications for all spaces, ephemeral events, presence (D22)                                              | open connections                  |
+| `media`             | `media/*` — presign, `local` driver streaming, quotas                                                                                                                | bandwidth                         |
+| `keys`              | `keys/*` — key directory, device-link relay, to-device inbox, escrow password check + `pepper` + lockout                                                             | low volume; isolated for security |
+| `background`        | no HTTP — task queues (below)                                                                                                                                        | queue depth                       |
+| `federation_reader` | Phase 11 — inbound `/_moneta/federation/v1/*`: RFC 9421 signature check, remote key queries, membership and record exchange                                          | inbound S2S traffic               |
+| `federation_sender` | Phase 11 — outbound S2S queues per destination, batching, retry with backoff                                                                                         | number of remote servers          |
 
 Why this split:
 
@@ -213,6 +213,8 @@ already addressed by a partition key, which is the NoSQL data model.
 
 1. **One partition per operation.** Each call is keyed by `space_id`, `user_id` or another explicit
    key (`username`, `email_hash`). No joins, no scans, no ad-hoc filters in request paths.
+   The first accepted genesis push creates its space's row in that space's partition
+   (insert-if-absent); no other call creates a space.
 2. **Atomic only inside one partition.** Allowed primitives, available in SQL and in the main NoSQL
    stores: conditional put / insert-if-absent, compare-and-set on a version, atomic increment, range
    read by clustering key (`seq` ascending, or descending for chat).
@@ -231,7 +233,7 @@ already addressed by a partition key, which is the NoSQL data model.
 | Port              | Partition key                 | Key operations                                                                                                           |
 | ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `Records`         | `space_id`                    | insert by `record_id` (row = LWW maximum, other copies stubs), allocate `seq` range, range-read by `seq` asc/desc, purge |
-| `Spaces`          | `space_id`                    | create, membership CAS, current epoch, `next_seq` counter                                                                |
+| `Spaces`          | `space_id`                    | insert-if-absent (first accepted genesis push), membership CAS, current epoch, `next_seq` counter                        |
 | `UserSpaces`      | `user_id`                     | add / remove index entry (outbox-driven), list                                                                           |
 | `Users`/`Devices` | `user_id`                     | OPAQUE record, devices, device certs, refresh-token family CAS, revocation                                               |
 | `Lookups`         | `username` / `email_hash`     | insert-if-absent, delete, get → `user_id`                                                                                |

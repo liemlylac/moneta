@@ -2,7 +2,7 @@
 id: P2b-05a
 title: Spec the client API design decisions (login identity, pepper, contact note, sessions, genesis, DTO strictness, seen)
 phase: 2b
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -77,10 +77,10 @@ Q4 a new `### Sessions without a device certificate` in identity-and-auth; Q5 a 
 
 ## Acceptance criteria
 
-- [ ] Every Open question answered (human or autonomous decision recorded in Log and
+- [x] Every Open question answered (human or autonomous decision recorded in Log and
       `tasks/QUESTIONS.md`), and its rule written in the named file
-- [ ] No answer breaks an INVARIANT or changes `vectors-v2.json`
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-05a-spec-api-decisions.md` passes
+- [x] No answer breaks an INVARIANT or changes `vectors-v2.json`
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-05a-spec-api-decisions.md` passes
 - [ ] Human (or a different-vendor reviewer standing in) approves
 
 ## Out of scope
@@ -264,3 +264,31 @@ or `vectors-v2.json`.
 
 Follow-ups for the Planner: `packages/crypto` OPAQUE login identity (Q1); sealed pepper + vector in
 `vectors-v2.json` before the freeze (Q2); P2b-06 member-churn test for Q7.
+
+### 2026-12-22 — Claude Sonnet 5.5 — Executor
+
+Applied the recorded decisions Q1 A, Q2 A, Q3 B, Q4 A, Q5 B, Q6 B, Q7 A exactly.
+
+- Q1: identity-and-auth § Login (client identity `login:<canonical email>`, `userId` only in login
+  finish, fake response for an unknown email, email change re-registers); crypto-spec § Recovery-key
+  escrow now names both identities (line 173 text).
+- Q2: new `#### Pepper transport` in crypto-spec (`pepper_key`, `sealed_pepper` 73 bytes, AAD label
+  `moneta:escrow-pepper:v2`, vector goes into `vectors-v2.json` before the freeze); version-marker
+  table row added.
+- Q3: identity-and-auth § Contacts: no note in v1.
+- Q4: new `### Sessions without a device certificate` (allow-list, `device_not_registered`).
+- Q5: new `### Before genesis` in sync-protocol; server.md role table drops "create" from `spaces/*`,
+  rule 1 and the `Spaces` port name the first genesis push.
+- Q6: new `### Response bodies` under § Errors.
+- Q7: crypto-spec rule 4, rule 7 (`floors`), `seen` and `checkpoint` bullets.
+
+Readings I made myself (not in the recorded decision): the sealed pepper is 73 bytes
+(1 + 24 + 32 + 16); a client that cannot open it reports an invalid server answer and offers the
+recovery key; `kind`/`parentSpaceId` query parameter names and `malformed_request` for a `kind`
+that mismatches the role; "unknown email gets a fake OPAQUE response" in Q1; Q4 "no client decision
+rests on the server-enforced allow-list".
+
+`packages/crypto` follow-ups for the Planner: `opaque.ts` login client identity
+`login:<canonical email>` with a separate credential identifier (Q1); `sealPepper` / `openPepper`
+plus a vector in `vectors-v2.json` before the Phase 1b freeze (Q2); P2b-06 member-churn test (Q7).
+Reviewer: check Q2 construction and sizes, and that Q7 rule 7 wording does not contradict rule 3.

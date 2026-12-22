@@ -23,6 +23,19 @@ The index is updated through the outbox and may lag by milliseconds
 ([`server.md`](server.md#storage-ports)); access is always checked against the space's own
 membership.
 
+### Before genesis
+
+There is no create call. A space exists on the server when its first accepted genesis push creates
+it, by an insert-if-absent in the space's partition
+([`server.md`](server.md#storage-ports)); the push goes to `sync/*` or `messages/*` by the kind the
+client picked, and `kind` and `parentSpaceId` (optional) travel as query parameters of that push
+(`?kind=…&parentSpaceId=…`), read only for a push whose batch holds the genesis transition. Until
+that push, no row, `user_spaces` entry or `seq` exists, so a client never lists a space it has not
+yet created, and a second genesis for a known space loses like any competitor at epoch 0 (refused,
+[§ Push](#push)). A client whose genesis push got no answer retries the identical batch
+(idempotent); once it succeeds, the space is listed. A query `kind` that does not match the role the push
+went to is `malformed_request`.
+
 ## Pull
 
 Ledger and personal spaces — forward, full (`sync` role):
@@ -242,8 +255,16 @@ never parsed (and never holding keys, ciphertext or payloads, INVARIANT #3), `re
 
 - Endpoints may add codes (P2b-05b, P2b-05c); a client handles an unknown code by its status.
 - v1 request bodies are closed: the server rejects unknown keys (`malformed_request`). Record
-  entries are closed: they are the server tables (INVARIANT #1). Whether other response bodies are
-  closed is P2b-05a Q6.
+  entries are closed: they are the server tables (INVARIANT #1).
+
+### Response bodies
+
+Other v1 response bodies are open: a client parses them with a schema that strips unknown keys,
+acts only on the fields the spec declares (INVARIANT #27) and never persists or forwards an unknown
+key. A server may therefore add a response field without breaking installed clients. Every object
+inside a ciphertext or a signed object stays closed
+([crypto-spec § JSON forms](crypto-spec.md#json-forms)); so do record entries. An error body
+(`error.code`, `message`, `retryable`) is parsed the same way.
 
 ## Realtime
 

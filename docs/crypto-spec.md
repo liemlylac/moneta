@@ -170,11 +170,13 @@ cloud record key = "<user_id>:<server_name>", value { v: 2, salt_e, escrow_blob 
 
 - The server checks the password with a **second OPAQUE registration** (escrow password as the
   OPAQUE password, key stretching Argon2id with the parameters above), so it never sees it. Its
-  credential identifier and client identity are `escrow:<user_id>` (login uses `user_id`; the
-  server identity is `server_name` for both), so the two registrations have separate OPRF keys and
-  neither record verifies as the other. On
-  success it returns `pepper` inside the OPAQUE session. After **10** wrong attempts it deletes
-  `pepper`: escrow is dead, the paper key still works.
+  credential identifier and client identity are `escrow:<user_id>`; the login registration uses
+  the client identity `login:<canonical email>` and the credential identifier `user_id`
+  ([identity-and-auth § Login](identity-and-auth.md#email--password-opaque)); the server identity is
+  `server_name` for both. The two registrations have separate OPRF keys and neither record verifies
+  as the other. On success the server returns `pepper` sealed inside the OPAQUE session
+  ([below](#pepper-transport)). After **10** wrong attempts it deletes `pepper`: escrow is dead, the
+  paper key still works.
 - Only the cloud blob **and** the server's `pepper` together allow brute-forcing the password —
   never the iCloud/Google account alone, never the server alone.
 - **The server can test guesses offline.** It holds the OPAQUE registration record, so the
@@ -186,6 +188,27 @@ cloud record key = "<user_id>:<server_name>", value { v: 2, salt_e, escrow_blob 
 - Changing the escrow password rotates `pepper` and `salt_e` and rewrites the escrow blob. The user
   may turn escrow off.
 - Each server, self-hosted included, holds its own users' `pepper`.
+
+#### Pepper transport
+
+The server never sends `pepper` as plain JSON, so a TLS-terminating proxy or a request log never
+holds it (with the cloud blob it would allow the offline brute force this section rules out):
+
+```
+pepper_key    = HKDF(session_key, "moneta:escrow-pepper:v2")      // session_key: the escrow OPAQUE session key
+sealed_pepper = 0x02 ‖ nonce (24) ‖ XChaCha20-Poly1305(pepper_key, nonce, pepper,
+                    AAD = lp("moneta:escrow-pepper:v2", user_id, server_name))     // 73 bytes
+```
+
+- `sealed_pepper` (base64url) is the only place `pepper` leaves the `keys` role; it comes in the
+  escrow check finish answer after a successful OPAQUE finish. The client opens it with the
+  session key it just derived; a wrong `session_key`, `user_id` or `server_name` fails the AEAD.
+- A blob that does not open, or has another leading byte, is a failed escrow restore: the client
+  says the server's answer is invalid and offers the recovery key. It never retries with a
+  different construction.
+- A server logs neither `pepper` nor `sealed_pepper` (INVARIANT #3 applies to escrow answers).
+- The known-answer vector for this construction goes into `vectors-v2.json` before the Phase 1b
+  freeze (INVARIANT #8); no second vector file.
 
 ## Records
 
@@ -247,8 +270,8 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
     schemas (P2b-06) enforce this rule. A breach is `invalid` (`bad_payload`, W3).
   - `deleted`: boolean.
   - `seen`: an object keyed by canonical `device_id`, each value a `dev_seq` ≥ 1. Readers set no
-    count cap beyond what fits in `limits.max_record_size` once padded; which devices a writer lists
-    under membership churn is P2b-05a Q7.
+    count cap beyond what fits in `limits.max_record_size` once padded; a writer lists only devices
+    of users who are members in its applied state ([rule 4](#integrity-against-a-withholding-server)).
   - `keyringHead`: `{ recordId, version, hash }` (`hash` 32 bytes) or `null` (rule 4 below).
 
 ### Record kinds
@@ -270,7 +293,8 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
 - Every payload is a closed object whose `kind` is a value of this table. A `kind` outside its space
   kinds or under a key class the table does not give it is `invalid` (`bad_payload`, W3).
 - **`checkpoint`**: `{ kind: "checkpoint", floors: { <device_id>: <dev_seq ≥ 1> } }` (rule 7), with
-  no count cap beyond `limits.max_record_size`, as `seen`; `seen` and `keyringHead` stay in `inner`
+  no reader cap beyond `limits.max_record_size`, as `seen` (a writer lists only devices of users who
+  are members in its applied state, as in rule 4); `seen` and `keyringHead` stay in `inner`
   (rules 6 and 7). Always under `EK`: every member needs it for accounting.
 - **Personal-space signed objects**: `{ kind: "cross_sign", object, signature }`,
   `{ kind: "device_revocation", object, signature }` and
@@ -329,8 +353,9 @@ schema_version, format, nonce, SHA-256(ciphertext), signature)` — about 200 by
      ([client-verification W9](client-verification.md#warning-catalogue)). Below a purge floor
      (rule 7) the chain is checked only from the oldest retained link.
 4. **Inside `inner`**, every record carries `seen: { deviceId: highest dev_seq held }` for the space
-   (every device that has written in the space and is not revoked: at most 30 with the caps in
-   [`spaces.md`](spaces.md#spaces)) and `keyringHead` (`{ recordId, version, hash }`, `hash` being
+   (every non-revoked device that has written in the space and whose user is a member in the
+   author's applied state: at most 30 with the caps in [`spaces.md`](spaces.md#spaces); a removed
+   user's devices drop out at the transition that removes them, and readers cap nothing) and `keyringHead` (`{ recordId, version, hash }`, `hash` being
    the `record_hash`, of the `epoch` record of the newest transition the author has applied, null
    before genesis; in an `epoch` record, its parent, [below](#epoch-transitions)). A `keyringHead`
    matches only the record with that `record_hash`. A held record that references something the
@@ -359,8 +384,10 @@ schema_version, format, nonce, SHA-256(ciphertext), signature)` — about 200 by
    client writes a small `checkpoint` record (`seen` + `keyringHead` only) right after applying a
    keyring change and at most once a day per space it opened. A device keeps one `checkpoint`
    record per space and updates it in place.
-7. **Purge horizon.** A `checkpoint` also carries `floors: { deviceId: dev_seq }`: for each device,
-   the highest `dev_seq` up to which the writer has verified the space complete. Stubs and
+7. **Purge horizon.** A `checkpoint` also carries `floors: { deviceId: dev_seq }`: for each device
+   of a member user in the writer's applied state (as `seen`, rule 4), the highest `dev_seq` up to
+   which the writer has verified the space complete. A removed user's devices drop out of `floors`;
+   a W5 caused by such a device is a badge, not a block (rule 3). Stubs and
    tombstones are purged after 90 days; a reader accepts a gap in a device's `dev_seq` only below the
    highest floor for that device among the valid checkpoints it holds (from non-revoked member
    devices). A malicious member colluding with the server can thus hide old records — accepted, since
@@ -846,17 +873,19 @@ Normative. `vectors-v2.json` covers each object below and freezes it at the end 
 - **Every encrypted or signed object names its version**, so a later app version can change it
   without mis-reading what is stored:
 
-  | Object                                    | Version marker                                                            |
-  | ----------------------------------------- | ------------------------------------------------------------------------- |
-  | Record, stub                              | `format` (signed), label `moneta:record:v2`, `schema_version` (payload)   |
-  | `backup_blob`, `escrow_blob`, pickle      | leading byte `0x02`, AAD label `…:v2`                                     |
-  | Escrow cloud value                        | `v: 2`                                                                    |
-  | Signed objects, `umk_fingerprint`         | label `moneta:<purpose>:v2`                                               |
-  | HPKE space-key / key-share seal, bundle   | `info` label `…:v2`; carried in a record, so also its `format`            |
-  | `wrappedFileKey`, `encFile`               | AAD label `moneta:file-key:v2`; the referencing record's `format`         |
-  | Ephemeral event                           | AAD label `moneta:ephemeral:v2` (another version fails the AEAD, dropped) |
-  | QR, device-link channel and messages, SAS | QR leading byte `0x02`; HKDF / AAD labels `…:v2`                          |
-  | DPoP proof, access token                  | RFC 9449 `typ: dpop+jwt`; API path prefix `/_moneta/client/v1`            |
+  | Object                               | Version marker                                                          |
+  | ------------------------------------ | ----------------------------------------------------------------------- |
+  | Record, stub                         | `format` (signed), label `moneta:record:v2`, `schema_version` (payload) |
+  | `backup_blob`, `escrow_blob`, pickle | leading byte `0x02`, AAD label `…:v2`                                   |
+  | Escrow cloud value                   | `v: 2`                                                                  |
+
+| `sealed_pepper` | leading byte `0x02`, AAD label `moneta:escrow-pepper:v2` |
+| Signed objects, `umk_fingerprint` | label `moneta:<purpose>:v2` |
+| HPKE space-key / key-share seal, bundle | `info` label `…:v2`; carried in a record, so also its `format` |
+| `wrappedFileKey`, `encFile` | AAD label `moneta:file-key:v2`; the referencing record's `format` |
+| Ephemeral event | AAD label `moneta:ephemeral:v2` (another version fails the AEAD, dropped) |
+| QR, device-link channel and messages, SAS | QR leading byte `0x02`; HKDF / AAD labels `…:v2` |
+| DPoP proof, access token | RFC 9449 `typ: dpop+jwt`; API path prefix `/_moneta/client/v1` |
 
 - `pad(m, 256) = m ‖ 0x80 ‖ 0x00…` up to the next multiple of 256 (at least one byte is always
   added); unpadding rejects anything malformed.
