@@ -2,7 +2,7 @@
 id: P3-24
 title: Role-based bootstrap: one Nest module group per role, run in all mode
 phase: 3
-status: in-progress
+status: blocked
 size: M
 risk: medium
 tier: B
@@ -101,7 +101,37 @@ Read before starting:
 
 ## Open questions
 
-_None._
+### Should `createApp` enforce ownership on existing fixture controllers?
+
+Requirements 3 and 5 require controller ownership at startup. The existing tests in
+`apps/api/test/app.test.ts` and `apps/api/test/errors.test.ts` pass an undecorated `/probe`
+controller to `createApp` and expect it to serve requests. The session protocol and gate protect
+existing tests, and neither file is in this ticket's allowed paths.
+
+- **(A) Enforce ownership on every application.** Rule: “Every controller mounted by
+  `createApp` must declare a role, and every resolved route must match that role's prefix or
+  one of the three exact generic exemptions. Authorize migration of the two existing fixture
+  tests to annotated controllers under a versioned prefix through an explicit gate scope
+  exception.”
+- **(B) Enforce ownership in role-based bootstrap.** Rule: “Every controller in a role-based
+  application, including controllers from additional imports, must declare a role and satisfy
+  the ownership check. Production startup must use role-based bootstrap. Direct module
+  composition without a role selection may mount undecorated fixture controllers for existing
+  integration tests.”
+
+### Which versioned paths does `generic` own?
+
+The worker table in `docs/server.md` names the admin API without a literal prefix and assigns
+“anything unclaimed” to `generic`. Requirements 1 and 2 ask for a prefix table and say the check
+accepts nothing outside a role's prefixes except the three exact generic exemptions.
+
+- **(A) Use an explicit list.** Rule: “The generic versioned prefixes are `auth`, `sso`,
+  `devices`, `pushers`, `users`, `contacts`, `spaces` and `admin`, under
+  `/_moneta/client/v1/`. Add any future generic prefix explicitly to the ownership table.”
+- **(B) Use a versioned fallback.** Rule: “Within `/_moneta/client/v1/`, a route belongs to
+  `generic` if no other role's prefix owns it. The other roles' prefixes remain reserved even
+  when their modules are disabled. Outside that namespace, generic owns only the three exact
+  unversioned exemptions.”
 
 ## Decisions
 
@@ -130,3 +160,26 @@ Added `health/` to the allowed paths, the unversioned-route exemption (health, d
 
 Finding 7: the unversioned routes are documented by P2b-15b, provisional until then. Finding 10:
 worker roles and HTTP-owning roles are separate exports.
+
+### 2026-12-22 — Executor
+
+Blocked before implementation on the ownership rules under Open questions. Confirmed the
+fixture conflict in `app.test.ts`, `errors.test.ts` and the gate's existing-test check. No gate
+attempts were used and no acceptance boxes were checked.
+
+Read `AGENTS.md` (including INVARIANTS #18, #22 and #23), `docs/ai-workflow.md`,
+`tasks/README.md`, `docs/server.md` (Worker roles, instance declaration and N instances per
+role), `docs/configuration.md` (server and per-instance settings), `docs/architecture.md` (D21),
+and P2b-10 requirement 2. Inspected `app.ts`, `app.module.ts`, `health/`, and
+`config/config.module.ts`.
+
+- **from memory, not checked:** NestJS (MIT) supports dynamic modules that compose a single
+  entry point from runtime configuration. Separate Nest application entry points make role
+  selection visible in the deployment command and require separate bootstrap targets.
+- **from memory, not checked:** Synapse's worker configuration selects a worker application
+  with `worker_app`; listener resources and reverse-proxy routing participate in deciding which
+  requests reach that worker. Synapse licensing varies by revision and was not verified.
+
+The ticket and D21 specify config-driven composition in one deployment image. That local
+requirement determines the choice of dynamic modules. The unverified comparisons do not
+resolve either ownership question, and no external code was copied.
