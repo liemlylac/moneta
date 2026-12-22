@@ -1,0 +1,76 @@
+---
+id: P5-47
+title: Discover and pin the selected server
+phase: 5
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P5-12, P5-17, P2b-13]
+allowed_paths:
+  - packages/sync-core/src/client/discovery.ts
+  - packages/sync-core/test/discovery.test.ts
+  - packages/sync-core/test/e2e/discovery.test.ts
+allow_protected: []
+verify:
+  - test -s packages/sync-core/test/discovery.test.ts && test -s packages/sync-core/test/e2e/discovery.test.ts
+  - pnpm -F @moneta/sync-core exec vitest run test/discovery.test.ts test/e2e/discovery.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/sync-core typecheck
+max_diff_lines: 400
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+Discover and pin the selected server.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS and Code conventions
+- `ROADMAP.md` § Phase 5 and Phase 5′
+- `docs/identity-and-auth.md` § Discovery and self-hosting and Discovery document
+- `docs/client-verification.md` § Warning catalogue
+- `packages/crypto/src/index.ts` and `packages/sync-core/src/index.ts`
+- Read the contracts and Logs of `P5-12`, `P5-17`, `P2b-13` before starting.
+
+## Requirements
+
+1. Implement discover(domain, pins, fetcher) with DISCOVERY_PATH and DiscoveryDocument.
+2. Require matching serverName, HTTPS and supported version, allow validated delegation.
+3. Honor capabilities, registration policy and terms.
+4. Pin on first use, emit W7 and withhold credentials on changed discovery until confirmed.
+5. Never hardcode the public instance.
+6. Use the published @moneta/protocol registry, Zod schemas and codecs for every wire boundary in scope. Do not define parallel DTOs or new endpoints.
+7. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
+8. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+
+### npm dependencies
+
+Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses `typescript`, `vitest`, `@types/node`. Use the existing workspace versions offline.
+
+## Acceptance criteria
+
+- [ ] Exercise self-hosted delegation, disabled registration, token required, stripped extras, incompatible version, insecure base, changed key and cancel or confirm.
+- [ ] A denied change leaves the pin intact.
+- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-47-discovery.md` passes.
+
+## Out of scope
+
+- Server implementation, platform UI and cryptographic primitive changes.
+- No changes to existing tests, specs or frozen vectors.
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Moneta — Planner
+
+Wire integration waits for the referenced catalogue and shared contracts.

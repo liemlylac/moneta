@@ -1,0 +1,79 @@
+---
+id: P5-55
+title: Verify handle lookup, contact acceptance and SAS
+phase: 5′
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P5-19, P5-46, P2b-13]
+allowed_paths:
+  - packages/sync-core/src/client/contacts.ts
+  - packages/sync-core/test/contacts.test.ts
+  - packages/sync-core/test/e2e/contacts.test.ts
+allow_protected: []
+verify:
+  - test -s packages/sync-core/test/contacts.test.ts && test -s packages/sync-core/test/e2e/contacts.test.ts
+  - pnpm -F @moneta/sync-core exec vitest run test/contacts.test.ts test/e2e/contacts.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/sync-core typecheck
+max_diff_lines: 400
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+Verify handle lookup, contact acceptance and SAS.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS and Code conventions
+- `ROADMAP.md` § Phase 5′ and Phase 6
+- `docs/identity-and-auth.md` § Identity and Contacts
+- `docs/crypto-spec.md` § Handle claims and pinning
+- `docs/client-api.md` § Keys and Devices
+- `docs/crypto-spec.md` § Short authentication string (SAS) and SAS and QR
+- `docs/client-api.md` § Spaces, Users and Contacts
+- `packages/crypto/src/index.ts` and `packages/sync-core/src/index.ts`
+- Read the contracts and Logs of `P5-19`, `P5-46`, `P2b-13` before starting.
+
+## Requirements
+
+1. Implement signed handle claim and exact lookup, contact request and acceptance and the SAS inbox flow through the catalogue.
+2. Verify userId, serverName, handle claim, UEK binding and pin.
+3. Check SAS commitment and both confirmations before crossSignVerified.
+4. Supply validated contact and cross-sign payloads to an injected personal-space writer.
+5. Use the published @moneta/protocol registry, Zod schemas and codecs for every wire boundary in scope. Do not define parallel DTOs or new endpoints.
+6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
+7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+
+### npm dependencies
+
+Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses `typescript`, `vitest`, `@types/node`. Use the existing workspace versions offline.
+
+## Acceptance criteria
+
+- [ ] Matching peers reach verified status.
+- [ ] Unaccepted or blocked contacts cannot invite.
+- [ ] Bad claim, commitment, changed key and canceled SAS preserve pins and cannot release a recipient.
+- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-55-contacts.md` passes.
+
+## Out of scope
+
+- Server implementation, platform UI and cryptographic primitive changes.
+- No changes to existing tests, specs or frozen vectors.
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Moneta — Planner
+
+Wire integration waits for the referenced catalogue and shared contracts.

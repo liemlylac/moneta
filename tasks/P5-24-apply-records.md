@@ -1,0 +1,80 @@
+---
+id: P5-24
+title: Commit verified winners without replacing good data on failure
+phase: 5
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P5-09, P5-10, P5-11, P5-12, P5-14, P5-20, P5-21, P5-22, P5-23]
+allowed_paths:
+  - packages/sync-core/src/sync/apply-records.ts
+  - packages/sync-core/test/apply-records.test.ts
+  - packages/sync-core/test/e2e/apply-records.test.ts
+allow_protected: []
+verify:
+  - test -s packages/sync-core/test/apply-records.test.ts && test -s packages/sync-core/test/e2e/apply-records.test.ts
+  - pnpm -F @moneta/sync-core exec vitest run test/apply-records.test.ts test/e2e/apply-records.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/sync-core typecheck
+max_diff_lines: 480
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+Commit verified winners without replacing good data on failure.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS and Code conventions
+- `ROADMAP.md` § Phase 5
+- `docs/client-verification.md` § Record pipeline
+- `docs/crypto-spec.md` § Integrity against a withholding server
+- `docs/crypto-spec.md` § Record format
+- `docs/sync-protocol.md` § Conflicts and Deletion
+- `packages/crypto/src/index.ts` and `packages/sync-core/src/index.ts`
+- Read the contracts and Logs of `P5-09`, `P5-10`, `P5-11`, `P5-12`, `P5-14`, `P5-20`, `P5-21`, `P5-22`, `P5-23` before starting.
+
+## Requirements
+
+1. Implement applyEntries as a staged per-space transaction.
+2. Authenticate and check order before accepting, use replay to establish membership at the correct epoch, including transitions and the explicit stub and future-format exceptions.
+3. Apply the future-format hold before finalizing replay.
+4. Revisit dependencies across pages.
+5. Keep deferred candidates separate from validated winners.
+6. Update highest accepted version only after checks, preserve stale verified data for W23 and emit verified changes only after the mirror commit.
+7. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
+8. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+9. Separate definite verification failures from temporarily missing history. Count W3 once per rejection, preserve W9 attribution, and never let one unusable entry or a malformed identifier abort its siblings. Re-evaluate when evidence arrives.
+
+### npm dependencies
+
+Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vitest`, `@types/node`. Use the existing workspace versions offline.
+
+## Acceptance criteria
+
+- [ ] Bad signatures, ciphertext or payload cannot replace a valid row or poison its guard.
+- [ ] Lower replay is silent.
+- [ ] Test mixed pages, row after stub, future format re-run, joiner, rejected record diagnostics, equivocation and a failed commit.
+- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-24-apply-records.md` passes.
+
+## Out of scope
+
+- Server implementation, platform UI and cryptographic primitive changes.
+- No changes to existing tests, specs or frozen vectors.
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Moneta — Planner
+
+Software scope only. Dependencies refer to the working v2 plan.

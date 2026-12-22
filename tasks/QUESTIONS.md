@@ -6,6 +6,31 @@ gives a recommendation; "OK" means accept it.
 
 ## Open
 
+### P5-32 and P5-34 — 2026-12-22 — signed retries and opening balances
+
+P5-32 · How should an author handle a sealed offline record after rotation or a losing pull? See `docs/sync-protocol.md` §§ The offline queue, Conflicts and Push, and `docs/crypto-spec.md` § Integrity rules 5 and 8.
+
+- **A (recommended for review)**. “Never rewrite a sealed chain link. Re-encrypt only unsealed intent. Submit the original signed copy unchanged until receipted as row or stub, then redo refusals with a new version under the applied epoch. Only retry an unacknowledged local winner.”
+- **B**. “Preserve the signed chain. When a queued copy is stale, reconcile it by pull before transmitting and hold unsatisfied stale copies visibly for repair. Permit unchanged retransmission of an acknowledged winner when a conflicting pull omits it.”
+
+A preserves signed successors and existing idempotency, but needs a ruling on stale transmission under writer blocks. B requires an explicit exception to rule 8 and a way out of a permanent hold. P5-33 waits for the spec.
+
+P5-34 · EC-100 and EC-101 in `tasks/EDGE-CASES.md`. Which snapshot and cut define a from-join balance?
+
+- **A (recommended for review)**. “Only the admitting inviter’s signed snapshot is eligible. Base it on the verified state immediately before the admitting transition. Apply visible writes from the admission epoch once, including writes received before the snapshot. Conflicting eligible snapshots leave the balance unconfirmed pending repair.”
+- **B**. “Use the inviter’s snapshot and its signed seen frontier as the cut. Include only effects beyond it. If previous versions needed to compute an edit delta are unavailable, show an unconfirmed balance until repair.”
+
+A avoids counting same-epoch writes twice without reconstructing purged values. Check concurrent edits, missing evidence and config against both options before adoption. P5-35 must wait for the reviewed rule.
+
+### Phase 5 external prerequisites — 2026-12-22
+
+These are provisioning and scheduling dependencies. They require no change to the approved security rules.
+
+- P5-39, P5-41 and P5-43 stay blocked until their respective offline npm and native artifacts are staged. Release one lockfile writer at a time, including P5-01 and P5-17 and any P2b, P3 or P4 dependency updates. Recheck the merged lock before releasing the next writer.
+- P5-50 needs the P2b-05a Q1 crypto follow-up. The current opaque.ts still binds the login client to userId. Add the actual follow-up ID to depends_on and require it done before release. Do not implement the identity change in a client.
+- P5-53 needs the P2b-05a Q2 sealed-pepper crypto follow-up and approved vector handling under invariant 8. Add its actual ID to depends_on before release. Never substitute plaintext transport or modify frozen vectors here.
+- P5-69 needs the as-yet unticketed v2 Phase 3 slice handlers and stack. Add the real IDs for 3c including SSO and escrow, 3d including handles and contacts, 3e, 3f including outbox, required realtime and replay controls, and 3j when planned. Require working local TLS discovery and a test issuer. P3-29 and P3-38 cover discovery and storage only. P3-01 through P3-15 were superseded.
+
 ## Decided without the human
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
