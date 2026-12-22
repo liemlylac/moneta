@@ -10,7 +10,7 @@ describe('moneta.example.yaml', () => {
   it('names only relative secret files', async () => {
     const text = await readFile(EXAMPLE, 'utf8');
     const values = [...text.matchAll(/^\s*\w+_path: (.*)$/gm)].map((match) => match[1]);
-    expect(values).toHaveLength(3);
+    expect(values).toHaveLength(4);
     for (const value of values) expect(value).toMatch(/^secrets\//);
   });
 
@@ -22,6 +22,7 @@ describe('moneta.example.yaml', () => {
       usernames: { min_length: 3, max_length: 32, allow_change: true },
       sessions: { websocket_ticket_lifetime: 30_000 },
       storage: { postgres: { port: 5432, password: 'db_password-value' } },
+      media: { s3: { secret_access_key: 's3_secret_access_key-value' } },
       email: { smtp_port: 25, smtp_password: 'smtp_password-value', app_name: 'Moneta' },
       limits: { max_record_size: 65_536, max_records_per_push: 500 },
       ephemeral: { enabled: true, max_age: 10_000 },

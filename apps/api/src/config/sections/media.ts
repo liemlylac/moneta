@@ -14,9 +14,8 @@ const s3 = z
       ),
     bucket: z.string().min(1),
     region: z.string().min(1),
-    // Optional: the documented full example has no credentials.
-    access_key_id: z.string().min(1).nullable().default(null),
-    secret_access_key: z.string().min(1).nullable().default(null),
+    access_key_id: z.string().min(1),
+    secret_access_key: z.string().min(1),
     force_path_style: z.boolean().default(false),
   })
   .strict();

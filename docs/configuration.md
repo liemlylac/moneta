@@ -90,7 +90,12 @@ redis: { host: redis, port: 6379 }
 
 media:
   driver: s3
-  s3: { endpoint: https://s3.example.com, bucket: moneta-media, region: auto }
+  s3:
+    endpoint: https://s3.example.com
+    bucket: moneta-media
+    region: auto
+    access_key_id: moneta-media-key-id
+    secret_access_key_path: /secrets/s3_secret_access_key
   max_upload_size: 50M
   quota_per_user: 1G
 
@@ -304,18 +309,18 @@ with `Retry-After`.
 
 ## `media`
 
-| Key                                                                                              | Default       | Notes                                                                            |
-| ------------------------------------------------------------------------------------------------ | ------------- | -------------------------------------------------------------------------------- |
-| `driver`                                                                                         | `local`       | `local` or `s3`.                                                                 |
-| `local.path`                                                                                     | `/data/media` |                                                                                  |
-| `s3.endpoint` / `bucket` / `region` / `access_key_id` / `secret_access_key` / `force_path_style` | —             | S3, R2, MinIO.                                                                   |
-| `presign_lifetime`                                                                               | `5m`          | Upload and download URLs.                                                        |
-| `max_upload_size`                                                                                | `50M`         | _published_                                                                      |
-| `quota_per_user`                                                                                 | `1G`          | `null` = no quota. _published_                                                   |
-| `upload_limits[]`                                                                                | `[]`          | Extra caps over time: `{ period: 1d, max_size: 500M }`.                          |
-| `max_pending_uploads`                                                                            | `5`           | Presigned but not completed, per user.                                           |
-| `unused_upload_expiry`                                                                           | `24h`         | Objects never referenced by a record are purged after this (`media_purge` task). |
-| `download_rate`                                                                                  | `null`        | `{ per_second: 87K, burst: 500M }` per user for the `local` driver.              |
+| Key                                                                                              | Default       | Notes                                                                                   |
+| ------------------------------------------------------------------------------------------------ | ------------- | --------------------------------------------------------------------------------------- |
+| `driver`                                                                                         | `local`       | `local` or `s3`.                                                                        |
+| `local.path`                                                                                     | `/data/media` |                                                                                         |
+| `s3.endpoint` / `bucket` / `region` / `access_key_id` / `secret_access_key` / `force_path_style` | —             | S3, R2, MinIO. `access_key_id` and `secret_access_key` are required with an `s3` block. |
+| `presign_lifetime`                                                                               | `5m`          | Upload and download URLs.                                                               |
+| `max_upload_size`                                                                                | `50M`         | _published_                                                                             |
+| `quota_per_user`                                                                                 | `1G`          | `null` = no quota. _published_                                                          |
+| `upload_limits[]`                                                                                | `[]`          | Extra caps over time: `{ period: 1d, max_size: 500M }`.                                 |
+| `max_pending_uploads`                                                                            | `5`           | Presigned but not completed, per user.                                                  |
+| `unused_upload_expiry`                                                                           | `24h`         | Objects never referenced by a record are purged after this (`media_purge` task).        |
+| `download_rate`                                                                                  | `null`        | `{ per_second: 87K, burst: 500M }` per user for the `local` driver.                     |
 
 ## `presence` and ephemeral events
 
