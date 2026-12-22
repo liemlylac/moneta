@@ -2,7 +2,7 @@
 id: P1b-36
 title: Accept purge floors in keyring replay, joiner admission and write rules
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -22,8 +22,8 @@ verify:
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P1b-36-replay-purge-floors
 attempts: 0
 ---
 
