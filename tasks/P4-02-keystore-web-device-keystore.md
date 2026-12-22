@@ -2,7 +2,7 @@
 id: P4-02
 title: WebKeyStore: DeviceKeyStore over non-extractable WebCrypto P-256 and an AES-GCM wrap key
 phase: 4
-status: review
+status: done
 size: M
 risk: high
 tier: A

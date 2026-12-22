@@ -2,7 +2,7 @@
 id: P1b-36
 title: Accept purge floors in keyring replay, joiner admission and write rules
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
