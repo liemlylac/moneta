@@ -5,3 +5,4 @@ export {
   type KeyValueStore,
   type JsonValue,
 } from './idb-store';
+export { WebKeyStore } from './web-keystore';
