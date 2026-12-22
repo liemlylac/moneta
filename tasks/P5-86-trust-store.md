@@ -2,7 +2,7 @@
 id: P5-86
 title: Define the user-scoped durable trust store
 phase: 5
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/trust-store.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/trust-store.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 520
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-86-trust-store
@@ -57,14 +57,7 @@ One place for trust that outlives a resync and a restart.
 
 ## Open questions
 
-The work is complete, but the diff is over `max_diff_lines` (400): about 440 plus this hand-off.
-Every other gate check passes. Which way?
-
-- (A) The Planner raises `max_diff_lines` to 500; rerun the gate and set `review`. No code change.
-  Rule: the Planner writes `max_diff_lines` (`tasks/README.md`); an executor does not.
-- (B) Keep 400 and split: pins, evidence and kinds here; obligations in a new ticket that P5-83
-  depends on. Rule: "Small tickets ... hard limit in the ticket's `max_diff_lines`"
-  (`docs/ai-workflow.md` Principle 4).
+_None._ The size question is answered in the last Log entry.
 
 ## Log
 
@@ -90,3 +83,8 @@ about 60 more lines would drop validation or tests. Readings, for the reviewer:
   would stay, add-only, and `evaluateUmkRotations` blocks on it (W1b).
 - A server pin is `serverName`, `serverKey` and `discovery`, the text P5-47 chooses to pin.
 - `signed()` returns evidence, revocations and rotations together.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Size question → A: `max_diff_lines` 400 → 520. Splitting a small trust store, or dropping its
+validation tests, costs more than the 70 lines.
