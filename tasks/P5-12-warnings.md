@@ -2,7 +2,7 @@
 id: P5-12
 title: Define structured client warning events
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
