@@ -2,7 +2,7 @@
 id: P5-09
 title: Select a signed winner and guard accepted versions
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
