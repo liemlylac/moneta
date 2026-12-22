@@ -6,7 +6,7 @@ import { Username } from './username.js';
 const UuidV7 = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-const Uint = z.number().int().safe().nonnegative();
+const Uint = z.number().int().nonnegative();
 const PublicKey = base64urlBytes(32);
 const Signature = base64urlBytes(64);
 const CanonicalServerName = ServerName.refine((name) => {
@@ -50,7 +50,7 @@ export const UmkRotation = Identity.extend({
   newUekPub: PublicKey,
 }).refine((r) => r.oldUmkPub !== r.newUmkPub, 'rotation requires a new UMK');
 
-const signed = <T extends z.ZodTypeAny>(object: T) =>
+const signed = <T extends z.ZodType>(object: T) =>
   z.object({ object, signature: Signature }).strict();
 
 export const SignedDeviceCert = signed(DeviceCert);
@@ -91,7 +91,7 @@ export const EscrowCloudValue = z
     v: z
       .number()
       .int()
-      .pipe(z.literal(2, { errorMap: () => ({ message: 'unsupported version' }) })),
+      .pipe(z.literal(2, { error: 'unsupported version' })),
     saltE: base64urlBytes(16),
     escrowBlob: storedBlob(57),
   })

@@ -23,7 +23,7 @@ const serverName = z.string().transform((input, ctx) => {
   const host = canonicalHost(input);
   if (host !== null) return host;
   ctx.addIssue({
-    code: z.ZodIssueCode.custom,
+    code: 'custom',
     message: 'expected a host name or IPv4 address with an optional :port, without scheme or path',
   });
   return z.NEVER;
@@ -43,16 +43,15 @@ export const serverSchema = z
     public_base_url: urlWith('https:').optional(),
     web_client_url: urlWith('https:', 'http:').nullable().default(null),
     serve_discovery: z.boolean().default(true),
-    discovery_extra: z.record(z.unknown()).default({}),
+    discovery_extra: z.record(z.string(), z.unknown()).default({}),
     admin_contact: z.string().nullable().default(null),
     disabled: z.boolean().default(false),
     disabled_message: z.string().default('This server is temporarily unavailable.'),
     signing_key_path: z.string().min(1).default('/data/signing.key'),
     old_signing_keys: z
       .record(
-        z
-          .object({ key: z.string().min(1), expired_at: z.string().datetime({ offset: true }) })
-          .strict(),
+        z.string(),
+        z.object({ key: z.string().min(1), expired_at: z.iso.datetime({ offset: true }) }).strict(),
       )
       .default({}),
     trusted_proxies: z.array(cidr()).default([]),

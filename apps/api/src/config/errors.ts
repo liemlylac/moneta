@@ -1,4 +1,4 @@
-import type { ZodError, ZodIssue } from 'zod';
+import type { z, ZodError } from 'zod';
 
 export interface ConfigIssue {
   key: string;
@@ -12,7 +12,7 @@ export class ConfigError extends Error {
   }
 }
 
-export function dottedPath(segments: readonly (string | number)[]): string {
+export function dottedPath(segments: readonly PropertyKey[]): string {
   if (segments.length === 0) return '(root)';
   // A mistyped `password:secret` becomes a key, so only key-shaped text is echoed.
   return segments
@@ -20,14 +20,13 @@ export function dottedPath(segments: readonly (string | number)[]): string {
     .join('.');
 }
 
-function toIssues(issue: ZodIssue): ConfigIssue[] {
+function toIssues(issue: z.core.$ZodIssue): ConfigIssue[] {
   if (issue.code === 'unrecognized_keys') {
     return issue.keys.map((k) => ({ key: dottedPath([...issue.path, k]), reason: 'unknown key' }));
   }
-  // Zod puts the received value into this message.
   const reason =
-    issue.code === 'invalid_enum_value'
-      ? `expected one of: ${issue.options.join(', ')}`
+    issue.code === 'invalid_value'
+      ? `expected one of: ${issue.values.map(String).join(', ')}`
       : issue.message;
   return [{ key: dottedPath(issue.path), reason }];
 }

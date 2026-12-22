@@ -5,9 +5,9 @@ import { MAX_VERSION } from './record.js';
 const UuidV7 = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-const Sequence = z.number().int().safe().min(1);
+const Sequence = z.number().int().min(1);
 const PositiveSmallInt = z.number().int().min(1).max(32767);
-const Timestamp = z.string().datetime({ precision: 3 });
+const Timestamp = z.iso.datetime({ precision: 3 });
 
 const sharedColumns = {
   spaceId: UuidV7,

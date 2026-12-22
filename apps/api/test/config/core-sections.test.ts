@@ -7,7 +7,7 @@ import * as outbound from '../../src/config/sections/outbound.js';
 import * as server from '../../src/config/sections/server.js';
 import * as tasks from '../../src/config/sections/tasks.js';
 
-function failingKeys(schema: z.ZodTypeAny, input: unknown): string[] {
+function failingKeys(schema: z.ZodType, input: unknown): string[] {
   const result = schema.safeParse(input);
   if (result.success) return [];
   return configErrorFromZod(result.error).issues.map((i) => i.key);

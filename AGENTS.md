@@ -138,6 +138,9 @@ the v1 code — new work targets v2.
   most suitable solution for this project instead of reinventing the wheel. Record the comparison
   in the ticket Log. A licence must be compatible with this repo's; crypto still goes only through
   `packages/crypto` (INVARIANT #2).
+- Reuse before writing: install a library for a complete feature, copy a small piece of logic with
+  its licence notice, and write your own only when neither fits. Rules and the libraries already
+  chosen: [`docs/reuse.md`](docs/reuse.md).
 
 ## Commands
 

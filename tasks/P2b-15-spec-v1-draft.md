@@ -95,3 +95,9 @@ Created from ROADMAP Phase 2b. Review round 1: no longer depends on DEMO-02. Bot
 `pnpm install` (never hand-merge it).
 Decision taken here (reviewer may challenge): `spec/` links the normative docs at a commit
 instead of copying them.
+
+### 2026-12-22 — Planner
+
+The repo is on Zod 4 after P2b-16, so requirement 1 starts from `@asteasolutions/zod-to-openapi` 9
+(`docs/reuse.md`); `zod-to-openapi` 7 was the last line for Zod 3. Compare it with Zod 4's own
+`z.toJSONSchema` and check the output of `Seen`, which is a pipe.

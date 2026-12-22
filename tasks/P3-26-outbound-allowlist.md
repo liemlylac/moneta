@@ -104,3 +104,8 @@ Named the derived provider hosts and required a vendor-documentation source for 
 
 Finding 6: `check` also returns the matched allow-list entry, so outbound metrics never label by
 the real host.
+
+### 2026-12-22 — Planner
+
+`docs/reuse.md` applies: parse and match addresses with `ipaddr.js` instead of new CIDR code, or say
+here why it does not fit. The range list itself stays ours.

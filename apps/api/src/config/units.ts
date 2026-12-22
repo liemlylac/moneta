@@ -46,7 +46,7 @@ function parsed(parse: (text: string) => number) {
       return parse(text);
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: error.message });
+      ctx.addIssue({ code: 'custom', message: error.message });
       return z.NEVER;
     }
   });
@@ -55,6 +55,9 @@ function parsed(parse: (text: string) => number) {
 export const duration = (options?: DurationOptions) => parsed((t) => parseDuration(t, options));
 
 export const size = () => parsed(parseSize);
+
+export const ipAddress = () =>
+  z.string().refine((text) => isIP(text) !== 0, 'expected an IP address');
 
 function isCidr(text: string): boolean {
   const [address = '', prefix = '', ...rest] = text.split('/');

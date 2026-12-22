@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { duration } from '../units.js';
+import { duration, ipAddress } from '../units.js';
 
 const logLevel = z.enum(['debug', 'info', 'warn', 'error']);
 
 const listen = z
   .object({
     port: z.number().int().min(1).max(65535).default(8080),
-    bind: z.array(z.string().ip()).min(1).default(['0.0.0.0']),
+    bind: z.array(ipAddress()).min(1).default(['0.0.0.0']),
     path: z.string().min(1).nullable().default(null),
     // A string, because YAML 1.2 reads an unquoted 0660 as the decimal number 660.
     mode: z
@@ -36,21 +36,21 @@ export const instanceSchema = z
       )
       .min(1)
       .default(['all']),
-    listen: listen.default({}),
+    listen: listen.prefault({}),
     heartbeat_interval: duration()
-      .default('10s')
+      .prefault('10s')
       .refine((ms) => ms > 0, 'must be greater than zero'),
     logging: z
       .object({
         level: logLevel.optional(),
         format: z.enum(['json', 'text']).optional(),
-        modules: z.record(logLevel).optional(),
+        modules: z.record(z.string(), logLevel).optional(),
       })
       .strict()
       .optional(),
   })
   .strict()
-  .default({});
+  .prefault({});
 
 export type InstanceConfig = z.infer<typeof instanceSchema>;
 

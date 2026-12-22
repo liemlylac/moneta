@@ -6,10 +6,19 @@ export const MAX_VERSION = 2 ** 31 - 1;
 const CanonicalUuid = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-const DevSeq = z.number().int().safe().min(1);
+const DevSeq = z.number().int().min(1);
+
+// z.record drops a `__proto__` key without an issue, which would hide part of a signed payload.
+const hasNoProtoKey = (value: unknown) =>
+  typeof value !== 'object' || value === null || !Object.hasOwn(value, '__proto__');
 
 // Keyed by canonical device_id; the only bound is limits.max_record_size (crypto-spec § Records).
-export const Seen = z.record(CanonicalUuid, DevSeq);
+const DeviceCounters = z
+  .unknown()
+  .refine(hasNoProtoKey, 'unexpected key __proto__')
+  .pipe(z.record(CanonicalUuid, DevSeq));
+
+export const Seen = DeviceCounters;
 
 export const KeyringHead = z
   .object({
@@ -34,7 +43,7 @@ export const RecordInner = z
   });
 
 export const CheckpointPayload = z
-  .object({ kind: z.literal('checkpoint'), floors: z.record(CanonicalUuid, DevSeq) })
+  .object({ kind: z.literal('checkpoint'), floors: DeviceCounters })
   .strict();
 
 export type Seen = z.infer<typeof Seen>;

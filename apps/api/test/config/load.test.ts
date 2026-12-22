@@ -192,7 +192,7 @@ describe('ConfigError', () => {
     const error = configErrorFromZod(result.error);
     expect(error.issues).toEqual([
       { key: 'mode', reason: 'expected one of: a, b' },
-      { key: 'n', reason: 'Expected number, received string' },
+      { key: 'n', reason: 'Invalid input: expected number, received string' },
       { key: 'inner.x', reason: 'unknown key' },
       { key: 'extra', reason: 'unknown key' },
     ]);

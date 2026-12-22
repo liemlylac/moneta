@@ -27,7 +27,7 @@ const signatures = { old: signature, new: bytes(64, 1) };
 const signedRotation = { object: rotation, signatures };
 const escrow = { v: 2, saltE: bytes(16), escrowBlob: bytes(57, 2) };
 
-function check(schema: z.ZodTypeAny, valid: object, ...invalid: object[]) {
+function check(schema: z.ZodType, valid: object, ...invalid: object[]) {
   expect(schema.parse(valid)).toEqual(valid);
   for (const patch of [{ extra: true }, ...invalid])
     expect(schema.safeParse({ ...valid, ...patch }).success).toBe(false);

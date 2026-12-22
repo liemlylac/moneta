@@ -14,14 +14,14 @@ export const tasksSchema = z
     federation_send: instances,
   })
   .strict()
-  .default({});
+  .prefault({});
 
 export const tasksConcurrencySchema = z.number().int().min(1).default(5);
 
 export const corsSchema = z
   .object({ allowed_origins: z.array(z.string().min(1)).default([]) })
   .strict()
-  .default({});
+  .prefault({});
 
 export type TasksConfig = z.infer<typeof tasksSchema>;
 export type CorsConfig = z.infer<typeof corsSchema>;

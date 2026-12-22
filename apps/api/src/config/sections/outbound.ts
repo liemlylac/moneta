@@ -41,7 +41,7 @@ const allowEntry = z.string().transform((entry, ctx) => {
   const canonical = canonicalEntry(entry);
   if (canonical !== null) return canonical;
   ctx.addIssue({
-    code: z.ZodIssueCode.custom,
+    code: 'custom',
     message: 'expected host[:port], *.domain[:port] or "*"',
   });
   return z.NEVER;
@@ -53,11 +53,11 @@ const purpose = z
     allow: z.array(allowEntry).default([]),
     allow_private_networks: z.array(cidr()).default([]),
     timeout: duration()
-      .default('10s')
+      .prefault('10s')
       .refine((ms) => ms > 0, 'must be greater than zero'),
   })
   .strict()
-  .default({});
+  .prefault({});
 
 const proxy = z
   .object({
@@ -84,7 +84,7 @@ export const outboundSchema = z
       .transform((extra) => [...new Set([...BUILTIN_BLOCKED_IP_RANGES, ...extra])]),
   })
   .strict()
-  .default({});
+  .prefault({});
 
 export type OutboundConfig = z.infer<typeof outboundSchema>;
 
