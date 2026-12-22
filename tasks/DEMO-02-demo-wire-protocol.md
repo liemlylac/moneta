@@ -76,9 +76,9 @@ Read before starting:
       the honest balance; a payload with a float amount or without `kind` is `bad_payload`;
       failure paths of every new exported function
 - [x] `test/flow.test.ts` passes unchanged
-- [ ] `pnpm -F @moneta/demo build` passes; the orchestrator opens the build in the browser pane
+- [x] `pnpm -F @moneta/demo build` passes; the orchestrator opens the build in the browser pane
       and the new attack and the JSON panel work
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/DEMO-02-demo-wire-protocol.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/DEMO-02-demo-wire-protocol.md` passes
 
 ## Out of scope
 
