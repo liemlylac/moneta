@@ -2,7 +2,7 @@
 id: P5-12
 title: Define structured client warning events
 phase: 5
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -16,7 +16,7 @@ verify:
   - test -s packages/sync-core/src/local/warnings.test.ts
   - pnpm -F @moneta/sync-core exec vitest run --root src local/warnings.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 500
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-12-warnings
@@ -96,3 +96,7 @@ Code and tests are complete; 34 hand mutations all fail the suite. Readings, all
 - `space_kind_changed` is `silent`. W13 times are milliseconds; exactly ten minutes is no warning.
 - Projection keeps listed fields with id-like values only; `clearsWhen` is a hint, the caller
   emits `resolve`.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (small decision)
+
+Size question → A: `max_diff_lines: 500`. The reducer and its types are read together.
