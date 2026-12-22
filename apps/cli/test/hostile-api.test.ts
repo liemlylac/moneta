@@ -82,7 +82,7 @@ describe('createHostileApi', () => {
     expect(api.warnings()).toEqual([{ id: 'W5b', spaceId: ID }]);
     expect(api.writes()).toEqual([{ spaceId: ID, recordId: ID, version: 1 }]);
     expect(() => {
-      api.warn({ id: 'W24' });
+      api.warn({ id: 'W25' });
     }).toThrow();
     expect(() => {
       api.warn({ id: 'W3', note: 'lunch' } as { id: string });
@@ -99,7 +99,7 @@ describe('fixtures', () => {
     const table = doc.toString().split('## Hostile-server tests')[1]!;
     const rows = [...table.matchAll(/^\| (.+?) +\|/gm)].slice(2).map((m) => m[1]);
 
-    expect(rows).toHaveLength(35);
+    expect(rows).toHaveLength(38);
     expect(Object.keys(ATTACKS)).toEqual(rows);
     expect(Object.values(ATTACKS)).toEqual(rows.map((_, i) => i + 1));
   });

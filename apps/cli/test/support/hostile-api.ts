@@ -8,7 +8,7 @@ const Slot = z.object({
 });
 const Request = Slot.omit({ call: true }).extend({ input: z.unknown() }).strict();
 const Warning = z.strictObject({
-  id: z.string().regex(/^W(1b|5b|[1-9]|1\d|2[0-3])$/),
+  id: z.string().regex(/^W(1b|5b|[1-9]|1\d|2[0-4])$/),
   spaceId: z.uuid().optional(),
   recordId: z.uuid().optional(),
   deviceId: z.uuid().optional(),

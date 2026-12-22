@@ -44,8 +44,8 @@ Build a request-scoped lying API test double.
 1. Create a test-only scripted request interceptor with immutable baseline copies, per-request mutation by operation, actor and call number, captured warning sink and write spy.
 2. Build genuine signed row, stub, certificate and transition fixtures via software keys.
 3. Keep raw HTTP and DTO binding injected for later suites.
-4. Supply a manifest keyed to all 35 attack descriptions.
-5. Give the manifest a stable ordinal per attack in document order, numbered 1 through 35.
+4. Supply a manifest keyed to all 38 attack descriptions.
+5. Give the manifest a stable ordinal per attack in document order, numbered 1 through 38.
 6. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 7. Use typed local operation keys only. P5-61 connects the port to the published catalogue, so this test kit needs no endpoint strings or private protocol imports.
 
@@ -89,3 +89,8 @@ by URL; this ticket bans endpoint strings and leaves HTTP injected, so a small o
 Readings: operation keys are `pull`, `push`, `directory`, `members`, `serverKey` (changeable in
 P5-61); the write spy records client writes; the manifest holds description and ordinal only.
 The stub fixture is version 1 of the row's record, served beside version 2 as `old`.
+
+### 2026-12-22 — Claude Opus 5.6 — Reviewer: APPROVE
+
+Read in full; gate passes. P2b-05a added W24 and three attack rows, so the manifest now has 38 entries
+and the warning ids end at W24.
