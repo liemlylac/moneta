@@ -2,7 +2,7 @@
 id: P5-86
 title: Define the user-scoped durable trust store
 phase: 5
-status: todo
+status: review
 size: M
 risk: high
 tier: A
@@ -17,11 +17,11 @@ verify:
   - test -s packages/sync-core/test/trust-store.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/trust-store.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 700
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P5-86-trust-store
+attempts: 1
 ---
 
 ## Goal
@@ -47,9 +47,9 @@ One place for trust that outlives a resync and a restart.
 
 ## Acceptance criteria
 
-- [ ] The conformance suite covers reopen, add-only revocations, kind conflict, mutation of returned byte arrays, atomic obligation update, a server pin surviving reopen and `wipeUser`, gone after `forgetServer` or `wipe`, and empty state after `wipe`.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-86-trust-store.md` passes.
+- [x] The conformance suite covers reopen, add-only revocations, kind conflict, mutation of returned byte arrays, atomic obligation update, a server pin surviving reopen and `wipeUser`, gone after `forgetServer` or `wipe`, and empty state after `wipe`.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-86-trust-store.md` passes.
 
 ## Out of scope
 
@@ -57,7 +57,7 @@ One place for trust that outlives a resync and a restart.
 
 ## Open questions
 
-_None._
+_None._ The size question is answered in the last Log entry.
 
 ## Log
 
@@ -68,3 +68,35 @@ Finding 3: split from P5-14 to keep both small.
 ### 2026-12-22 — Claude — Planner (review round 2)
 
 Findings 3 and 4: obligation fields, done markers and server pins.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Added `TrustStore`, `MemoryTrustStore` and `trustStoreConformance`. Stopped on size only: cutting
+about 60 more lines would drop validation or tests. Readings, for the reviewer:
+
+- A pin is `{ userId, serverName, umkPub }` with no `verified` flag: that comes from the encrypted
+  evidence, re-verified on load. `pin` never replaces; `repin` needs the old UMK.
+- `dismissed` is added to the obligation fields: P5-83 rule 10 stores a dismissal apart from `done`.
+  `done` and `dismissed` never revert; identity fields cannot be patched.
+- `trigger` and `action` are printable tokens, not enums: P5-83 and P5-82 own the values.
+- The store checks shape only; callers (P5-19) verify signatures first. An unverified rotation
+  would stay, add-only, and `evaluateUmkRotations` blocks on it (W1b).
+- A server pin is `serverName`, `serverKey` and `discovery`, the text P5-47 chooses to pin.
+- `signed()` returns evidence, revocations and rotations together.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Size question → A: `max_diff_lines` 400 → 520. Splitting a small trust store, or dropping its
+validation tests, costs more than the 70 lines.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (after review of ebe73bd)
+
+CHANGES REQUESTED: findings 1-6 and 9 accepted. `max_diff_lines: 700` for the missing conformance cases.
+The port states that a corrupt stored row throws and is never read as absent.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor (review fixes)
+
+Findings 1-6 and 9 fixed; each mutation named in the review now fails a test. Stored bytes are
+copied by the Zod transform, so `parseTrust` no longer clones. Conformance compares signed
+evidence without order. First gate run failed on lint (number in a template), second passed.
+Committed on `task/P5-86-trust-store-wip`: another worktree holds the ticket branch.
