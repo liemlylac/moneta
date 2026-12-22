@@ -97,6 +97,34 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.1)(vite@8.4.2(@types/node@22.20.1)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
+  apps/cli:
+    dependencies:
+      '@moneta/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
+      '@moneta/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@moneta/sync-core':
+        specifier: workspace:*
+        version: link:../../packages/sync-core
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.7.0
+        version: 22.20.1
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vite:
+        specifier: ^8.4.2
+        version: 8.4.2(@types/node@22.20.1)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.1)(vite@8.4.2(@types/node@22.20.1)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
   apps/demo:
     dependencies:
       '@moneta/crypto':
@@ -109,6 +137,34 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vite:
+        specifier: ^8.4.2
+        version: 8.4.2(@types/node@22.20.1)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.1)(vite@8.4.2(@types/node@22.20.1)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
+  apps/web:
+    dependencies:
+      '@moneta/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
+      '@moneta/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@moneta/sync-core':
+        specifier: workspace:*
+        version: link:../../packages/sync-core
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.7.0
+        version: 22.20.1
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
@@ -211,6 +267,9 @@ importers:
       '@moneta/schema':
         specifier: workspace:*
         version: link:../schema
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^22.7.0
