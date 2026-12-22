@@ -2,7 +2,7 @@
 id: P3-35
 title: Records port (memory + conformance): LWW order, stubs, refusals, seq, expected revision
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -22,8 +22,8 @@ verify:
   - pnpm lint
 max_diff_lines: 700
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-35-ports-records-spaces
 attempts: 0
 ---
 
