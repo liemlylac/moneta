@@ -2,7 +2,7 @@
 id: P4-03
 title: Web pickle-key vault: pickle_key wrapped by the device wrap key, stored in IndexedDB
 phase: 4
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -25,8 +25,8 @@ verify:
   - pnpm lint
 max_diff_lines: 500
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P4-03-keystore-web-pickle-vault
 attempts: 0
 ---
 
