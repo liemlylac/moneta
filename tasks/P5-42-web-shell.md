@@ -2,7 +2,7 @@
 id: P5-42
 title: Build a separate static web development shell
 phase: 5
-status: review
+status: done
 size: M
 risk: low
 tier: B
