@@ -1,0 +1,39 @@
+import type { StorageConfig } from '../config/sections/storage.js';
+import { AlreadyExistsError, UnavailableError } from './errors.js';
+import { createMemoryStorage } from './memory/index.js';
+import type { Lookups } from './ports/lookups.js';
+import type { Outbox } from './ports/outbox.js';
+import type { ServerMeta } from './ports/server-meta.js';
+
+export type Storage = { serverMeta: ServerMeta; lookups: Lookups; outbox: Outbox };
+export type StorageOptions = { roles: string[]; mayMigrate: boolean };
+export type StorageHandle = { storage: Storage; close(): Promise<void> };
+type Factory = (
+  config: StorageConfig,
+  options: StorageOptions,
+) => StorageHandle | Promise<StorageHandle>;
+
+export function createStorageRegistry() {
+  const factories = new Map<StorageConfig['driver'], Factory>();
+  return {
+    register(driver: StorageConfig['driver'], factory: Factory): void {
+      if (factories.has(driver)) throw new AlreadyExistsError();
+      factories.set(driver, factory);
+    },
+    async create(config: StorageConfig, options: StorageOptions): Promise<StorageHandle> {
+      const factory = factories.get(config.driver);
+      if (!factory) throw new UnavailableError('storage adapter not registered');
+      return factory(config, options);
+    },
+  };
+}
+
+const registry = createStorageRegistry();
+registry.register('memory', createMemoryStorage);
+
+export function createStorage(
+  config: StorageConfig,
+  options: StorageOptions,
+): Promise<StorageHandle> {
+  return registry.create(config, options);
+}
