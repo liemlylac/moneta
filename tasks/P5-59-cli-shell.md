@@ -2,7 +2,7 @@
 id: P5-59
 title: Run scripted commands with isolated software devices
 phase: 5′
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -21,7 +21,7 @@ verify:
   - pnpm -F @moneta/cli exec vitest run test/cli-shell.test.ts --passWithNoTests=false
   - pnpm -F @moneta/cli build
   - pnpm -F @moneta/cli typecheck
-max_diff_lines: 400
+max_diff_lines: 500
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-59-cli-shell
@@ -87,3 +87,12 @@ does not fail the run, a malformed one does; warnings carry only the INVARIANT #
 test mode (`--test-mode`, the only argument) is a counting clock, keys stay random; no binding ships,
 so `dist/main.js` alone says `no_session`; `start` does not build first, so Vite cannot pollute
 stdout; a command's `result` schema must be closed, it is the redaction boundary. No README (size).
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (after review of 8b377f3; small decisions)
+
+- Finding 1 accepted, with 2, 3 and 7. `max_diff_lines: 500`.
+- Warning ids end at W24 (P2b-05a).
+- Warnings stay id-only: CLI output ends up in CI logs, so INVARIANT #3 applies to it. The binding
+  ticket maps contact and server warnings to the ids it has. Revisit if: the hostile suites cannot tell
+  who is affected.
+- "Deterministic test mode" means the clock only; keys and ids stay random.
