@@ -36,4 +36,10 @@ describe('protocol package root', () => {
     expect(P.PushResult.parse({ results }).results).toHaveLength(1);
     expect(P.PushResult.safeParse({ results: [{ recordId: RECORD }] }).success).toBe(false);
   });
+
+  it('keeps a page with a bad entry and fails an invalid page', () => {
+    const page = P.PullPage.parse({ records: [{ junk: 1 }], nextSeq: 1, hasMore: false });
+    expect(P.parsePullEntry(page.records[0], SPACE)).toEqual({ ok: false, reason: 'malformed' });
+    expect(P.PullPage.safeParse({ records: {}, nextSeq: 0, hasMore: false }).success).toBe(false);
+  });
 });
