@@ -2,7 +2,7 @@
 id: P2b-04
 title: Spec the JSON forms of records, payloads, wire entries and discovery
 phase: 2b
-status: review
+status: done
 size: M
 risk: high
 tier: A
