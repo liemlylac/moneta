@@ -204,6 +204,8 @@ The server draws `pepper`. It leaves the server only as `sealed_pepper`
 - A pending pair does not expire. A newer setup replaces it.
 - Wrong attempts on either pair count in one counter. Only a successful check of the active pair or a
   confirm resets it; registering a pending pair does not. At the cap the server deletes both peppers.
+- A lockout does not end escrow for good: a certified device may start a new setup. Until its confirm
+  resets the counter, one wrong attempt deletes the new pending `pepper` too.
 - A restore checks the active record, then the pending one if there is one, both under the same cap
   of 10 wrong attempts. If the pending pair's `pepper` is the one that opens `escrow_blob`, the
   client confirms that pair, after it has uploaded its device certificate. A crash before the
