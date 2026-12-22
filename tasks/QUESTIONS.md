@@ -13,6 +13,22 @@ _None._
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### Ephemeral-event vector — 2026-12-22 (P1b-20 round-2 open question; tickets P1b-34, P1b-35)
+
+- **→ A, with padding first.** Ephemeral events (`crypto-spec.md:686-697`) get `sealEphemeral` /
+  `openEphemeral` in `packages/crypto` and a vector in `vectors-v2.json` before Phase 1b freezes it
+  (P1b-35, before P1b-21). Before that, P1b-34 adds `pad(JSON(event), 256)` to the spec formula:
+  unpadded, the ciphertext length tells typing from composing and reveals a `recordId`, which
+  `spaces.md:138-139` says the server must not learn. Premises checked: `crypto-spec.md:759`
+  (§ Encodings normative, vectors cover each object), `:693` vs `:199` (no pad vs pad),
+  `:877-878` and AGENTS.md #8 (immutable after 1b), `vectors-v2.test.ts:38` (whole-object
+  `toEqual`), `scripts/vectors-v2.ts:53-61,449` (index-based draws; no overwrite).
+- **B rejected** (freeze in Phase 7): adding an entry to `vectors-v2.json` after the freeze breaks
+  #8 as written, and a second vector file needs a human ruling. Judge and both analysts agreed A is
+  cheap (a thin wrapper over `aead.ts`); Analyst A alone raised the padding gap, verified above.
+- **Revisit if:** the human prefers to drop the spaces.md promise instead of padding, or wants
+  ephemeral events out of Phase 1b entirely (then a spec ticket narrows `crypto-spec.md:759`).
+
 ### P1b-27 — 2026-12-18 (Log entry "Planner (autonomous decision)" on `task/P1b-27-keyring-rules-spec`)
 
 - **OQ2 → B.** The server keeps the LWW winner as the row and stores tie losers as stubs (with

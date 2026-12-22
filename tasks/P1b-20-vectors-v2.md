@@ -191,3 +191,11 @@ Review findings on c63e66d. Orchestrator: option A — docs/crypto-spec.md:759 i
   (ROADMAP Phase 7), so they have no vector, and the ROADMAP `vectors-v2.json` box stays unticked.
   The spec freezes § Encodings at the end of Phase 1b, so the orchestrator should pick: add the
   ephemeral AEAD to `packages/crypto` in Phase 1b, or freeze its vector later.
+
+### 2026-12-22 — Claude Opus 5.5 — Planner (autonomous decision)
+
+Ephemeral-event vector (round-2 open question) → A, with padding first: P1b-34 pads the ephemeral
+plaintext in the spec, P1b-35 adds `sealEphemeral` / `openEphemeral` and appends the vector before
+the freeze; P1b-21 now depends on P1b-35. B (freeze in Phase 7) rejected: it would add an entry to
+`vectors-v2.json` after INVARIANT #8 freezes it. Premises and reasoning: `tasks/QUESTIONS.md`
+§ Decided without the human. Revisit if: the human prefers another route.

@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P1b-20]
+depends_on: [P1b-20, P1b-35]
 allowed_paths:
   - packages/crypto/src/*
   - packages/crypto/test/*
