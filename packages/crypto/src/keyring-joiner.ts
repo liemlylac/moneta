@@ -79,9 +79,12 @@ export function admitJoiner(input: ReplayInput): JoinResult {
   }
   const byHead = new Map(ers.map((er) => [er.head, er]));
   const mine = (er: Er) => er.payload.sealed.find((s) => K.memberKey(s) === K.memberKey(self));
-  const onTop = stubsOnTop(entries.map((e) => ({ link: e.link, stub: !e.row })));
-  const held = (d: string, n: number) =>
-    Array.from({ length: n }, (_, i) => byDev.get(d)?.has(i + 1)).every(Boolean);
+  const accounted = entries.map((e) => ({ link: e.link, stub: !e.row }));
+  const onTop = stubsOnTop(accounted, input.floors);
+  const held = (d: string, n: number, floor = input.floors?.[d] ?? 0) => {
+    for (let s = floor + 1; s <= n; s++) if (!byDev.get(d)?.has(s)) return false;
+    return true;
+  };
   const bundles = new Map<Er, K.Bundle | undefined>();
   const bundleOf = (er: Er) => {
     const sealed = mine(er);
@@ -116,12 +119,18 @@ export function admitJoiner(input: ReplayInput): JoinResult {
   const batchOf = (er: Er) => {
     const { authorDeviceId, devSeq, epoch } = er.row.link;
     const run: Entry[] = [];
+    let gap = false;
     for (let s = devSeq - 1; s >= 1; s--) {
       const e = byDev.get(authorDeviceId)?.get(s);
+      gap = !e;
       if (!e || e.link.epoch !== epoch || ers.some((er) => er.row === e.row)) break;
       run.unshift(e);
     }
-    return { rows: run.flatMap((e) => (e.row ? [e.row] : [])), stubs: run.filter((e) => !e.row) };
+    return {
+      rows: run.flatMap((e) => (e.row ? [e.row] : [])),
+      stubs: run.filter((e) => !e.row),
+      gap,
+    };
   };
 
   const judge = (a: Er): Outcome => {
@@ -133,10 +142,13 @@ export function admitJoiner(input: ReplayInput): JoinResult {
     const rival = ers.find((c) => lower(c) && c.parent === a.parent && admin(c.row.author));
     // An applied or own-chain admission stays final (§ Concurrent transitions); W16 below.
     if (rival && !pinned(a)) return { kind: 'superseded', rival };
-    const skip = (reason: string) => ({ kind: 'skipped', reason }) as const;
-    if (!admin(a.row.author)) return skip('author_not_admin');
-    const { rows, stubs } = batchOf(a);
+    if (!admin(a.row.author)) return { kind: 'skipped', reason: 'author_not_admin' };
+    const { rows, stubs, gap } = batchOf(a);
     const seen = a.inner.seen;
+    // A floor may hide a withheld record: what needed one is never judged invalid.
+    const floored = gap || !Object.entries(seen).every(([d, n]) => held(d, n, 0));
+    const skip = (reason: string): Outcome =>
+      floored ? { kind: 'pending', reason: 'incomplete' } : { kind: 'skipped', reason };
     const covers = (s: StubRef) => s.devSeq <= (seen[s.authorDeviceId] ?? 0);
     const adminStub = onTop.some((s) => {
       const e = byDev.get(s.authorDeviceId)?.get(s.devSeq);
