@@ -2,7 +2,7 @@
 id: DEMO-02
 title: Demo server speaks the v1 wire protocol and v2 payloads
 phase: demo
-status: todo
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -25,8 +25,8 @@ verify:
   - pnpm -F @moneta/demo build
 max_diff_lines: 380
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/DEMO-02-demo-wire-protocol
 attempts: 0
 ---
 
