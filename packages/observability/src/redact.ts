@@ -1,12 +1,13 @@
 /**
  * Leak barrier for logs and crash reports.
  *
- * INVARIANT #3 in AGENTS.md: logs may only contain `record_id`, `wallet_id`, `seq`,
- * `key_version`, `device_id`, `timestamp`. No keys, no ciphertext, no plaintext.
+ * INVARIANT #3 in AGENTS.md: logs may only contain `record_id`, `space_id`, `seq`, `epoch`,
+ * `device_id`, `author_device_id`, `timestamp` (v1 code: `wallet_id`, `key_version`).
+ * No keys, no ciphertext, no plaintext.
  *
  * There are TWO modes, for two different jobs — do not mix them up:
  *
- * - `redactContext()` — **allowlist**. For logs we write ourselves. Keeps exactly the six
+ * - `redactContext()` — **allowlist**. For logs we write ourselves. Keeps exactly the
  *   fields above and drops everything else. This is the default path, and the only one
  *   that is genuinely safe.
  *
@@ -20,11 +21,15 @@
 /** Exactly the list in INVARIANT #3. Widening this list widens the invariant. */
 export const SAFE_LOG_FIELDS = [
   'record_id',
-  'wallet_id',
+  'space_id',
   'seq',
-  'key_version',
+  'epoch',
   'device_id',
+  'author_device_id',
   'timestamp',
+  // v1 names, while packages/schema is still v1 (ROADMAP Phase 2b retires them).
+  'wallet_id',
+  'key_version',
 ] as const;
 
 export type SafeLogField = (typeof SAFE_LOG_FIELDS)[number];
@@ -236,7 +241,7 @@ export function scrubValue(
 }
 
 /**
- * Allowlist: only the six fields of INVARIANT #3 get through. Every other field is
+ * Allowlist: only the fields of INVARIANT #3 get through. Every other field is
  * dropped silently. This is the function app logging must use.
  */
 export function redactContext(context: Readonly<Record<string, unknown>>): SafeLogContext {

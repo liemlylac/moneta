@@ -68,7 +68,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 `tasks/QUESTIONS.md`).
 
 - [x] Spec decisions above accepted or amended in `docs/crypto-spec.md`
-- [ ] Upgrade `@noble/*` 1 → 2 and `@scure/bip39`; retire the v1 code and `vectors.json` together
+- [x] Upgrade `@noble/*` 1 → 2 and `@scure/bip39`; retire the v1 code and `vectors.json` together
 - [x] `DeviceKeyStore` interface + an in-memory software implementation for tests
 - [x] UMK / UEK generation, device certificates, cross-signing of another user's UMK
 - [x] HPKE (RFC 9180) seal/open for epoch keys

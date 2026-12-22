@@ -1,7 +1,3 @@
-export * from './types.js';
-export * from './keys.js';
-export * from './wallet.js';
-export * from './records.js';
-export * from './files.js';
-export * from './recovery.js';
+export * from './v2/index.js';
+// Alias kept for apps/demo until P1b-21b moves src/v2 into src.
 export * as v2 from './v2/index.js';
