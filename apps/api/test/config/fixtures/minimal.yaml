@@ -1,0 +1,8 @@
+server:
+  server_name: example.com
+storage:
+  postgres:
+    host: postgres
+    database: moneta
+    user: moneta
+    password_path: secrets/db_password
