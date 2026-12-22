@@ -2,7 +2,7 @@
 id: P5-60
 title: Build a request-scoped lying API test double
 phase: 5′
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - pnpm -F @moneta/cli typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-60-hostile-api
 attempts: 0
 ---
 
