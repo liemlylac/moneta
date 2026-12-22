@@ -2,7 +2,7 @@
 id: P3-19
 title: Config sections: rate_limits, limits, storage, redis
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: low
 tier: B
@@ -22,8 +22,8 @@ verify:
   - pnpm lint
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-19-config-sections-infra
 attempts: 0
 ---
 
