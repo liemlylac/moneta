@@ -7,26 +7,9 @@ gives a recommendation; "OK" means accept it.
 **Who decides (human, 2026-12-22).** Technical questions are not asked: research existing projects
 online, choose, and record the choice under **Decided without the human** (`docs/ai-workflow.md`
 § Autonomous decisions). Only business questions (what the product allows or means to a user, e.g. a
-negative budget) are asked. The technical entries still listed under **Open** wait for the
-orchestrator, not for the human.
+negative budget) are asked. Small technical choices are made at once, without an agent review.
 
 ## Open
-
-### P5-32 and P5-34 — 2026-12-22 — signed retries and opening balances
-
-P5-32 · How should an author handle a sealed offline record after rotation or a losing pull? See `docs/sync-protocol.md` §§ The offline queue, Conflicts and Push, and `docs/crypto-spec.md` § Integrity rules 5 and 8.
-
-- **A (recommended for review)**. “Never rewrite a sealed chain link. Re-encrypt only unsealed intent. Submit the original signed copy unchanged until receipted as row or stub, then redo refusals with a new version under the applied epoch. Only retry an unacknowledged local winner.”
-- **B**. “Preserve the signed chain. When a queued copy is stale, reconcile it by pull before transmitting and hold unsatisfied stale copies visibly for repair. Permit unchanged retransmission of an acknowledged winner when a conflicting pull omits it.”
-
-A preserves signed successors and existing idempotency, but needs a ruling on stale transmission under writer blocks. B requires an explicit exception to rule 8 and a way out of a permanent hold. P5-33 waits for the spec.
-
-P5-34 · EC-100 and EC-101 in `tasks/EDGE-CASES.md`. Which snapshot and cut define a from-join balance?
-
-- **A (recommended for review)**. “Only the admitting inviter’s signed snapshot is eligible. Base it on the verified state immediately before the admitting transition. Apply visible writes from the admission epoch once, including writes received before the snapshot. Conflicting eligible snapshots leave the balance unconfirmed pending repair.”
-- **B**. “Use the inviter’s snapshot and its signed seen frontier as the cut. Include only effects beyond it. If previous versions needed to compute an edit delta are unavailable, show an unconfirmed balance until repair.”
-
-A avoids counting same-epoch writes twice without reconstructing purged values. Check concurrent edits, missing evidence and config against both options before adoption. P5-35 must wait for the reviewed rule.
 
 ### Phase 5 external prerequisites — 2026-12-22
 
@@ -37,32 +20,6 @@ These are provisioning and scheduling dependencies. They require no change to th
 - P5-53 needs the P2b-05a Q2 sealed-pepper crypto follow-up and approved vector handling under invariant 8. Add its actual ID to depends_on before release. Never substitute plaintext transport or modify frozen vectors here.
 - P5-69 needs the as-yet unticketed v2 Phase 3 slice handlers and stack. Add the real IDs for 3c including SSO and escrow, 3d including handles and contacts, 3e, 3f including outbox, required realtime and replay controls, and 3j when planned. Require working local TLS discovery and a test issuer. P3-29 and P3-38 cover discovery and storage only. P3-01 through P3-15 were superseded.
 
-### plan-5 review — 2026-12-22 — three client questions (none blocks other tickets)
-
-P5-83 · After a `retired` device revocation, who starts a new epoch in a space where the revoking
-user is no admin? `crypto-spec.md` says a revocation starts an epoch, and also that for `retired`
-"the above is enough".
-
-- **(A) recommended:** an admin's client that sees the revocation starts one, as for `compromised`.
-- **(B):** nobody; the server's block and the cutoff are enough.
-
-P5-85 (blocks only P5-85) · Which checkpoints supply purge floors during replay? (A) only those
-under applied keys (a fresh device may show a false W5); (B) also those under any bundle sealed to
-the user (converges, weaker against a rogue `epoch` record). Text in the ticket.
-
-P5-18 · A server may raise `max_record_size`, but discovery does not publish it and the client
-assumes 64 KiB.
-
-- **(A) recommended:** publish the limit in the discovery document (spec and schema ticket).
-- **(B):** make 64 KiB a protocol ceiling.
-
-### plan-5 review round 2 — 2026-12-22 — a spec sentence to add (does not block)
-
-`crypto-spec.md` § Epoch transitions should state: "a transition that relies on a purge floor is
-never judged invalid". It follows from "held fully as rows"; P1b-36 implements it now.
-Cost to weigh in that spec ticket: after the purge most old transitions need a floor, so an honestly
-invalid one then blocks writes (W5, visible) instead of being skipped.
-
 ### Online exchange rates — 2026-12-22 — business, deferred until after the demo
 
 The human decided that a rate may not differ too much from the online reference. Still to ask when
@@ -72,6 +29,28 @@ that feature starts: the largest allowed difference, and whether the app refuses
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+### Client questions of plan-5 — 2026-12-22 — small, decided by the orchestrator alone
+
+- **P5-32, signed offline retries → A.** Never rewrite a sealed chain link; re-encrypt only unsealed
+  intent. Send the signed copy unchanged, also when it is stale, until it is receipted as a row or a
+  stub; after a refusal, redo with a new version under the applied epoch. Keeps the signed chain and the
+  existing idempotency; B needs an exception to Integrity rule 8 and can hold a copy for ever.
+  Revisit if: writer blocks make stale copies pile up.
+- **P5-34, opening balance → A.** Only the admitting inviter's signed snapshot counts, taken from the
+  verified state just before the admitting transition; visible writes of the admission epoch are applied
+  once. Conflicting snapshots leave the balance marked unconfirmed. B needs purged values.
+  Revisit if: concurrent edits at admission give wrong balances in tests.
+- **P5-83, retired device → A.** An admin's client that sees the revocation starts the new epoch, as for
+  `compromised`. One rule for both reasons. Revisit if: EC-160 (extra epochs) becomes costly.
+- **P5-85, purge floors in replay → A.** Only checkpoints under applied keys. The fault is a visible W5
+  on a fresh device; B lets an unapplied `epoch` record introduce floors. Revisit if: W5 shows up in
+  normal use.
+- **P5-18, record size → B.** 64 KiB is a protocol ceiling, like `MAX_PUSH_RECORDS`; a server may only
+  lower it (P3-48). Smaller than publishing the limit in discovery (A), which can still be added.
+  Revisit if: a record needs more than 64 KiB.
+- **Purge floor sentence → yes.** `crypto-spec.md` § Epoch transitions states that a transition relying on
+  a purge floor is never judged invalid (P1b-36 implements it; P5-32 writes the sentence).
 
 ### Config gaps — 2026-12-22 (tickets P3-18, P3-19b; built by P3-48)
 

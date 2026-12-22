@@ -38,7 +38,7 @@ A pure function that lists every transition this client must write or ask for.
 1. `deriveObligations(spaceView, directoryEvidence, stored, now)` returns `{ id, spaceId, trigger, action: rotate | remove, subjectUser?, actor: self | ask_admin }`, using only verified records, verified signed objects, stored obligations and local times. A non-admin never gets `actor: self`.
 2. Leave: a current member's verified leave written since their latest add gives `remove`; the last admin's leave gives nothing until another admin exists.
 3. Own `umk_rotation` or compromised revocation: rotate each space where admin, `ask_admin` elsewhere. The same for a member's valid rotation or compromised revocation seen by this client.
-4. Own retired revocation: rotate where this user is admin. See Open questions for the rest.
+4. A retired revocation, own or of another member, seen by this client: rotate where this user is admin, `ask_admin` elsewhere.
 5. Chat only: rotate when the applied epoch is older than an injected interval (default 7 days, from local apply time).
 6. W4 after a full resync with a tip this client skipped: rotate on top of the applied epoch only when it is the tip's parent or another record at the tip's epoch; otherwise nothing.
 7. Own role change left uncovered by the applied transition: rotate while still admin; a skipped one never.
@@ -75,7 +75,14 @@ A pure function that lists every transition this client must write or ask for.
 
 ## Open questions
 
+Decided 2026-12-22: option (A). An admin client that sees a `retired` revocation starts the epoch.
+
+<details>
+<summary>The question</summary>
+
 Out of this ticket's scope, not blocking: after a `retired` revocation, who starts a new epoch in a space where the revoking user is no admin? crypto-spec says a revocation starts an epoch, but also that for `retired` "the above is enough" and names no writer. This ticket derives nothing there. See `tasks/QUESTIONS.md`.
+
+</details>
 
 ## Log
 
@@ -94,3 +101,7 @@ Obligations had no identity, so a done marker could suppress a later event of th
 ### 2026-12-22 — Claude Opus 5.6 — Planner (plan review round 4)
 
 Edge case from the approving review written into the requirement.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+option (A). Small decision, no analysts; recorded in `tasks/QUESTIONS.md` § Client questions of plan-5.

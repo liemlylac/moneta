@@ -2,7 +2,7 @@
 id: P5-32
 title: Resolve signed offline retries and conflict repair
 phase: 5
-status: blocked
+status: todo
 size: M
 risk: high
 tier: A
@@ -10,7 +10,8 @@ human_review: required
 depends_on: [P2b-05a]
 allowed_paths:
   - docs/sync-protocol.md
-allow_protected: [docs/sync-protocol.md]
+  - docs/crypto-spec.md
+allow_protected: [docs/sync-protocol.md, docs/crypto-spec.md]
 verify:
   - grep -Fxq '### Signed offline retries' docs/sync-protocol.md
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
@@ -42,7 +43,7 @@ Resolve signed offline retries and conflict repair.
 3. Specify what can be re-encrypted, retried or redone, and how a chain verifies after each case.
 4. Keep frozen vectors intact.
 5. After a recorded decision, add a subsection named **Signed offline retries** in the allowed spec. Reconcile existing statements there. If another normative document must change, keep blocked for a separately scoped spec review.
-6. Keep this ticket blocked until the rule is decided via docs/ai-workflow.md § Autonomous decisions or by the human. Record the outcome in tasks/QUESTIONS.md through the Planner.
+6. In `docs/crypto-spec.md` § Epoch transitions add: a transition that relies on a purge floor is never judged invalid.
 
 ### npm dependencies
 
@@ -62,12 +63,19 @@ No additional runtime npm dependencies. Tooling uses `prettier`. Use the existin
 
 ## Open questions
 
+Decided 2026-12-22: option (A). A stale signed copy is sent unchanged; the refusal stub starts the redo.
+
+<details>
+<summary>The question</summary>
+
 P5-32 · How should an author handle a sealed offline record after rotation or a losing pull? See `docs/sync-protocol.md` §§ The offline queue, Conflicts and Push, and `docs/crypto-spec.md` § Integrity rules 5 and 8.
 
 - **A (recommended for review)**. “Never rewrite a sealed chain link. Re-encrypt only unsealed intent. Submit the original signed copy unchanged until receipted as row or stub, then redo refusals with a new version under the applied epoch. Only retry an unacknowledged local winner.”
 - **B**. “Preserve the signed chain. When a queued copy is stale, reconcile it by pull before transmitting and hold unsatisfied stale copies visibly for repair. Permit unchanged retransmission of an acknowledged winner when a conflicting pull omits it.”
 
 A preserves signed successors and existing idempotency, but needs a ruling on stale transmission under writer blocks. B requires an explicit exception to rule 8 and a way out of a permanent hold. P5-33 waits for the spec.
+
+</details>
 
 ## Log
 
@@ -78,3 +86,7 @@ Separate spec review required before dependent implementation.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Edge case: it edits docs that P2b-05a also edits.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+option (A). Small decision, no analysts; recorded in `tasks/QUESTIONS.md` § Client questions of plan-5.

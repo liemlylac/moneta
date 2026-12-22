@@ -2,7 +2,7 @@
 id: P5-34
 title: Specify the admission snapshot and balance cutoff
 phase: 5
-status: blocked
+status: todo
 size: M
 risk: high
 tier: A
@@ -40,7 +40,7 @@ Specify the admission snapshot and balance cutoff.
 3. No server timestamp or mutable seq as a trust anchor.
 4. Reconcile the formula with the existing signed forms.
 5. After a recorded decision, add a subsection named **Snapshot selection and cutoff** in the allowed spec. Reconcile existing statements there. If another normative document must change, keep blocked for a separately scoped spec review.
-6. Keep this ticket blocked until the rule is decided via docs/ai-workflow.md § Autonomous decisions or by the human. Record the outcome in tasks/QUESTIONS.md through the Planner.
+6. Write option (A) as decided below.
 
 ### npm dependencies
 
@@ -60,12 +60,19 @@ No additional runtime npm dependencies. Tooling uses `prettier`. Use the existin
 
 ## Open questions
 
+Decided 2026-12-22: option (A).
+
+<details>
+<summary>The question</summary>
+
 P5-34 · EC-100 and EC-101 in `tasks/EDGE-CASES.md`. Which snapshot and cut define a from-join balance?
 
 - **A (recommended for review)**. “Only the admitting inviter’s signed snapshot is eligible. Base it on the verified state immediately before the admitting transition. Apply visible writes from the admission epoch once, including writes received before the snapshot. Conflicting eligible snapshots leave the balance unconfirmed pending repair.”
 - **B**. “Use the inviter’s snapshot and its signed seen frontier as the cut. Include only effects beyond it. If previous versions needed to compute an edit delta are unavailable, show an unconfirmed balance until repair.”
 
 A avoids counting same-epoch writes twice without reconstructing purged values. Check concurrent edits, missing evidence and config against both options before adoption. P5-35 must wait for the reviewed rule.
+
+</details>
 
 ## Log
 
@@ -76,3 +83,7 @@ Separate spec review required before dependent implementation.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Edge case: it edits docs that P2b-05a also edits.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+option (A). Small decision, no analysts; recorded in `tasks/QUESTIONS.md` § Client questions of plan-5.

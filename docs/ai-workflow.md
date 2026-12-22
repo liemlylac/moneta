@@ -194,6 +194,22 @@ human", does not wait for ever. When the human has not answered by the next orch
 orchestrator decides with this protocol and carries on. The human can overrule later; the
 decision is written down so that is cheap.
 
+**Small or weighed (human, 2026-12-22).** The orchestrator first sorts each question:
+
+- **Small:** one option is clearly better or already recommended, and it can be changed later in code,
+  spec or test data. The orchestrator picks it alone, with no agents, and writes a short entry in
+  `tasks/QUESTIONS.md` § Decided without the human: the choice, one line why, "Revisit if: …".
+- **Weighed:** the options trade real costs against each other with no clear winner, or a wrong choice
+  could leak a key, weaken what a client verifies, or could not be undone after a release. Only these
+  use the analysts and the judge below.
+- **Business** questions (what the product allows or means to a user) go to the human.
+
+Until the first official release there is no real data: a possible stored-data mistake is not a reason
+to weigh a question. Pick one way; if it proves wrong, change it and delete the test data. INVARIANTS
+and immutable vectors still hold. Saving tokens and time comes first in this phase.
+
+For a weighed question:
+
 1. **Frame the options.** Take the options from the ticket's Open questions or the review. Each
    question gets at least two concrete options, (A) and (B), with the exact rule text each would
    add. If only one option is written, the Planner writes the strongest alternative.

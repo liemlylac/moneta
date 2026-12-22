@@ -11,12 +11,15 @@ depends_on: [P3-20]
 allowed_paths:
   - apps/api/src/config/sections/media.ts
   - apps/api/src/config/sections/usernames.ts
+  - apps/api/src/config/sections/limits.ts
+  - apps/api/src/config/ceilings.ts
   - apps/api/test/config/*
   - docs/configuration.md
 allow_protected:
   - docs/configuration.md
   - apps/api/test/config/sections-infra-b.test.ts
   - apps/api/test/config/sections-identity.test.ts
+  - apps/api/test/config/sections-infra.test.ts
   - apps/api/test/config/example.test.ts
   - apps/api/test/config/fixtures/*
 verify:
@@ -44,6 +47,8 @@ The config and its documentation match the decisions in `tasks/QUESTIONS.md` § 
    username claim ticket.
 3. `docs/configuration.md`: name the three SSO endpoint keys, define `*` in `reserved`, mark both S3
    credentials required, and fix the full example (S3 credentials, `max_password_attempts`).
+4. `limits.max_record_size` is at most the protocol ceiling `MAX_RECORD_SIZE = 65536` (in `ceilings.ts`,
+   and in the docs table), like `max_records_per_push`.
 
 ## Out of scope
 
@@ -52,6 +57,7 @@ The config and its documentation match the decisions in `tasks/QUESTIONS.md` § 
 ## Acceptance criteria
 
 - [ ] An `s3` block without either credential fails naming the key
+- [ ] `max_record_size: 64K` passes, `65K` fails naming the key
 - [ ] `admin*` passes; `Admin`, `*` and an empty entry fail
 
 - [ ] Every new or changed export has a unit test, failure paths included

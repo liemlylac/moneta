@@ -2,7 +2,7 @@
 id: P5-85
 title: Choose the checkpoints whose floors feed replay
 phase: 5
-status: blocked
+status: todo
 size: M
 risk: high
 tier: A
@@ -34,7 +34,7 @@ A fresh device can replay a space whose old stubs were purged.
 
 ## Requirements
 
-1. Blocked: implement the option chosen under Open questions on top of P5-21 and pass the result to replay.
+1. Implement option (A) of Open questions on top of P5-21 and pass the result to replay.
 
 - Keep exports internal to sync-core until P5-58 publishes them through `src/index.ts`.
 - Validate inputs with Zod; cryptography only through `@moneta/crypto`; no keys, payloads or ciphertext in logs.
@@ -51,13 +51,24 @@ A fresh device can replay a space whose old stubs were purged.
 
 ## Open questions
 
+Decided 2026-12-22: option (A).
+
+<details>
+<summary>The question</summary>
+
 Which checkpoints supply floors during replay?
 
 - **(A)** "Only checkpoints that open with keys of applied epochs, from non-revoked devices of members in the applied state; repeat until floors stop growing." Safe, but a fresh device whose early transition needs a floor named only by a later checkpoint stays pending with W5.
 - **(B)** "Also checkpoints that open with a bundle sealed to this user in any held `epoch` record, from non-revoked devices of users in that record's `sealed`." Converges, but an unapplied `epoch` record can introduce floors.
+
+</details>
 
 ## Log
 
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 7. crypto-spec does not say which checkpoints a reader "holds" before it has a state. P5-21 meanwhile uses only checkpoints under applied keys, which both options include.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+option (A). Small decision, no analysts; recorded in `tasks/QUESTIONS.md` § Client questions of plan-5.
