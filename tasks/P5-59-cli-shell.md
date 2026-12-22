@@ -2,7 +2,7 @@
 id: P5-59
 title: Run scripted commands with isolated software devices
 phase: 5′
-status: review
+status: done
 size: M
 risk: high
 tier: A
