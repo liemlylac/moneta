@@ -2,7 +2,7 @@
 id: P3-44
 title: Follow-ups to the API scaffold: dev script, error envelope, failure-path tests
 phase: 3
-status: review
+status: done
 size: M
 risk: low
 tier: B
@@ -98,3 +98,8 @@ Extended with the P3-16 review findings 1-3. P3-17 now depends on this ticket: b
 ### 2026-12-22 — Claude Sonnet 5.6 — Executor
 
 Loader: `@swc-node/register` (MIT, same `@swc/core` as the tests, reads tsconfig decorators, maps `.js` to `.ts`; uses `module.register`). Rejected: `@oxc-node/core` (MIT, fewer dependencies but a second compiler), `ts-node` (MIT, slower release pace), `tsx` (no metadata, removed). Readings: 413/414/415 and other 4xx outside the table keep their status with `malformed_request`; other non-table statuses become 500 `internal_error`. Without an injected logger (also `logger: false`) only exception class and code are logged; an injected logger gets the raw exception and must redact it (P3-23). Review: `frameworkErrors` replaces the Nest adapter's one, so its built-in security-header hook would skip these two errors. Throwers of 429/503 must set `Retry-After`. Follow-up, not listed in requirement 4: socket-level client errors and Fastify's 503 while closing still use Fastify's own bodies. Gate: the first two runs failed only on diff size; tests were compacted.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `f8d3c2e`; orchestrator confirmed. 17 of 19 mutants killed; the survivors are the
+`writableEnded` guard and the explicit `Content-Type`. Follow-ups: EC-170..EC-172.
