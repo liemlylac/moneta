@@ -2,7 +2,7 @@
 id: P5-02
 title: Count download and verification work separately
 phase: 5
-status: in-progress
+status: review
 size: S
 risk: low
 tier: C
@@ -20,7 +20,7 @@ max_diff_lines: 190
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-02-progress
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -49,11 +49,11 @@ No additional runtime npm dependencies. Tooling uses `typescript`, `vitest`, `@t
 
 ## Acceptance criteria
 
-- [ ] Replay 50,000 items in batches, including rejected items.
-- [ ] Exercise unknown totals, empty spaces, interleaving, reset and impossible negative or over-counted input.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-02-progress.md` passes.
+- [x] Replay 50,000 items in batches, including rejected items.
+- [x] Exercise unknown totals, empty spaces, interleaving, reset and impossible negative or over-counted input.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] No cross-module flow changes. Verify the isolated contract in the focused suite.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-02-progress.md` passes.
 
 ## Out of scope
 
@@ -69,3 +69,9 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 The focused command runs with src as Vitest root while the original package config collects only test/. P5-01 adds normal discovery. Work on typed internal inputs only. Leave the v1 stubs and package entry point untouched.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Added `advanceProgress` (immutable counts per space); mutations of each guard fail the tests.
+Readings: `total` only at `start`; over-counts throw; `complete` needs checked = downloaded
+(= total if known); a new `start` needs `reset`. First gate run: diff over the cap, tests trimmed.
