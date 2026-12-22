@@ -74,8 +74,12 @@ the v1 code — new work targets v2.
 
 11. **The password never derives or wraps an encryption key.** It only logs in (OPAQUE).
 
-12. **Every record and every DPoP proof is signed by a device key whose certificate chains to the
-    author's UMK.** Clients verify the chain before anything reaches a derived table.
+12. **Every record, and every DPoP proof outside a provisional session, is signed by a device key
+    whose certificate chains to the author's UMK.** Clients verify the chain before anything reaches a
+    derived table. A provisional session is a login or registration whose DPoP key has no certificate
+    yet: it may only finish key setup for that same key (the closed list is in
+    `docs/identity-and-auth.md`), and clients accept nothing signed by that key
+    until it is certified.
 
 13. **Never seal a space key to a UEK that is not signed by a UMK the client knows** (pinned or
     verified).
