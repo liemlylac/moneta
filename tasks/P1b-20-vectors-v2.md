@@ -2,7 +2,7 @@
 id: P1b-20
 title: vectors-v2.json and its test
 phase: 1b
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -29,12 +29,12 @@ verify:
   - test -f packages/crypto/test/v2/vectors-v2.test.ts
   - pnpm -F @moneta/crypto exec vitest run test/v2/vectors-v2.test.ts
   - pnpm -F @moneta/crypto typecheck
-max_diff_lines: 680
+max_diff_lines: 900
 roadmap:
   - `vectors-v2.json`
 claimed_by: Claude Opus 5.5
-branch: task/P1b-20-vectors-v2
-attempts: 3
+branch: task/P1b-20-vectors-v2-wip
+attempts: 0
 ---
 
 ## Goal
@@ -54,7 +54,11 @@ Read before starting:
 
 1. Deterministic vectors (fixed keys and nonces injected only in the generator) for every
    format: lp, HKDF labels, records, device cert, handle claim, cross-signature, HPKE seal,
-   backup blob, escrow blob, pickle, SAS, DPoP thumbprint, SSO nonce, file key wrap.
+   backup blob, escrow blob, pickle, SAS, DPoP thumbprint, SSO nonce, file key wrap; and, so that
+   every object in `docs/crypto-spec.md` § Encodings is covered (orchestrator, 2026-12-22):
+   `device_revocation`, `umk_rotation` (both signatures), the key-share HPKE seal, `link_key` and
+   the link message AAD, the link QR (`0x02 0x01`), the verify QR (`0x02 0x02`), a stub and a DPoP
+   proof. The escrow password is given in a non-NFKC form, so its normalisation is frozen.
 2. The test reads `test/vectors-v2.json` and checks every vector against the code.
 3. Records include the signed `format` field (P1b-33) and a `keyringHead` with `hash` (P1b-32).
 4. A keyring fixture (P1b-27 Open question 1): genesis, an add, a remove and a role change with its

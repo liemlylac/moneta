@@ -10,27 +10,32 @@ import { bytesToHex as hex } from '@noble/hashes/utils.js';
 import { v7 as uuidv7 } from 'uuid';
 import { seal } from '../src/v2/aead.js';
 import * as D from '../src/v2/device-keystore.js';
-import { base64url, jwkThumbprint } from '../src/v2/dpop.js';
+import * as L from '../src/v2/device-link.js';
+import { base64url, createDpopProof, jwkThumbprint, verifyDpopProof } from '../src/v2/dpop.js';
 import { list, lp, optional, pad, text, uint } from '../src/v2/encoding.js';
 import * as E from '../src/v2/escrow.js';
 import * as F from '../src/v2/files.js';
-import { openKey, sealKey, spaceKeyInfo } from '../src/v2/hpke.js';
+import * as H from '../src/v2/history.js';
+import { openKey, sealBase, spaceKeyInfo } from '../src/v2/hpke.js';
 import * as I from '../src/v2/identity.js';
-import { hkdf, type HkdfLabel } from '../src/v2/kdf.js';
+import { hkdf, label, type HkdfLabel } from '../src/v2/kdf.js';
 import * as K from '../src/v2/keyring.js';
 import { replayKeyring } from '../src/v2/keyring-replay.js';
 import * as W from '../src/v2/keyring-writer.js';
 import { pickle, unpickle } from '../src/v2/pickle.js';
 import * as R from '../src/v2/records.js';
 import * as B from '../src/v2/recovery.js';
+import * as V from '../src/v2/revocation.js';
 import * as S from '../src/v2/sas.js';
 import { checkSsoNonce, ssoNonceString } from '../src/v2/sso-nonce.js';
 
 const T0 = Date.UTC(2026, 11, 1);
+const D_REVOKED = '01938c2a-0000-7000-8000-0000000000a9';
 export const SPACE = '01938c2a-0000-7000-8000-0000000000e1';
 const SERVER = 'moneta.example';
+const SPACE_B = '01938c2a-0000-7000-8000-0000000000e2';
 const HKDF: HkdfLabel[] = ['moneta:backup:v2', 'moneta:escrow:v2', 'moneta:keyring-public:v2'];
-HKDF.push('moneta:device-link:v2', 'moneta:sas:v2');
+const NO_AAD = new Uint8Array(0);
 const fixed = (byte: number, length = 32) => new Uint8Array(length).fill(byte);
 type Json = string | number | Uint8Array | readonly number[];
 const h = (o: Record<string, Json>) =>
@@ -218,12 +223,103 @@ async function dataRecords(alice: Person, t5: W.BuiltTransition, seen: Record<st
   return out;
 }
 
+function revocationObjects({ user, keys }: Person) {
+  const [sk, umkPub, deviceId] = [keys.umk.secretKey, keys.umk.publicKey, D_REVOKED];
+  const cutoffs = [
+    { spaceId: SPACE, devSeq: 3 },
+    { spaceId: SPACE_B, devSeq: 0 },
+  ];
+  const revocation: V.DeviceRevocation = {
+    ...{ ...user, deviceId, reason: 'compromised', revokedAt: T0, cutoffs },
+  };
+  const sig = I.signObject(V.deviceRevocationCodec, revocation, sk);
+  const { index, rejected } = V.buildRevocationIndex(
+    user,
+    [umkPub],
+    [{ revocation, signature: sig }],
+  );
+  const within = (devSeq: number) =>
+    V.withinRevocationCutoff(index, user, SPACE, { authorDeviceId: deviceId, devSeq });
+  check(rejected.length === 0 && within(3) && !within(4), 'device_revocation');
+  const next = B.decodeUserSecrets(lp(fixed(0x14), fixed(0x15)));
+  const [newUmkPub, newUekPub] = [next.umk.publicKey, next.uek.publicKey];
+  const rotation = { ...user, oldUmkPub: umkPub, newUmkPub, newUekPub };
+  const oldSig = I.signObject(V.umkRotationCodec, rotation, sk);
+  const newSig = I.signObject(V.umkRotationCodec, rotation, next.umk.secretKey);
+  const verdict = (s: Uint8Array) =>
+    V.evaluateUmkRotations({ ...user, umkPub }, newUmkPub, [{ rotation, oldSig, newSig: s }]);
+  check(verdict(newSig).status === 'keys_changed', 'umk_rotation');
+  check(verdict(oldSig).status === 'blocked', 'umk_rotation needs the new UMK signature');
+  return {
+    deviceRevocation: {
+      ...h({ deviceId, reason: revocation.reason, revokedAt: T0, sig }),
+      ...h({ encoded: V.deviceRevocationCodec.encode(revocation) }),
+      cutoffs: cutoffs.map((c) => `${c.spaceId} ${String(c.devSeq)}`),
+    },
+    umkRotation: h({
+      ...{ newUmkSeed: fixed(0x14), newUekSecret: fixed(0x15), newUmkPub, newUekPub },
+      ...{ encoded: V.umkRotationCodec.encode(rotation), oldSig, newSig },
+    }),
+  };
+}
+
+function keyShare({ user, keys }: Person) {
+  const recordId = '01938c2a-0000-7000-8000-0000000000b1';
+  const bundles = new Map([
+    [0, { ek: fixed(0xa0), hk: fixed(0xa1) }],
+    [1, { ek: fixed(0xa2), hk: fixed(0xa3) }],
+  ]);
+  const userFields = [text(user.userId), text(user.serverName)];
+  const info = lp(label('moneta:key-share:v2'), text(SPACE), text(recordId), ...userFields);
+  const share = H.encodeShare(bundles);
+  const ephemeralSecret = fixed(0x7e);
+  const sealed = sealBase(keys.uek.publicKey, info, NO_AAD, share, ephemeralSecret);
+  const [enc, ct] = [base64url(sealed.enc), base64url(sealed.ciphertext)];
+  const payload = { kind: 'key_share', ...user, enc, ct } as const;
+  const opened = H.openKeyShare(keys.uek.secretKey, user, { spaceId: SPACE, recordId, payload });
+  check(same(H.encodeShare(opened), share), 'key_share');
+  return h({ recordId, ephemeralSecret, info, share, enc: sealed.enc, ct: sealed.ciphertext });
+}
+
+// The old device's side is built from link_key: acceptLinkQr draws its own ephemeral.
+function deviceLink(alice: Person) {
+  const [ephSecretNew, ephSecretOld, secret] = [fixed(0x4e), fixed(0x4f), fixed(0x5e, 16)];
+  const [ephPubNew, ephPubOld] = [
+    x25519.getPublicKey(ephSecretNew),
+    x25519.getPublicKey(ephSecretOld),
+  ];
+  const qr = { serverName: SERVER, userId: alice.user.userId, ephPubNew, secret };
+  const uri = L.encodeLinkQr(qr);
+  check(L.encodeLinkQr(L.decodeLinkQr(uri)) === uri, 'link QR');
+  const context = [text(SERVER), ephPubNew, ephPubOld];
+  const shared = x25519.getSharedSecret(ephSecretOld, ephPubNew);
+  const linkKey = hkdf(shared, 'moneta:device-link:v2', { salt: secret, context });
+  const newSide = L.completeLinkOffer({ qr, ephSecretNew }, ephPubOld);
+  const oldSide = new L.LinkChannel(linkKey, 'old-to-new');
+  const sent = [
+    { from: oldSide, to: newSide, direction: 'old-to-new', counter: 0, plain: text('keys') },
+    { from: oldSide, to: newSide, direction: 'old-to-new', counter: 1, plain: text('done') },
+    { from: newSide, to: oldSide, direction: 'new-to-old', counter: 0, plain: text('ack') },
+  ];
+  const messages = sent.map(({ from, to, direction, counter, plain }) => {
+    const sealed = from.seal(plain);
+    check(same(to.open(sealed), plain), `link message ${direction} ${String(counter)}`);
+    const aad = lp(label('moneta:device-link-msg:v2'), text(direction), uint(counter));
+    return h({ direction, counter, aad, plain, sealed });
+  });
+  const info = lp(label('moneta:device-link:v2'), ...context);
+  const inputs = h({ ephSecretNew, ephSecretOld, ephPubOld, secret });
+  return { ...inputs, qr: uri, linkKey: h({ info, key: linkKey }), messages };
+}
+
 async function build() {
   const people = await Promise.all(['alice', 'bob', 'carol'].map((n, i) => person(n, i + 1)));
   const [alice, bob, carol] = people as [Person, Person, Person];
   const { records, t5, seen, replay, skipped } = await readKeyring(alice, bob, carol);
   const data = await dataRecords(alice, t5, seen);
-  const v1 = R.chainLinkOf(lastOf(data.slice(0, 1)).record);
+  const first = lastOf(data.slice(0, 1)).record;
+  const v1 = R.chainLinkOf(first);
+  check(R.verifyStub(R.stubOf(first), alice.ctx).devSeq === v1.devSeq, 'stub');
   const [ikm, sk, me] = [fixed(0x0b), alice.keys.umk.secretKey, alice.user];
   const handle = { ...me, username: 'alice.nguyen', issuedAt: T0 };
   const handleSig = I.signObject(I.handleClaimCodec, handle, sk);
@@ -243,10 +339,12 @@ async function build() {
   const sas = S.deriveSas({ ...sasIn, ownSecret: skA });
   check(same(S.deriveSas({ ...sasIn, ownSecret: skB, commitment }), sas), 'sas');
   const info = spaceKeyInfo({ spaceId: SPACE, epoch: 7, ...bob.user });
-  const { enc, ciphertext: ct } = sealKey(bob.keys.uek.publicKey, info, fixed(0x77));
+  const hpkeEph = fixed(0x7d);
+  const sealed = sealBase(bob.keys.uek.publicKey, info, NO_AAD, fixed(0x77), hpkeEph);
+  const { enc, ciphertext: ct } = sealed;
   check(same(openKey(bob.keys.uek.secretKey, info, enc, ct), fixed(0x77)), 'hpke');
   const [entropy, saltE, pepper] = [fixed(0xe0, 16), fixed(0x5a, 16), fixed(0x6b)];
-  const password = 'correct horse battery';
+  const password = 'Mật khẩu ｆｕｌｌ'.normalize('NFD'); // NFKC changes it: freezes the normalisation
   const backupKey = B.deriveBackupKey(entropy);
   const backup = B.sealBackup(backupKey, alice.keys, me);
   check(same(B.openBackup(backupKey, backup, me).umk.secretKey, sk), 'backup');
@@ -268,6 +366,18 @@ async function build() {
   const jkt = jwkThumbprint(await alice.w.store.publicKey());
   const nonce = ssoNonceString(SERVER, jkt, fixed(0x99));
   check(checkSsoNonce(nonce, SERVER, jkt, fixed(0x99)), 'sso nonce');
+  const claims = {
+    htm: 'POST',
+    htu: `https://${SERVER}/_moneta/client/v1/sync`,
+    accessToken: 'at',
+  };
+  const proof = await createDpopProof(alice.w.store, claims, new Date(T0));
+  check(verifyDpopProof(proof, { ...claims, now: new Date(T0), jkt }).ok, 'dpop proof');
+  const verifyQr = { transactionId, ...party(alice), otherUmkPub: party(bob).umkPub };
+  const verifyUri = S.encodeVerifyQr({ ...verifyQr, secret: fixed(0x5f, 16) });
+  const scanned = S.decodeVerifyQr(verifyUri);
+  check(S.encodeVerifyQr(scanned) === verifyUri, 'verify QR');
+  check(S.checkVerifyQr(scanned, umkA, party(bob).umkPub).ok, 'verify QR scan');
   const fileCtx = { spaceId: SPACE, recordId: v1.recordId, epoch: t5.epoch, format: 1 };
   const file = F.encryptFile(fixed(0xf1), text('receipt.jpg'), 1);
   const wrapped = F.wrapFileKey(t5.ek, fixed(0xf1), fileCtx);
@@ -276,26 +386,38 @@ async function build() {
   const recordHash = R.recordHash(v1, v1.nonce, v1.ciphertextHash);
   return {
     _: 'INVARIANT #8: immutable from the end of Phase 1b. Generated by scripts/vectors-v2.ts.',
-    inputs: 'user n: UMK seed 0xn1 x 32, UEK 0xn2 x 32, DSK (P-256) 0xn3 x 32; certs: tee, T0',
+    inputs:
+      'user n: UMK seed 0xn1 x 32, UEK 0xn2 x 32, DSK (P-256) 0xn3 x 32; certs: tee, T0; handle claim and device_revocation: T0',
     random: `n-byte draw i (n = 24, 32) = SHA-256(lp("moneta:vectors-v2:random", uint(n), uint(i)))[0..n]; 16, 48: zeros; Date.now = T0 = ${String(T0)}`,
-    lp: h({ in: "'' 00 6d6f6e657461", out: lp(fixed(0, 0), fixed(0, 1), text('moneta')) }),
-    fields: h({ uint: uint(258), list: list([text('a'), text('bc')]), opt: optional(fixed(1, 1)) }),
-    pad: h({ none: optional(undefined), pad: pad(text('a')) }),
+    lp: { in: ['', '00', '6d6f6e657461'], out: hex(lp(fixed(0, 0), fixed(0, 1), text('moneta'))) },
+    fields: h({
+      ...{ uint: uint(258), list: list([text('a'), text('bc')]) },
+      ...{ opt: optional(fixed(1, 1)), none: optional(undefined) },
+    }),
+    pad: h({ in: text('a'), out: pad(text('a')) }),
     hkdf: h({ ikm, ...Object.fromEntries(HKDF.map((l) => [l, hkdf(ikm, l)])) }),
     users: { alice: alice.json, bob: bob.json, carol: carol.json },
-    handleClaim: h({ username: handle.username, sig: handleSig }),
+    handleClaim: h({ username: handle.username, issuedAt: T0, sig: handleSig }),
+    ...revocationObjects(alice),
     crossSign: h({ by: 'alice', of: 'bob', sig: cross.signature }),
-    hpke: h({ info, key: fixed(0x77), enc, ct }),
+    hpke: h({ info, ephemeralSecret: hpkeEph, key: fixed(0x77), enc, ct }),
+    keyShare: keyShare(bob),
     backup: h({ entropy, key: backupKey, blob: backup }),
-    escrow: h({ v, password, saltE, pepper, stretched, key: escrowKey, blob: escrowBlob }),
+    escrow: Object.assign(h({ v, saltE, pepper, stretched, key: escrowKey, blob: escrowBlob }), {
+      password,
+    }),
     pickle: h({ key: fixed(0x9c), bundle, blob: pickled }),
     sas: h({
+      ...{ secretA: skA, secretB: skB },
       transactionId,
       commitment,
       sas,
       emoji: S.sasEmojiIndices(sas),
       digits: S.sasDigits(sas),
     }),
+    verifyQr: h({ secret: fixed(0x5f, 16), uri: verifyUri }),
+    deviceLink: deviceLink(alice),
+    dpop: { claims, iat: T0 / 1000, proof },
     sso: h({ jkt, random: fixed(0x99), nonce }),
     file: h({ aad: F.fileKeyAad(fileCtx), encNonce: file.nonce, encFile: file.ciphertext }),
     fileKeyWrap: h({ nonce: wrapped.nonce, wrappedFileKey: wrapped.ciphertext }),

@@ -2,13 +2,17 @@ import { readFileSync } from 'node:fs';
 import { bytesToHex as hex, hexToBytes } from '@noble/hashes/utils.js';
 import { describe, expect, it } from 'vitest';
 import { buildVectorsV2, SPACE, type VectorsV2 } from '../../scripts/vectors-v2.js';
+import { fromBase64url } from '../../src/v2/dpop.js';
 import { lp, text, uint } from '../../src/v2/encoding.js';
 import * as I from '../../src/v2/identity.js';
 import * as R from '../../src/v2/records.js';
+import { deviceRevocationCodec, umkRotationCodec } from '../../src/v2/revocation.js';
 
 const path = new URL('../vectors-v2.json', import.meta.url);
 const frozen = JSON.parse(readFileSync(path, 'utf-8')) as VectorsV2;
 const label = (l: string) => hex(lp(text(l)));
+const qrHead = (uri: string) =>
+  hex(fromBase64url(uri.split('/').at(-1) ?? '')?.slice(0, 2) ?? new Uint8Array());
 
 function unpack(line: string): R.RecordEnvelope {
   const [spaceId = '', recordId = '', epoch, schemaVersion, authorDeviceId = '', ...rest] =
@@ -34,14 +38,28 @@ describe('vectors-v2.json (immutable)', () => {
     expect(await buildVectorsV2()).toEqual(frozen);
   });
 
+  it('keeps its inputs as data the spec rules apply to', () => {
+    expect(hex(lp(...frozen.lp.in.map((f) => hexToBytes(f))))).toBe(frozen.lp.out);
+    const { password } = frozen.escrow;
+    expect(password.normalize('NFKC')).not.toBe(password);
+  });
+
   it('every encrypted or signed format names its version', () => {
     for (const blob of [frozen.backup.blob, frozen.escrow.blob, frozen.pickle.blob])
       expect(String(blob).slice(0, 2)).toBe('02');
     expect(frozen.escrow.v).toBe(2);
     const codecs = [I.deviceCertCodec, I.uekBindingCodec, I.handleClaimCodec, I.crossSignCodec];
-    expect(codecs.map((c) => c.label)).toEqual(
-      ['device-cert', 'uek', 'handle', 'cross-sign'].map((p) => `moneta:${p}:v2`),
-    );
+    const labels = [...codecs, deviceRevocationCodec, umkRotationCodec].map((c) => c.label);
+    const purposes = ['device-cert', 'uek', 'handle', 'cross-sign', 'device-revoke', 'umk-rotate'];
+    expect(labels).toEqual(purposes.map((p) => `moneta:${p}:v2`));
+    const { keyShare, deviceLink, verifyQr, dpop } = frozen;
+    expect(String(keyShare.info).startsWith(label('moneta:key-share:v2'))).toBe(true);
+    expect(String(deviceLink.linkKey.info).startsWith(label('moneta:device-link:v2'))).toBe(true);
+    for (const m of deviceLink.messages)
+      expect(String(m.aad).startsWith(label('moneta:device-link-msg:v2'))).toBe(true);
+    expect([qrHead(deviceLink.qr), qrHead(String(verifyQr.uri))]).toEqual(['0201', '0202']);
+    const header = fromBase64url(dpop.proof.split('.')[0] ?? '') ?? new Uint8Array();
+    expect(JSON.parse(new TextDecoder().decode(header))).toMatchObject({ typ: 'dpop+jwt' });
     expect(String(frozen.hpke.info).startsWith(label('moneta:space-key:v2'))).toBe(true);
     expect(String(frozen.file.aad).startsWith(label('moneta:file-key:v2'))).toBe(true);
     const records = [...frozen.records.keyring, ...frozen.records.data].map(unpack);
