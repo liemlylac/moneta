@@ -2,7 +2,7 @@
 id: P4-05
 title: keystore-web: atomic conditional write in KeyValueStore
 phase: 4
-status: todo
+status: in-progress
 size: S
 risk: medium
 tier: B
@@ -20,8 +20,8 @@ verify:
   - pnpm lint
 max_diff_lines: 200
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P4-05-keystore-web-conditional-write
 attempts: 0
 ---
 
