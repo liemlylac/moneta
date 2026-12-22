@@ -2,7 +2,7 @@
 id: P2b-04
 title: Spec the JSON forms of records, payloads, wire entries and discovery
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -36,8 +36,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 480
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P2b-04-spec-payload-wire-forms
 attempts: 0
 ---
 
