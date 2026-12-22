@@ -2,7 +2,7 @@
 id: P5-14
 title: Define atomic per-space storage and a memory reference adapter
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -18,7 +18,7 @@ verify:
   - test -s packages/sync-core/src/local/local-store.test.ts
   - pnpm -F @moneta/sync-core exec vitest run --root src local/local-store.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 600
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-14-local-store
@@ -85,3 +85,13 @@ Added `LocalStore`, `checkCommit`, `MemoryLocalStore`, `localStoreConformance`. 
   winner must stay replaceable.
 - A listener runs in its own microtask: its error is uncaught, never reported as a failed commit.
 - Receipt, retry, redo and `badges` fields serve P5-25/31/33/36, which may not edit these types.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (after review of 6fbdbac; small decisions)
+
+CHANGES REQUESTED: findings 1-7 accepted. Decided alone, no stored data depends on them yet:
+
+- `max_diff_lines: 600`: the missing cases are what the conformance suite is for.
+- Copies that P5-24 holds back (requirements 5 and 11 there) get their own field,
+  `deferred: { record, seq, receivedAt }[]`, not a place inside `evidence`: the cursor moves past them,
+  so they must be stored, and they are neither verified winners nor evidence.
+- No wipe on this port: logout deletes the whole database (P5-40).
