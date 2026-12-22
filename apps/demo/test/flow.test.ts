@@ -11,7 +11,6 @@ import {
   DemoServer,
   editTransaction,
   injectUnknownDeviceRecord,
-  parseAmount,
   readWallet,
   shareWallet,
   toHex,
@@ -31,14 +30,14 @@ beforeEach(async () => {
   alice = await createClient('u_alice', server);
   bob = await createClient('u_bob', server);
   spaceId = createWallet(alice);
-  salary = await addTransaction(alice, server, spaceId, 20_000_000, 'salary');
-  coffee = await addTransaction(alice, server, spaceId, -45_000, 'coffee');
-  rent = await addTransaction(alice, server, spaceId, -5_000_000, 'rent');
+  salary = await addTransaction(alice, server, spaceId, 20_000_000, 'VND', 'salary');
+  coffee = await addTransaction(alice, server, spaceId, -45_000, 'VND', 'coffee');
+  rent = await addTransaction(alice, server, spaceId, -5_000_000, 'VND', 'rent');
   shareWallet(alice, server, spaceId, bob.userId);
   acceptShare(bob, server, spaceId);
 });
 
-const BALANCE = 20_000_000 - 45_000 - 5_000_000;
+const BALANCE = BigInt(20_000_000 - 45_000 - 5_000_000);
 const amounts = (c: DemoClient) =>
   readWallet(c, server, spaceId)
     .transactions.map((t) => t.tx.amount)
@@ -48,8 +47,8 @@ describe('share', () => {
   it('Bob reads the same balance and transactions as Alice', () => {
     const view = readWallet(bob, server, spaceId);
     expect(view.rejections).toEqual([]);
-    expect(view.balance).toBe(BALANCE);
-    expect(readWallet(alice, server, spaceId).balance).toBe(BALANCE);
+    expect(view.balances).toEqual({ VND: BALANCE });
+    expect(readWallet(alice, server, spaceId).balances).toEqual({ VND: BALANCE });
     expect(view.transactions.map((t) => t.authorUserId)).toEqual(['u_alice', 'u_alice', 'u_alice']);
   });
 
@@ -66,15 +65,40 @@ describe('share', () => {
   });
 
   it('Bob writes too and Alice verifies his record', async () => {
-    await addTransaction(bob, server, spaceId, -100_000, 'groceries');
-    expect(readWallet(alice, server, spaceId).balance).toBe(BALANCE - 100_000);
+    await addTransaction(bob, server, spaceId, -100_000, 'VND', 'groceries');
+    expect(readWallet(alice, server, spaceId).balances).toEqual({ VND: BALANCE - 100_000n });
   });
 
   it('an edit raises the version and both read the new amount', async () => {
     readWallet(bob, server, spaceId);
-    await editTransaction(alice, server, spaceId, coffee, -50_000, 'coffee x2');
+    await editTransaction(alice, server, spaceId, coffee, -50_000, 'VND', 'coffee x2');
     const edited = readWallet(bob, server, spaceId).transactions.find((t) => t.recordId === coffee);
     expect(edited).toMatchObject({ version: 2, tx: { amount: -50_000, note: 'coffee x2' } });
+  });
+});
+
+describe('several currencies', () => {
+  it('Bob reads one balance per currency, never converted', async () => {
+    await addTransaction(alice, server, spaceId, 1234, 'USD', 'refund');
+    await addTransaction(alice, server, spaceId, -29, 'USD', 'fee');
+    const expected = { VND: BALANCE, USD: 1205n };
+    expect(readWallet(alice, server, spaceId).balances).toEqual(expected);
+    const view = readWallet(bob, server, spaceId);
+    expect(view.rejections).toEqual([]);
+    expect(view.balances).toEqual(expected);
+  });
+
+  it('an edit can move a record to another currency', async () => {
+    readWallet(bob, server, spaceId);
+    await editTransaction(alice, server, spaceId, coffee, -250, 'EUR', 'coffee abroad');
+    expect(readWallet(bob, server, spaceId).balances).toEqual({ VND: 15_000_000n, EUR: -250n });
+  });
+
+  it('a sum beyond the safe integer range stays exact', async () => {
+    const max = Number.MAX_SAFE_INTEGER;
+    for (const amount of [max, max, 1])
+      await addTransaction(alice, server, spaceId, amount, 'JPY', 'big');
+    expect(readWallet(bob, server, spaceId).balances.JPY).toBe(2n * BigInt(max) + 1n);
   });
 });
 
@@ -84,7 +108,7 @@ describe('attacks on the server are rejected and honest records still read', () 
     const view = readWallet(bob, server, spaceId);
     expect(view.rejections).toMatchObject([{ recordId: coffee, code: 'bad_signature' }]);
     expect(amounts(bob)).toEqual([-5_000_000, 20_000_000]);
-    expect(view.balance).toBe(20_000_000 - 5_000_000);
+    expect(view.balances).toEqual({ VND: 15_000_000n });
   });
 
   it('swapped ciphertexts between two records', () => {
@@ -98,7 +122,7 @@ describe('attacks on the server are rejected and honest records still read', () 
   });
 
   it('older version served after Bob saw the newer one', async () => {
-    await editTransaction(alice, server, spaceId, rent, -6_000_000, 'rent raised');
+    await editTransaction(alice, server, spaceId, rent, -6_000_000, 'VND', 'rent raised');
     readWallet(bob, server, spaceId);
     server.serveOlderVersion(rent);
     const view = readWallet(bob, server, spaceId);
@@ -110,7 +134,7 @@ describe('attacks on the server are rejected and honest records still read', () 
     await injectUnknownDeviceRecord(server, spaceId, alice.userId);
     const view = readWallet(bob, server, spaceId);
     expect(view.rejections).toMatchObject([{ code: 'bad_device_cert' }]);
-    expect(view.balance).toBe(BALANCE);
+    expect(view.balances).toEqual({ VND: BALANCE });
     expect(view.transactions.some((t) => t.tx.note === 'injected')).toBe(false);
   });
 
@@ -119,11 +143,11 @@ describe('attacks on the server are rejected and honest records still read', () 
     server.flipCiphertextByte(salary);
     const view = readWallet(bob, server, spaceId);
     expect(view.rejections).toHaveLength(1);
-    expect(view.balance).toBe(BALANCE);
+    expect(view.balances).toEqual({ VND: BALANCE });
   });
 
   it('restore brings back the honest server', async () => {
-    await editTransaction(alice, server, spaceId, rent, -6_000_000, 'rent raised');
+    await editTransaction(alice, server, spaceId, rent, -6_000_000, 'VND', 'rent raised');
     server.serveOlderVersion(rent);
     expect(server.servesOlderVersion()).toBe(true);
     server.flipCiphertextByte(coffee);
@@ -143,7 +167,7 @@ describe('attacks on the server are rejected and honest records still read', () 
     const carol = await createClient('u_carol', server);
     shareWallet(bob, server, spaceId, carol.userId);
     acceptShare(carol, server, spaceId);
-    await addTransaction(carol, server, spaceId, -1, 'carol');
+    await addTransaction(carol, server, spaceId, -1, 'VND', 'carol');
     expect(readWallet(alice, server, spaceId).rejections).toMatchObject([
       { code: 'no_write_rights' },
     ]);
@@ -156,17 +180,17 @@ describe('identity failures reject the row, not the wallet', () => {
     await injectUnknownDeviceRecord(server, spaceId, 'u_ghost');
     const view = readWallet(bob, server, spaceId);
     expect(view.rejections).toMatchObject([{ code: 'untrusted_author' }]);
-    expect(view.balance).toBe(BALANCE);
+    expect(view.balances).toEqual({ VND: BALANCE });
   });
 
   it('records of an author whose directory UMK differs from the pin', async () => {
     readWallet(bob, server, spaceId);
-    await addTransaction(bob, server, spaceId, -100_000, 'groceries');
+    await addTransaction(bob, server, spaceId, -100_000, 'VND', 'groceries');
     const entry = server.directory(alice.userId)!;
     server.publishIdentity({ ...entry, umkPub: v2.generateUserKeys().umk.publicKey });
     const view = readWallet(bob, server, spaceId);
     expect(view.rejections.map((r) => r.code)).toEqual(Array(3).fill('identity_changed'));
-    expect(view.balance).toBe(BALANCE - 100_000);
+    expect(view.balances).toEqual({ VND: BALANCE - 100_000n });
   });
 });
 
@@ -197,7 +221,19 @@ describe('a member device writing an invalid payload', () => {
     });
     const view = readWallet(alice, server, spaceId);
     expect(view.rejections).toMatchObject([{ recordId: id, code: 'bad_payload' }]);
-    expect(view.balance).toBe(BALANCE);
+    expect(view.balances).toEqual({ VND: BALANCE });
+  });
+
+  it('an unsupported currency is rejected as bad_payload and the rest still reads', async () => {
+    const id = await pushRaw(bob, {
+      ...base,
+      payload: { amount: -1, currency: 'GBP', note: 'x' },
+      deleted: false,
+    });
+    const view = readWallet(alice, server, spaceId);
+    expect(view.rejections).toMatchObject([{ recordId: id, code: 'bad_payload' }]);
+    expect(view.transactions).toHaveLength(3);
+    expect(view.balances).toEqual({ VND: BALANCE });
   });
 
   it('a deleted record is rejected as bad_payload', async () => {
@@ -208,7 +244,7 @@ describe('a member device writing an invalid payload', () => {
     });
     const view = readWallet(alice, server, spaceId);
     expect(view.rejections).toMatchObject([{ recordId: id, code: 'bad_payload' }]);
-    expect(view.balance).toBe(BALANCE);
+    expect(view.balances).toEqual({ VND: BALANCE });
   });
 });
 
@@ -234,7 +270,7 @@ describe('a record written by a newer app version', () => {
       { seq: expect.any(Number), recordId: header.recordId, format: 2 },
     ]);
     expect(view.rejections).toEqual([]);
-    expect(view.balance).toBe(BALANCE);
+    expect(view.balances).toEqual({ VND: BALANCE });
   });
 });
 
@@ -282,12 +318,6 @@ describe('SAS', () => {
 });
 
 describe('failure paths', () => {
-  it('parseAmount accepts whole đồng only', () => {
-    expect(parseAmount(' -25000 ')).toBe(-25_000);
-    for (const bad of ['1.5', 'abc', '', '0', '1e3', '99999999999999999'])
-      expect(() => parseAmount(bad)).toThrow(DemoError);
-  });
-
   it('toHex encodes bytes', () => {
     expect(toHex(Uint8Array.of(0, 15, 255))).toBe('000fff');
   });
@@ -297,15 +327,17 @@ describe('failure paths', () => {
   });
 
   it('addTransaction refuses a float, a long note or an unknown wallet', async () => {
-    await expect(addTransaction(alice, server, spaceId, 1.5, 'x')).rejects.toThrow(DemoError);
-    await expect(addTransaction(alice, server, spaceId, 1, 'x'.repeat(201))).rejects.toThrow(
+    await expect(addTransaction(alice, server, spaceId, 1.5, 'VND', 'x')).rejects.toThrow(
       DemoError,
     );
-    await expect(addTransaction(alice, server, 'nope', 1, 'x')).rejects.toThrow(/no key/);
+    await expect(addTransaction(alice, server, spaceId, 1, 'VND', 'x'.repeat(201))).rejects.toThrow(
+      DemoError,
+    );
+    await expect(addTransaction(alice, server, 'nope', 1, 'VND', 'x')).rejects.toThrow(/no key/);
   });
 
   it('editTransaction refuses an unknown record', async () => {
-    await expect(editTransaction(alice, server, spaceId, 'missing', 1, 'x')).rejects.toThrow(
+    await expect(editTransaction(alice, server, spaceId, 'missing', 1, 'VND', 'x')).rejects.toThrow(
       /read the wallet/,
     );
   });
