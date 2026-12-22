@@ -2,7 +2,7 @@
 id: P2b-07
 title: Zod schemas for signed identity objects, backup blob and personal-space kinds
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -20,8 +20,8 @@ verify:
 max_diff_lines: 420
 roadmap:
   - Inner record, membership/keyring record kinds, device cert, backup blob schemas
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P2b-07-schema-identity-objects
 attempts: 0
 ---
 
