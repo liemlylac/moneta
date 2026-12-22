@@ -1,4 +1,5 @@
 import type { UserRef } from './identity.js';
+import type { DevSeqMap } from './integrity.js';
 import * as K from './keyring.js';
 import type { JoinResult } from './keyring-joiner.js';
 import type { AppliedEpoch, Held, HeldRow, ReplayResult, Verdict } from './keyring-replay.js';
@@ -23,6 +24,7 @@ export type WriteInput = {
   epoch: number;
   removingUsers?: readonly UserRef[]; // the write is a room admin's transition removing these
   heldW12?: boolean; // an own push in this space is refused and held
+  floors?: DevSeqMap; // as given to replay / admitJoiner
 };
 
 export type RewriteRecord = { epoch: number; keyring: boolean; losing?: K.EpochPayload };
@@ -70,7 +72,9 @@ function epochPayload(inner: R.RecordInner): K.EpochPayload | undefined {
 function evaluate(input: WriteInput): { blocks: WriteBlock[]; badges: WriteBadge[] } {
   const { chain, records, warnings } = input.keyring;
   const tip = chain.at(-1);
-  if (!tip || !Number.isSafeInteger(input.epoch) || input.epoch > tip.state.epoch)
+  const floors = input.floors ?? {};
+  const badFloor = !Object.values(floors).every((n) => Number.isSafeInteger(n) && n >= 1);
+  if (badFloor || !tip || !Number.isSafeInteger(input.epoch) || input.epoch > tip.state.epoch)
     throw new K.KeyringError('precondition');
   const applied = tip.state.epoch;
   const memberOf = (u: UserRef) => tip.state.members.get(K.memberKey(u));
@@ -168,8 +172,10 @@ function evaluate(input: WriteInput): { blocks: WriteBlock[]; badges: WriteBadge
       blocks.push({ code: w.code, deviceIds: w.deviceIds, recordIds: w.recordIds });
 
   // W19: the cause is a complete transition, held as rows, that the client skipped as invalid.
-  const held = (d: string, n: number) =>
-    Array.from({ length: n }, (_, i) => byDev.get(d)?.has(i + 1)).every(Boolean);
+  const held = (d: string, n: number) => {
+    for (let s = (floors[d] ?? 0) + 1; s <= n; s++) if (!byDev.get(d)?.has(s)) return false;
+    return true;
+  };
   const complete = (er: Er) => {
     const { authorDeviceId: d, devSeq, epoch } = er.link;
     if (!held(d, devSeq - 1) || !Object.entries(er.inner.seen).every(([x, n]) => held(x, n)))

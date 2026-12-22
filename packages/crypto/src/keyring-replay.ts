@@ -1,6 +1,6 @@
 import { HpkeError } from './hpke.js';
 import type { UserRef } from './identity.js';
-import { stubsOnTop } from './integrity.js';
+import { stubsOnTop, type DevSeqMap } from './integrity.js';
 import * as K from './keyring.js';
 import * as R from './records.js';
 
@@ -19,6 +19,7 @@ export type ReplayInput = {
   fullResync: boolean;
   applied?: ReadonlyMap<number, R.KeyringHead>; // epoch → head an earlier run applied (final)
   knownKeys?: ReadonlyMap<number, K.Bundle>; // older keys a key_share gave (P1b-09)
+  floors?: DevSeqMap; // from integrity.purgeFloors
 };
 
 export type RecordState = 'applied' | 'pending' | 'superseded' | 'skipped' | 'invalid';
@@ -118,7 +119,7 @@ class Replayer {
     }
     for (const er of this.ers)
       for (const r of [er.row, ...this.batchOf(er).rows]) this.keyring.add(r);
-    this.onTop = stubsOnTop(this.entries.map((e) => ({ link: e.link, stub: !e.row })));
+    this.onTop = stubsOnTop(this.entries.map((e) => ({ link: e.link, stub: !e.row })), input.floors);
   }
 
   // verifyRecord again, with write rights left to replay; only a wrong key or a bad inner is mapped.
@@ -163,22 +164,25 @@ class Replayer {
     this.warn(code, [row.link]);
   }
 
-  private held(d: string, n: number) {
-    return Array.from({ length: n }, (_, i) => this.byDev.get(d)?.has(i + 1)).every(Boolean);
+  private held(d: string, n: number, floor = this.input.floors?.[d] ?? 0) {
+    for (let s = floor + 1; s <= n; s++) if (!this.byDev.get(d)?.has(s)) return false;
+    return true;
   }
 
   // The batch: the device's run of consecutive dev_seq at the epoch record's epoch just below it.
-  batchOf(er: Er): { rows: Row[]; stubs: Entry[] } {
+  batchOf(er: Er): { rows: Row[]; stubs: Entry[]; gap: boolean } {
     const dev = this.byDev.get(er.row.link.authorDeviceId);
     const rows: Row[] = [];
     const stubs: Entry[] = [];
+    let gap = false;
     for (let s = er.row.link.devSeq - 1; s >= 1; s--) {
       const e = dev?.get(s);
+      gap = !e;
       if (!e || e.link.epoch !== er.row.link.epoch || (e.row && this.erOf.has(e.row))) break;
       if (e.row) rows.unshift(e.row);
       else stubs.push(e);
     }
-    return { rows, stubs };
+    return { rows, stubs, gap };
   }
 
   private withdrawn(stub: Entry): boolean {
@@ -193,7 +197,7 @@ class Replayer {
 
   decide(c: Er, stateAtE: K.KeyringState, parent: R.ChainLink | null, at: At): Decision {
     const { link } = c.row;
-    const { rows, stubs } = this.batchOf(c);
+    const { rows, stubs, gap } = this.batchOf(c);
     if (stubs.some((s) => this.withdrawn(s))) return { kind: 'withdrawn' };
     const isAdmin = (u: UserRef) => stateAtE.members.get(K.memberKey(u))?.role === 'admin';
     if (parent && !isAdmin(c.row.author)) return { kind: 'not_admin' };
@@ -212,7 +216,10 @@ class Replayer {
     if (!complete) return { kind: 'incomplete' };
     const bundle = this.bundleFor(c);
     if (!bundle) return { kind: 'no_key' };
-    const invalid = (reason: string) => ({ kind: 'invalid', reason }) as const;
+    // A floor may hide a withheld record: what needed one is never judged invalid.
+    const floored = gap || !Object.entries(seen).every(([d, n]) => this.held(d, n, 0));
+    const invalid = (reason: string) =>
+      floored ? ({ kind: 'incomplete' } as const) : ({ kind: 'invalid', reason } as const);
     if (link.version !== 1 || c.inner.deleted) return invalid('not_in_transition');
     const records: K.Transition['records'] = [];
     for (const row of rows) {
