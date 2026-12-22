@@ -6,15 +6,6 @@ gives a recommendation; "OK" means accept it.
 
 ## Open
 
-### P2b-05d — 2026-12-22 — a device's first login contradicts an INVARIANT (blocks P2b-05b and all auth work)
-
-INVARIANT #12 says every DPoP proof comes from a certified device key. INVARIANT #19 needs a DPoP key
-at SSO login, before a new device can have a certificate. One of them must be reworded; an agent may
-not choose. Text of both options: `tasks/P2b-05d-spec-provisional-session.md` § Open questions.
-
-- **(A) recommended:** #12 excepts a "provisional session" that may only finish key setup.
-- **(B):** #19 changes and a new device uses a short-lived bearer setup token before certification.
-
 ### INVARIANT #3 and operational logs — 2026-12-22 — does not block
 
 #3 allows only ids, `seq`, `epoch` and a timestamp in logs. Read strictly, the server may not log an
@@ -285,6 +276,11 @@ Orchestrator decisions on the second plan review (13 findings).
   keeps a hostile, verified `historyFrom` in stored data, a divergence trap for INVARIANT #14.
 
 ## Answered
+
+### P2b-05d — answered 2026-12-22 — a device's first login contradicts an INVARIANT
+
+- **→ A: amend #12.** #12 in `AGENTS.md` now excepts a provisional session, which may only finish key
+  setup for its own key. #19 is unchanged. P2b-05d writes the section in `docs/identity-and-auth.md`.
 
 ### P1b-28 round-2 S-1, S-2, S-3 — 2026-12-18: by the standing rule
 
