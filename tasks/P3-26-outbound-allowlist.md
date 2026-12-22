@@ -2,7 +2,7 @@
 id: P3-26
 title: Outbound allow-list: per-purpose host matcher and policy
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -21,8 +21,8 @@ verify:
   - pnpm lint
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-26-outbound-allowlist
 attempts: 0
 ---
 
