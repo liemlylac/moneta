@@ -23,7 +23,7 @@ it('counts per label set in isolated registries', () => {
     ['error_reports_dropped_total', {}, 1],
   ]);
   expect(second.snapshot()).toEqual([]);
-  const [taken, before] = [first.snapshot(), first.snapshot()];
+  const [taken, before] = [first.snapshot(), structuredClone(first.snapshot())];
   taken[0]!.value = 9;
   taken[0]!.labels.purpose = 'changed';
   expect(first.snapshot()).toEqual(before);
