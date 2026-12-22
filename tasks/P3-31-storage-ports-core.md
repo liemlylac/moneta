@@ -2,7 +2,7 @@
 id: P3-31
 title: Storage ports core: errors, ServerMeta, Lookups, Outbox, in-memory adapter, conformance harness
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -30,8 +30,8 @@ verify:
   - pnpm lint
 max_diff_lines: 700
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-31-storage-ports-core
 attempts: 0
 ---
 
