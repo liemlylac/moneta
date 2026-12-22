@@ -2,7 +2,7 @@
 id: P2b-06
 title: Zod schemas for the inner record, keyring record kinds and checkpoint
 phase: 2b
-status: in-progress
+status: review
 size: M
 risk: medium
 tier: B
@@ -28,7 +28,7 @@ max_diff_lines: 470
 roadmap: []
 claimed_by: Claude Sonnet 5.5
 branch: task/P2b-06-schema-inner-keyring
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -82,14 +82,14 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Unit tests for every export, each with valid cases and failure paths: padded / non-canonical
+- [x] Unit tests for every export, each with valid cases and failure paths: padded / non-canonical
       / wrong-length base64url; unknown keys; `seen` or `floors` with a non-UUID key, a zero or
       float value; `keyringHead` with a 31-byte hash; `version` 0 and 2³¹; a 7-member
       `member_list`; duplicate `(userId, serverName)` in `sealed`; `ct` of 80 bytes; `key_share`
       `ct` of 20 or 104 bytes; unknown `kind`; a role other than `admin` / `member`
-- [ ] The e2e round trip passes, and fails if `RecordInner` is replaced by `z.unknown()`
+- [x] The e2e round trip passes, and fails if `RecordInner` is replaced by `z.unknown()`
       (check by mutation, note it in the Log)
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-06-schema-inner-keyring.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-06-schema-inner-keyring.md` passes
 
 ## Out of scope
 
@@ -108,3 +108,7 @@ _None._
 Created from ROADMAP Phase 2b ("inner record, membership/keyring record kinds").
 `max_diff_lines` counts ~150 source, ~230 test and ~90 ticket lines. Review round 1: no count
 cap on `seen` / `floors` (F2); `--passWithNoTests=false` on the file filter (F3).
+
+### 2026-12-22 — Claude Sonnet 5.5 — Executor
+
+Done. No new library (Zod 3, plain schemas), so no OSS comparison. Mutation check: swapping `RecordInner` for `z.unknown()` in the e2e test fails 2 tests. Gate attempt 1 failed on diff size (688 > 470); tests were compacted (table-style cases), not scope. Readings: `payload` must be non-`undefined` and `null` iff `deleted`; `member_list` min 1; `MembershipPayload` carries optional `historyFrom`; `base64urlBytesMatching` added for the `key_share` length rule. Note `fromBase64url` here returns `undefined` for non-canonical text, unlike crypto's looser one.
