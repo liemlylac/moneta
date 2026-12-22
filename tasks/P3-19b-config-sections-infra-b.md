@@ -2,7 +2,7 @@
 id: P3-19b
 title: Config sections: media, presence, push, federation, retention, observability, caches, admin
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: low
 tier: B
@@ -25,8 +25,8 @@ verify:
   - pnpm lint
 max_diff_lines: 500
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-19b-config-sections-infra-b
 attempts: 0
 ---
 
