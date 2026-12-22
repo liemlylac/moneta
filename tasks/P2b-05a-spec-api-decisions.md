@@ -2,7 +2,7 @@
 id: P2b-05a
 title: Spec the client API design decisions (login identity, pepper, contact note, sessions, genesis, DTO strictness, seen)
 phase: 2b
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -30,11 +30,11 @@ allow_protected:
   - docs/configuration.md
 verify:
   - grep -q '^#### Pepper transport' docs/crypto-spec.md
-  - grep -q '^### Sessions without a device certificate' docs/identity-and-auth.md
+  - test -z "$(grep -n 'Sessions without a device certificate' docs/identity-and-auth.md)"
   - grep -q '^### Before genesis' docs/sync-protocol.md
   - grep -q '^### Response bodies' docs/sync-protocol.md
   - pnpm format:check
-max_diff_lines: 420
+max_diff_lines: 760
 roadmap: []
 claimed_by: Claude Sonnet 5.5
 branch: task/P2b-05a-spec-api-decisions
@@ -79,7 +79,7 @@ Q4 a new `### Sessions without a device certificate` in identity-and-auth; Q5 a 
 
 - [x] Every Open question answered (human or autonomous decision recorded in Log and
       `tasks/QUESTIONS.md`), and its rule written in the named file
-- [x] No answer breaks an INVARIANT or changes `vectors-v2.json`
+- [ ] No answer breaks an INVARIANT or changes `vectors-v2.json`
 - [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-05a-spec-api-decisions.md` passes
 - [ ] Human (or a different-vendor reviewer standing in) approves
 
@@ -292,3 +292,74 @@ rests on the server-enforced allow-list".
 `login:<canonical email>` with a separate credential identifier (Q1); `sealPepper` / `openPepper`
 plus a vector in `vectors-v2.json` before the Phase 1b freeze (Q2); P2b-06 member-churn test (Q7).
 Reviewer: check Q2 construction and sizes, and that Q7 rule 7 wording does not contradict rule 3.
+
+### 2026-12-22 — Codex (gpt-6.3-astra) — Reviewer
+
+CHANGES REQUESTED at `546901e`: (1) Q4 lets an uncertified key sign DPoP proofs, against INVARIANT
+#12; (2) Q5 `parentSpaceId` is an unsigned hint, so a hostile server can make a wallet invitation
+release another chat's keys (#27); (3) edge case, Q7 purge of a removed writer; (4) Q2 pepper setup
+has no protected transport; (5) Q4 own-directory read reveals the device list; (6) nit, the
+version-marker table is split.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Round of two analysts and a judge on the findings above and on two plan-3 questions. Premises
+opened and checked by the orchestrator. Rule text to write:
+
+- **R1 (finding 1, and 5): no choice possible, moved out.** Keeping DPoP before certification breaks
+  #12 as written (`AGENTS.md` #12 "every DPoP proof"); a setup token without DPoP breaks #19 ("the
+  request's DPoP key"). All three reports agree. The question is now ticket P2b-05d, blocked for the
+  human. This ticket deletes `### Sessions without a device certificate` and any reference to it;
+  nothing else here may depend on it.
+- **R2 (finding 2) → B, corrected.** New ledger record kind `linked_chat`:
+  `{ kind: "linked_chat", chatSpaceId }`, under `EK`, never `HK`. Rules for spaces.md § Spaces:
+  1. A client takes the wallet → chat link only from the winning verified `linked_chat` record, never
+     from the server's `parentSpaceId`, which stays a listing hint.
+  2. The link is trusted only if its author is an `admin` in the wallet's applied state **and** in the
+     named chat's applied state, and the named space is a chat by its verified use. (Whoever sets the
+     link could then already add anyone to that chat, so it grants nothing new.)
+  3. An add is mirrored only over a trusted link and only if every chat member is already a wallet
+     member before the change; else the client warns, adds to the wallet only, and says so.
+  4. A removal is always applied to every chat a held `linked_chat` names in which this client's user
+     is admin, trusted or not; where it cannot, it warns that the removed user can still read the chat.
+     A half-finished operation is retried at the next sync.
+  5. Two live `linked_chat` records naming different chats: adds withheld with a warning, removals
+     applied to both.
+  6. The inviting client writes the next version of `linked_chat` under `EK_{e+1}` with a `from-join`
+     invite, so the joiner can read it. Any admin of both spaces may rewrite an untrusted link.
+     Premises: a from-join member cannot read genesis (`crypto-spec.md` "Records 1–2 are under
+     `EK_{e+1}`", `spaces.md` § History visibility), so A withholds for ever once such a member is admin;
+     `member_list` is parsed with exact keys (`keyring.ts:108`). A in the `epoch` record was rejected: it
+     changes merged keyring code and a chat claiming a wallet proves nothing for the wallet. B as first
+     written (`wallet_meta` field, equal member lists) was rejected: a member's rename would drop the
+     field by LWW, and equality can never hold between the two pushes.
+- **R3 (finding 3) → no rule change, edge case (EC-141).** The loss is visible (W5, unconfirmed
+  balance). A lets a removed user and the server forge a high version below the kept floor; B rewrites
+  authorship and can break #14. Q7 A stands. No stored format depends on it.
+- **R4 (finding 4) → B, corrected.** The server draws `pepper`; it leaves the server only as the
+  `sealed_pepper` already specified. Setup and password change: (1) the client registers the new escrow
+  OPAQUE record; the server draws a pepper and keeps both as **pending** beside the active pair;
+  (2) the client runs one escrow check against the pending record and opens `sealed_pepper`; (3) it
+  builds and stores the cloud value; (4) it confirms, and the server replaces the active pair and
+  deletes the old one. A pending pair does not expire; a newer setup replaces it. A restore checks the
+  active record, then the pending one if there is one, both under the same cap of 10 wrong attempts,
+  and confirms the pending pair if that is the one whose pepper opens the blob. Once the account has a
+  UMK, setup and change need a session of a certified device. No new construction, label or cloud
+  field. A was rejected: a second AEAD construction and vector for no gain, since the server stores the
+  pepper either way. Premise: `createEscrow` draws the pepper client-side (`escrow.ts:112`).
+- **Finding 6:** restore one continuous version-marker table.
+- **S1 (plan-3 finding 4) → A.** crypto-spec § Envelope documents a third table,
+  `push_refusals (space_id, record_id, version, author_device_id, reason, created_at)`, primary key on
+  the first four, written in the same atomic partition write as the refused stub, purged with it, never
+  returned by pull, holding only ids and an error code (#1, #22). sync-protocol § Push: a retry of a
+  copy with such a row answers `refused_stub` and its stored `reason`; without one, `row` or `stub` by
+  current state. B was rejected: if the first answer is lost and a higher version then arrives, the
+  client reads the refusal as an LWW loss and the edit silently disappears.
+- **S2 (plan-3 finding 6) → B.** server.md § Outbound requests: replace "Each call is logged with
+  purpose, host and status only" by metrics (labels: purpose, matched allow-list entry, status class;
+  never the real host) and no log line carrying them. #3 says "Logs may only contain" a closed list, so
+  A (values encoded in the message) is a workaround. Whether #3 should allow operational fields is an
+  open question for the human in `tasks/QUESTIONS.md`.
+
+`max_diff_lines` 420 → 760: the branch already holds 370 lines and this round adds decisions text.
+Revisit if: the human narrows #3, or prefers the link in the keyring.
