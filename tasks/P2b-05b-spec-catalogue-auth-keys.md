@@ -2,7 +2,7 @@
 id: P2b-05b
 title: Spec the client API catalogue for auth, SSO, devices and the keys role
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -35,8 +35,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 480
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P2b-05b-spec-catalogue-auth-keys
 attempts: 0
 ---
 
