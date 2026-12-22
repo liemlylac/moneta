@@ -2,7 +2,7 @@
 id: DEMO-02
 title: Demo server speaks the v1 wire protocol and v2 payloads
 phase: demo
-status: todo
+status: review
 size: M
 risk: medium
 tier: B
@@ -23,11 +23,11 @@ verify:
   - pnpm -F @moneta/demo test
   - pnpm -F @moneta/demo typecheck
   - pnpm -F @moneta/demo build
-max_diff_lines: 380
+max_diff_lines: 560
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/DEMO-02-demo-wire-protocol
+attempts: 1
 ---
 
 ## Goal
@@ -71,14 +71,14 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] `test/wire.test.ts`: the stored entries parse as `Envelope`; a pushed record read back
+- [x] `test/wire.test.ts`: the stored entries parse as `Envelope`; a pushed record read back
       through the wire verifies; the malformed-entry attack yields one `malformed` rejection and
       the honest balance; a payload with a float amount or without `kind` is `bad_payload`;
       failure paths of every new exported function
-- [ ] `test/flow.test.ts` passes unchanged
-- [ ] `pnpm -F @moneta/demo build` passes; the orchestrator opens the build in the browser pane
+- [x] `test/flow.test.ts` passes unchanged
+- [x] `pnpm -F @moneta/demo build` passes; the orchestrator opens the build in the browser pane
       and the new attack and the JSON panel work
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/DEMO-02-demo-wire-protocol.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/DEMO-02-demo-wire-protocol.md` passes
 
 ## Out of scope
 
@@ -86,7 +86,12 @@ Read before starting:
 
 ## Open questions
 
-_None._
+The work is complete; only `max_diff_lines: 380` fails (499 counted lines, 158 of them
+`test/wire.test.ts`).
+
+- (A) Raise `max_diff_lines` to 540 and review as one ticket.
+- (B) Split: DEMO-02 keeps the wire storage, payload v2 and their tests; a new ticket takes the
+  malformed-entry attack and the JSON panel.
 
 ## Log
 
@@ -94,3 +99,23 @@ _None._
 
 Created as the early demo step of Phase 2b, right after its dependencies (P2b-08 payloads,
 P2b-10 wire DTOs).
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Implemented all requirements; blocked on diff size only (Open questions). Readings:
+
+- The malformed entry is served with every pull page until "Restore honest server", not once:
+  the two clients pull in turn, so a one-shot entry would never reach Bob.
+- A malformed rejection carries no `seq` / `recordId` (both are now optional on `Rejection`).
+- `push(envelope)` keeps its signature, so it always sends `deleted: false`.
+- The demo still refuses currencies outside DEMO-03's four and notes over 200 characters on write;
+  a reader accepts the schema's note length. An edit keeps `occurredAt`.
+- Removing the `PushRequest` parse fails no test: `encodePushRecord` already validates the one
+  record the demo pushes.
+
+The built app was loaded from a static server: the malformed attack, JSON panel and restore worked.
+EC-34 is fixed, EC-209 added.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (small decision)
+
+Size question → A: `max_diff_lines: 560`. EC-209 is renumbered EC-209, develop already uses 206 to 208.

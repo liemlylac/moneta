@@ -29,10 +29,14 @@ Open the URL Vite prints (default http://localhost:5173). For a static build:
 6. **Compare SAS** — both clients derive 7 emoji / 3 × 4 digits from an ephemeral exchange bound
    to both UMKs; a match marks the other user verified.
 
-The **server panel** shows exactly what the server stores: ids, `seq`, `epoch`, `schema_version`,
-`version`, `dev_seq` and a ciphertext prefix. Its attack buttons unlock once Bob has opened the
+The **server panel** shows the exact JSON a Moneta server would see: each stored entry in the v1
+wire format (`@moneta/protocol`), byte fields shortened. Clients pull it as a JSON page, check each
+entry, and validate the decrypted payload with `@moneta/schema` (transaction payload v2, with `kind`
+and `occurredAt`). The attack buttons unlock once Bob has opened the
 wallet. A flipped byte, two swapped ciphertexts and a record injected from a device claiming to be
 Alice are rejected by both clients, which keep showing only verified values. **Serve older** (edit
 a record first) is rejected only by a client that already verified the newer version; a reader that
 never saw it accepts the older one, so Bob's panel shows a warning while the rollback is active
-(EC-32 in `tasks/EDGE-CASES.md`). **Restore honest server** undoes the attacks.
+(EC-32 in `tasks/EDGE-CASES.md`). **Inject malformed entry** adds a row with an unknown key to
+every pull page: both clients reject that entry and still read every other record. **Restore honest
+server** undoes the attacks.
