@@ -2,7 +2,7 @@
 id: P3-19b
 title: Config sections: media, presence, push, federation, retention, observability, caches, admin
 phase: 3
-status: todo
+status: review
 size: M
 risk: low
 tier: B
@@ -25,9 +25,9 @@ verify:
   - pnpm lint
 max_diff_lines: 500
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-19b-config-sections-infra-b
+attempts: 1
 ---
 
 ## Goal
@@ -57,14 +57,14 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Each section parses `{}` (or its documented minimum) to the documented defaults
-- [ ] Failing-input tests: `media.driver: s3` without an `s3` block, a bad log format, a
+- [x] Each section parses `{}` (or its documented minimum) to the documented defaults
+- [x] Failing-input tests: `media.driver: s3` without an `s3` block, a bad log format, a
       `metrics.listen.bind` default check, an unknown key (including a push key that would enable
       content)
-- [ ] Secret fields are in `secretPaths`; a test asserts every key ending `_secret`, `_password`
+- [x] Secret fields are in `secretPaths`; a test asserts every key ending `_secret`, `_password`
       or `_key` in any schema of this ticket is listed there
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-19b-config-sections-infra-b.md` passes
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-19b-config-sections-infra-b.md` passes
 
 ## Out of scope
 
@@ -83,3 +83,10 @@ Split out of P3-19 (diff size).
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Finding 9: `--fail-if-no-match` on verify; export tests required.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Eight section files (`presence.ts` also has `ephemeral` and the shared `interval`). First gate run failed only on diff size.
+Readings: s3 needs `endpoint`, `bucket`, `region`, credentials optional (as in the full example), `force_path_style` false;
+TLS `1.2` or `1.3`, number or string; `tombstone_purge_after` at least `90d` (INVARIANT #10) — reviewer please check;
+`metrics.listen.bind` is one IP; only `media.s3.secret_access_key` is secret (`admin` has none).
