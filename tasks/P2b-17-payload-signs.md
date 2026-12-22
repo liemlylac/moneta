@@ -2,7 +2,7 @@
 id: P2b-17
 title: Refuse negative budgets and non-positive exchange rates
 phase: 2b
-status: review
+status: done
 size: S
 risk: medium
 tier: B
