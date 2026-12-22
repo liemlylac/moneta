@@ -1,29 +1,11 @@
 import 'reflect-metadata';
-import {
-  Catch,
-  NotFoundException,
-  type ArgumentsHost,
-  type ExceptionFilter,
-  type LoggerService,
-  type ModuleMetadata,
-} from '@nestjs/common';
+import type { LoggerService, ModuleMetadata } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-import type { FastifyReply } from 'fastify';
+import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 import { AppModule } from './app.module.js';
-
-@Catch(NotFoundException)
-class NotFoundFilter implements ExceptionFilter {
-  catch(_error: NotFoundException, host: ArgumentsHost) {
-    return host
-      .switchToHttp()
-      .getResponse<FastifyReply>()
-      .code(404)
-      .send({
-        error: { code: 'not_found', message: 'Resource not found', retryable: false },
-      });
-  }
-}
+import { ErrorFilter } from './errors/error.filter.js';
+import { safeErrorLogger } from './errors/safe-error-logger.js';
 
 export async function createApp(
   options: {
@@ -31,12 +13,20 @@ export async function createApp(
     modules?: ModuleMetadata['imports'];
   } = {},
 ): Promise<NestFastifyApplication> {
+  const adapter: FastifyAdapter = new FastifyAdapter({
+    trustProxy: false,
+    // Bad URLs and over-long parameters are answered before Nest and would echo the URL.
+    frameworkErrors: (error: FastifyError, _request: FastifyRequest, reply: FastifyReply) => {
+      filter.send(error, error.statusCode ?? 500, reply);
+    },
+  });
+  const filter = new ErrorFilter(adapter, options.logger || safeErrorLogger);
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.register(options.modules),
-    new FastifyAdapter({ trustProxy: false }),
+    adapter,
     { logger: options.logger ?? false, abortOnError: false },
   );
-  app.useGlobalFilters(new NotFoundFilter());
+  app.useGlobalFilters(filter);
   await app.init();
   return app;
 }
