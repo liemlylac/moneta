@@ -2,7 +2,7 @@
 id: P3-16
 title: Scaffold apps/api (NestJS + Fastify) with app factory and health endpoint
 phase: 3
-status: todo
+status: review
 size: M
 risk: low
 tier: B
@@ -30,8 +30,8 @@ verify:
   - pnpm lint
 max_diff_lines: 500
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-16-api-scaffold-v2
 attempts: 0
 ---
 
@@ -85,15 +85,15 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] `createApp()` twice in one process yields two independent apps (test)
-- [ ] `GET /_moneta/health` returns 200 with `{ "status": "ok" }` through `app.inject()` (test)
-- [ ] An unknown path returns 404 with the documented error body
+- [x] `createApp()` twice in one process yields two independent apps (test)
+- [x] `GET /_moneta/health` returns 200 with `{ "status": "ok" }` through `app.inject()` (test)
+- [x] An unknown path returns 404 with the documented error body
       `{ "error": { "code": "not_found", "message": …, "retryable": false } }`
       (`docs/sync-protocol.md` § Errors), not an HTML page (test)
-- [ ] `pnpm typecheck`, `pnpm lint` green at the repo root with a decorated Nest module and
+- [x] `pnpm typecheck`, `pnpm lint` green at the repo root with a decorated Nest module and
       controller in the tree; no `console.*`, no `process.env`
-- [ ] Only the `no-extraneous-class` override is added to `eslint.config.js` (diff review)
-- [ ] `scripts/ai/gate.sh tasks/P3-16-api-scaffold-v2.md` passes
+- [x] Only the `no-extraneous-class` override is added to `eslint.config.js` (diff review)
+- [x] `scripts/ai/gate.sh tasks/P3-16-api-scaffold-v2.md` passes
 
 ## Out of scope
 
@@ -121,3 +121,29 @@ Created from ROADMAP Phase 3a. Numbered P3-16 because P3-01..P3-15 are the retir
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Added `eslint.config.js` (allow_protected, `human_review: required`) for the Nest `no-extraneous-class` override, the `modules` option of `createApp`, the shared workspace dependencies, the `test:pg` exclusion and the 404 body shape. The ROADMAP box 3a is ticked by P3-32, the last ticket of the group.
+
+### 2026-12-22 — Executor — implementation
+
+Built the Nest Fastify factory and dynamic root module using the prepared dependencies.
+Health belongs to generic and stays on the root until P3-24 separates roles. The 404 filter
+uses a fixed message to avoid echoing request data. Logging defaults to off. Provider errors
+reject the factory promise so callers can handle startup failures.
+
+Compared the [Nest recipe](https://docs.nestjs.com/recipes/swc) (Nest, MIT) with
+[Supabase Server](https://github.com/supabase/server/blob/main/vitest.config.ts) (MIT).
+Supabase isolates SWC in Vitest projects with explicit decorator settings, useful for mixed
+suites. This package uses the simpler Nest ESM setup with MIT unplugin-swc reading decorator
+settings from tsconfig. Development uses tsc for the same metadata. A constructor injection
+test verifies the transform.
+
+Gate passed on the first run against task/plan-3a-3b-keystore-web, including six API tests.
+Compiled health passed via injection. Live startup reached listen but the sandbox denied
+binding localhost port 8080 (EPERM) and the approval request failed. Review the API-only
+ESLint override and verify live startup on a host that permits listening. No ROADMAP box
+belongs to this ticket.
+
+### 2026-12-22 — Orchestrator
+
+Re-ran the gate (PASS). Live check outside the sandbox on 127.0.0.1:18080: health answers 200
+`{"status":"ok"}` and an unknown path answers the JSON 404. Port 8080 itself was taken on this
+machine by another container, so `pnpm -F @moneta/api dev` was not run as is.
