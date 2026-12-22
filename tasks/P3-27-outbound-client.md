@@ -76,6 +76,8 @@ Read before starting:
    any blocked address, fails closed. A retry inside one call may use only addresses of the same
    validated set. `no_proxy` hosts connect directly with the same check. The proxy URL itself is
    operator configuration and keeps the IP check the direct path has.
+   The built-in range list has no IPv4-mapped (`::ffff:0:0/96`) or NAT64 (`64:ff9b::/96`) range: for
+   those the embedded IPv4 address is extracted and checked against the IPv4 ranges (test both).
 4. Redirects (3xx) are never followed; a 3xx is returned as a response with `redirected: true`
    and callers treat it as failure.
 5. `purpose` timeout from config; per-destination-host back-off state (`backoff.ts`: doubling
@@ -137,3 +139,8 @@ Finding 1: proxy mode now resolves and validates locally, sends `CONNECT` to the
 address and keeps TLS on the host name; the "documented limit" text and its pinning test are
 replaced by private-destination rejection tests (EC-136 closed). Finding 6: no outbound log line,
 counters only (P3-43, P2b-05a). Finding 8: after P3-39 (`apps/api/package.json`, lockfile).
+
+### 2026-12-22 — Planner
+
+`docs/reuse.md` applies: if `request-filtering-agent` (MIT) fits, copy or install it instead of
+writing the connect-time check again. It is an `http.Agent` and does not work with `fetch`.

@@ -4,30 +4,91 @@ Questions that block tickets. Answer in chat (e.g. "Q3: B"). The answer is then 
 spec or ticket it concerns, and the question is moved to **Answered** with the date. Each question
 gives a recommendation; "OK" means accept it.
 
+**Who decides (human, 2026-12-22).** Technical questions are not asked: research existing projects
+online, choose, and record the choice under **Decided without the human** (`docs/ai-workflow.md`
+§ Autonomous decisions). Only business questions (what the product allows or means to a user, e.g. a
+negative budget) are asked. Small technical choices are made at once, without an agent review.
+
 ## Open
 
-### P2b-05d — 2026-12-22 — a device's first login contradicts an INVARIANT (blocks P2b-05b and all auth work)
+### Phase 5 external prerequisites — 2026-12-22
 
-INVARIANT #12 says every DPoP proof comes from a certified device key. INVARIANT #19 needs a DPoP key
-at SSO login, before a new device can have a certificate. One of them must be reworded; an agent may
-not choose. Text of both options: `tasks/P2b-05d-spec-provisional-session.md` § Open questions.
+These are provisioning and scheduling dependencies. They require no change to the approved security rules.
 
-- **(A) recommended:** #12 excepts a "provisional session" that may only finish key setup.
-- **(B):** #19 changes and a new device uses a short-lived bearer setup token before certification.
+- P5-39, P5-41 and P5-43 stay blocked until their respective offline npm and native artifacts are staged. Release one lockfile writer at a time, including P5-01 and P5-17 and any P2b, P3 or P4 dependency updates. Recheck the merged lock before releasing the next writer.
+- P5-50 needs the P2b-05a Q1 crypto follow-up. The current opaque.ts still binds the login client to userId. Add the actual follow-up ID to depends_on and require it done before release. Do not implement the identity change in a client.
+- P5-53 needs the P2b-05a Q2 sealed-pepper crypto follow-up and approved vector handling under invariant 8. Add its actual ID to depends_on before release. Never substitute plaintext transport or modify frozen vectors here.
+- P5-69 needs the as-yet unticketed v2 Phase 3 slice handlers and stack. Add the real IDs for 3c including SSO and escrow, 3d including handles and contacts, 3e, 3f including outbox, required realtime and replay controls, and 3j when planned. Require working local TLS discovery and a test issuer. P3-29 and P3-38 cover discovery and storage only. P3-01 through P3-15 were superseded.
 
-### INVARIANT #3 and operational logs — 2026-12-22 — does not block
+### Online exchange rates — 2026-12-22 — business, deferred until after the demo
 
-#3 allows only ids, `seq`, `epoch` and a timestamp in logs. Read strictly, the server may not log an
-HTTP status, a route or an outbound purpose. Applied for now: metrics only, no such log lines.
-
-- **(A) recommended:** extend #3 with `method`, `route` (template), `status`, `duration_ms`,
-  `purpose`, `reason` (an error code). None carries user data.
-- **(B):** keep #3 as is.
+The human decided that a rate may not differ too much from the online reference. Still to ask when
+that feature starts: the largest allowed difference, and whether the app refuses or only warns.
 
 ## Decided without the human
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+### P3-24 and P3-31 — 2026-12-22 — small, decided by the orchestrator alone
+
+- **P3-24, ownership check → B.** Enforced for every controller in role-based bootstrap, which
+  production must use; `createApp` without a role selection still accepts undecorated test fixtures.
+  Keeps existing tests unchanged.
+- **P3-24, `generic` prefixes → A.** An explicit list, so a forgotten prefix fails startup.
+- **P3-31, `EmailHash` → B.** Canonical unpadded base64url, the form the spec uses for hash bytes in JSON.
+- **P3-31, outbox → B.** Ids carry the source partition, `ack(id)` needs no lease token (delivery is
+  idempotent), and `purgeProcessed` takes a partition (INVARIANT #22).
+
+### P3-23 and P3-26 — 2026-12-22 — small, decided by the orchestrator alone
+
+- **P3-23, default request-error logger → A.** The same ticket moves it to `logEvent`, so no second
+  logging path stays open; it may change the log assertions of `errors.test.ts`.
+- **P3-26, CIDR parser → A.** `ipaddr.js` 2.5.0 (MIT) becomes a direct dependency of `apps/api`.
+- **P3-26, final root dot → B.** Refused in entries and request hosts: one spelling per host.
+- **P3-26, 6to4 → A.** `2002::/16` is blocked by default; a purpose can still allow it by CIDR.
+- **P3-26, vendor endpoints → A.** All five checked against vendor sources; listed in the ticket.
+
+### Client questions of plan-5 — 2026-12-22 — small, decided by the orchestrator alone
+
+- **P5-32, signed offline retries → A.** Never rewrite a sealed chain link; re-encrypt only unsealed
+  intent. Send the signed copy unchanged, also when it is stale, until it is receipted as a row or a
+  stub; after a refusal, redo with a new version under the applied epoch. Keeps the signed chain and the
+  existing idempotency; B needs an exception to Integrity rule 8 and can hold a copy for ever.
+  Revisit if: writer blocks make stale copies pile up.
+- **P5-34, opening balance → A.** Only the admitting inviter's signed snapshot counts, taken from the
+  verified state just before the admitting transition; visible writes of the admission epoch are applied
+  once. Conflicting snapshots leave the balance marked unconfirmed. B needs purged values.
+  Revisit if: concurrent edits at admission give wrong balances in tests.
+- **P5-83, retired device → A.** An admin's client that sees the revocation starts the new epoch, as for
+  `compromised`. One rule for both reasons. Revisit if: EC-160 (extra epochs) becomes costly.
+- **P5-85, purge floors in replay → A.** Only checkpoints under applied keys. The fault is a visible W5
+  on a fresh device; B lets an unapplied `epoch` record introduce floors. Revisit if: W5 shows up in
+  normal use.
+- **P5-18, record size → B.** 64 KiB is a protocol ceiling, like `MAX_PUSH_RECORDS`; a server may only
+  lower it (P3-48). Smaller than publishing the limit in discovery (A), which can still be added.
+  Revisit if: a record needs more than 64 KiB.
+- **Purge floor sentence → yes.** `crypto-spec.md` § Epoch transitions states that a transition relying on
+  a purge floor is never judged invalid (P1b-36 implements it; P5-32 writes the sentence).
+
+### Config gaps — 2026-12-22 (tickets P3-18, P3-19b; built by P3-48)
+
+Researched in Synapse, Matrix Authentication Service (MAS) and synapse-s3-storage-provider.
+
+- **SSO endpoints with `discover: false`:** `authorization_endpoint`, `token_endpoint`, `jwks_uri`, as
+  built. Synapse uses the same names and needs `jwks_uri` when the `openid` scope is used, which
+  Moneta always needs: it validates the ID token (INVARIANT #19). No `userinfo_endpoint`.
+- **`usernames.reserved`:** a name, or a pattern where `*` matches any run of characters. MAS has
+  separate literal, prefix, suffix, substring and regex lists; `*` covers the first four in one list
+  and cannot cause a slow regular expression. Revisit if: an operator needs a real regex.
+- **`media.s3` credentials:** both required. synapse-s3-storage-provider lets them be omitted because
+  its SDK can find them elsewhere (environment, instance role); INVARIANT #25 forbids settings from
+  the environment. Revisit if: instance roles are supported by an explicit config key.
+
+### P3-17 — 2026-12-22 (Log entry on `task/P3-17-config-core`)
+
+- **→ A.** `max_diff_lines` 600 → 1 400: ~530 source lines in eight modules, the rest required tests.
+- `server_name` refuses IPv6 literals (crypto cannot verify such an identity).
 
 ### P2b-05a review round and plan-3 — 2026-12-22 (Log entry on `task/P2b-05a-spec-api-decisions`)
 
@@ -234,6 +295,21 @@ Orchestrator decisions on the second plan review (13 findings).
   keeps a hostile, verified `historyFrom` in stored data, a divergence trap for INVARIANT #14.
 
 ## Answered
+
+### Logs, budgets and exchange rates — answered 2026-12-22
+
+- **INVARIANT #3 → A, tightened.** The server never logs user data, passwords, secrets or tokens;
+  `method`, `route`, `status`, `duration_ms`, `purpose` and `reason` are allowed. `AGENTS.md` amended;
+  P3-47 builds it.
+- **Budgets (EC-158):** never negative. Zero is allowed ("spend nothing").
+- **Exchange rates (EC-158):** never negative. Zero is refused too: it would turn an amount into nothing.
+  P2b-17 builds both rules.
+- **Online exchange rates:** deferred. Currency units and encrypted transactions come first, for the demo.
+
+### P2b-05d — answered 2026-12-22 — a device's first login contradicts an INVARIANT
+
+- **→ A: amend #12.** #12 in `AGENTS.md` now excepts a provisional session, which may only finish key
+  setup for its own key. #19 is unchanged. P2b-05d writes the section in `docs/identity-and-auth.md`.
 
 ### P1b-28 round-2 S-1, S-2, S-3 — 2026-12-18: by the standing rule
 

@@ -2,7 +2,7 @@
 id: P4-05
 title: keystore-web: atomic conditional write in KeyValueStore
 phase: 4
-status: todo
+status: done
 size: S
 risk: medium
 tier: B
@@ -20,8 +20,8 @@ verify:
   - pnpm lint
 max_diff_lines: 200
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P4-05-keystore-web-conditional-write
 attempts: 0
 ---
 
@@ -49,13 +49,13 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Both stores: match writes and returns `true`; no match writes nothing and returns `false`
-- [ ] Two IndexedDB connections replacing the same expected value concurrently: exactly one `true`
-- [ ] Each refused value of requirement 3 rejects and leaves the stored value unchanged
-- [ ] A throwing predicate and a failed write reject and leave the old value
-- [ ] `pnpm -F @moneta/keystore-web --fail-if-no-match test` passes (all P4-01 tests included)
-- [ ] Every export of this ticket has a test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P4-05-keystore-web-conditional-write.md` passes
+- [x] Both stores: match writes and returns `true`; no match writes nothing and returns `false`
+- [x] Two IndexedDB connections replacing the same expected value concurrently: exactly one `true`
+- [x] Each refused value of requirement 3 rejects and leaves the stored value unchanged
+- [x] A throwing predicate and a failed write reject and leave the old value
+- [x] `pnpm -F @moneta/keystore-web --fail-if-no-match test` passes (all P4-01 tests included)
+- [x] Every export of this ticket has a test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P4-05-keystore-web-conditional-write.md` passes
 
 ## Out of scope
 
@@ -74,3 +74,16 @@ Created for review findings 5 and 9 (the P4-01 branch already exists, so its tic
 ### 2026-12-22 — Claude Opus 5.6 — Planner
 
 Requirement 3 added from the P4-01 round-2 review.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Added `replace` and the value guard. A listener exception aborts with a generic `AbortError`
+(IndexedDB §5.9), so the error is caught, the transaction aborted and the call rejects with it.
+Own readings: any non-plain object (`Map`, `Set`, `Blob`, class instance) is refused since it can
+hide bytes or keys; only a literal `true` writes (an async predicate writes nothing); the value is
+snapshotted and checked at call time, even on no match. 23 mutations of `replace.test.ts` killed.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `3ec2b0e`; orchestrator confirmed. 15/15 mutants killed; the P4-02 key store works on top.
+Follow-ups in P4-03 (durability, `pickle_key` re-created mid-save); edge case EC-175.

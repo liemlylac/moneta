@@ -2,7 +2,7 @@
 id: P3-43
 title: In-process metrics counters with closed names and labels
 phase: 3
-status: todo
+status: done
 size: S
 risk: low
 tier: B
@@ -18,9 +18,9 @@ verify:
   - pnpm lint
 max_diff_lines: 200
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-43-metrics-counters
+attempts: 1
 ---
 
 ## Goal
@@ -48,11 +48,11 @@ status}` (`entry` = the matched allow-list entry, never a host; `status` = `2xx`
 
 ## Acceptance criteria
 
-- [ ] Counts per label set; two registries are isolated; `snapshot` cannot mutate the registry
-- [ ] An unknown name or a wrong label does not typecheck (`@ts-expect-error`) and is ignored at runtime
-- [ ] A request with a secret in path and query changes only the status-class counter and logs nothing
-- [ ] Every export of this ticket has a test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-43-metrics-counters.md` passes
+- [x] Counts per label set; two registries are isolated; `snapshot` cannot mutate the registry
+- [x] An unknown name or a wrong label does not typecheck (`@ts-expect-error`) and is ignored at runtime
+- [x] A request with a secret in path and query changes only the status-class counter and logs nothing
+- [x] Every export of this ticket has a test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-43-metrics-counters.md` passes
 
 ## Out of scope
 
@@ -67,3 +67,11 @@ _None._
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Created for review finding 6 (metrics replace the access and outbound log lines).
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Readings: closed reasons are P3-26's six plus `path_not_allowed` and `blocked_address`; purposes include `error_reporting` (P3-41 may not edit `metrics/*`); storage kinds are P3-31's; HTTP status also allows `1xx`. `entry` is any string without `/?#@` or spaces: the registry has no configured list, so P3-27 must pass only P3-26's `entry`. P3-30 writes `registerRequestCounter(app)`; this ticket's `(app, registry)` was followed.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `9e7a438`; orchestrator confirmed and fixed the vacuous snapshot assertion. Edge case: EC-173.

@@ -8,10 +8,10 @@ export const SCHEMA_VERSION = 1;
  * Money is ALWAYS an integer in the currency's smallest unit (VND = đồng, USD = cent).
  * Never use a float anywhere.
  */
-export const Money = z.number().int().safe();
+export const Money = z.number().int();
 export const Currency = z.string().regex(/^[A-Z]{3}$/, 'expected three uppercase letters');
 
-const Uint = z.number().int().safe().nonnegative();
+const Uint = z.number().int().nonnegative();
 // record.ts owns the canonical lowercase uuid form.
 const CanonicalUuid = KeyringHead.shape.recordId;
 
@@ -27,7 +27,7 @@ export const TransactionPayload = z.strictObject({
   amount: Money,
   currency: Currency,
   /** FX rate snapshotted at transaction time, times 1e6 to stay an integer. */
-  fxRateMicro: z.number().int().safe().optional(),
+  fxRateMicro: z.number().int().optional(),
   /** Unix milliseconds. Exists ONLY INSIDE the ciphertext, never as a server column. */
   occurredAt: Uint,
   categoryId: CanonicalUuid.optional(),

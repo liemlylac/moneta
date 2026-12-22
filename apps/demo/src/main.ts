@@ -8,7 +8,6 @@ import {
   DemoServer,
   editTransaction,
   injectUnknownDeviceRecord,
-  parseAmount,
   readWallet,
   shareWallet,
   toHex,
@@ -16,6 +15,7 @@ import {
   type SasComparison,
   type WalletView,
 } from './flow.js';
+import { CURRENCIES, formatAmount, parseAmount, toCurrency, type Currency } from './currency.js';
 
 type Child = Node | string;
 
@@ -45,12 +45,21 @@ let spaceId: string | undefined;
 let shared = false;
 let sas: SasComparison | undefined;
 const views = new Map<string, WalletView>();
-const amountInput = el('input', { value: '-45000', 'aria-label': 'amount in đồng' });
+const amountInput = el('input', { value: '-45000', 'aria-label': 'amount' });
+const currencySelect = el(
+  'select',
+  { 'aria-label': 'currency' },
+  ...CURRENCIES.map((c) => el('option', { value: c }, c)),
+);
 const noteInput = el('input', { value: 'coffee', 'aria-label': 'note' });
 
-const money = (n: number) => `${n.toLocaleString('vi-VN')} ₫`;
 const short = (bytes: Uint8Array) => `${toHex(bytes).slice(0, 16)}…`;
-const inputValue = (node: HTMLElement) => (node as HTMLInputElement).value;
+const inputValue = (node: HTMLElement) => (node as HTMLInputElement | HTMLSelectElement).value;
+
+function formValues(): [number, Currency, string] {
+  const currency = toCurrency(inputValue(currencySelect));
+  return [parseAmount(inputValue(amountInput), currency), currency, inputValue(noteInput)];
+}
 
 function setStatus(text: string, error = false): void {
   const status = byId('status');
@@ -95,7 +104,7 @@ function walletView(client: DemoClient, editable: boolean): HTMLElement[] {
     el(
       'tr',
       {},
-      el('td', {}, money(t.tx.amount)),
+      el('td', {}, formatAmount(t.tx.amount, t.tx.currency)),
       el('td', {}, t.tx.note),
       el('td', { class: 'muted' }, `v${String(t.version)} by ${t.authorUserId}`),
       el(
@@ -103,14 +112,7 @@ function walletView(client: DemoClient, editable: boolean): HTMLElement[] {
         {},
         editable
           ? button('Edit', () =>
-              editTransaction(
-                client,
-                server,
-                spaceId ?? '',
-                t.recordId,
-                parseAmount(inputValue(amountInput)),
-                inputValue(noteInput),
-              ),
+              editTransaction(client, server, spaceId ?? '', t.recordId, ...formValues()),
             )
           : '',
       ),
@@ -123,8 +125,14 @@ function walletView(client: DemoClient, editable: boolean): HTMLElement[] {
       `Rejected seq ${String(r.seq)} (${r.recordId.slice(0, 13)}…): ${r.message}`,
     ),
   );
+  const balances = CURRENCIES.flatMap((currency) => {
+    const total = view.balances[currency];
+    if (total === undefined) return [];
+    const text = `Balance ${currency}: ${formatAmount(total, currency)}`;
+    return [el('div', { class: 'balance' }, text)];
+  });
   return [
-    el('div', { class: 'balance' }, `Balance: ${money(view.balance)}`),
+    ...balances,
     el('table', {}, ...rows),
     rejections.length > 0
       ? el('ul', {}, ...rejections)
@@ -171,15 +179,9 @@ function renderAlice(): void {
   }
   const space = spaceId;
   panel.append(
-    el('div', {}, amountInput, noteInput),
+    el('div', {}, amountInput, currencySelect, noteInput),
     button('Add transaction', async () => {
-      await addTransaction(
-        a,
-        server,
-        space,
-        parseAmount(inputValue(amountInput)),
-        inputValue(noteInput),
-      );
+      await addTransaction(a, server, space, ...formValues());
       setStatus('Encrypted and signed on Alice’s client, then pushed to the server.');
     }),
     button(
@@ -240,7 +242,11 @@ function renderServer(): void {
   const panel = byId('server');
   panel.replaceChildren(
     el('h2', {}, 'Server: everything it stores'),
-    el('p', { class: 'muted' }, 'Envelope fields only. No key, amount, note or date reaches it.'),
+    el(
+      'p',
+      { class: 'muted' },
+      'Envelope fields only. No key, amount, currency, note or date reaches it.',
+    ),
   );
   if (spaceId === undefined) return;
   const space = spaceId;

@@ -2,7 +2,7 @@
 id: P3-17
 title: Config core: YAML load and merge, durations, sizes, secret paths, server/instance/outbound sections
 phase: 3
-status: todo
+status: done
 size: M
 risk: medium
 tier: B
@@ -28,11 +28,11 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/config --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 600
+max_diff_lines: 1400
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-17-config-core
+attempts: 1
 ---
 
 ## Goal
@@ -86,17 +86,17 @@ federation_reader | federation_sender`, `listen`, `heartbeat_interval`, `logging
 
 ## Acceptance criteria
 
-- [ ] Duration and size parsers: every accepted form, every rejected form, `infinity` gating
-- [ ] Two files merge key by key; a later empty array replaces an earlier non-empty one
-- [ ] Inline secret + `_path` secret together fails; missing file fails; the error text contains
+- [x] Duration and size parsers: every accepted form, every rejected form, `infinity` gating
+- [x] Two files merge key by key; a later empty array replaces an earlier non-empty one
+- [x] Inline secret + `_path` secret together fails; missing file fails; the error text contains
       the key path and not the secret value
-- [ ] Unknown key in any section fails with its dotted path; `server_name` `Example.COM` is
+- [x] Unknown key in any section fails with its dotted path; `server_name` `Example.COM` is
       canonicalised, `example.com:443` becomes `example.com`, a path, a scheme or userinfo is
       rejected (no other restriction: the spec does not ban `localhost` or an IP literal, so a
       local or CI server may use them)
-- [ ] `outbound.blocked_ip_ranges` given by the operator only adds ranges
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-17-config-core.md` passes
+- [x] `outbound.blocked_ip_ranges` given by the operator only adds ranges
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-17-config-core.md` passes
 
 ## Out of scope
 
@@ -107,7 +107,16 @@ federation_reader | federation_sender`, `listen`, `heartbeat_interval`, `logging
 
 ## Open questions
 
-_None._
+The work is complete and every gate check passes except diff size: 1229 lines against
+`max_diff_lines: 600` (source about 530, tests about 610, `package.json` 4, this ticket file the rest). Trimming to 600 would
+drop failure-path tests that the acceptance criteria require. Planner to choose:
+
+- **(A)** Keep one ticket. Rule text: `max_diff_lines: 1400` (room for the review log). Then the gate passes on this commit.
+- **(B)** Split, reusing this code. Rule text: "P3-17 = `errors.ts`, `units.ts`, `load.ts` and their
+  tests (about 460 lines); P3-17b = `secrets.ts`, `sections/server.ts`, `sections/instance.ts` and
+  their tests (about 455); P3-17c = `sections/outbound.ts`, `sections/tasks.ts` and their tests
+  (about 230). `core-sections.test.ts` is split between 17b and 17c. P3-18, P3-19 and P3-19b depend
+  on P3-17b; P3-20 depends on all three."
 
 ## Decisions
 
@@ -130,3 +139,80 @@ Dropped the `localhost` / IP-literal rejection for `server_name` (not in the spe
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Finding 8: after P4-01, which also changes `pnpm-lock.yaml`.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Implemented all requirements. Blocked only on diff size (see Open questions). One gate run: all
+checks pass except the size check. 23 hand-made mutations of the source were each caught by the
+tests.
+
+**YAML library** (chosen: `yaml` 2.9.1, ISC, no dependencies; behaviour read from installed source):
+
+|                | `yaml` 2.9.1                                                                       | `js-yaml` (MIT)                                           |
+| -------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Errors         | stable `code` + offset; the message gets a code frame unless `prettyErrors: false` | 4.3.1: message carries `reason` text and a source snippet |
+| Duplicate keys | error by default                                                                   | error by default                                          |
+| Alias bombs    | `maxAliasCount` 100 by default                                                     | 5.x docs: `maxAliases` unlimited by default               |
+| Booleans       | 1.2 core by default; explicit `schema: core` also holds against `%YAML 1.1`        | 5.x docs: core by default, 1.1 schema opt-in              |
+
+js-yaml 5.6.1 was checked through its current docs only; npm showed both packages maintained
+(releases in 2026). `zod` 3 matches `@moneta/schema`.
+
+**Layered config elsewhere:** Synapse merges `--config-path` files shallowly (`dict.update`, a later
+file replaces a whole section) and validates per section by hand. conduwuit uses figment (TOML plus
+environment variables) and ignores unknown keys. Moneta follows its own spec: deep merge, strict
+schemas, no environment.
+
+**Leak paths found in the parser**, all covered by tests: unresolved aliases throw with the alias
+text (`password: *abc` would print `abc`); an unquoted `!abc` value silently becomes `""` with only
+a warning; a self-referencing alias builds a cyclic object. Warnings and both alias cases are errors
+here, reported as code and position only. Zod's enum message includes the received value and is
+replaced.
+
+**Own spec readings** (reviewer please check):
+
+1. `outbound.pusher.allow` defaults to `[]`, as do the other purposes. `server.md` shows the official
+   pusher host, but INVARIANT #25 keeps deployment identifiers out of code. The `sso` and `captcha`
+   provider hosts are for the tickets that configure providers.
+2. `server_name` rejects IPv6 literals, `_`, empty labels and a trailing dot: `packages/crypto`
+   (`SERVER_NAME` in `identity.ts`) cannot verify identities with them. IPv4 and `localhost` pass.
+   IPv6 is the one case where this is narrower than "no other restriction".
+3. `tasks_concurrency` is a top-level key (inside `tasks` it would read as a task name).
+4. Sizes are binary (`1K` = 1024). Durations parse to milliseconds.
+5. A `null` on either side of `key` / `key_path` counts as unset. An empty secret file yields `""`;
+   P3-18 should require non-empty secrets in its schemas.
+6. In a merge, `null` and arrays replace; an empty file contributes nothing.
+7. `instance.listen.mode` must be a quoted octal string (YAML 1.2 reads `0660` as 660).
+8. `old_signing_keys.*.expired_at` is an ISO 8601 string.
+9. `cors.allowed_origins` entries are only checked non-empty.
+10. An unknown key that does not look like a key (`password:secret`) is printed as
+    `<malformed key>`.
+
+For the outbound client ticket: the built-in list has no IPv4-mapped or `64:ff9b::/96` range, so the
+client must check the embedded IPv4 address itself.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Open question → **(A)**, `max_diff_lines` 600 → 1 400. The source is ~530 lines in eight small
+modules; the rest is the failure-path tests the ticket asks for. B splits finished, green code into three
+branches and adds dependencies for no gain in review. Not a design question, so no analyst round.
+Reading 2 confirmed: `server_name` refuses IPv6 literals, since `packages/crypto` cannot verify an identity
+with one; this fails at start, visibly. Revisit if: an operator needs an IPv6-literal server.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+CHANGES REQUESTED at `d4f3807`: `yaml` 2.9.1 prints every token, inline secrets included, to stdout when
+`LOG_STREAM` or `LOG_TOKENS` is set (INVARIANT #3). Edge cases: a comma-split secret echoed as an unknown
+key; numeric `server_name` rewritten to an IPv4 address; `__proto__` record keys dropped; loose
+`public_base_url`. Defaults, merge, `_path`, units and blocked ranges verified.
+
+### 2026-12-22 — Claude Opus 5.6 — Fix
+
+Confirmed in the installed source (`composer.js:139`, `parser.js:178`; no option turns it off). `load.ts`
+deletes both variables before parsing; it reads no setting from them (INVARIANT #25). Also fixed: a key
+without a value is refused by position, never by name, and a name that becomes an IPv4 address only
+through URL parsing is refused, because `server_name` is permanent. The rest is EC-174.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `deaca54` (fix delta). Remaining edge cases: EC-174.

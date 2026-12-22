@@ -17,7 +17,7 @@ registration:
   requires_email_verification: true
   allowed_emails: []
   captcha: { provider: none }
-  shared_secret_path: /secrets/registration_shared_secret
+  shared_secret_path: secrets/registration_shared_secret
 
 usernames:
   enabled: true
@@ -61,7 +61,7 @@ storage:
     host: postgres
     database: moneta
     user: moneta
-    password_path: /secrets/db_password
+    password_path: secrets/db_password
     pool: { min: 5, max: 20 }
 
 redis: { host: redis, port: 6379 }
@@ -84,7 +84,7 @@ outbound:
 email:
   smtp_host: smtp.example.com
   smtp_user: moneta
-  smtp_password_path: /secrets/smtp_password
+  smtp_password_path: secrets/smtp_password
   from: Moneta <noreply@example.com>
 
 retention:

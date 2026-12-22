@@ -25,6 +25,7 @@ implements v1 until ROADMAP Phase 1b.
 | [`configuration.md`](configuration.md)             | Every `moneta.yaml` key with its default: registration, rate limits, limits, … |
 | [`server.md`](server.md)                           | Config (YAML), worker roles, scaling, storage ports, push gateway, deployment  |
 | [`ai-workflow.md`](ai-workflow.md)                 | How agents plan, execute and hand off tickets                                  |
+| [`reuse.md`](reuse.md)                             | When to install, copy or write code; open-source libraries already chosen      |
 | [`../ROADMAP.md`](../ROADMAP.md)                   | Phases, in order                                                               |
 
 ## What changed from v1

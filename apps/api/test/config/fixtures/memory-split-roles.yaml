@@ -1,0 +1,4 @@
+instance:
+  roles: [sync]
+storage:
+  driver: memory

@@ -227,7 +227,7 @@ The data model, keys and sync for chat exist since Phases 1b–5 (spaces); this 
 ### Phase 9 — Features
 
 - [ ] **CSV/JSON export** — high priority (see parallel tracks)
-- [ ] Multi-currency + FX rate snapshots
+- [ ] Multi-currency + FX rate snapshots (online rates only after the demo; human, 2026-12-22)
 - [ ] Budgets + a local notification when a limit is exceeded
 - [ ] Reports and charts (SQL over `tx`)
 - [ ] Recurring transactions
