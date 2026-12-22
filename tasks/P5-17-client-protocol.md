@@ -2,7 +2,7 @@
 id: P5-17
 title: Link the shared transport contracts once
 phase: 5
-status: review
+status: done
 size: S
 risk: low
 tier: B
