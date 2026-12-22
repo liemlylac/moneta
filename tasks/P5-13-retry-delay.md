@@ -2,7 +2,7 @@
 id: P5-13
 title: Compute offline backoff with an injected clock
 phase: 5
-status: in-progress
+status: review
 size: S
 risk: medium
 tier: B
@@ -47,10 +47,10 @@ No additional runtime npm dependencies. Tooling uses `typescript`, `vitest`, `@t
 
 ## Acceptance criteria
 
-- [ ] Test initial attempt, growth, cap, large counts, zero and invalid durations, overflow, and Retry-After beyond the cap.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-13-retry-delay.md` passes.
+- [x] Test initial attempt, growth, cap, large counts, zero and invalid durations, overflow, and Retry-After beyond the cap.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] No cross-module flow changes. Verify the isolated contract in the focused suite.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-13-retry-delay.md` passes.
 
 ## Out of scope
 
@@ -66,3 +66,10 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 The focused command runs with src as Vitest root while the original package config collects only test/. P5-01 adds normal discovery. Work on typed internal inputs only. Leave the v1 stubs and package entry point untouched.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Added `nextRetryAt` in `src/local/retry-delay.ts` with its suite; mutations of the doubling, the
+server minimum, the cap and each guard fail the tests. Readings: `failures = 0` is the initial
+attempt (due now); a longer `retryAfterMs` wins over the cap; invalid input and a result past the
+safe-integer range throw `RangeError` instead of being clamped.
