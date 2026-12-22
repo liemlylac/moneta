@@ -2,7 +2,7 @@
 id: P5-01
 title: Prepare offline web and CLI workspaces and sync tests
 phase: 5
-status: todo
+status: in-progress
 size: L
 risk: low
 tier: B
@@ -32,8 +32,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 340
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-01-client-workspaces
 attempts: 0
 ---
 
