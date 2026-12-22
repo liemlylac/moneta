@@ -2,7 +2,7 @@
 id: P1b-21b
 title: Move crypto v2 to src/ and drop the v2 namespace
 phase: 1b
-status: review
+status: done
 size: M
 risk: medium
 tier: A
