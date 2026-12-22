@@ -2,7 +2,7 @@
 id: P3-23
 title: Logging wired through @moneta/observability
 phase: 3
-status: in-progress
+status: review
 size: S
 risk: medium
 tier: B
@@ -68,16 +68,16 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] A 43-character base64url secret placed in an exception message, in its `stack`, in a
+- [x] A 43-character base64url secret placed in an exception message, in its `stack`, in a
       `cause` chain, in a custom `name` and `code`, in a Nest logger string argument and in a
       context value appears nowhere in the serialized sink output (both formats)
-- [ ] A log call carrying a field outside `SafeLogContext` is dropped before the sink; a
+- [x] A log call carrying a field outside `SafeLogContext` is dropped before the sink; a
       non-constant message does not typecheck (`@ts-expect-error` test) and is replaced at runtime
-- [ ] `format: json` emits one JSON object per line with level, message and context; `text` does not
-- [ ] Level filtering and a per-module override work through `MonetaLogger`
-- [ ] A request against a test app with this logger produces no log line
-- [ ] Every function this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-23-telemetry-wiring.md` passes
+- [x] `format: json` emits one JSON object per line with level, message and context; `text` does not
+- [x] Level filtering and a per-module override work through `MonetaLogger`
+- [x] A request against a test app with this logger produces no log line
+- [x] Every function this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-23-telemetry-wiring.md` passes
 
 ## Out of scope
 
@@ -129,3 +129,19 @@ Blocked on the scope decision above. Implementation and gate runs are pending th
 
 Small questions, decided by the orchestrator alone: see Decisions. The options are in the commit
 before this one. Back to in-progress, attempts 0.
+
+### 2026-12-22 — Executor
+
+Read AGENTS.md, the session protocol, tasks/README.md, configuration.md (Observability and
+Per-instance file), and server.md (Deployment, Logging). Checked app.ts, config.module.ts, the
+logging schemas, observability's logger and redactor, and installed Nest and Fastify sources.
+Module overrides inherit per name. Fastify already disables its logger.
+Reduced the diff after the scope preflight. Fixed the first full gate's test and lint findings.
+Trimmed the diff after the second full gate. Typecheck, lint and formatting passed. The existing
+partial-response test failed with loopback EPERM in both full gates. Escalation was rejected.
+
+### 2026-12-22 — Orchestrator
+
+Read the diff and ran the gate against develop outside the Codex sandbox, where the loopback test can
+bind `127.0.0.1`: PASS, 349 lines. The three failed attempts were the sandbox's network denial, not the
+code, so attempts go back to 0. Acceptance boxes ticked; status review.
