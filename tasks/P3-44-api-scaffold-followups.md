@@ -2,7 +2,7 @@
 id: P3-44
 title: Follow-ups to the API scaffold: dev script, error envelope, failure-path tests
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: low
 tier: B
@@ -27,8 +27,8 @@ verify:
   - pnpm lint
 max_diff_lines: 420
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-44-api-scaffold-followups
 attempts: 0
 ---
 
