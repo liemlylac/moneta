@@ -238,3 +238,9 @@ scenario in one or two lines, the current behaviour, a proposed fix, and status 
 | ------ | -------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | EC-183 | P3-26 r1 | An SSO provider with `discover: true` whose token or JWKS endpoint is on another host than its issuer (Google) | The call is refused visibly until the operator adds the host to `outbound.sso.allow`. The SSO ticket must take these hosts from the discovery document or document the key | open   |
 | EC-184 | P3-26 r1 | An SSO issuer with a trailing dot, an underscore or an IPv6 literal                                            | Startup fails with an error that does not name the provider                                                                                                                | open   |
+
+## Client API decisions review (P2b-05a)
+
+| ID     | Source      | Scenario                                                                                               | Current behaviour                                                                                    | Status   |
+| ------ | ----------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------- |
+| EC-185 | P2b-05a Q13 | A member deletes the wallet's chat link and no device of an admin of both spaces is online for 90 days | A fresh device then sees no link and does not warn at a removal. Devices that held the link still do | accepted |
