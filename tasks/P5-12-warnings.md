@@ -2,7 +2,7 @@
 id: P5-12
 title: Define structured client warning events
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -105,3 +105,9 @@ Size question → A: `max_diff_lines: 500`. The reducer and its types are read t
 
 CHANGES REQUESTED: findings 1-3 accepted. A block is lifted only by its own cause: W5b and W20 carry the
 record id of their cause, which is part of the key. `max_diff_lines: 580`.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor (review fixes)
+
+Fixed findings 1-3: `badgeOnly` counts only as `true` on W5, W5b, W20, W23; W5b and W20 carry
+`causeRecordId` (W5b: the held record or stub; W20: the skipped `epoch` record), part of the key;
+each identity field has its own key assertion. 17 mutations of these fixes all fail the suite.

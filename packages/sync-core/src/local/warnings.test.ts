@@ -12,6 +12,7 @@ const space = { spaceId: 's1' };
 const contact = { userId: 'u1', serverName: 'a.example' };
 const item = { ...space, recordId: 'r1' };
 const causes = { ...space, deviceIds: ['d1', 'd2'], recordIds: ['r1'] };
+const caused = { ...causes, causeRecordId: 'e1' };
 const removal = { ...space, userId: 'u1', candidateChatIds: ['c2'] };
 const counted = { ...space, count: 2, recordIds: [], reasons: [] };
 
@@ -27,8 +28,8 @@ const ROWS: [ClientWarning, string][] = [
   ],
   [{ code: 'W5', ...causes, badgeOnly: false, stubOnTop: false }, 'banner none history_complete'],
   [{ code: 'W5', ...causes, badgeOnly: true, stubOnTop: false }, 'badge none history_complete'],
-  [{ code: 'W5b', ...causes, badgeOnly: false }, 'blocking write cause_resolved'],
-  [{ code: 'W5b', ...causes, badgeOnly: true }, 'badge none cause_resolved'],
+  [{ code: 'W5b', ...caused, badgeOnly: false }, 'blocking write cause_resolved'],
+  [{ code: 'W5b', ...caused, badgeOnly: true }, 'badge none cause_resolved'],
   [{ code: 'W6', ...space, count: 1, recordIds: ['r1'] }, 'banner none keys_received'],
   [{ code: 'W7', serverName: 'a.example' }, 'blocking login user_confirms'],
   [{ code: 'W8', deviceId: 'd1', at: 5 }, 'banner none acknowledged_or_revoked'],
@@ -43,8 +44,8 @@ const ROWS: [ClientWarning, string][] = [
   [{ code: 'W17', ...causes }, 'banner none never'],
   [{ code: 'W18', ...item }, 'badge none re_sent'],
   [{ code: 'W19', ...causes, userId: 'u1', role: 'admin' }, 'banner write never'],
-  [{ code: 'W20', ...causes, badgeOnly: false }, 'banner write branch_redone'],
-  [{ code: 'W20', ...causes, badgeOnly: true }, 'badge none branch_redone'],
+  [{ code: 'W20', ...caused, badgeOnly: false }, 'banner write branch_redone'],
+  [{ code: 'W20', ...caused, badgeOnly: true }, 'badge none branch_redone'],
   [{ code: 'W21', ...causes }, 'banner write re_admitted'],
   [{ code: 'W22', ...causes }, 'banner none never'],
   [{ code: 'W23', ...item, badgeOnly: false, staleCopyShown: true }, 'badge write app_updated'],
@@ -128,6 +129,18 @@ describe('warningDetails', () => {
     expect(JSON.stringify(details)).not.toContain('secret');
   });
 
+  it('lets only a true badgeOnly on W5, W5b, W20 or W23 lift a block', () => {
+    const stray = (w: object) => warningDetails({ ...w, badgeOnly: true } as ClientWarning);
+    expect(stray({ code: 'W1b', ...contact })).toMatchObject({ blocks: 'key_sharing' });
+    expect(stray({ code: 'W7', serverName: 'a.example' })).toMatchObject({ blocks: 'login' });
+    expect(stray({ code: 'W16', ...causes })).toMatchObject({
+      severity: 'banner',
+      blocks: 'write',
+    });
+    const text = { code: 'W5b', ...caused, badgeOnly: 'false' } as unknown as ClientWarning;
+    expect(warningDetails(text)).toMatchObject({ severity: 'blocking', blocks: 'write' });
+  });
+
   it('rejects an unknown code', () => {
     expect(() => warningDetails({ code: 'W99' } as unknown as ClientWarning)).toThrow(TypeError);
   });
@@ -155,7 +168,7 @@ describe('sentAtWarning', () => {
 });
 
 describe('reduceWarnings', () => {
-  const w5b = { code: 'W5b', ...causes, badgeOnly: false } as const;
+  const w5b = { code: 'W5b', ...caused, badgeOnly: false } as const;
   const w16: ClientWarning = { code: 'W16', ...causes };
 
   it('emits without mutating and resolves one warning only', () => {
@@ -177,6 +190,29 @@ describe('reduceWarnings', () => {
     expect(warningKey({ ...bob, serverName: 'b.example' })).not.toBe(warningKey(bob));
     const badge: ClientWarning = { code: 'W12', ...item };
     expect(warningKey({ ...badge, recordId: 'r2' })).not.toBe(warningKey(badge));
+  });
+
+  it('keys each identity field on its own', () => {
+    const differ = (a: ClientWarning, b: ClientWarning) => {
+      expect(warningKey(a)).not.toBe(warningKey(b));
+    };
+    const bob: ClientWarning = { code: 'W1', ...contact };
+    differ(bob, { ...bob, userId: 'u2' });
+    const own: ClientWarning = { code: 'W8', deviceId: 'd1', at: 5 };
+    differ(own, { ...own, deviceId: 'd2' });
+    const link = { code: 'W24', form: 'link_changed', ...space, chatId: 'c1' } as const;
+    differ(link, { ...link, chatId: 'c2' });
+    const added = { code: 'W24', form: 'not_added', ...space, userId: 'u1' } as const;
+    const read = { ...added, form: 'can_still_read', linkChangedByNonAdmin: false } as const;
+    differ(added, { ...read, candidateChatIds: [] });
+  });
+
+  it.each(['W5b', 'W20'] as const)('keeps a %s block when another cause is a badge', (code) => {
+    const first = { code, ...caused, badgeOnly: false };
+    const second = { ...first, causeRecordId: 'e2', badgeOnly: true };
+    const state = emit(emit(new Map(), first), second);
+    expect(state.get(warningKey(first))?.details.blocks).toBe('write');
+    expect(state.get(warningKey(second))?.details.blocks).toBe('none');
   });
 
   it('keeps a dismissal for the session, per space, without lifting the block', () => {

@@ -13,7 +13,8 @@ export type ClientWarning =
   | ({ code: 'W3'; count: number; recordIds: string[]; reasons: string[] } & Space)
   | ({ code: 'W4'; unsignedUserIds: string[]; unlistedUserIds: string[] } & Space)
   | ({ code: 'W5'; badgeOnly: boolean; stubOnTop: boolean } & Causes)
-  | ({ code: 'W5b' | 'W20'; badgeOnly: boolean } & Causes)
+  // causeRecordId: W5b, the held record or stub; W20, the skipped `epoch` record.
+  | ({ code: 'W5b' | 'W20'; badgeOnly: boolean; causeRecordId: string } & Causes)
   | ({ code: 'W6'; count: number; recordIds: string[] } & Space)
   | { code: 'W7'; serverName: string }
   | { code: 'W8'; deviceId: string; at: number }
@@ -82,6 +83,7 @@ const W24_MESSAGES = {
 };
 
 const TEXTS = [
+  'causeRecordId',
   'spaceId',
   'userId',
   'serverName',
@@ -139,10 +141,12 @@ function project(warning: ClientWarning): Projected {
   return out;
 }
 
+const BADGE_ONLY_CODES: ReadonlySet<WarningCode> = new Set(['W5', 'W5b', 'W20', 'W23']);
+
 export function warningDetails(warning: ClientWarning): WarningDetails {
   const [severity, blocks, clearsWhen, text] = CATALOGUE[warning.code];
-  const badgeOnly = 'badgeOnly' in warning && warning.badgeOnly;
   const safe = project(warning);
+  const badgeOnly = BADGE_ONLY_CODES.has(warning.code) && safe.badgeOnly === true;
   let message = text;
   if (warning.code === 'W3') message = `${String(safe.count)} ${text}`;
   if (warning.code === 'W24') message = W24_MESSAGES[warning.form];
@@ -182,8 +186,8 @@ export function sentAtWarning(
 function keyOf(details: WarningDetails): string {
   const { code, spaceId, serverName, userId, deviceId, recordId, chatId, form } = details;
   const devices = [...(details.deviceIds ?? [])].sort();
-  const identity = [code, spaceId, serverName, userId, deviceId, recordId, chatId, form, devices];
-  return JSON.stringify(identity);
+  const ids = [spaceId, serverName, userId, deviceId, recordId, chatId, details.causeRecordId];
+  return JSON.stringify([code, ...ids, form, devices]);
 }
 
 export const warningKey = (warning: ClientWarning): string => keyOf(warningDetails(warning));
