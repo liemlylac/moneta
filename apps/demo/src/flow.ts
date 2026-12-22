@@ -1,35 +1,25 @@
 import * as v2 from '@moneta/crypto';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { CURRENCIES, type Currency } from './currency.js';
+import { DemoError } from './errors.js';
+
+export { DemoError };
 
 export const SERVER_NAME = 'demo.moneta.test';
 export const SCHEMA_VERSION = 1;
 export const EPOCH = 1;
-export const CURRENCY = 'VND';
 const CIPHERTEXT_PREVIEW_BYTES = 16;
-
-export class DemoError extends Error {
-  override readonly name = 'DemoError';
-}
 
 const transactionSchema = z
   .object({
     amount: z.number().int().refine(Number.isSafeInteger, 'amount out of range'),
-    currency: z.literal(CURRENCY),
+    currency: z.enum(CURRENCIES),
     note: z.string().max(200),
   })
   .strict();
 
 export type Transaction = z.infer<typeof transactionSchema>;
-
-export function parseAmount(input: string): number {
-  const trimmed = input.trim();
-  if (!/^-?\d+$/.test(trimmed)) throw new DemoError('amount must be a whole number of đồng');
-  const amount = Number(trimmed);
-  if (!Number.isSafeInteger(amount) || amount === 0)
-    throw new DemoError('amount must be a non-zero safe integer');
-  return amount;
-}
 
 export function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -320,8 +310,8 @@ async function writeRecord(
   state.held.set(recordId, { recordId, version, authorUserId: client.userId, tx });
 }
 
-function checkedTransaction(amount: number, note: string): Transaction {
-  const parsed = transactionSchema.safeParse({ amount, currency: CURRENCY, note });
+function checkedTransaction(amount: number, currency: Currency, note: string): Transaction {
+  const parsed = transactionSchema.safeParse({ amount, currency, note });
   if (!parsed.success)
     throw new DemoError(`invalid transaction: ${parsed.error.issues[0]?.message ?? 'unknown'}`);
   return parsed.data;
@@ -332,10 +322,11 @@ export async function addTransaction(
   server: DemoServer,
   spaceId: string,
   amount: number,
+  currency: Currency,
   note: string,
 ): Promise<string> {
   const state = wallet(client, spaceId);
-  const tx = checkedTransaction(amount, note);
+  const tx = checkedTransaction(amount, currency, note);
   const recordId = uuidv7();
   await writeRecord(client, server, state, recordId, 1, tx);
   return recordId;
@@ -347,12 +338,13 @@ export async function editTransaction(
   spaceId: string,
   recordId: string,
   amount: number,
+  currency: Currency,
   note: string,
 ): Promise<void> {
   const state = wallet(client, spaceId);
   const held = state.held.get(recordId);
   if (held === undefined) throw new DemoError('read the wallet before editing this record');
-  const tx = checkedTransaction(amount, note);
+  const tx = checkedTransaction(amount, currency, note);
   await writeRecord(client, server, state, recordId, held.version + 1, tx);
 }
 
@@ -471,7 +463,7 @@ export interface UnreadableRecord {
 
 export interface WalletView {
   transactions: HeldTransaction[];
-  balance: number;
+  balances: Partial<Record<Currency, bigint>>;
   rejections: Rejection[];
   unreadable: UnreadableRecord[];
 }
@@ -529,8 +521,10 @@ export function readWallet(client: DemoClient, server: DemoServer, spaceId: stri
     }
   }
   const transactions = [...state.held.values()];
-  const balance = transactions.reduce((sum, t) => sum + t.tx.amount, 0);
-  return { transactions, balance, rejections, unreadable };
+  const balances: WalletView['balances'] = {};
+  for (const { tx } of transactions)
+    balances[tx.currency] = (balances[tx.currency] ?? 0n) + BigInt(tx.amount);
+  return { transactions, balances, rejections, unreadable };
 }
 
 export async function injectUnknownDeviceRecord(
@@ -559,7 +553,7 @@ export async function injectUnknownDeviceRecord(
     devSeq: 1,
     prevHash: v2.GENESIS_PREV_HASH,
   };
-  const payload: Transaction = { amount: 999_999_999, currency: CURRENCY, note: 'injected' };
+  const payload: Transaction = { amount: 999_999_999, currency: 'VND', note: 'injected' };
   const inner = { payload, deleted: false, seen: {}, keyringHead: null };
   const envelope = await v2.encryptRecord(header, inner, v2.generateSpaceKey(), store);
   server.inject(envelope, { cert, certSig });
