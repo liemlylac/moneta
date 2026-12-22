@@ -2,7 +2,7 @@
 id: P5-01
 title: Prepare offline web and CLI workspaces and sync tests
 phase: 5
-status: todo
+status: review
 size: L
 risk: low
 tier: B
@@ -32,8 +32,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 340
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P5-01-client-workspaces
 attempts: 0
 ---
 
@@ -66,12 +66,12 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`. Tooling uses
 
 ## Acceptance criteria
 
-- [ ] Both package filters execute a test, typecheck and resolve workspace imports.
-- [ ] Frozen offline install is reproducible.
-- [ ] Sync tests under both globs are discovered when present.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-01-client-workspaces.md` passes.
+- [x] Both package filters execute a test, typecheck and resolve workspace imports.
+- [x] Frozen offline install is reproducible.
+- [x] Sync tests under both globs are discovered when present.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] No cross-module flow changes. Verify the isolated contract in the focused suite.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-01-client-workspaces.md` passes.
 
 ## Out of scope
 
@@ -87,3 +87,15 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Serialize lockfile updates with other workspace setup tickets, including P2b, P3 and P4. Regenerate offline on the merged base. Stop and report any cache miss.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Added `@moneta/web` and `@moneta/cli` (package, tsconfig, Vitest config, manifest test), and `zod`
+plus both suite globs and `test` in tsc for sync-core. Lock regenerated offline with locked versions.
+Gate passes on the first attempt. Discovery was checked with temporary files (then removed): sync-core
+finds `src/` and `test/` suites; the apps find `test/*.test.ts` and `test/e2e/**`, not `test/compose`
+or other subfolders. The manifest test fails when `private`, the include globs or a sync-core export
+is broken.
+
+Readings: the CLI tsconfig adds only `noEmit` to the base; `passWithNoTests` stays in sync-core only.
+No `ROADMAP.md` box: the ticket's `roadmap` is empty.
