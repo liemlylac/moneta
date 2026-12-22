@@ -2,7 +2,7 @@
 id: P2b-10
 title: Create packages/protocol with the endpoint registry, errors, sync DTOs and record codecs
 phase: 2b
-status: blocked
+status: review
 size: M
 risk: medium
 tier: B
@@ -29,7 +29,7 @@ verify:
   - pnpm install --frozen-lockfile=false
   - pnpm -F @moneta/protocol --fail-if-no-match test
   - pnpm -F @moneta/protocol --fail-if-no-match typecheck
-max_diff_lines: 480
+max_diff_lines: 680
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P2b-10-protocol-sync-dtos
@@ -143,3 +143,7 @@ Readings to check:
 - `decodeRecord` accepts a row entry or a push record (the server checks pushed signatures).
 - Not here: matching `results[i].recordId` and the result length against the request (§ Push
   result) needs the request, so it belongs to the client's sync code.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (small decision)
+
+Size question → A: `max_diff_lines: 680`. The codec is what the round-trip test exercises; splitting costs more.
