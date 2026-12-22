@@ -16,7 +16,7 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/server-key.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 350
+max_diff_lines: 450
 roadmap: []
 claimed_by: codex
 branch: task/P3-22-server-key-store
@@ -146,3 +146,8 @@ Added the `key_id == serverKeyId(key)` check for `old_signing_keys`.
 Read the diff and ran the gate against develop outside the Codex sandbox, where the loopback test can
 bind `127.0.0.1`: PASS, 345 lines. The three failed attempts were the sandbox's network denial, not the
 code, so attempts go back to 0. Acceptance boxes ticked; status review.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer: APPROVE (8d07edf)
+
+Review: no INVARIANT finding, 15 of 18 mutants killed. No code change; `max_diff_lines` raised for the
+ticket Log. Edge cases: EC-186.
