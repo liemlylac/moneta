@@ -2,7 +2,7 @@
 id: P3-24
 title: Role-based bootstrap: one Nest module group per role, run in all mode
 phase: 3
-status: blocked
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -101,40 +101,20 @@ Read before starting:
 
 ## Open questions
 
-### Should `createApp` enforce ownership on existing fixture controllers?
-
-Requirements 3 and 5 require controller ownership at startup. The existing tests in
-`apps/api/test/app.test.ts` and `apps/api/test/errors.test.ts` pass an undecorated `/probe`
-controller to `createApp` and expect it to serve requests. The session protocol and gate protect
-existing tests, and neither file is in this ticket's allowed paths.
-
-- **(A) Enforce ownership on every application.** Rule: “Every controller mounted by
-  `createApp` must declare a role, and every resolved route must match that role's prefix or
-  one of the three exact generic exemptions. Authorize migration of the two existing fixture
-  tests to annotated controllers under a versioned prefix through an explicit gate scope
-  exception.”
-- **(B) Enforce ownership in role-based bootstrap.** Rule: “Every controller in a role-based
-  application, including controllers from additional imports, must declare a role and satisfy
-  the ownership check. Production startup must use role-based bootstrap. Direct module
-  composition without a role selection may mount undecorated fixture controllers for existing
-  integration tests.”
-
-### Which versioned paths does `generic` own?
-
-The worker table in `docs/server.md` names the admin API without a literal prefix and assigns
-“anything unclaimed” to `generic`. Requirements 1 and 2 ask for a prefix table and say the check
-accepts nothing outside a role's prefixes except the three exact generic exemptions.
-
-- **(A) Use an explicit list.** Rule: “The generic versioned prefixes are `auth`, `sso`,
-  `devices`, `pushers`, `users`, `contacts`, `spaces` and `admin`, under
-  `/_moneta/client/v1/`. Add any future generic prefix explicitly to the ownership table.”
-- **(B) Use a versioned fallback.** Rule: “Within `/_moneta/client/v1/`, a route belongs to
-  `generic` if no other role's prefix owns it. The other roles' prefixes remain reserved even
-  when their modules are disabled. Outside that namespace, generic owns only the three exact
-  unversioned exemptions.”
+_None. Answered under Decisions._
 
 ## Decisions
 
+- **Ownership enforcement (orchestrator, 2026-12-22): option B.** Every controller in a role-based
+  application, including controllers from additional imports, must declare a role and satisfy the
+  ownership check; an undeclared one fails startup. Production startup must use role-based bootstrap
+  (P3-30 wires it). `createApp` without a role selection may mount undecorated fixture controllers,
+  so existing tests stay unchanged; a controller that does declare a role is checked there too.
+- **`generic` prefixes (orchestrator, 2026-12-22): option A.** The explicit list `auth`, `sso`,
+  `devices`, `pushers`, `users`, `contacts`, `spaces`, `admin` under `/_moneta/client/v1/`. A new
+  generic prefix is added to the table explicitly. `admin` is provisional: `docs/server.md` names the
+  admin API without a literal prefix. "Anything unclaimed" stays a proxy routing default: such a
+  request gets the 404 of requirement 6.
 - Provisional `Role` / `ROLE_PREFIXES` copy: P2b-10 defines the same table in `@moneta/protocol`,
   but this ticket must not wait for Phase 2b. P3-42 replaces the copy and adds a drift test.
 - Health, discovery and `GET /` sit outside `/_moneta/client/v1/` on purpose (load balancers and
@@ -183,3 +163,8 @@ and P2b-10 requirement 2. Inspected `app.ts`, `app.module.ts`, `health/`, and
 The ticket and D21 specify config-driven composition in one deployment image. That local
 requirement determines the choice of dynamic modules. The unverified comparisons do not
 resolve either ownership question, and no external code was copied.
+
+### 2026-12-22 — Planner (autonomous decision)
+
+Small questions, decided by the orchestrator alone: see Decisions. The options are in the commit
+before this one. Back to in-progress, attempts 0.
