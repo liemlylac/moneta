@@ -2,7 +2,7 @@
 id: P2b-05a
 title: Spec the client API design decisions (login identity, pepper, contact note, sessions, genesis, DTO strictness, seen)
 phase: 2b
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -34,7 +34,7 @@ verify:
   - grep -q '^### Before genesis' docs/sync-protocol.md
   - grep -q '^### Response bodies' docs/sync-protocol.md
   - pnpm format:check
-max_diff_lines: 760
+max_diff_lines: 900
 roadmap: []
 claimed_by: Claude Sonnet 5.5
 branch: task/P2b-05a-spec-api-decisions
@@ -462,3 +462,55 @@ analyst round. The reviewer should attack them as decisions.
 R4 gap found by the plan-3 review: when the shared attempt counter resets. Rule added: only a
 successful check of the active pair or a confirm, never the registration of a pending pair, else a
 session could clear the cap by starting a setup.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision, after review of e3dce19)
+
+Small decisions, taken alone: each finding has one repair that needs no new construction, and nothing
+is stored yet. Rule text to write:
+
+- **T1 (findings 1, 8): pairs have an id, and the cloud value names its pair.** The server draws a
+  random `pairId` (uuid) for each escrow pair. The cloud value becomes
+  `{ v: 2, pair_id, salt_e, escrow_blob }`; `pair_id` stays outside the blob, so no blob or AAD changes.
+  A setup request carries `keepPairId`, the `pair_id` of the cloud value the client just read (or
+  none). The server keeps the active pair and at most 3 pending pairs; a setup beyond that drops the
+  oldest pending pair that is not `keepPairId`. A confirm names its pair: that pair becomes active and
+  every pair created before it is deleted; a later pending pair stays. A confirm of a pair the server
+  no longer holds is refused, and the client runs the setup again. A restore reads the cloud value
+  first and checks **only** the pair it names, so a correct password never costs a wrong attempt; an
+  unknown pair is reported and the recovery key offered. A certified device that can read the cloud
+  value and finds that it names no pair the server holds, or a pending one, says so and offers the
+  setup again (or confirms, if it holds the password's session). Residual, visible: several setups
+  interleaved with crashes.
+- **T2 (finding 4): an attempt is charged when it starts.** The server atomically adds 1 to the
+  account's counter before it answers the check start; at the cap it refuses and deletes every
+  `pepper`. An abandoned exchange stays charged. A finished check of the active pair, or a confirm,
+  resets the counter to 0; a finished check of a pending pair only takes back its own charge. The
+  number is `escrow.max_password_attempts` (default 10) everywhere; no text hard-codes 10 as fixed.
+- **T3 (finding 2): closing checkpoint.** `seen` and `floors` stay limited to members (Q7 A). Before
+  a device drops a removed user's devices, it keeps their evidence: right after it applies a
+  transition that removes a user, the device writes one extra `checkpoint` record, with a new
+  `record_id`, never updated afterwards, whose `seen` still lists the devices of the users that
+  transition removes, at the highest `dev_seq` it holds. The remover always writes it; another device
+  only if it holds a higher `dev_seq` for one of those devices than every closing checkpoint it holds.
+  Its `floors` leave those devices out. Readers need nothing new: every held record's `seen` counts, so
+  a withheld last write of a removed user shows as a gap (W5, a badge, rule 3). This is the one
+  exception to "one `checkpoint` record per space". `seen` in it is bounded by the member cap before
+  the removal plus the members after it. Residual: the badge after the 90-day purge of a removed
+  user's superseded copies (family of EC-124).
+- **T4 (finding 3): only a wallet admin's version retires or replaces the link.** A winning
+  `linked_chat` version, deletion included, by an author who is not a wallet admin in the applied state
+  does not retire or replace the link: a device that held a trusted link keeps using it for removals
+  (rule 4) and shows W24. A device that never held it (fresh) cannot know the chat's name: it shows
+  W24 on every removal, saying that the chat link was changed by a non-admin and the removed user may
+  still read the chat, and lists as candidates the chats its user administers whose `parentSpaceId`
+  hint names this wallet, for the user to pick; the hint never causes a removal by itself. A wallet
+  with no `linked_chat` record at all has no chat. A deletion by a wallet admin retires the link.
+- **T5 (finding 6).** "Has applied its genesis" also holds for a from-join member who has applied its
+  verified admitting transition.
+- **T6 (finding 7).** `linked_chat` is an exception in § Concurrent transitions: its re-write is
+  always under `EK`, also where another record would go under `HK`. It holds only a space id, so
+  INVARIANT #14 is not touched. Follow-up in `packages/crypto/src/write-rules.ts` (`rewriteTarget`).
+- Q8–Q11 are now in `tasks/QUESTIONS.md` on `develop` (this branch does not touch that file).
+
+Revisit if: a server-side escrow pair table proves too heavy (T1), or closing checkpoints pile up in a
+space with many removals (T3).
