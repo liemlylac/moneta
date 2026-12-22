@@ -1,3 +1,9 @@
-# apps/api
+# Moneta API
 
-Not scaffolded yet. See ROADMAP.md — Phase 3.
+Run `pnpm -F @moneta/api dev` from the repository root. The NestJS app uses Fastify.
+Check the generic worker with `GET http://localhost:8080/_moneta/health`.
+
+[Server configuration](../../docs/configuration.md) uses YAML. Until configuration loading is
+wired in, the development entry point passes the default port 8080 directly.
+
+The API never serves code that touches E2EE keys (invariant #18). Host the web client separately.

@@ -3,6 +3,7 @@ import { KEY_LENGTH } from './aead.js';
 
 export * from './device-keystore.js';
 export * from './identity.js';
+export * from './server-key.js';
 export * from './records.js';
 export * from './hpke.js';
 export * from './sas.js';
