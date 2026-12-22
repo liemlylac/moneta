@@ -71,6 +71,12 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **Purge floor sentence → yes.** `crypto-spec.md` § Epoch transitions states that a transition relying on
   a purge floor is never judged invalid (P1b-36 implements it; P5-32 writes the sentence).
 
+### P5-14 — 2026-12-22 (small)
+
+- Copies held back until their predecessor or history arrives get their own `deferred` field in
+  `SpaceData`, apart from winners and evidence: the cursor moves past them, so they must be stored.
+- `LocalStore` has no wipe: logout deletes the whole database (P5-40). Revisit if: an adapter cannot.
+
 ### P1b-36, P3-31, P3-48 — 2026-12-22 (small)
 
 - **P1b-36 Q2 → A.** A transition that needed a purge floor and fails validation stays pending, never
