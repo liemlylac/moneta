@@ -2,7 +2,7 @@
 id: P5-08
 title: Expose existing v2 client operations at the crypto package root
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - pnpm -F @moneta/demo build
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P5-08-crypto-surface
 attempts: 0
 ---
 
