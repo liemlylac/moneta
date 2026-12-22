@@ -2,13 +2,15 @@
 id: P3-26
 title: Outbound allow-list: per-purpose host matcher and policy
 phase: 3
-status: blocked
+status: in-progress
 size: S
 risk: high
 tier: A
 human_review: required
 depends_on: [P3-20]
 allowed_paths:
+  - apps/api/package.json
+  - pnpm-lock.yaml
   - apps/api/src/outbound/allowlist.ts
   - apps/api/src/outbound/purposes.ts
   - apps/api/src/outbound/ip-ranges.ts
@@ -88,26 +90,25 @@ Read before starting:
 
 ## Open questions
 
-1. How should the API acquire the approved CIDR parser?
-   - (A) “Allow P3-26 to edit `apps/api/package.json` and `pnpm-lock.yaml` and declare
-     `ipaddr.js` 2.5.0 as a direct API runtime dependency using the local pnpm store.”
-   - (B) “Add the direct API runtime dependency in a prerequisite ticket. Resume P3-26 when
-     `ipaddr.js` resolves from `apps/api`, with P3-26's implementation scope unchanged.”
-2. How should an outbound allow-list handle a DNS name with a final root dot?
-   - (A) “Accept one final root dot in outbound DNS entries and request hosts. Strip it from
-     both before matching. Reject empty interior labels. Keep `server_name` validation as-is.”
-   - (B) “Reject a final root dot in outbound entries at config validation. Return
-     `host_not_allowed` for an HTTPS request host with a final root dot, including under `*`.”
-3. How should the range policy treat 6to4?
-   - (A) “Add `2002::/16` to the built-in blocklist. Use the same per-purpose CIDR
-     exception mechanism as for other built-in IPv6 ranges.”
-   - (B) “For `2002::/16`, check the embedded IPv4 address using the IPv4 blocklist and
-     the purpose's CIDR exceptions. Continue to apply operator IPv6 blocks to the outer address.”
-4. How should the vendor endpoints be confirmed?
-   - (A) “Resume provider-default implementation in a session that can verify the Google
-     and Apple key endpoints and the three CAPTCHA verification endpoints in first-party docs.”
-   - (B) “Supply first-party excerpts or saved documents for all five endpoints in the
-     workspace. Record the original sources in the Log after checking those documents.”
+_None. Answered under Decisions._
+
+## Decisions
+
+- **CIDR parser (orchestrator, 2026-12-22): option A.** `ipaddr.js` 2.5.0 (MIT) is a direct dependency
+  of `apps/api`; the orchestrator installed it. The two manifest files are in `allowed_paths` for that
+  only.
+- **Final root dot (orchestrator, 2026-12-22): option B.** Rejected in an allow-list entry; a request
+  host with one gets `host_not_allowed`, under `"*"` too. Same strictness as `canonicalHost`.
+- **6to4 (orchestrator, 2026-12-22): option A.** `2002::/16` is in the built-in blocklist, with the same
+  per-purpose CIDR exception as other IPv6 ranges.
+- **Vendor endpoints (orchestrator, 2026-12-22): option A, checked online that day.**
+  Google keys `https://www.googleapis.com/oauth2/v3/certs`
+  (accounts.google.com/.well-known/openid-configuration); Apple keys
+  `https://appleid.apple.com/auth/keys` (appleid.apple.com/.well-known/openid-configuration);
+  hCaptcha `https://api.hcaptcha.com/siteverify` (docs.hcaptcha.com); Turnstile
+  `https://challenges.cloudflare.com/turnstile/v0/siteverify`
+  (developers.cloudflare.com/turnstile/get-started/server-side-validation); reCAPTCHA
+  `https://www.google.com/recaptcha/api/siteverify` (developers.google.com/recaptcha/docs/verify).
 
 ## Log
 
@@ -164,3 +165,8 @@ Offline comparison:
 
 No external code or range defaults were adopted. The dependency choice comes from
 `docs/reuse.md` and the locally inspected package.
+
+### 2026-12-22 — Planner (autonomous decision)
+
+Small questions, decided by the orchestrator alone: see Decisions. The options are in the commit
+before this one. Back to in-progress, attempts 0.

@@ -62,6 +62,9 @@ importers:
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
+      ipaddr.js:
+        specifier: 2.5.0
+        version: 2.5.0
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
