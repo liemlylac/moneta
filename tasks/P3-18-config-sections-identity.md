@@ -64,6 +64,7 @@ Read before starting:
 - [ ] Each section parses `{}` (or its documented minimum) to the documented defaults — one test per section table row group
 - [ ] Each rejection above has a failing-input test with the dotted path in the error
 - [ ] `registration.captcha.provider: turnstile` without `site_key` fails
+- [ ] `escrow.max_pin_attempts` fails as an unknown key; `escrow.max_password_attempts: 0` and `101` fail
 - [ ] `scripts/ai/gate.sh tasks/P3-18-config-sections-identity.md` passes
 
 ## Out of scope
@@ -73,11 +74,22 @@ Read before starting:
 
 ## Open questions
 
+_None._
+
+## Decisions
+
 - `docs/configuration.md` full example uses `escrow.max_pin_attempts`; its table and
-  `moneta.example.yaml` use `max_password_attempts`. This ticket follows the table.
+  `moneta.example.yaml` use `max_password_attempts`. Planner default (recorded in
+  `tasks/QUESTIONS.md`, plan-3): follow the table. `max_pin_attempts` is rejected as an unknown key
+  (a test pins this so the example file in P3-20 cannot silently keep the old name).
+- Revisit if: the human wants the PIN name kept (it contradicts Q6: no digit-only PIN).
 
 ## Log
 
 ### 2026-12-22 — Claude — Planner
 
 Created from ROADMAP Phase 3a.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Open question moved to Decisions.

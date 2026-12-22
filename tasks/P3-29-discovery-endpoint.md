@@ -7,20 +7,18 @@ size: S
 risk: medium
 tier: B
 human_review: optional
-depends_on: [P2b-13, P3-22, P3-24, P3-25]
+depends_on: [P2b-13, P3-22, P3-24, P3-25, P3-39]
 allowed_paths:
-  - apps/api/package.json
   - apps/api/src/discovery/*
+  - apps/api/src/modules/generic/*
   - apps/api/test/discovery.test.ts
-  - pnpm-lock.yaml
 allow_protected: []
 verify:
   - pnpm -F @moneta/api exec vitest run test/discovery.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api typecheck
   - pnpm lint
-max_diff_lines: 350
-roadmap:
-  - 3a discovery endpoint, server key
+max_diff_lines: 400
+roadmap: []
 claimed_by:
 branch:
 attempts: 0
@@ -40,22 +38,30 @@ Read before starting:
 - `docs/identity-and-auth.md` § Discovery and self-hosting, § Discovery document (fields and capability registry)
 - `docs/configuration.md` § `server` (`serve_discovery`, `discovery_extra`, `public_base_url`), § `registration`, § `terms` (the `published` keys)
 - `docs/server.md` § Configuration (`server_name` delegation)
-- `packages/protocol/src/discovery.ts` (P2b-13) — the DTO and its Zod schema; the response must pass it
-- `apps/api/src/server-key/*` (P3-22), `apps/api/src/roles/*` (P3-24), `apps/api/src/request-context/*` (P3-25)
+- `packages/protocol/src/discovery.ts` (P2b-13) — the DTO and its Zod schema, `DISCOVERY_PATH`
+  and `KNOWN_CAPABILITIES`; the response must pass it
+- `apps/api/src/server-key/*` (P3-22), `apps/api/src/roles/*`, `apps/api/src/modules/generic/*`
+  (P3-24), `apps/api/src/request-context/*` (P3-25), `apps/api/src/config/config.module.ts` (P3-20)
 
 ## Requirements
 
-1. `DiscoveryController` on the `generic` role, exempt from the maintenance switch
-   (`MAINTENANCE_EXEMPT`), mounted only when `server.serve_discovery` is true.
+1. `DiscoveryController` on the `generic` role at the unversioned `DISCOVERY_PATH`, mounted only
+   when `server.serve_discovery` is true. A `DiscoveryModule` is added to the `generic` module of
+   P3-24 (this ticket may edit `src/modules/generic/*`); it reads the config through `CONFIG` and
+   the key through `SERVER_KEY`. The maintenance exemption already covers the path:
+   P3-25 builds `MAINTENANCE_EXEMPT` from the same constant, so nothing is registered here. A test
+   asserts `DISCOVERY_PATH` equals the protocol's constant (a mismatch means P3-24's provisional
+   value drifted).
 2. Body: `serverName`, `apiBase` = `public_base_url`, `versions: ['v1']`, `capabilities` computed
-   from the config (`sso.google` / `sso.apple` when enabled with a non-empty `client_ids`, `chat`
-   when the `messages` module is mounted, `history.from_join` always in this slice),
+   from the config using the capability names of `KNOWN_CAPABILITIES` (P2b-13), never string
+   literals (`sso.google` / `sso.apple` when enabled with a non-empty `client_ids`, `chat` when
+   `instance.roles` mounts `messages`, `history.from_join` always in this slice),
    `registration`, `terms`, `serverKey` = `encodeServerKey(current.publicKey)`, then
    `discovery_extra` keys that do not collide with the fixed ones (a collision is a startup error
    from the builder, not silently dropped).
 3. The built document is validated against the P2b-13 schema at startup, not per request; it is
    cached in memory and rebuilt only on restart. `Cache-Control: public, max-age=300`.
-4. Public GET with no credentials; `Access-Control-Allow-Origin: *` on this one route (see Open questions).
+4. Public GET with no credentials; `Access-Control-Allow-Origin: *` on this one route (see Decisions).
 5. `GET /` on the API host redirects to `web_client_url` when set, else 404 (never serves HTML — INVARIANT #18).
 
 ## Acceptance criteria
@@ -65,6 +71,7 @@ Read before starting:
 - [ ] `registration.captcha` has `siteKey` only when the provider is not `none`; the captcha secret is never present (test greps the serialised body for a planted secret)
 - [ ] `discovery_extra: { serverKey: 'x' }` fails startup
 - [ ] Served while `disabled: true`
+- [ ] With `roles: [sync]` (no `generic`) the path is 404; with `all` it is mounted by the `generic` module
 - [ ] `scripts/ai/gate.sh tasks/P3-29-discovery-endpoint.md` passes
 
 ## Out of scope
@@ -73,12 +80,22 @@ Read before starting:
 
 ## Open questions
 
-- CORS for discovery is not specified. Default A: `Access-Control-Allow-Origin: *` on the discovery
-  route only (it is a public document and a web client on another origin must read it). Option B:
-  only origins in `cors.allowed_origins`, which would break "use another server" in the web client.
+_None._
+
+## Decisions
+
+- CORS for discovery is not specified. Planner default (recorded in `tasks/QUESTIONS.md`, plan-3):
+  `Access-Control-Allow-Origin: *` on the discovery route only (it is a public document and a web
+  client on another origin must read it). Option B: only origins in `cors.allowed_origins`, which
+  would break "use another server" in the web client.
+- Revisit if: the human wants discovery limited to configured origins.
 
 ## Log
 
 ### 2026-12-22 — Claude — Planner
 
 Created from ROADMAP Phase 3a. Depends on P2b-13 for the DTO.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Mounts through `modules/generic` (allowed path), uses the P3-24 path constants and the P2b-13 capability names, and the `@moneta/protocol` dependency comes from P3-39. The ROADMAP box 3a is ticked by P3-32.

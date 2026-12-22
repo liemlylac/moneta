@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P3-33, P2b-05b, P2b-12]
+depends_on: [P3-33, P2b-05b, P2b-05c, P2b-12]
 allowed_paths:
   - apps/api/src/storage/ports/keys.ts
   - apps/api/src/storage/ports/user-spaces.ts
@@ -55,7 +55,9 @@ Read before starting:
 1. `Keys`: `putUserKeys` (UMK public key, UEK public key and their binding as opaque signed
    bytes, insert-if-absent plus versioned replace), `getUserKeys`, `putCrossSignature`,
    `listCrossSignatures(forUserId)`, `putDeviceCert`/`listDeviceCerts`, to-device inbox
-   (`append`, `read(afterId, limit)`, `delete(upToId)`), escrow (`putEscrow`, `getEscrow`,
+   (`append`, `read(afterId, limit)`, `delete(upToId)`), escrow (`putEscrow({ opaqueRecord, pepper, … })` stores the escrow password's OPAQUE
+   registration record (credential identifier `escrow:<user_id>`, a second registration besides the login
+   one, `docs/crypto-spec.md` § Recovery-key escrow) next to the sealed `pepper`; `getEscrow`,
    `recordWrongAttempt(userId, max)` atomic increment that deletes the `pepper` when the count
    reaches `max` and reports `locked`, `resetAttempts` only on a successful check). Lowering `max`
    later never revives attempts.
@@ -70,6 +72,7 @@ Read before starting:
 - [ ] Escrow race: with `max = 3` and 10 parallel wrong attempts, exactly 3 are counted, the `pepper` is deleted once, later checks report `locked`, a correct attempt after lock cannot revive it
 - [ ] `addToQuota` race: parallel adds that would exceed the quota — the sum never exceeds it
 - [ ] `UserSpaces.add` twice / `remove` of a missing entry are no-ops; `list` is stable under concurrent adds (cursor test)
+- [ ] `putEscrow` stores and returns the escrow OPAQUE record as opaque bytes, separate from the login record of `Users`; replacing the escrow rotates `pepper` and resets the attempt counter
 - [ ] to-device `read` after `delete(upToId)` returns only newer entries
 - [ ] `scripts/ai/gate.sh tasks/P3-34-ports-keys-userspaces-media.md` passes
 
@@ -86,3 +89,7 @@ _None._
 ### 2026-12-22 — Claude — Planner
 
 Created from ROADMAP Phase 3b. Separate from P3-33 so the two can be reviewed (and quota-limited) independently.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Depends on P2b-05c (its client-api sections are cited); `putEscrow` carries the escrow OPAQUE record.

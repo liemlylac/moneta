@@ -12,6 +12,7 @@ allowed_paths:
   - apps/api/src/storage/errors.ts
   - apps/api/src/storage/keys.ts
   - apps/api/src/storage/storage.ts
+  - apps/api/src/storage/storage.module.ts
   - apps/api/src/storage/index.ts
   - apps/api/src/storage/ports/server-meta.ts
   - apps/api/src/storage/ports/lookups.ts
@@ -27,9 +28,8 @@ verify:
   - pnpm -F @moneta/api exec vitest run test/storage/memory.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api typecheck
   - pnpm lint
-max_diff_lines: 650
-roadmap:
-  - 3b Storage ports + `in-memory` adapter + conformance suite (D23)
+max_diff_lines: 700
+roadmap: []
 claimed_by:
 branch:
 attempts: 0
@@ -46,7 +46,7 @@ conformance harness every later port and adapter reuses.
 Read before starting:
 
 - `AGENTS.md` — INVARIANTS #22 (domain code never imports a DB driver; one partition per call; shard key in every unique constraint), #25
-- `docs/server.md` § Storage ports (rules 1-5, the ports table, conformance suite), § Scaling (shard keys, `Lookups` keyed by their own value)
+- `docs/server.md` § Storage ports (rules 1-5, the ports table, conformance suite), § Scaling (shard keys, `Lookups` keyed by their own value), § Least privilege
 - `docs/architecture.md` D20, D23
 - `docs/configuration.md` § `storage` (`driver: memory`)
 - Research first: compare how existing projects test several storage backends against one
@@ -72,8 +72,15 @@ Read before starting:
      the port methods that write the authoritative row (later tickets), through an internal
      `OutboxWriter` interface defined here.
 4. `storage.ts`: `Storage` aggregate type (initially these three ports; later tickets add fields)
-   and `createStorage(config.storage)`: `memory` → in-memory adapter; any other driver → typed
-   "adapter not registered" error (the postgres adapter registers itself in P3-37).
+   and `createStorage(config: StorageConfig, options?: { role?: string }): Promise<StorageHandle>`
+   where `StorageHandle = { storage: Storage; close(): Promise<void> }`: `memory` → in-memory
+   adapter; any other driver → typed "adapter not registered" error (the postgres adapter
+   registers itself in P3-37). `options.role` is the worker role name the instance runs (absent in
+   `all` mode, or when the instance runs several roles); adapters that support per-role credentials
+   (`postgres.role_credentials`, P3-37) use it, the memory adapter ignores it. The factory
+   awaits any start-up work the adapter needs (P3-37 runs migrations there).
+   `storage.module.ts`: `STORAGE` injection token and a global `StorageModule.forRoot(storage)`
+   providing it by value, like `ConfigModule`; P3-32 creates the storage at boot and mounts it.
 5. `memory/`: the adapter, with atomicity through synchronous critical sections; no sharing of
    mutable state across `createMemoryStorage()` calls.
 6. Conformance harness `defineConformance(name, factory)` where `factory` returns a fresh
@@ -87,13 +94,15 @@ Read before starting:
 - [ ] Failure paths: duplicate `insertIfAbsent`, `delete` with the wrong `expectedUserId`, `ack` of an unknown id (idempotent), invalid canonical ids rejected by the branded constructors
 - [ ] A test proves two `createMemoryStorage()` instances are isolated
 - [ ] No file under `apps/api/src` outside `storage/` imports from `storage/memory`; domain code imports only `storage/index.ts`
+- [ ] `StorageModule.forRoot(storage)` makes `@Inject(STORAGE)` resolve to that storage; `createStorage`
+      with `driver: postgres` before P3-37 fails with the typed "not registered" error
 - [ ] `scripts/ai/gate.sh tasks/P3-31-storage-ports-core.md` passes
 
 ## Out of scope
 
 - Ports that need record, auth or key shapes (P3-33, P3-34, P3-35)
 - Postgres (P3-36..P3-38), BullMQ and Redis
-- The `server_name` start check (P3-32)
+- The `server_name` start check and creating the storage at boot (P3-32)
 
 ## Open questions
 
@@ -105,3 +114,7 @@ _None._
 
 Created from ROADMAP Phase 3b. `human_review: required`: these interfaces are the contract every
 later adapter and domain ticket depends on.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+`createStorage` now takes the role name and returns a handle with `close()`; added `StorageModule` / `STORAGE`. The ROADMAP box 3b is ticked by P3-38, the last ticket of the group.

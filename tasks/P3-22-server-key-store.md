@@ -46,19 +46,32 @@ Read before starting:
 1. `loadServerKey(config): Promise<ServerKeyStore>` with `current: { id, publicKey }`,
    `sign(message)`, `retired: { id, publicKey, expiredAt }[]`.
 2. File content is the 32-byte seed, base64url text plus a trailing newline. Missing file → create
-   it with mode `0600`, creating parent directories, never overwriting an existing file (create
-   exclusively). A present file that does not decode → fail startup with the path, never
-   regenerate silently (a regenerated key is a W7 warning on every client).
+   it with mode `0600`, creating parent directories, never overwriting an existing file. The write
+   is atomic: the seed goes into a temporary file in the same directory (mode `0600`, flushed),
+   which is then `link()`ed to the final name (fails if it exists) and unlinked, so a concurrent
+   starter never reads a half-written file and loses the race cleanly by re-reading. A present
+   file that does not decode → fail startup with the path, never regenerate silently (a
+   regenerated key is a W7 warning on every client).
 3. `old_signing_keys` entries are parsed with the P3-21 decoders; `expired_at` must be an ISO
-   date; a retired id equal to the current id is an error.
+   date; a retired key whose public key equals the current public key is an error, and so are two retired
+   entries with the same public key (compare the public keys, not the 8-byte ids).
 4. The key store never logs or returns the seed; `toJSON`/`inspect` of the object show only ids.
+5. `server-key.module.ts`: `SERVER_KEY` injection token and a global
+   `ServerKeyModule.forRoot(store: ServerKeyStore)` providing it by value, the same pattern as
+   `ConfigModule` (P3-20). P3-29 and later tickets inject the store; the boot (P3-30) creates it
+   with `loadServerKey` and passes the module to `createApp({ modules })`.
 
 ## Acceptance criteria
 
 - [ ] First start creates the file (mode 0600) and a second `loadServerKey` returns the same id
 - [ ] A corrupt file fails startup and the file is unchanged
 - [ ] Two concurrent first starts end with one key on disk and the same id for both (exclusive create)
-- [ ] Retired key parsing: valid, bad prefix, duplicate of current
+- [ ] Retired key parsing: valid, bad prefix, same public key as the current key, two retired
+      entries with one public key
+- [ ] A reader that opens the file while another starter is mid-create never sees a partial seed
+      (the file appears only complete: assert via the temp-file-then-link order with an injected
+      pause between write and link)
+- [ ] `ServerKeyModule.forRoot(store)` makes `@Inject(SERVER_KEY)` resolve to the store
 - [ ] The seed does not appear in `JSON.stringify`, `util.inspect` or any thrown error text
 - [ ] `scripts/ai/gate.sh tasks/P3-22-server-key-store.md` passes
 
@@ -68,13 +81,23 @@ Read before starting:
 
 ## Open questions
 
+_None._
+
+## Decisions
+
 - `old_signing_keys` is "still published so old signatures verify", but the discovery document
-  (`identity-and-auth.md`) has only a single `serverKey`. This ticket only loads them. Where they
-  are published is a spec decision for the Phase 11 federation design (A: a `retiredServerKeys`
-  list in discovery, B: only in the federation key query).
+  (`identity-and-auth.md`) has only a single `serverKey`. Planner default (recorded in
+  `tasks/QUESTIONS.md`, plan-3): this ticket only loads them; where they are published is a spec
+  decision for the Phase 11 federation design (A: a `retiredServerKeys` list in discovery, B: only
+  in the federation key query).
+- Revisit if: the human wants retired keys in discovery before Phase 11.
 
 ## Log
 
 ### 2026-12-22 — Claude — Planner
 
 Created from ROADMAP Phase 3a.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Atomic first write (temp file + link), retired keys compared by public key, and the `ServerKeyModule` token so later tickets inject the store.

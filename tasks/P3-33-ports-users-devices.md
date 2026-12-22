@@ -42,21 +42,25 @@ Read before starting:
 
 - `AGENTS.md` — INVARIANTS #1, #11, #12, #15, #22
 - `docs/server.md` § Storage ports (rules, ports table, conformance concurrency list), § Scaling (`devices (user_id, device_id)`, `refresh_tokens`, `device_certs` keyed by `user_id`)
-- `docs/identity-and-auth.md` § Login, § Sessions and refresh tokens, § Devices (and the endpoint catalogue in `docs/client-api.md` § Auth, § Devices, from P2b-05b)
+- `docs/identity-and-auth.md` § Login, § DPoP (the refresh-token rules: bound to `jkt`, rotated on every use, reuse detection), § Devices (and the endpoint catalogue in `docs/client-api.md` § Auth, § Devices, from P2b-05b)
 - `docs/crypto-spec.md` § Device certificate, § Device revocation, § Password (OPAQUE record is an opaque blob to the server)
 - `packages/protocol/src/auth.ts`, `devices.ts` (P2b-11) — wire shapes; the port stores bytes and ids, not DTOs
 - `apps/api/src/storage/*` (P3-31) — errors, branded keys, harness
 
 ## Requirements
 
-1. `Users` port: `create({ userId, emailHash, opaqueRecord })` (fails `already_exists`),
+1. `Users` port: `create({ userId, emailHash, opaqueRecord })` (fails `already_exists`; the
+   e-mail address itself, which 3c needs to send mail, is not stored yet: it is an additive port
+   method the 3c ticket adds, see `tasks/EDGE-CASES.md`),
    `get(userId)`, `setOpaqueRecord(userId, expectedVersion, record)` (CAS on a version counter),
    `markDeleted`. The server never stores a password or anything derived from it (INVARIANT #11).
 2. `Devices` port (same partition): `register(userId, device)` with the device's public key and
    certificate bytes, `list`, `get`, `revoke(userId, deviceId, at)` idempotent, `isRevoked`.
 3. Refresh-token families (same partition): `createFamily(userId, deviceId, tokenHash)`,
-   `rotate(familyId, presentedHash, newHash)` returning `rotated | reuse_detected | revoked`;
-   on `reuse_detected` the whole family is revoked atomically. `touch` records last use.
+   `rotate(userId, familyId, presentedHash, newHash)` returning `rotated | reuse_detected |
+revoked`; every call carries the `userId` it is partitioned by, so an adapter can address the
+   partition without a scan. On `reuse_detected` the whole family is revoked atomically. `touch`
+   records last use.
 4. Every call takes the `UserId` it is partitioned by; no method scans users. Lookup by e-mail goes
    through `Lookups` (P3-31) first.
 5. Revoking a device also marks its families revoked in the same partition operation and appends an
@@ -67,6 +71,7 @@ Read before starting:
 
 - [ ] Conformance: two concurrent `rotate` calls with the same presented token — exactly one `rotated`, the other `reuse_detected`, and afterwards the family is `revoked` for both tokens
 - [ ] `rotate` with a stale token after a successful rotate → `reuse_detected` + family revoked
+- [ ] `rotate` called with a `userId` that does not own the family fails `not_found`, never rotates
 - [ ] Concurrent `create` of one `userId`: one wins; `setOpaqueRecord` with a stale version fails `conflict`
 - [ ] Revoked device: `isRevoked` true, `register` of the same `deviceId` fails, families revoked, outbox entry appended exactly once even when `revoke` is called twice
 - [ ] No port method accepts or returns plaintext password material (type-level: only `Uint8Array` opaque records)
@@ -87,3 +92,7 @@ _None._
 Created from ROADMAP Phase 3b. Waits for the auth catalogue (P2b-05b) and DTOs (P2b-11) so the
 stored fields match the wire. If P2b-11 changes a field this port stores, the executor blocks and
 asks the Planner, never guesses.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+`rotate` takes the `userId`; fixed the identity-and-auth citation (refresh tokens are in § DPoP); the e-mail address is deliberately left to an additive 3c port method.

@@ -19,8 +19,7 @@ verify:
   - pnpm -F @moneta/keystore-web typecheck
   - pnpm lint
 max_diff_lines: 450
-roadmap:
-  - `packages/keystore-web` (non-extractable wrap key + pickle key)
+roadmap: []
 claimed_by:
 branch:
 attempts: 0
@@ -49,10 +48,16 @@ Read before starting:
 
 1. `WebKeyStore.open({ store: KeyValueStore })`: loads an existing signing key pair and wrap key
    from the store; creates the wrap key (AES-GCM 256, `extractable: false`, usages `encrypt`,
-   `decrypt`) if absent. `generateSigningKey()` creates a P-256 pair with the private key
-   non-extractable (`sign` only), stores it, returns the public JWK; it refuses to overwrite an
-   existing key (`KeyStoreError`) so a device never silently changes identity.
-2. `sign(data)` = ECDSA/SHA-256 → 64 raw bytes; `publicKey()` returns the stored public JWK;
+   `decrypt`) if absent, through `putIfAbsent` and then a re-read, so two tabs (or two `open()`
+   calls) racing on an empty store end with one wrap key, the winner's. `generateSigningKey()`
+   creates a P-256 pair with the private key non-extractable (`sign` only), stores it with
+   `putIfAbsent`, returns the public JWK; it refuses to overwrite an existing key
+   (`KeyStoreError`) so a device never silently changes identity. This is deliberately stricter
+   than `MemoryKeyStore`, whose `generateSigningKey()` replaces the key (a test double has no
+   identity to protect); the Log records that difference.
+2. `sign(data)` = ECDSA/SHA-256 → 64 raw bytes; `publicKey()` returns the stored public JWK
+   reduced to exactly `{ kty, crv, x, y }` (WebCrypto adds `key_ops`, `ext` and sometimes `alg`;
+   they are stripped so the value equals the `PublicKeyJwk` type and `MemoryKeyStore`'s);
    both throw `KeyStoreError` before a key exists (same as `MemoryKeyStore`).
 3. `wrap(plain)` = `0x02 ‖ iv(12) ‖ AES-GCM(plain)` with a fresh random IV per call and AAD
    `"moneta:hwk:v2"`; `unwrap` rejects a wrong version byte, a short blob, a tampered blob and
@@ -66,7 +71,9 @@ Read before starting:
 
 - [ ] Signature verifies with `verifyEs256(publicKeyFromJwk(jwk), data, sig)` from `@moneta/crypto`, is 64 bytes, and does not verify for other data
 - [ ] After closing and reopening the store, `publicKey()` is unchanged and an old `wrap` output still `unwrap`s
-- [ ] `generateSigningKey()` twice rejects the second call and leaves the first key intact
+- [ ] `generateSigningKey()` twice rejects the second call and leaves the first key intact; two
+      parallel calls on an empty store: one resolves, one rejects, one key remains
+- [ ] `publicKey()` has exactly the keys `kty`, `crv`, `x`, `y`
 - [ ] `unwrap` failure paths above; two `wrap` calls of the same plaintext differ (IV)
 - [ ] `crypto.subtle.exportKey('pkcs8', …)` and `('raw', …)` reject for the stored private and wrap keys
 - [ ] Ordering under concurrency: two parallel `open()` calls on an empty store end with one wrap key (no lost-key race)
@@ -79,11 +86,17 @@ Read before starting:
 
 ## Open questions
 
+_None._
+
+## Decisions
+
 - The HWK wrap blob format is not in `docs/crypto-spec.md` (the version-marker table covers
   `backup_blob`, `escrow_blob` and pickles, not device-local HWK wraps). This ticket uses
   `0x02 ‖ iv ‖ ciphertext` with AAD label `moneta:hwk:v2` to follow the same leading-byte rule.
   Option B: a spec ticket defines it first and `keystore-expo` / `keystore-desktop` share the
   format. Blobs never leave the device, so a later change only needs a read-old-format path.
+  Planner default (recorded in `tasks/QUESTIONS.md`, plan-3): the format above.
+- Revisit if: the human wants the format in `docs/crypto-spec.md` before `keystore-expo` is built.
 
 ## Log
 
@@ -91,3 +104,7 @@ Read before starting:
 
 Created from ROADMAP Phase 4 (software only). Tier A / human review: key storage and the
 `DeviceKeyStore` contract.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Cross-tab race handled with `putIfAbsent`; the public JWK is stripped to the four members of `PublicKeyJwk`; the stricter overwrite rule versus `MemoryKeyStore` is stated. The ROADMAP Phase 4 box stays with P4-04, the last ticket of that group.

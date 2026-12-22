@@ -7,7 +7,7 @@ size: L
 risk: high
 tier: A
 human_review: required
-depends_on: [P4-02, P1a-01]
+depends_on: [P4-02, P4-03, P1a-01]
 allowed_paths:
   - packages/keystore-expo/*
   - packages/keystore-desktop/*
@@ -18,7 +18,7 @@ verify:
   - pnpm -F @moneta/keystore-desktop typecheck
 max_diff_lines: 900
 roadmap:
-  - `packages/keystore-expo` (Secure Enclave / StrongBox / TEE), `packages/keystore-desktop` (OS keychain)
+  - `packages/keystore-expo` (Secure Enclave / StrongBox / TEE), `packages/keystore-web`
 claimed_by:
 branch:
 attempts: 0
@@ -66,3 +66,7 @@ becomes its own ticket with its own `allowed_paths`.
 
 Created as a deferred placeholder so the roadmap item is not forgotten; status `blocked` keeps
 it out of every executor's pick list.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Depends on P4-03 as well, and is the only ticket of the group that ticks the Phase 4 ROADMAP box (P4-01..P4-03 carry no `roadmap` entry).

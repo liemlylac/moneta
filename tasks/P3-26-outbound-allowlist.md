@@ -54,8 +54,15 @@ Read before starting:
    purpose throws `UnknownPurposeError`; `check(purpose, url)` returns `{ ok: true, host, port }` or
    `{ ok: false, reason }` with reason in `purpose_disabled | scheme | host_not_allowed | port | credentials_in_url | fragment`.
    Only `https:` URLs without userinfo.
-3. Hosts of enabled SSO providers are added to the `sso` purpose and the captcha verify host to
-   `captcha` automatically (`withDerivedHosts(config)`).
+3. `withDerivedHosts(config)` adds provider hosts automatically, as `docs/server.md` § Outbound
+   requests and `docs/configuration.md` § `sso` say. `sso`: for native `google` / `apple`
+   when enabled, the hosts that serve their token-verification keys (expected
+   `www.googleapis.com` and `appleid.apple.com`; the executor confirms each against the vendor's
+   documentation and records the source in the Log), and for each `browser_providers[]` entry the
+   host of its `issuer` plus the hosts of its endpoint URLs when `discover: false`. `captcha`: the
+   host of `registration.captcha.verify_url`, whose per-provider defaults (hCaptcha, Turnstile,
+   reCAPTCHA) are a constant table in `purposes.ts`, each with its vendor documentation source in
+   the Log. A provider that is disabled adds nothing.
 4. `ip-ranges.ts`: `isBlockedAddress(address, extraAllowedCidrs)` over the built-in list (loopback,
    private, link-local, CGNAT 100.64/10, multicast, documentation, unspecified, IPv4-mapped and
    NAT64 forms judged by the embedded IPv4, IPv6 ULA and link-local); `allow_private_networks`
@@ -67,6 +74,9 @@ Read before starting:
 - [ ] `check` rejects `http:`, `user:pw@host`, fragments, undeclared purposes (throws)
 - [ ] Range test covers every built-in range at both edges, IPv4-mapped `::ffff:127.0.0.1`, `::1`, `fe80::`, `fc00::`, `64:ff9b::7f00:1`, and a public address on each side of every range
 - [ ] `allow_private_networks: [10.0.0.0/8]` lets `10.1.2.3` through for that purpose only
+- [ ] `withDerivedHosts`: Google and Apple native enabled add their key hosts to `sso`; disabled add
+      none; a browser provider adds its issuer host; a captcha provider adds its verify host;
+      `captcha.provider: none` adds none
 - [ ] `scripts/ai/gate.sh tasks/P3-26-outbound-allowlist.md` passes
 
 ## Out of scope
@@ -83,3 +93,7 @@ _None._
 ### 2026-12-22 — Claude — Planner
 
 Created from ROADMAP Phase 3a. Tier A / human review: it is the SSRF boundary of the server.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Named the derived provider hosts and required a vendor-documentation source for each.

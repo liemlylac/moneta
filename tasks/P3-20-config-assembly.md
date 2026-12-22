@@ -3,14 +3,16 @@ id: P3-20
 title: Config assembly: root schema, loadConfig(), example file check
 phase: 3
 status: todo
-size: S
+size: M
 risk: low
-tier: C
+tier: B
 human_review: optional
-depends_on: [P3-17, P3-18, P3-19]
+depends_on: [P3-16, P3-17, P3-18, P3-19, P3-19b]
 allowed_paths:
   - apps/api/src/config/schema.ts
   - apps/api/src/config/index.ts
+  - apps/api/src/config/config.module.ts
+  - apps/api/test/config/config-module.test.ts
   - apps/api/test/config/schema.test.ts
   - apps/api/test/config/example.test.ts
   - apps/api/test/config/fixtures/*
@@ -20,9 +22,8 @@ verify:
   - pnpm -F @moneta/api exec vitest run test/config/schema.test.ts test/config/example.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api typecheck
   - pnpm lint
-max_diff_lines: 300
-roadmap:
-  - 3a `moneta.yaml` config + Zod validation of every key in `docs/configuration.md`, `_path` secrets
+max_diff_lines: 450
+roadmap: []
 claimed_by:
 branch:
 attempts: 0
@@ -53,8 +54,16 @@ Read before starting:
    paths (all sections' lists), parse; no environment access.
 3. `moneta.example.yaml` kept in sync with the full example of `docs/configuration.md`
    (fix its key names if the test finds drift); a test loads it through `loadConfig` with the
-   referenced secret files created in a temp dir.
-4. Fixtures: a minimal valid file and one file per cross-section failure.
+   referenced secret files created in a temp dir. The example follows the key tables, not the
+   docs' full example, where they differ: `escrow.max_password_attempts`, not `max_pin_attempts`
+   (P3-18 rejects the latter).
+4. `config.module.ts`: the one owner of config injection into Nest. `CONFIG` is the injection
+   token and `ConfigModule.forRoot(config: MonetaConfig)` a global dynamic module providing it by
+   value; every later ticket reads config through `@Inject(CONFIG)` and never loads it itself.
+   The boot sequence (P3-30) passes it to `createApp({ modules })`.
+5. Fixtures: a minimal valid file and one file per cross-section failure. Secret `*_path` values
+   in fixtures and in `moneta.example.yaml` are relative; the tests rewrite them to absolute
+   temp-dir paths before loading, so the suite does not depend on the working directory.
 
 ## Acceptance criteria
 
@@ -62,12 +71,14 @@ Read before starting:
 - [ ] Each cross-section rule has a failing fixture and a message naming the key
 - [ ] An unknown top-level key fails with its name
 - [ ] `loadConfig` of two files applies the merge order (shared first, instance last)
+- [ ] `ConfigModule.forRoot(config)` makes `@Inject(CONFIG)` resolve to that object in a test app
+      built with `createApp({ modules })`; two apps get independent configs
 - [ ] `scripts/ai/gate.sh tasks/P3-20-config-assembly.md` passes
 
 ## Out of scope
 
 - `SIGHUP` reload and reloadable-key tracking
-- Using the config in the app (later tickets inject it)
+- Using the config in the app beyond providing the token (later tickets inject it)
 
 ## Open questions
 
@@ -78,3 +89,7 @@ _None._
 ### 2026-12-22 — Claude — Planner
 
 Created from ROADMAP Phase 3a.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Tier C to B (Nest module). Added `ConfigModule` / `CONFIG` as the single owner of config injection (P3-24, P3-25, P3-29 and the boot read it from here). Depends on P3-19b. The ROADMAP box 3a is ticked by P3-32.

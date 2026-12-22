@@ -10,25 +10,30 @@ human_review: required
 depends_on: [P3-33, P3-34, P3-35, P2b-09]
 allowed_paths:
   - apps/api/package.json
+  - apps/api/vitest.pg.config.ts
   - apps/api/drizzle.config.ts
   - apps/api/drizzle/*
   - apps/api/src/storage/postgres/schema/*
+  - apps/api/src/storage/postgres/schema-lint.ts
   - apps/api/src/storage/postgres/migrate.ts
+  - apps/api/test/storage/schema-lint.test.ts
   - apps/api/test/storage/postgres/schema.test.ts
   - apps/api/test/storage/postgres/migrate.test.ts
   - apps/api/test/storage/postgres/test-config.ts
   - .github/workflows/ci.yml
+  - .prettierignore
   - pnpm-lock.yaml
 allow_protected:
   - .github/workflows/ci.yml
 verify:
   - docker compose up -d --wait postgres
-  - pnpm -F @moneta/api exec vitest run test/storage/postgres/schema.test.ts test/storage/postgres/migrate.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api exec vitest run test/storage/schema-lint.test.ts --passWithNoTests=false
+  - pnpm -F @moneta/api test:pg
+  - pnpm format:check
   - pnpm -F @moneta/api typecheck
   - pnpm lint
 max_diff_lines: 800
-roadmap:
-  - 3b `postgres` adapter with schema + migrations
+roadmap: []
 claimed_by:
 branch:
 attempts: 0
@@ -68,24 +73,40 @@ Read before starting:
 4. `migrate.ts`: forward-only runner, `run_on_start` honoured, advisory lock so two instances do
    not migrate at once; when `postgres.citus` is true the migration also calls the distribution
    functions (written, but only exercised against plain Postgres in this ticket).
-5. A schema lint test walks the Drizzle table config and fails on: a PK or unique without the
+5. `schema-lint.ts` exports a pure function (and `test/storage/schema-lint.test.ts`, which needs
+   no database and so runs in the default `pnpm test`) that walks the Drizzle table config and fails on: a PK or unique without the
    shard key, an FK across shard keys, a column named like the banned list of INVARIANT #1, a
    `real`/`double precision`/`float` column (INVARIANT #6), a table not assigned to a shard key.
-6. `test-config.ts` builds the test `storage` config from the compose credentials (no env vars
-   in server code; the test file may read them); CI gets a `services: postgres` entry and runs
-   the same tests. Tests fail loudly when Postgres is unreachable — no skipping.
+6. Indexes the read paths need are part of the schema: unique `(space_id, seq)` on `records` and
+   on `record_stubs` (pull reads both ordered by `seq`; without the stub index a `record_stubs`
+   read scans the space), `(space_id, record_id)` for the row lookup, and the unique
+   `(space_id, author_device_id, dev_seq)`.
+7. Postgres tests are a separate project: `vitest.pg.config.ts` includes only
+   `test/storage/postgres/**`, and `package.json` gets the script `test:pg`
+   (`vitest run --config vitest.pg.config.ts`). The default `test` script and `pnpm test` stay
+   database-free (the default vitest config of P3-16 excludes that folder). `test-config.ts`
+   builds the test `storage` config from the compose credentials (no env vars in server code; the
+   test file may read them). `test:pg` fails loudly when Postgres is unreachable — no skipping.
+8. CI: `.github/workflows/ci.yml` gets a separate job with `services: postgres` that runs
+   `pnpm -F @moneta/api test:pg`; the existing job and its `pnpm test` do not need a database.
+9. `drizzle-kit` writes `apps/api/drizzle/meta/*.json` (and migration SQL) that prettier would
+   reformat, which fails `pnpm format:check`; add `apps/api/drizzle/meta/` to `.prettierignore`
+   and keep the generated SQL formatted as emitted.
 
 ## Acceptance criteria
 
 - [ ] Migrating an empty database creates every table; migrating twice is a no-op; two concurrent runners end with one applied set
-- [ ] Schema lint test passes, and a deliberately bad fixture table makes each rule fail (tests on the lint function itself)
+- [ ] The schema lint passes on the real schema, and a deliberately bad fixture table makes each rule fail (tests on the lint function itself)
 - [ ] `records` and `record_stubs` columns equal the spec's column lists (test compares names and nullability)
-- [ ] CI workflow starts Postgres and the schema tests run in it
+- [ ] `records` and `record_stubs` each have a unique `(space_id, seq)` index (schema test)
+- [ ] `pnpm test` (default project) passes with no Postgres running; `pnpm -F @moneta/api test:pg`
+      runs the Postgres tests and fails with a clear message when it is unreachable
+- [ ] CI has a Postgres job that runs `test:pg`; `pnpm format:check` is green with generated migrations present
 - [ ] `scripts/ai/gate.sh tasks/P3-36-postgres-schema-migrations.md` passes
 
 ## Out of scope
 
-- Adapter code (P3-37, P3-38), RLS policies and per-role grants (3i), a Citus run, read replicas
+- Adapter code (P3-37, P3-37b, P3-38), RLS policies and per-role grants (3i), a Citus run, read replicas
 
 ## Open questions
 
@@ -97,3 +118,7 @@ _None._
 
 Created from ROADMAP Phase 3b. Depends on every port ticket so each port field has a column, and
 on P2b-09 for the envelope fields. `max_diff_lines` excludes the generated `drizzle/meta`.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Postgres tests moved to a `test:pg` project and CI job so the default gate needs no database; the schema lint is a pure function tested in the default project; added the `record_stubs (space_id, seq)` index and the `.prettierignore` entry for generated migration metadata.

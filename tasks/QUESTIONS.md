@@ -11,6 +11,62 @@ gives a recommendation; "OK" means accept it.
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### plan-3 — 2026-12-22 (Log entries "Planner (review round 1)" on `task/plan-3a-3b-keystore-web`)
+
+Orchestrator decisions after the plan review of tickets P3-16 … P3-38 and P4-01 … P4-04.
+
+- **D1 → drop Sentry from P3-23.** Sentry sends HTTP outside the outbound client (INVARIANT #26).
+  P3-23 is logger only; P3-40 specs an `error_reporting` outbound purpose (`docs/server.md`,
+  `docs/configuration.md`), P3-41 wires a Sentry-compatible client through `OutboundClient` with a
+  custom transport. Revisit if: INVARIANT #26 gets an exception for error reporting, or the
+  project decides not to ship error reporting at all.
+- **D2 → request id is never logged.** The log allow-list of INVARIANT #3 stays closed; P3-25 keeps
+  the id as a response header and a request-scoped value only; P3-40 fixes the "into logs" wording
+  of `request_id_header`. Revisit if: INVARIANT #3 gains a request-id field.
+- **D3 → Redis follows `docs/configuration.md`.** `path` overrides `host`/`port`, and
+  `cluster_nodes` replaces `host`; none of these combinations is an error (P3-19). Revisit if: the
+  spec is changed to make them exclusive.
+- **D4 → no `localhost` / IP-literal ban on `server_name`.** Not in the spec (P3-17). Revisit if:
+  the public instance should refuse such names at startup.
+- **D5 → the 8 defaulted ambiguities stand as the planner's defaults** (each is now a "Decisions"
+  note in its ticket; DoR needs no open question on a `todo` ticket):
+  1. P3-16 health path `/_moneta/health`, not `/_moneta/client/v1/health`. Revisit if: a load
+     balancer needs the versioned prefix, or Phase 2b names a health route.
+  2. P3-17 `server_name` nested under `server:` (as `configuration.md`), not top level (as
+     `server.md`). Revisit if: the human wants the flat form.
+  3. P3-18 `escrow.max_password_attempts` (table), not `max_pin_attempts` (docs example); the old
+     name is rejected. Revisit if: the PIN name is wanted (contradicts Q6).
+  4. P3-19 test driver literal `memory`, not `in-memory`. Revisit if: the other spelling is chosen
+     across the docs.
+  5. P3-22 `old_signing_keys` are loaded but not published until Phase 11. Revisit if: retired
+     keys must appear in discovery earlier.
+  6. P3-29 `Access-Control-Allow-Origin: *` on the discovery route only. Revisit if: discovery
+     should be limited to `cors.allowed_origins`.
+  7. P4-02 HWK wrap blob `0x02 ‖ iv ‖ ct`, AAD `moneta:hwk:v2`, not specified in `crypto-spec.md`.
+     Revisit if: the format must be in the spec before `keystore-expo`.
+  8. P4-03 `pickle_key` generation injected as `randomKey` (the app passes `generateSpaceKey`).
+     Revisit if: a dedicated `generatePickleKey()` is wanted in `packages/crypto`.
+- **D6 → `eslint.config.js` in P3-16** (`allow_protected`, `human_review: required`): Nest classes
+  need `@typescript-eslint/no-extraneous-class` with `allowWithDecorator: true` under `apps/api/**`.
+  P3-28 keeps the `parseFloat` ban (INVARIANT #6) in its new `no-restricted-globals` block, with
+  a test. Revisit if: `apps/api` moves off decorators.
+- **D7 → one owner per injection.** P3-20 owns `ConfigModule` / `CONFIG`; P3-22 the
+  `ServerKeyModule`; P3-31 `StorageModule` / `STORAGE` and `createStorage(config, { role })`;
+  P3-32 creates the storage at boot and registers the `server_name` lock in `startupChecks`;
+  P3-37 runs migrations inside the postgres factory; P3-30 owns the module composition list.
+  Workspace dependencies `@moneta/crypto`, `@moneta/schema`, `@moneta/observability` are declared
+  in P3-16, `@moneta/protocol` in P3-39. Revisit if: a DI container other than Nest modules is used.
+- **D8 → P4-03 may edit `packages/crypto/src/index.ts`** to export `pickle` / `unpickle` (tier A,
+  human review; trivial merge order with P3-21). Revisit if: a crypto-wide export review is wanted
+  first.
+- **D9 → Postgres tests run as `test:pg`.** A separate vitest project and CI job (P3-36); the
+  default `pnpm test` and every ticket gate need no database. Revisit if: Postgres becomes
+  available to every gate run.
+- **Splits and extras (planner).** P3-19 split into P3-19 + P3-19b, P3-37 into P3-37 + P3-37b;
+  new P3-39 (protocol dependency), P3-40 / P3-41 (error reporting), P3-42 (protocol constants,
+  drift test). The ROADMAP box 3a is ticked by P3-32 and 3b by P3-38 only. Revisit if: the
+  ordering of the group's last ticket changes.
+
 ### P2b-05a — 2026-12-22 (Log entry "Planner (autonomous decision)" on `develop`)
 
 - **Q1 → A.** OPAQUE login client identity `login:<canonical email>`; `userId` only in login finish.

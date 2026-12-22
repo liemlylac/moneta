@@ -1,0 +1,80 @@
+---
+id: P3-40
+title: Spec the error_reporting outbound purpose and align request_id_header wording
+phase: 3
+status: todo
+size: S
+risk: high
+tier: A
+human_review: required
+depends_on: [P2b-15]
+allowed_paths:
+  - docs/server.md
+  - docs/configuration.md
+allow_protected:
+  - docs/server.md
+  - docs/configuration.md
+verify:
+  - grep -n "error_reporting" docs/server.md
+  - grep -n "error_reporting" docs/configuration.md
+  - pnpm format:check
+max_diff_lines: 80
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+`docs/server.md` and `docs/configuration.md` define `error_reporting` as a fifth outbound purpose,
+so a Sentry-compatible client can be wired through the outbound client (INVARIANT #26) instead of
+sending HTTP on its own. This is a spec change, so it is its own ticket with a human review.
+It waits for P2b-15 so it does not collide with the Phase 2b documentation tickets.
+
+## Context
+
+Read before starting:
+
+- `AGENTS.md` — INVARIANTS #3, #26
+- `docs/server.md` § Outbound requests (purposes table, matching, rules after the allow-list)
+- `docs/configuration.md` § `outbound` (one entry per purpose), § `observability`
+  (`error_reporting.dsn`, `.environment`), § `server` (`request_id_header`)
+- `docs/ai-workflow.md` § Planner protocol (a spec change is its own ticket)
+
+## Requirements
+
+1. `docs/server.md` § Outbound requests: add the purpose `error_reporting` — used by the error
+   reporter, default empty = off (the host of a configured `error_reporting.dsn` is added
+   automatically, like provider hosts for `sso`). The only path is the Sentry-compatible envelope
+   endpoint of the DSN project (`/api/<project_id>/envelope/`); all rules after the allow-list
+   apply (https, connect-time IP check, no redirects, size and time limits).
+2. `docs/configuration.md` § `outbound`: list `error_reporting` among the purposes, and § `observability`: say the
+   event is sent through the outbound client, never directly, and that the DSN host is allowed
+   automatically.
+3. `docs/configuration.md` § `server`, `request_id_header`: change "into logs" to say the id is
+   echoed in the response and available to handlers, and is never logged (INVARIANT #3 allows no
+   request-id log field). This keeps P3-25 consistent with the docs.
+4. No other change.
+
+## Acceptance criteria
+
+- [ ] Both documents name the purpose and agree on its default, path and automatic host
+- [ ] `request_id_header` no longer says logs
+- [ ] `pnpm format:check` passes
+- [ ] `scripts/ai/gate.sh tasks/P3-40-spec-error-reporting-purpose.md` passes
+
+## Out of scope
+
+- Any code (P3-41), changing `INVARIANTS`
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Created from the orchestrator's decision to drop Sentry from P3-23 (INVARIANT #26: it would send HTTP
+outside the outbound client). Not needed by the Phase 6 slice; do it last.

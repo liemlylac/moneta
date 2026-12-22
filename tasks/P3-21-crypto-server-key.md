@@ -78,3 +78,7 @@ _None._
 
 Created from ROADMAP Phase 3a. Touches `packages/crypto`, hence risk high and a human review;
 the diff is a new file plus one export line.
+
+### 2026-12-22 — Claude — Planner (coordination note)
+
+P3-21 and P4-03 each add export lines to `packages/crypto/src/index.ts`; merge them one after the other (a trivial rebase), do not run them as simultaneous branches off the same base.

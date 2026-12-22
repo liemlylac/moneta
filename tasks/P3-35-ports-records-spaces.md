@@ -50,13 +50,26 @@ Read before starting:
 
 ## Requirements
 
-1. `Records`: `insert(spaceId, envelope)` returns `{ outcome: 'inserted' | 'replaced_row' | 'stubbed' | 'duplicate', seq }` — same `(record_id)` with the same version chain is idempotent (`duplicate`
-   returns the original `seq`); a higher `version` replaces the row and demotes the old copy to
-   a stub; other copies of one `record_id` become stubs; the unique `(space_id, author_device_id, dev_seq)`
-   rule is enforced. `readRange(spaceId, afterSeq, limit, direction)`, `getStubs(spaceId, ids)`,
+1. `Records` (all writes of one push go through one call, atomic in the space partition):
+   `insertBatch(spaceId, items)` where each item is `{ envelope, storeAs: 'normal' | 'stub_only' }`
+   and the domain has already decided whether a record is accepted or refused by an epoch or
+   transition rule (the port never judges signatures or membership). It returns one result per item,
+   in order, with the four outcomes of the push result table in `docs/sync-protocol.md`:
+   `row` (stored as the row), `stub` (accepted, an LWW loser or another copy), `refused_stub`
+   (`storeAs: 'stub_only'`: stored as a stub only, with its own `seq`, never the row; a retry
+   gets the same `seq`) — each with its `seq` — and an idempotent repeat of the same record (same
+   `record_id`, version and `nonce`) returns the original outcome and `seq`, writing nothing. A
+   `refused` push stores nothing and so never reaches the port. A higher `version` replaces the row
+   and demotes the old copy to a stub; other copies of one `record_id` become stubs; the unique
+   `(space_id, author_device_id, dev_seq)` rule is enforced. The whole batch is one unit: either
+   every item is stored, with one contiguous `seq` range, or none is (a transition batch, an
+   `epoch` record plus its dependants, must never be half-stored). `readRange(spaceId, afterSeq,
+limit, direction)` returns rows and stubs in `seq` order; `getStubs(spaceId, ids)`,
    `markDeleted` (sets `deleted_at` as a purge hint, the row stays), `purgeBefore(spaceId, horizon)`.
 2. `seq` allocation: atomic per space, strictly increasing, gap-free for accepted records, never
-   reused; an insert batch gets one contiguous range (`allocateSeq(spaceId, n)`).
+   reused; a batch gets one contiguous range. A reader running while writers commit sees a prefix of
+   the committed order: it never receives a `seq` and later misses a lower one that commits after
+   it (writers of one space are serialised, so commit order equals `seq` order).
 3. `Spaces`: `create(spaceId, genesis)` insert-if-absent (the first accepted genesis creates the
    space, no separate create call), `getMembers`, `compareAndSetMembers(spaceId, expectedVersion, next)` with an outbox entry per changed member for `UserSpaces`, `currentEpoch` (never decreases), `advanceEpoch(spaceId, from, to)` CAS.
 4. The port never looks inside `ciphertext`; the only record it may decode is the `epoch` record
@@ -65,9 +78,16 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Two concurrent inserts of the same `record_id` + version: one `inserted`, one `duplicate` with the same `seq`
+- [ ] Two concurrent batches containing the same `record_id` + version: one `row`, the other the
+      same outcome and the same `seq` with nothing new written
 - [ ] Two concurrent inserts of different versions of one `record_id`: final row is the higher version, the other is a stub, both `seq` values distinct
-- [ ] 50 parallel `allocateSeq(spaceId, 3)` calls: 150 distinct, gap-free values
+- [ ] 50 parallel batches of 3 records: 150 distinct, gap-free `seq` values, each batch contiguous
+- [ ] `storeAs: 'stub_only'` returns `refused_stub` with its own `seq`, the record is never the row
+      and never changes the current epoch or the member list; a retry returns the same `seq`
+- [ ] A batch with one invalid item (the unique `(author_device_id, dev_seq)` clash) stores nothing:
+      no row, no stub, no `seq` consumed (transition-batch atomicity)
+- [ ] A reader looping `readRange` while writers insert in parallel never sees a gap that a later
+      read fills
 - [ ] `readRange` ascending and descending are consistent with inserts; `limit` and `afterSeq` boundaries
 - [ ] `compareAndSetMembers` with a stale version fails `conflict`; the member-change outbox entry is appended exactly once per change
 - [ ] `advanceEpoch` cannot go down; concurrent advances: highest wins, no lost update
@@ -94,3 +114,7 @@ because the row types come from them.
 P3-33, P3-34 and P3-35 each add one field to `apps/api/src/storage/storage.ts` and one block to
 `memory/index.ts`; merge them one after the other (a trivial rebase), do not run them as
 simultaneous branches off the same base.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+`Records` now has the full push-result vocabulary (`refused_stub` with `stub_only`), batch atomicity and a no-gap read guarantee; the earlier `inserted | replaced_row | stubbed | duplicate` set did not match `docs/sync-protocol.md`.

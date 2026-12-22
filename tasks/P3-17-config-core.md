@@ -89,8 +89,9 @@ federation_reader | federation_sender`, `listen`, `heartbeat_interval`, `logging
 - [ ] Inline secret + `_path` secret together fails; missing file fails; the error text contains
       the key path and not the secret value
 - [ ] Unknown key in any section fails with its dotted path; `server_name` `Example.COM` is
-      canonicalised, `example.com:443` becomes `example.com`, `localhost` and an IP literal are
-      rejected, a path or scheme is rejected
+      canonicalised, `example.com:443` becomes `example.com`, a path, a scheme or userinfo is
+      rejected (no other restriction: the spec does not ban `localhost` or an IP literal, so a
+      local or CI server may use them)
 - [ ] `outbound.blocked_ip_ranges` given by the operator only adds ranges
 - [ ] `scripts/ai/gate.sh tasks/P3-17-config-core.md` passes
 
@@ -103,13 +104,22 @@ federation_reader | federation_sender`, `listen`, `heartbeat_interval`, `logging
 
 ## Open questions
 
+_None._
+
+## Decisions
+
 - `docs/server.md` shows `server_name` at the top level of `moneta.yaml`, `docs/configuration.md`
-  and `moneta.example.yaml` nest it under `server:`. This ticket follows `configuration.md`
-  (the reference for every key). Option B would flatten it; the change is confined to the root
-  schema in P3-20.
+  and `moneta.example.yaml` nest it under `server:`. Planner default (recorded in
+  `tasks/QUESTIONS.md`, plan-3): follow `configuration.md`, the reference for every key. Option B
+  would flatten it; the change is confined to the root schema in P3-20.
+- Revisit if: the human wants the flat form, or `docs/server.md` is corrected instead.
 
 ## Log
 
 ### 2026-12-22 — Claude — Planner
 
 Created from ROADMAP Phase 3a.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Dropped the `localhost` / IP-literal rejection for `server_name` (not in the spec). The `server_name` placement question became a recorded decision.

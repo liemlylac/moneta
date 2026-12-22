@@ -1,6 +1,6 @@
 ---
 id: P3-19
-title: Config sections: rate_limits, limits, storage, redis, media, presence, push, federation, retention, observability, caches, admin
+title: Config sections: rate_limits, limits, storage, redis
 phase: 3
 status: todo
 size: M
@@ -9,25 +9,18 @@ tier: B
 human_review: optional
 depends_on: [P3-17]
 allowed_paths:
+  - apps/api/src/config/ceilings.ts
   - apps/api/src/config/sections/rate-limits.ts
   - apps/api/src/config/sections/limits.ts
   - apps/api/src/config/sections/storage.ts
   - apps/api/src/config/sections/redis.ts
-  - apps/api/src/config/sections/media.ts
-  - apps/api/src/config/sections/presence.ts
-  - apps/api/src/config/sections/push.ts
-  - apps/api/src/config/sections/federation.ts
-  - apps/api/src/config/sections/retention.ts
-  - apps/api/src/config/sections/observability.ts
-  - apps/api/src/config/sections/caches.ts
-  - apps/api/src/config/sections/admin.ts
   - apps/api/test/config/sections-infra.test.ts
 allow_protected: []
 verify:
   - pnpm -F @moneta/api exec vitest run test/config/sections-infra.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api typecheck
   - pnpm lint
-max_diff_lines: 650
+max_diff_lines: 450
 roadmap: []
 claimed_by:
 branch:
@@ -36,15 +29,16 @@ attempts: 0
 
 ## Goal
 
-Zod schemas, with the documented defaults, for the remaining sections of `moneta.yaml`, so
-every key of `docs/configuration.md` has a validator before P3-20 assembles the root.
+Zod schemas, with the documented defaults, for the rate-limit, request-limit, storage and Redis
+sections of `moneta.yaml`. P3-19b covers the remaining infrastructure sections and P3-20
+assembles the root.
 
 ## Context
 
 Read before starting:
 
-- `AGENTS.md` — INVARIANTS #3, #25, #26
-- `docs/configuration.md` § `rate_limits`, `limits`, `storage`, `redis`, `media`, `presence`, `push`, `federation`, `retention`, `observability`, `caches`, `admin`
+- `AGENTS.md` — INVARIANTS #3, #25
+- `docs/configuration.md` § `rate_limits`, `limits`, `storage`, `redis`
 - `docs/server.md` § Scaling (D20 shard keys), § Least privilege (`role_credentials`)
 - `apps/api/src/config/sections/server.ts` (P3-17) — the pattern
 
@@ -52,42 +46,57 @@ Read before starting:
 
 1. One file per section: `<name>Schema` (`.strict()`), inferred type, `secretPaths`
    (`storage.postgres.password`, `storage.postgres.role_credentials.*.password`,
-   `redis.password`, `media.s3.secret_access_key`, …).
+   `storage.postgres.read_replicas[].password`, `redis.password`).
 2. `rate_limits`: every bucket of the table has the shape `{ per_second, burst_count }` with the
    documented default; a bucket with `per_second <= 0` or `burst_count < 1` is rejected;
    `exempt_ips` are CIDRs (validated), `exempt_users` strings.
 3. `limits`: sizes through `size()`; `max_records_per_push` and `max_pull_page` are capped at the
-   protocol ceiling 500 (a larger value is an error, per the table notes).
+   protocol ceilings. The ceilings live in one file, `src/config/ceilings.ts`
+   (`MAX_PUSH_RECORDS = 500`, `MAX_PULL_LIMIT = 500`, names as in `docs/configuration.md`), because
+   `@moneta/protocol` does not exist yet; P3-42 replaces the file with the protocol's constants and
+   adds a drift test. A larger value is an error, per the table notes.
 4. `storage.driver` is `postgres` or `memory`; the `postgres` block is required only for
-   `postgres`; `postgres.pool.min <= max`. `media.driver` is `local` or `s3` with its block required.
-   `redis.cluster_nodes` and `host` are mutually exclusive with `path`.
-5. `push`: no key can enable content in payloads (the schema has no such key — INVARIANT #20).
-   `observability.logging.format` is `json` or `text`; `metrics.listen.bind` defaults to
-   `127.0.0.1`.
-6. `federation` keys exist (Phase 11) and validate, but nothing reads them yet.
+   `postgres`; `postgres.pool.min <= max`; `migrations.*` with its defaults.
+5. `redis`: `path`, `cluster_nodes` and `host`/`port` follow `docs/configuration.md` § `redis`:
+   `path` (Unix socket) overrides host/port, and `cluster_nodes` replaces `host`. None of these
+   combinations is an error. The parsed value is normalised so exactly one connection form is
+   set, with precedence `path`, then `cluster_nodes`, then `host`/`port`.
 
 ## Acceptance criteria
 
 - [ ] Each section parses `{}` (or its documented minimum) to the documented defaults
-- [ ] Failing-input tests: bad bucket, `max_pull_page: 501`, `postgres` driver without a
-      `postgres` block, pool `min > max`, `redis.path` plus `host`, an unknown key
+- [ ] Failing-input tests: bad bucket, `max_pull_page: 501`, `max_records_per_push: 501`,
+      `postgres` driver without a `postgres` block, pool `min > max`, an unknown key
+- [ ] `redis`: `path` plus `host` parses and the result is the socket form; `cluster_nodes` plus
+      `host` parses and the result is the cluster form; `host` alone parses to host/port
 - [ ] Secret fields are in `secretPaths`; a test asserts every key ending `_secret`, `_password`
       or `_key` in any schema of this ticket is listed there
 - [ ] `scripts/ai/gate.sh tasks/P3-19-config-sections-infra.md` passes
 
 ## Out of scope
 
-- Using any value (Redis, storage and media wiring are later tickets)
-- The root schema (P3-20)
+- The other sections (P3-19b), using any value (Redis and storage wiring are later tickets), the
+  root schema (P3-20)
 
 ## Open questions
 
+_None._
+
+## Decisions
+
 - `docs/configuration.md` names the test driver `memory`; `ROADMAP.md` and `docs/server.md` say
-  `in-memory`. This ticket follows `configuration.md` (`memory`); the in-memory adapter ticket
-  (P3-30) uses the same literal.
+  `in-memory`. Planner default (recorded in `tasks/QUESTIONS.md`, plan-3): follow
+  `configuration.md` (`memory`); the in-memory adapter ticket (P3-31) uses the same literal.
+- Revisit if: the human prefers `in-memory`, or the spec docs are aligned the other way.
 
 ## Log
 
 ### 2026-12-22 — Claude — Planner
 
 Created from ROADMAP Phase 3a.
+
+### 2026-12-22 — Claude — Planner (review round 1)
+
+Split: the sections from `media` on moved to P3-19b (diff size). Redis rules now follow
+`docs/configuration.md` instead of calling `path` / `cluster_nodes` mutually exclusive with
+`host`. Hard-coded 500 ceilings sit in one file that P3-42 replaces.
