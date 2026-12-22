@@ -14,13 +14,14 @@ allowed_paths:
   - packages/crypto/test/v2/ephemeral.test.ts
   - packages/crypto/scripts/*
   - packages/crypto/test/vectors-v2.json
-  - packages/crypto/test/v2/vectors-v2.test.ts
   - tasks/P1b-35-ephemeral-aead-vector.md
   - tasks/EDGE-CASES.md
   - ROADMAP.md
 allow_protected: []
 verify:
-  - pnpm -F @moneta/crypto exec vitest run test/v2/ephemeral.test.ts test/v2/vectors-v2.test.ts
+  - test -f packages/crypto/test/v2/ephemeral.test.ts
+  - pnpm -F @moneta/crypto exec vitest run test/v2/ephemeral.test.ts
+  - pnpm -F @moneta/crypto exec vitest run test/v2/vectors-v2.test.ts
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 300
 roadmap:
@@ -54,17 +55,22 @@ Read before starting:
    `{ nonce, ciphertext }` and `openEphemeral(key, ctx, { nonce, ciphertext })` → bytes.
    AAD = `lp("moneta:ephemeral:v2", space_id, uint(epoch), from_device_id)`; plaintext padded with
    `pad(…, 256)` and unpadded on open. The function takes bytes and an explicit epoch and key: it
-   owns no event schema, no epoch choice and no EK/HK choice. Export through the package's one
-   `index.ts`.
+   owns no event schema, no epoch choice and no EK/HK choice. Export through the v2 barrel
+   `packages/crypto/src/v2/index.ts` (do not edit `src/index.ts`).
 2. Unit tests: round trip; open fails on a different `fromDeviceId` (server restamp), a different
    `spaceId`, `epoch`, key or label, and on a tampered ciphertext or bad padding.
-3. Vector: append an `ephemeral` entry **after every existing draw** in `buildVectorsV2()` (the
-   injected randomness is index-based per length, `scripts/vectors-v2.ts:53-61`), with one seal
-   under EK and one under HK of the fixture. Every existing key in `vectors-v2.json` must stay
-   byte-identical — check it with a structured diff against `develop` and state it in the Log.
-   `writeVectorsV2` refuses to overwrite (`'wx'`): delete the file, regenerate, diff.
-4. Add the `moneta:ephemeral:v2` label to the version-marker assertions in `vectors-v2.test.ts`
-   (adding assertions only; do not weaken existing ones).
+3. Vector: add an `ephemeral` entry as the **last property of the object literal returned by
+   `buildVectorsV2()`**, after `deviceLink(alice)` — object literals evaluate in source order, and
+   `deviceLink` draws 24-byte nonces inside the literal (`scripts/vectors-v2.ts:304`); the injected
+   randomness is index-based per length (`scripts/vectors-v2.ts:53-61`), so anything earlier shifts
+   existing nonces. Seal once under `t5.ek` and once under `t5.hk` (no extra key draw). Every
+   existing key in `vectors-v2.json` must stay byte-identical — check it with a structured diff
+   against `develop` and state it in the Log. `writeVectorsV2` refuses to overwrite (`'wx'`):
+   delete the file, regenerate, diff. Do not edit the existing `vectors-v2.test.ts` (its
+   whole-object `toEqual` picks up the new entry).
+4. In the new `test/v2/ephemeral.test.ts`, read `vectors-v2.json` and assert the `ephemeral`
+   entry: the label `moneta:ephemeral:v2` in its AAD, both seals reproduce and open, and the padded
+   plaintext length is a multiple of 256.
 5. Tick ROADMAP `vectors-v2.json` only if every object in § Encodings now has a vector; otherwise
    leave it and say which one is missing.
 
