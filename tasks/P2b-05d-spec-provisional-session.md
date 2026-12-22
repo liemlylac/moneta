@@ -2,7 +2,7 @@
 id: P2b-05d
 title: Spec what a session may do before its first device certificate (INVARIANT #12 versus #19)
 phase: 2b
-status: review
+status: done
 size: S
 risk: high
 tier: A
