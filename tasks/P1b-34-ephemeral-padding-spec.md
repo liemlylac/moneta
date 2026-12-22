@@ -36,7 +36,7 @@ Read before starting:
 
 - `AGENTS.md` — INVARIANTS (always)
 - `docs/crypto-spec.md` § Ephemeral events (~line 686), § Records (the `pad(JSON(inner), 256)` line,
-  ~199), § Encodings (`pad`, ~809), § Encodings and the version-marker table (~805)
+  ~199), § Encodings (`pad`, ~809, and the version-marker table, ~805)
 - `docs/spaces.md` § Presence, typing and composing (~lines 132–146)
 - `tasks/QUESTIONS.md` § Decided without the human, entry "Ephemeral-event vector — 2026-12-22"
 
