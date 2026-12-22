@@ -40,7 +40,7 @@ A wallet membership change reaches its chat by the rules of spaces.md, surviving
 2. Adds and promotions are mirrored only over a trusted link; an add only if every chat member was already a wallet member before the change; a promotion only for a user already in the chat. Otherwise change the wallet only and return W24.
 3. Removals and demotions apply to each trusted named chat in the same operation, never leaving a chat without an admin. Over an untrusted link change nothing in the chat by itself: ask through the prompt, naming the chat, only if this user is its `admin`. Whenever the chat keeps the removed user, return W24.
 4. While two live links name different chats, withhold adds and apply the removal rule to each.
-5. Persist the mirror intent as a P5-86 obligation before enqueuing the wallet transition; clear it only when the chat's applied state shows the result. The intent carries subject user, action and chat id; its `id` is built from the `record_id` of the wallet's `membership` record, so a later change of the same user is a new intent. While the wallet batch is unresolved the intent waits. Once it is applied, a retry changes the chat only while the wallet's applied state still shows that change (the user is absent, or has that role). If the batch was refused, or a later wallet change undid it, the intent is closed as superseded; a redone transition has a new `membership` record and so a new intent. Export `recordMirrorIntent` and `retryMirrors` for the session (P5-58) to call; a rerun writes nothing twice.
+5. Persist the mirror intent as a P5-86 obligation before enqueuing the wallet transition; clear it only when the chat's applied state shows the result. The intent carries subject user, action and chat id; its `id` is built from the `record_id` of the wallet's `membership` record, so a later change of the same user is a new intent. While the wallet batch is unresolved the intent waits. Once it is applied, a retry changes the chat only while the wallet's applied state still shows that change (the user is absent, or has that role). If the applied state shows the batch lost, never on the push answer alone, or a later wallet change undid it, the intent is closed as superseded; a redone transition has a new `membership` record and so a new intent. Export `recordMirrorIntent` and `retryMirrors` for the session (P5-58) to call; a rerun writes nothing twice.
 
 - Keep exports internal to sync-core until P5-58 publishes them through `src/index.ts`.
 - Validate inputs with Zod; cryptography only through `@moneta/crypto`; no keys, payloads or ciphertext in logs.
@@ -77,3 +77,7 @@ Finding 3: the session composes this with P5-84, so the dependency stays.
 ### 2026-12-22 — Claude Opus 5.6 — Planner (review round 3)
 
 Intents get an id per wallet change, and a retry never acts on a wallet change that did not land or was undone.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (plan review round 4)
+
+Edge case from the approving review written into the requirement.

@@ -51,7 +51,7 @@ Compose shared actions for the three software clients.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 8. Keep software issuer and escrow fixtures injected by the test harness. Fail visibly if a required provider is unavailable. Never enroll a synthetic provider for a real account.
 9. Run the P5-84 obligations after each sync and call its `prepareWrite` before sealing any content record.
-10. Compose chat mirroring: pass P5-84 a `beforeEnqueue` that records the P5-82 mirror intent for every wallet removal, leave-driven ones included; run `retryMirrors` after each sync; emit `chatLinkWarnings` (P5-81) as W24 events.
+10. Compose chat mirroring: pass P5-84 a `beforeEnqueue(obligation, batch)` that records the P5-82 mirror intent, named by the batch's `membership` record, for every wallet removal, leave-driven ones included; run `retryMirrors` after each sync; emit `chatLinkWarnings` (P5-81) as W24 events.
 11. Logout calls `wipeUser()` on mobile, desktop and CLI and `wipe()` on web; "forget this server" calls `forgetServer`.
 
 ### npm dependencies
@@ -92,3 +92,7 @@ Finding 2: the session drives pending rotations.
 ### 2026-12-22 — Claude — Planner (review round 2)
 
 Finding 3 and finding 4: the session composes obligations, mirroring and W24.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (plan review round 4)
+
+Edge case from the approving review written into the requirement.

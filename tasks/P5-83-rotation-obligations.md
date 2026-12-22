@@ -49,7 +49,9 @@ A pure function that lists every transition this client must write or ask for.
    the tip or role record. A done obligation stays stored with a done marker and the same `id` is never
    derived again; a later event has another `id` and is derived.
 10. An `ask_admin` item is done when an applied transition above its `observedEpoch` meets the trigger as
-    far as a non-admin can verify it (the leaver is gone; the epoch is sealed to the new UEK).
+    far as a non-admin can verify it (the leaver is gone). A non-admin cannot see to which UEK another member's bundle is sealed, so such
+    an item stays until dismissed; a dismissal is stored apart from the `self` done marker, so a member
+    promoted later still derives the rotation.
 
 - Keep exports internal to sync-core until P5-58 publishes them through `src/index.ts`.
 - Validate inputs with Zod; cryptography only through `@moneta/crypto`; no keys, payloads or ciphertext in logs.
@@ -88,3 +90,7 @@ Finding 2: a batch sealed before the trigger was known cannot satisfy it; done m
 ### 2026-12-22 — Claude Opus 5.6 — Planner (review round 3)
 
 Obligations had no identity, so a done marker could suppress a later event of the same kind for good.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (plan review round 4)
+
+Edge case from the approving review written into the requirement.
