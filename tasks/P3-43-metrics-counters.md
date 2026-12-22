@@ -2,7 +2,7 @@
 id: P3-43
 title: In-process metrics counters with closed names and labels
 phase: 3
-status: review
+status: done
 size: S
 risk: low
 tier: B
@@ -71,3 +71,7 @@ Created for review finding 6 (metrics replace the access and outbound log lines)
 ### 2026-12-22 — Claude Sonnet 5.6 — Executor
 
 Readings: closed reasons are P3-26's six plus `path_not_allowed` and `blocked_address`; purposes include `error_reporting` (P3-41 may not edit `metrics/*`); storage kinds are P3-31's; HTTP status also allows `1xx`. `entry` is any string without `/?#@` or spaces: the registry has no configured list, so P3-27 must pass only P3-26's `entry`. P3-30 writes `registerRequestCounter(app)`; this ticket's `(app, registry)` was followed.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer
+
+APPROVE at `9e7a438`; orchestrator confirmed and fixed the vacuous snapshot assertion. Edge case: EC-173.

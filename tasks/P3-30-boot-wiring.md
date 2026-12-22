@@ -48,7 +48,7 @@ Read before starting:
 modules })` where `modules` is the one composition list of the slice: `ConfigModule.forRoot(config)`
    (P3-20), `ServerKeyModule.forRoot(store)` (P3-22), `RequestContextModule` (P3-25),
    `MetricsModule.forRoot(registry)` (P3-43), `OutboundModule` (P3-27) and `buildRoleModules(config)` (P3-24); register the request counter (P3-43,
-   `registerRequestCounter(app)`), and
+   `registerRequestCounter(app, registry)`, once), and
    listen on `instance.listen`. Returns `{ app, port, close() }`. This is the only place that
    composes modules; later tickets (P3-32 for storage) add their entry here.
 2. Boot order and failure behaviour: a `ConfigError` or key error rejects before any socket is
