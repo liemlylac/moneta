@@ -456,3 +456,9 @@ analyst round. The reviewer should attack them as decisions.
 - **Rule 4 changed.** As first decided, a plain member could plant a `linked_chat` naming another chat
   the admin runs, and the admin's next wallet removal would also remove the person from that chat.
   Over an untrusted link the client now asks instead of acting.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (review round 3)
+
+R4 gap found by the plan-3 review: when the shared attempt counter resets. Rule added: only a
+successful check of the active pair or a confirm, never the registration of a pending pair, else a
+session could clear the cap by starting a setup.
