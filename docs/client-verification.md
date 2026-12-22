@@ -30,6 +30,7 @@ client gives them no weight: it reaches the same result whether the server check
 | Device certificates                           | Signed by the owner's UMK                                                        | Certificate rejected; records from that device `invalid`              |
 | Device revocations                            | UMK-signed `device_revocation`; a held one cannot be "un-revoked"                | Directory answer missing a held revocation: server fault (W2)         |
 | Space member list (`spaces/*/members`)        | Not trusted: members are the replay of signed `membership` records               | Mismatch with the signed state: W4                                    |
+| `parentSpaceId` (space list)                  | Not trusted: the wallet → chat link is the verified `linked_chat` record         | May list candidate chats; never decides a membership change           |
 | Epoch keys                                    | Sealed to this device's UEK by a member whose chain verifies, in a signed record | Key ignored; records under it stay `pending_key`                      |
 | Username → `user_id` lookup                   | UMK-signed `handle_claim`                                                        | Lookup rejected; existing pins untouched                              |
 | Presence, last active                         | Server-asserted                                                                  | Shown as approximate; never feeds a decision                          |
@@ -135,6 +136,12 @@ contact until resolved; **badge** marks one item; **silent** is logged (ids only
 | W21 | A from-join joiner's admission superseded, no redo after a full resync                   | banner, blocking on write  | "Bob's invite lost to Alice's change; Bob has not re-added you, or your server has not delivered it"    |
 | W22 | A withdrawal of a keyring record the client holds as a row                               | banner                     | "Your server told Bob's device its change was refused but delivered it to you"; nothing changes         |
 | W23 | A verified record has a `format` newer than this app reads                               | badge; blocking on write   | "Written by a newer app version; update to read it"; above the applied epoch, blocks writes as W5b      |
+| W24 | A wallet change not mirrored to its chat, or a non-admin changed the chat link           | banner                     | "Bob was not added to this wallet's chat", "Bob can still read this wallet's chat", or see below        |
+
+When a non-admin changed the chat link
+([spaces.md § `linked_chat`](spaces.md#the-wallets-chat-linked_chat), rule 8), W24 says so; on a
+removal by a client that never held the link it adds "the removed user may still read the chat" and
+lists the candidate chats.
 
 Rules for the UI:
 
@@ -162,6 +169,7 @@ that can, per request:
 | Serve a key directory without a revocation | W2                          |
 | Replace a contact's UMK                    | W1b                         |
 | Add a user to `spaces/*/members` only      | W4, user receives no key    |
+| Serve a wrong `parentSpaceId`              | wallet's chat unchanged     |
 | Inject a record from an unknown device     | W3                          |
 | Reorder `seq` of non-competing records     | same derived state          |
 | Return the same `dev_seq` twice, differing | W9                          |
@@ -189,5 +197,7 @@ that can, per request:
 | Serve W20 author's checkpoint, withdrawal  | W20 block stays             |
 | Non-admin transition missing a `dev_seq`   | skipped at once, W10        |
 | Server changes a record's `format`         | W3                          |
+| Withhold a removed user's last write       | W5 badge naming the device  |
+| Member deletes the chat link               | W24 until an admin restores |
 
 Each attack is a CI test (ROADMAP Phase 5′) and stays green from then on.

@@ -53,17 +53,17 @@ container, SSO client IDs, push credentials.
 D21. Every endpoint belongs to exactly one role and its path prefix; a reverse proxy (Caddy, nginx,
 Traefik) routes by prefix. Roles never call each other over HTTP.
 
-| Role                | Owns (prefix under `/_moneta/client/v1/`)                                                                                                                                    | Scales with                       |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| `generic`           | `auth/*`, `sso/*`, `devices/*`, `pushers/*`, `users/*`, `contacts/*`, `spaces/*` (create, members, list), discovery, admin API, anything unclaimed; issues WebSocket tickets | requests / users                  |
-| `sync`              | `sync/*` — pull/push for `ledger` + `personal` spaces (incl. keyring/membership records), `seq` allocation                                                                   | record volume                     |
-| `messages`          | `messages/*` — newest-first pull / push for `chat` spaces; **same code module as `sync`**                                                                                    | message rate                      |
-| `realtime`          | `realtime` — the **one WebSocket per device**: new-`seq` notifications for all spaces, ephemeral events, presence (D22)                                                      | open connections                  |
-| `media`             | `media/*` — presign, `local` driver streaming, quotas                                                                                                                        | bandwidth                         |
-| `keys`              | `keys/*` — key directory, device-link relay, to-device inbox, escrow password check + `pepper` + lockout                                                                     | low volume; isolated for security |
-| `background`        | no HTTP — task queues (below)                                                                                                                                                | queue depth                       |
-| `federation_reader` | Phase 11 — inbound `/_moneta/federation/v1/*`: RFC 9421 signature check, remote key queries, membership and record exchange                                                  | inbound S2S traffic               |
-| `federation_sender` | Phase 11 — outbound S2S queues per destination, batching, retry with backoff                                                                                                 | number of remote servers          |
+| Role                | Owns (prefix under `/_moneta/client/v1/`)                                                                                                                            | Scales with                       |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `generic`           | `auth/*`, `sso/*`, `devices/*`, `pushers/*`, `users/*`, `contacts/*`, `spaces/*` (members, list), discovery, admin API, anything unclaimed; issues WebSocket tickets | requests / users                  |
+| `sync`              | `sync/*` — pull/push for `ledger` + `personal` spaces (incl. keyring/membership records), `seq` allocation                                                           | record volume                     |
+| `messages`          | `messages/*` — newest-first pull / push for `chat` spaces; **same code module as `sync`**                                                                            | message rate                      |
+| `realtime`          | `realtime` — the **one WebSocket per device**: new-`seq` notifications for all spaces, ephemeral events, presence (D22)                                              | open connections                  |
+| `media`             | `media/*` — presign, `local` driver streaming, quotas                                                                                                                | bandwidth                         |
+| `keys`              | `keys/*` — key directory, device-link relay, to-device inbox, escrow password check + `pepper` + lockout                                                             | low volume; isolated for security |
+| `background`        | no HTTP — task queues (below)                                                                                                                                        | queue depth                       |
+| `federation_reader` | Phase 11 — inbound `/_moneta/federation/v1/*`: RFC 9421 signature check, remote key queries, membership and record exchange                                          | inbound S2S traffic               |
+| `federation_sender` | Phase 11 — outbound S2S queues per destination, batching, retry with backoff                                                                                         | number of remote servers          |
 
 Why this split:
 
@@ -188,8 +188,10 @@ and on Citus (public instance):
   escrow. Lookup tables (`usernames`, `email_hashes`) are keyed by their own value; server config is
   a reference table.
 - Every primary key and unique constraint includes the shard key: `records (space_id, record_id)`,
-  `records (space_id, seq)`, `record_stubs (space_id, record_id, version, author_device_id)`, `devices (user_id, device_id)`. Foreign keys only between tables with
-  the same shard key, or to reference tables. No FK from `records` to `users`.
+  `records (space_id, seq)`, `record_stubs` and `push_refusals`
+  `(space_id, record_id, version, author_device_id)`, `devices (user_id, device_id)`. Foreign keys
+  only between tables with the same shard key, or to reference tables. No FK from `records` to
+  `users`.
 - Hot paths touch one shard: pull/push by `space_id`, auth by `user_id`, "list my spaces" by
   `user_id` through `user_spaces`.
 - `seq` is allocated per space (`UPDATE spaces SET next_seq = next_seq + n … RETURNING` in Postgres);
@@ -213,6 +215,8 @@ already addressed by a partition key, which is the NoSQL data model.
 
 1. **One partition per operation.** Each call is keyed by `space_id`, `user_id` or another explicit
    key (`username`, `email_hash`). No joins, no scans, no ad-hoc filters in request paths.
+   The first accepted genesis push creates its space's row in that space's partition
+   (insert-if-absent); no other call creates a space.
 2. **Atomic only inside one partition.** Allowed primitives, available in SQL and in the main NoSQL
    stores: conditional put / insert-if-absent, compare-and-set on a version, atomic increment, range
    read by clustering key (`seq` ascending, or descending for chat).
@@ -228,16 +232,16 @@ already addressed by a partition key, which is the NoSQL data model.
 
 **Ports (first cut)**
 
-| Port              | Partition key                 | Key operations                                                                                                           |
-| ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `Records`         | `space_id`                    | insert by `record_id` (row = LWW maximum, other copies stubs), allocate `seq` range, range-read by `seq` asc/desc, purge |
-| `Spaces`          | `space_id`                    | create, membership CAS, current epoch, `next_seq` counter                                                                |
-| `UserSpaces`      | `user_id`                     | add / remove index entry (outbox-driven), list                                                                           |
-| `Users`/`Devices` | `user_id`                     | OPAQUE record, devices, device certs, refresh-token family CAS, revocation                                               |
-| `Lookups`         | `username` / `email_hash`     | insert-if-absent, delete, get → `user_id`                                                                                |
-| `Keys`            | `user_id`                     | UMK/UEK public keys, cross-signatures, to-device inbox, escrow `pepper` + attempt counter CAS                            |
-| `Media`           | `user_id`                     | object metadata, quota counter                                                                                           |
-| `Outbox`/`Jobs`   | partition of the source write | append with the source write, claim, ack                                                                                 |
+| Port              | Partition key                 | Key operations                                                                                                     |
+| ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `Records`         | `space_id`                    | insert by `record_id` (LWW row, stubs, refusal reasons), allocate `seq` range, range-read by `seq` asc/desc, purge |
+| `Spaces`          | `space_id`                    | insert-if-absent (first accepted genesis push), membership CAS, current epoch, `next_seq` counter                  |
+| `UserSpaces`      | `user_id`                     | add / remove index entry (outbox-driven), list                                                                     |
+| `Users`/`Devices` | `user_id`                     | OPAQUE record, devices, device certs, refresh-token family CAS, revocation                                         |
+| `Lookups`         | `username` / `email_hash`     | insert-if-absent, delete, get → `user_id`                                                                          |
+| `Keys`            | `user_id`                     | UMK/UEK public keys, cross-signatures, to-device inbox, escrow active pair, up to 3 pending, attempt counter CAS   |
+| `Media`           | `user_id`                     | object metadata, quota counter                                                                                     |
+| `Outbox`/`Jobs`   | partition of the source write | append with the source write, claim, ack                                                                           |
 
 **Conformance suite**: one test suite per port, run against every adapter (`in-memory`, `postgres`,
 Citus, any later NoSQL adapter). An adapter is accepted only when it passes, including concurrency
@@ -294,8 +298,9 @@ outbound:
   `allow_private_networks: [<CIDR>]` for an internal deployment, e.g. a pusher on the LAN.
 - No redirects followed, short timeout, response size limit, back-off per destination host so one
   slow host does not delay others.
-- A call is logged with `purpose`, `status`, `duration_ms` and `reason` (INVARIANT #3). The host is
-  not logged.
+- A call is logged with `purpose`, `status`, `duration_ms` and `reason` (INVARIANT #3) and counted in
+  metrics, labelled with the purpose, the matched allow-list entry and the status class. Neither
+  carries the real host.
 
 Where user input supplies the URL (a pusher URL at registration, a `server_name` in a remote
 username), the check runs both when it is accepted and when it is called, so a config change takes

@@ -2,7 +2,7 @@
 id: P5-11
 title: Index verified chain links without accepting equivocation
 phase: 5
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -18,8 +18,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P5-11-chain
 attempts: 0
 ---
 
@@ -51,11 +51,11 @@ Use `@moneta/crypto`. Tooling uses `typescript`, `vitest`, `@types/node`. Use th
 
 ## Acceptance criteria
 
-- [ ] Test reverse arrival, duplicate copies, conflicting devSeq, wrong predecessor, invalid genesis prevHash and equal device counters in distinct spaces.
-- [ ] A huge gap uses bounded space.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-11-chain.md` passes.
+- [x] Test reverse arrival, duplicate copies, conflicting devSeq, wrong predecessor, invalid genesis prevHash and equal device counters in distinct spaces.
+- [x] A huge gap uses bounded space.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] No cross-module flow changes. Verify the isolated contract in the focused suite.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-11-chain.md` passes.
 
 ## Out of scope
 
@@ -71,3 +71,23 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 The focused command runs with src as Vitest root while the original package config collects only test/. P5-01 adds normal discovery. Work on typed internal inputs only. Leave the v1 stubs and package entry point untouched.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Added `local/chain.ts` (`indexLinks`) and 13 tests. Gate passes on the first run; each branch was
+broken once and a test failed each time.
+
+Spec readings for the reviewer:
+
+- One copy is one `record_hash` (every signed field), so a row, its stub and two signatures of the
+  same content are duplicates.
+- "First trusted" is input order: the caller passes held links before new ones. A link that
+  conflicts with a held neighbour is offending even when it is the earlier `dev_seq` (it filled a
+  gap). Only an equivocating device can cause this, and readers with another arrival order may keep
+  the other branch; all of them report the device.
+- An offending link is not indexed and later links are judged against the kept copy only.
+- A link of another space throws `malformed` (as `assessSpace` does). So does `dev_seq` 1 with a
+  non-zero `prev_hash`: crypto rejects that header at authentication, so it cannot be
+  authenticated evidence. Rule 3 also calls it a mismatch; P5-24 should note that such a record
+  surfaces as `malformed`, not W9.
+- Purge floors need no input here: only neighbours that are both held are compared.

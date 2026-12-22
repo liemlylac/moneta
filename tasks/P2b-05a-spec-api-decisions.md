@@ -2,7 +2,7 @@
 id: P2b-05a
 title: Spec the client API design decisions (login identity, pepper, contact note, sessions, genesis, DTO strictness, seen)
 phase: 2b
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -30,14 +30,14 @@ allow_protected:
   - docs/configuration.md
 verify:
   - grep -q '^#### Pepper transport' docs/crypto-spec.md
-  - grep -q '^### Sessions without a device certificate' docs/identity-and-auth.md
+  - test -z "$(grep -n 'Sessions without a device certificate' docs/identity-and-auth.md)"
   - grep -q '^### Before genesis' docs/sync-protocol.md
   - grep -q '^### Response bodies' docs/sync-protocol.md
   - pnpm format:check
-max_diff_lines: 420
+max_diff_lines: 900
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.5
+branch: task/P2b-05a-spec-api-decisions
 attempts: 0
 ---
 
@@ -77,10 +77,10 @@ Q4 a new `### Sessions without a device certificate` in identity-and-auth; Q5 a 
 
 ## Acceptance criteria
 
-- [ ] Every Open question answered (human or autonomous decision recorded in Log and
+- [x] Every Open question answered (human or autonomous decision recorded in Log and
       `tasks/QUESTIONS.md`), and its rule written in the named file
 - [ ] No answer breaks an INVARIANT or changes `vectors-v2.json`
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-05a-spec-api-decisions.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-05a-spec-api-decisions.md` passes
 - [ ] Human (or a different-vendor reviewer standing in) approves
 
 ## Out of scope
@@ -199,6 +199,78 @@ neither beyond the padded-record bound (`limits.max_record_size`).
   space, members or not; the 30 figure is not a cap. The only bound is `limits.max_record_size`."
   Keeps full accounting; records grow with churn.
 
+### Q8 — R2 rule 2: what "a chat by its verified use" means (spaces.md § `linked_chat`)
+
+No signed object names a space's kind; only the server's `kind` does.
+
+- **(A)** Rule text: "The named space is a chat by its verified use when the client has applied its
+  genesis and holds no verified record in it of a `ledger`-only or `personal`-only kind, and uses it
+  neither as a wallet nor as its personal space." A new chat with no message qualifies.
+- **(B)** Rule text: "... when the client holds at least one verified `message` record in it."
+  Positive proof, but every add is withheld until somebody has written in the chat.
+
+### Q9 — R2 rule 6: the from-join re-write over a link that is not trusted
+
+The inviter's next version is authored by the inviter, so writing it can turn an untrusted link into
+a trusted one without anyone choosing that (a plain member points the link at another chat of the
+admin; the admin's next invite adopts it). Written by an inviter who is not an admin of the chat, it
+turns a trusted link into an untrusted one.
+
+- **(A)** Rule text: "The inviting client writes it only when the link is trusted and the inviter is
+  an admin of the chat; else it writes none and says that the joiner holds no chat link (W24)."
+  Trust never rises or falls by an invite; a from-join member who later becomes admin does not
+  revoke the chat until the link is re-written.
+- **(B)** Rule text: "The inviting client always writes it when it is an admin of both spaces,
+  trusted or not." The joiner always gets the link; an invite adopts an untrusted one.
+
+### Q10 — R2: are role changes mirrored?
+
+The old text mirrored "every wallet membership change"; the decision gives rules for adds and
+removals only.
+
+- **(A)** Rule text: "A promotion is mirrored like an add (rule 3: trusted link, target a member of
+  the chat); a demotion like a removal (rule 4), never leaving the chat without an admin."
+- **(B)** Rule text: "Role changes are not mirrored; chat roles are managed in the chat."
+
+### Q11 — R4: may the restoring device confirm the pending pair?
+
+A restoring device has no certificate yet, and "setup and change need a session of a certified
+device". The spec text now states both as decided and does not say which covers the confirm.
+
+- **(A)** Rule text: "The restoring device confirms after it has uploaded its certificate." No
+  dependency on P2b-05d; a crash before that leaves the pending pair, which the next restore finds.
+- **(B)** Rule text: "The confirm of a restore is allowed to the uncertified session that passed the
+  pending check." Then P2b-05d's allow-list must include it.
+
+### Q12 — T2 against "a lockout does not end escrow for good" (crypto-spec § Setup)
+
+T2 refuses a check start that finds the counter at the cap. After a lockout the counter is at the cap,
+and only a finished check of the active pair or a confirm resets it. So the check of step 2 of a new
+setup is refused, no pair can be confirmed, and escrow is dead for good, against the rule that a
+certified device may start a new setup.
+
+- **(A)** Rule text: "A refusal at the cap deletes every `pepper` and sets the counter to
+  `escrow.max_password_attempts − 1`; the refused start is not charged." A new setup has exactly one
+  attempt, as today: its finished check takes the charge back and its confirm resets the counter; a
+  wrong or abandoned one locks out again.
+- **(B)** Rule text: "A check of a pending pair by the session that registered it is not charged and
+  is answered also at the cap." The sentence "one wrong attempt deletes the new pending `pepper` too"
+  goes. It needs the server to bind a pending pair to a session.
+
+### Q13 — T4 against the purge of deleted rows (spaces.md § `linked_chat` rule 8)
+
+A member deletes the `linked_chat` record and pushes it with the delete hint. The server sets
+`deleted_at` and purges the row after 90 days (INVARIANT #10, sync-protocol § Deletion). A fresh
+device then holds no `linked_chat` record, so by "a wallet with no `linked_chat` record at all has no
+chat" the member's deletion has retired the link, silently.
+
+- **(A)** Rule text: "A wallet admin's device that holds a trusted link and sees a winning version by
+  an author who is not a wallet admin writes the next version naming that chat, when its user is an
+  admin of both spaces." The row is live again, so nothing is purged; W24 clears. Residual, to record
+  in EDGE-CASES: no such device syncs within 90 days.
+- **(B)** Rule text: "Residual risk: after the purge of a non-admin's deletion, a fresh device treats
+  the wallet as having no chat." No behaviour change; record it in EDGE-CASES.
+
 ## Log
 
 ### 2026-12-22 — Claude Opus 5.5 — Planner
@@ -264,3 +336,283 @@ or `vectors-v2.json`.
 
 Follow-ups for the Planner: `packages/crypto` OPAQUE login identity (Q1); sealed pepper + vector in
 `vectors-v2.json` before the freeze (Q2); P2b-06 member-churn test for Q7.
+
+### 2026-12-22 — Claude Sonnet 5.5 — Executor
+
+Applied the recorded decisions Q1 A, Q2 A, Q3 B, Q4 A, Q5 B, Q6 B, Q7 A exactly.
+
+- Q1: identity-and-auth § Login (client identity `login:<canonical email>`, `userId` only in login
+  finish, fake response for an unknown email, email change re-registers); crypto-spec § Recovery-key
+  escrow now names both identities (line 173 text).
+- Q2: new `#### Pepper transport` in crypto-spec (`pepper_key`, `sealed_pepper` 73 bytes, AAD label
+  `moneta:escrow-pepper:v2`, vector goes into `vectors-v2.json` before the freeze); version-marker
+  table row added.
+- Q3: identity-and-auth § Contacts: no note in v1.
+- Q4: new `### Sessions without a device certificate` (allow-list, `device_not_registered`).
+- Q5: new `### Before genesis` in sync-protocol; server.md role table drops "create" from `spaces/*`,
+  rule 1 and the `Spaces` port name the first genesis push.
+- Q6: new `### Response bodies` under § Errors.
+- Q7: crypto-spec rule 4, rule 7 (`floors`), `seen` and `checkpoint` bullets.
+
+Readings I made myself (not in the recorded decision): the sealed pepper is 73 bytes
+(1 + 24 + 32 + 16); a client that cannot open it reports an invalid server answer and offers the
+recovery key; `kind`/`parentSpaceId` query parameter names and `malformed_request` for a `kind`
+that mismatches the role; "unknown email gets a fake OPAQUE response" in Q1; Q4 "no client decision
+rests on the server-enforced allow-list".
+
+`packages/crypto` follow-ups for the Planner: `opaque.ts` login client identity
+`login:<canonical email>` with a separate credential identifier (Q1); `sealPepper` / `openPepper`
+plus a vector in `vectors-v2.json` before the Phase 1b freeze (Q2); P2b-06 member-churn test (Q7).
+Reviewer: check Q2 construction and sizes, and that Q7 rule 7 wording does not contradict rule 3.
+
+### 2026-12-22 — Codex (gpt-6.3-astra) — Reviewer
+
+CHANGES REQUESTED at `546901e`: (1) Q4 lets an uncertified key sign DPoP proofs, against INVARIANT
+#12; (2) Q5 `parentSpaceId` is an unsigned hint, so a hostile server can make a wallet invitation
+release another chat's keys (#27); (3) edge case, Q7 purge of a removed writer; (4) Q2 pepper setup
+has no protected transport; (5) Q4 own-directory read reveals the device list; (6) nit, the
+version-marker table is split.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Round of two analysts and a judge on the findings above and on two plan-3 questions. Premises
+opened and checked by the orchestrator. Rule text to write:
+
+- **R1 (finding 1, and 5): no choice possible, moved out.** Keeping DPoP before certification breaks
+  #12 as written (`AGENTS.md` #12 "every DPoP proof"); a setup token without DPoP breaks #19 ("the
+  request's DPoP key"). All three reports agree. The question is now ticket P2b-05d, blocked for the
+  human. This ticket deletes `### Sessions without a device certificate` and any reference to it;
+  nothing else here may depend on it.
+- **R2 (finding 2) → B, corrected.** New ledger record kind `linked_chat`:
+  `{ kind: "linked_chat", chatSpaceId }`, under `EK`, never `HK`. Rules for spaces.md § Spaces:
+  1. A client takes the wallet → chat link only from the winning verified `linked_chat` record, never
+     from the server's `parentSpaceId`, which stays a listing hint.
+  2. The link is trusted only if its author is an `admin` in the wallet's applied state **and** in the
+     named chat's applied state, and the named space is a chat by its verified use. (Whoever sets the
+     link could then already add anyone to that chat, so it grants nothing new.)
+  3. An add is mirrored only over a trusted link and only if every chat member is already a wallet
+     member before the change; else the client warns, adds to the wallet only, and says so.
+  4. A removal is always applied to every chat a held `linked_chat` names in which this client's user
+     is admin, trusted or not; where it cannot, it warns that the removed user can still read the chat.
+     A half-finished operation is retried at the next sync.
+  5. Two live `linked_chat` records naming different chats: adds withheld with a warning, removals
+     applied to both.
+  6. The inviting client writes the next version of `linked_chat` under `EK_{e+1}` with a `from-join`
+     invite, so the joiner can read it. Any admin of both spaces may rewrite an untrusted link.
+     Premises: a from-join member cannot read genesis (`crypto-spec.md` "Records 1–2 are under
+     `EK_{e+1}`", `spaces.md` § History visibility), so A withholds for ever once such a member is admin;
+     `member_list` is parsed with exact keys (`keyring.ts:108`). A in the `epoch` record was rejected: it
+     changes merged keyring code and a chat claiming a wallet proves nothing for the wallet. B as first
+     written (`wallet_meta` field, equal member lists) was rejected: a member's rename would drop the
+     field by LWW, and equality can never hold between the two pushes.
+- **R3 (finding 3) → no rule change, edge case (EC-141).** The loss is visible (W5, unconfirmed
+  balance). A lets a removed user and the server forge a high version below the kept floor; B rewrites
+  authorship and can break #14. Q7 A stands. No stored format depends on it.
+- **R4 (finding 4) → B, corrected.** The server draws `pepper`; it leaves the server only as the
+  `sealed_pepper` already specified. Setup and password change: (1) the client registers the new escrow
+  OPAQUE record; the server draws a pepper and keeps both as **pending** beside the active pair;
+  (2) the client runs one escrow check against the pending record and opens `sealed_pepper`; (3) it
+  builds and stores the cloud value; (4) it confirms, and the server replaces the active pair and
+  deletes the old one. A pending pair does not expire; a newer setup replaces it. A restore checks the
+  active record, then the pending one if there is one, both under the same cap of 10 wrong attempts,
+  and confirms the pending pair if that is the one whose pepper opens the blob. Once the account has a
+  UMK, setup and change need a session of a certified device. No new construction, label or cloud
+  field. A was rejected: a second AEAD construction and vector for no gain, since the server stores the
+  pepper either way. Premise: `createEscrow` draws the pepper client-side (`escrow.ts:112`).
+- **Finding 6:** restore one continuous version-marker table.
+- **S1 (plan-3 finding 4) → A.** crypto-spec § Envelope documents a third table,
+  `push_refusals (space_id, record_id, version, author_device_id, reason, created_at)`, primary key on
+  the first four, written in the same atomic partition write as the refused stub, purged with it, never
+  returned by pull, holding only ids and an error code (#1, #22). sync-protocol § Push: a retry of a
+  copy with such a row answers `refused_stub` and its stored `reason`; without one, `row` or `stub` by
+  current state. B was rejected: if the first answer is lost and a higher version then arrives, the
+  client reads the refusal as an LWW loss and the edit silently disappears.
+- **S2 (plan-3 finding 6) → B.** server.md § Outbound requests: replace "Each call is logged with
+  purpose, host and status only" by metrics (labels: purpose, matched allow-list entry, status class;
+  never the real host) and no log line carrying them. #3 says "Logs may only contain" a closed list, so
+  A (values encoded in the message) is a workaround. Whether #3 should allow operational fields is an
+  open question for the human in `tasks/QUESTIONS.md`.
+
+`max_diff_lines` 420 → 760: the branch already holds 370 lines and this round adds decisions text.
+Revisit if: the human narrows #3, or prefers the link in the keyring.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Blocked on Q8, Q9, Q10 (R2 is ambiguous there) and Q11 (R4). Everything else of the decision round
+is written; R2 is written as decided, with "open: P2b-05a Q8 / Q9 / Q10" at the three gaps.
+
+- R1: deleted `### Sessions without a device certificate` (identity-and-auth), its only occurrence
+  in `docs/`, `device_not_registered` included.
+- R2: spaces.md § Spaces bullet and new § The wallet's chat (`linked_chat`) with rules 1–6, § Wallet
+  payloads row, `txRef` wording; crypto-spec § Record kinds row and footnote ² (never `HK`),
+  § Other keyring rules; sync-protocol § Listing spaces and § Before genesis (`parentSpaceId` is a
+  hint); client-verification input row, W24 and one hostile-server test row. R3: no change.
+- R4: crypto-spec § Recovery-key escrow (`pepper` drawn by the server, restore and change bullets),
+  new `#### Setup, password change and restore` before § Pepper transport; server.md `Keys` port.
+- Finding 6: the version-marker table is one table again.
+- S1: `push_refusals` in crypto-spec § Envelope; sync-protocol § Push; server.md `Records` port and
+  unique-key list.
+- S2: server.md § Outbound requests (metrics, no log line). configuration.md does not mention it.
+
+Own readings: "live" = winning verified copy is not a deletion (spaces.md); `linked_chat` is `EK`
+for every version and re-write, which overrides the D18 re-write key class; `txRef` resolves against
+the linked wallet, not a "parent" one; one code W24, a banner, for every unmirrored change; a retried
+"copy" with a refusal row means the identical `nonce` (the existing idempotency term); `reason` is
+`text`; a restore also tries the pending pair when the active check passes but its `pepper` does not
+open the blob (from "the one whose `pepper` opens the blob"); the 10-attempt cap stays one counter
+and the existing "deletes `pepper`" sentence is unchanged.
+
+For the Planner / reviewer:
+
+- R2 rule 4 as decided lets any wallet member name another chat of an admin in a `linked_chat`, and
+  that admin's next removal from the wallet also removes the user there. Written as decided.
+- `tasks/QUESTIONS.md` not touched: `develop` already holds newer entries (R1–S2, P2b-05d, #3).
+- `packages/crypto` follow-ups: `opaque.ts` login client identity (Q1); `sealPepper` / `openPepper`
+  and a vector in `vectors-v2.json` before the Phase 1b freeze (Q2); `createEscrow` takes the
+  server's `pepper` instead of drawing it, as does the password change (R4, `escrow.ts`); P2b-06
+  member-churn test (Q7). `linked_chat` needs no keyring change; its schema is P2b-08b.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (clarification of the decision round)
+
+Q8–Q11 are gaps in my own decision text, not new design choices, so I closed them without a second
+analyst round. The reviewer should attack them as decisions.
+
+- **Q8 → A.** B withholds every add until somebody writes a message, for no security: whoever makes a
+  link trusted is already an admin of the named space.
+- **Q9 → A.** B lets an invite adopt a link a plain member planted.
+- **Q10 → A.** Keeps the behaviour the spec had (all membership changes mirrored).
+- **Q11 → A.** Needs nothing from P2b-05d; a crash is recovered by the next restore.
+- **Rule 4 changed.** As first decided, a plain member could plant a `linked_chat` naming another chat
+  the admin runs, and the admin's next wallet removal would also remove the person from that chat.
+  Over an untrusted link the client now asks instead of acting.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (review round 3)
+
+R4 gap found by the plan-3 review: when the shared attempt counter resets. Rule added: only a
+successful check of the active pair or a confirm, never the registration of a pending pair, else a
+session could clear the cap by starting a setup.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision, after review of e3dce19)
+
+Small decisions, taken alone: each finding has one repair that needs no new construction, and nothing
+is stored yet. Rule text to write:
+
+- **T1 (findings 1, 8): pairs have an id, and the cloud value names its pair.** The server draws a
+  random `pairId` (uuid) for each escrow pair. The cloud value becomes
+  `{ v: 2, pair_id, salt_e, escrow_blob }`; `pair_id` stays outside the blob, so no blob or AAD changes.
+  A setup request carries `keepPairId`, the `pair_id` of the cloud value the client just read (or
+  none). The server keeps the active pair and at most 3 pending pairs; a setup beyond that drops the
+  oldest pending pair that is not `keepPairId`. A confirm names its pair: that pair becomes active and
+  every pair created before it is deleted; a later pending pair stays. A confirm of a pair the server
+  no longer holds is refused, and the client runs the setup again. A restore reads the cloud value
+  first and checks **only** the pair it names, so a correct password never costs a wrong attempt; an
+  unknown pair is reported and the recovery key offered. A certified device that can read the cloud
+  value and finds that it names no pair the server holds, or a pending one, says so and offers the
+  setup again (or confirms, if it holds the password's session). Residual, visible: several setups
+  interleaved with crashes.
+- **T2 (finding 4): an attempt is charged when it starts.** The server atomically adds 1 to the
+  account's counter before it answers the check start; at the cap it refuses and deletes every
+  `pepper`. An abandoned exchange stays charged. A finished check of the active pair, or a confirm,
+  resets the counter to 0; a finished check of a pending pair only takes back its own charge. The
+  number is `escrow.max_password_attempts` (default 10) everywhere; no text hard-codes 10 as fixed.
+- **T3 (finding 2): closing checkpoint.** `seen` and `floors` stay limited to members (Q7 A). Before
+  a device drops a removed user's devices, it keeps their evidence: right after it applies a
+  transition that removes a user, the device writes one extra `checkpoint` record, with a new
+  `record_id`, never updated afterwards, whose `seen` still lists the devices of the users that
+  transition removes, at the highest `dev_seq` it holds. The remover always writes it; another device
+  only if it holds a higher `dev_seq` for one of those devices than every closing checkpoint it holds.
+  Its `floors` leave those devices out. Readers need nothing new: every held record's `seen` counts, so
+  a withheld last write of a removed user shows as a gap (W5, a badge, rule 3). This is the one
+  exception to "one `checkpoint` record per space". `seen` in it is bounded by the member cap before
+  the removal plus the members after it. Residual: the badge after the 90-day purge of a removed
+  user's superseded copies (family of EC-124).
+- **T4 (finding 3): only a wallet admin's version retires or replaces the link.** A winning
+  `linked_chat` version, deletion included, by an author who is not a wallet admin in the applied state
+  does not retire or replace the link: a device that held a trusted link keeps using it for removals
+  (rule 4) and shows W24. A device that never held it (fresh) cannot know the chat's name: it shows
+  W24 on every removal, saying that the chat link was changed by a non-admin and the removed user may
+  still read the chat, and lists as candidates the chats its user administers whose `parentSpaceId`
+  hint names this wallet, for the user to pick; the hint never causes a removal by itself. A wallet
+  with no `linked_chat` record at all has no chat. A deletion by a wallet admin retires the link.
+- **T5 (finding 6).** "Has applied its genesis" also holds for a from-join member who has applied its
+  verified admitting transition.
+- **T6 (finding 7).** `linked_chat` is an exception in § Concurrent transitions: its re-write is
+  always under `EK`, also where another record would go under `HK`. It holds only a space id, so
+  INVARIANT #14 is not touched. Follow-up in `packages/crypto/src/write-rules.ts` (`rewriteTarget`).
+- Q8–Q11 are now in `tasks/QUESTIONS.md` on `develop` (this branch does not touch that file).
+
+Revisit if: a server-side escrow pair table proves too heavy (T1), or closing checkpoints pile up in a
+space with many removals (T3).
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Blocked on Q12 (T2) and Q13 (T4). T1–T6 are written as decided, with "open: P2b-05a Q12 / Q13" at
+the two places; the lockout sentence is left unchanged until Q12 is answered.
+
+- T1: crypto-spec cloud value (`pair_id`), restore bullet, § Setup, password change and restore
+  (rewritten), § JSON forms (`pairId`); server.md `Keys` port.
+- T2: crypto-spec § Recovery-key escrow and § Setup; configuration.md `max_password_attempts`.
+- T3: crypto-spec § Records `seen` bullet, checkpoint bullet, § Integrity rules 4, 6, 7;
+  client-verification test row.
+- T4: spaces.md § `linked_chat` rules 1, 4 and new rule 8; sync-protocol § Listing spaces;
+  client-verification input row, W24, note under the catalogue, test row.
+- T5: spaces.md rule 2. T6: crypto-spec § Concurrent transitions; spaces.md § History visibility.
+
+Own readings:
+
+- "At the cap" (T2): the start that finds the counter already at the cap is refused, so exactly
+  `max_password_attempts` checks are answered.
+- A non-admin's version "names no chat" (from "cannot know the chat's name"): rule 4's "name it and
+  ask" stays only for a wallet admin's untrusted link, and rule 5 does not count such a version.
+  Adds are not mirrored over a kept link: T4 keeps it for removals (and demotions, rule 6) only.
+- The closing checkpoint is written "before any other write in that space" (from "before a device
+  drops"). "Closing checkpoints it holds" are recognisable without a marker: a `checkpoint` whose
+  `keyringHead` is at or after the removing transition and whose `seen` lists a removed device.
+- "Holds the password's session" (T1) is written as in the decision; which answer tells a certified
+  device the pairs the server holds is left to the catalogue (P2b-05b).
+
+For the Planner / reviewer:
+
+- T4 reads admin status in the applied state, so a link written by an admin who was later demoted or
+  removed also counts as a non-admin's on a fresh device until an admin re-writes it (rule 7).
+- A kept link (T4) lives outside `records_enc`, whose row is the non-admin's winner; a rebuild of the
+  derived tables must not drop it (P5 client storage).
+- `packages/crypto` follow-ups: `escrow.ts` cloud value gains `pairId` (T1); writer helper for the
+  closing checkpoint's `seen` in `integrity.ts` (T3); `write-rules.ts` `rewriteTarget` keeps
+  `linked_chat` under `EK` (T6). T2, T4, T5 need no `packages/crypto` change.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+- **Q12 → A.** At the cap every `pepper` is deleted and the counter is set to cap − 1, so a new setup
+  can be confirmed but one wrong attempt ends it. B leaves an unmetered check.
+- **Q13 → A.** An admin's device re-writes a link that a non-admin deleted (or whose author was later
+  demoted or removed), before the 90-day purge can hide it. B lets a member silently keep reading the
+  chat. Rest: EC-185, accepted.
+- The last trusted link a device held is kept across a rebuild of the derived tables.
+- Revisit if: closing checkpoints pile up in a space with many removals.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Wrote Q12 (crypto-spec § Recovery-key escrow, § Setup, password change and restore), Q13 (spaces.md
+§ `linked_chat` rule 8; client-verification test row) and the kept link (sync-protocol § Client
+storage); removed the "open" markers.
+
+Own readings: a new setup whose own check is the first start to find the counter at the cap is
+refused too and run again; the kept link is the encrypted envelope of the trusted version in a
+layer-1 table `held_links` (no decrypted data at rest, web included); the re-write is the next
+version of the record whose winner is the non-admin's.
+
+For the reviewer: a device that was offline while a wallet admin deleted the link, and then sees only
+a later non-admin version, still holds the link and restores it.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Reviewer (round 3, f8a608e): APPROVE
+
+Gate passed; vectors unchanged; all e3dce19 findings resolved. Edge cases and two wording fixes named.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (small decisions, folded in after the APPROVE)
+
+- The cap test is "at or above": a cap lowered below the counter must not allow unlimited checks.
+- Only a check whose last message the server verified counts as finished.
+- A redone closing checkpoint keeps the removed devices in `seen`.
+- A device does not re-write a held chat link while a stub shows a newer version by a wallet admin.
+- Accepted as edge cases: EC-200 (one escrow pair across two cloud stores), EC-201 (a second live link).

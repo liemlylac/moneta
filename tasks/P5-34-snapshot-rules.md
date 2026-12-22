@@ -87,3 +87,8 @@ Edge case: it edits docs that P2b-05a also edits.
 ### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
 
 option (A). Small decision, no analysts; recorded in `tasks/QUESTIONS.md` § Client questions of plan-5.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (from the P5-16 review)
+
+Also state in `docs/spaces.md`: a reader who holds the full history skips snapshots and balance
+adjustments, else they count twice.
