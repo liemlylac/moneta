@@ -2,7 +2,7 @@
 id: P3-43
 title: In-process metrics counters with closed names and labels
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: low
 tier: B
@@ -18,8 +18,8 @@ verify:
   - pnpm lint
 max_diff_lines: 200
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-43-metrics-counters
 attempts: 0
 ---
 
