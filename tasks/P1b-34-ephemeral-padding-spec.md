@@ -2,7 +2,7 @@
 id: P1b-34
 title: Pad ephemeral event plaintext in the spec
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -18,8 +18,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 60
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Opus 5.5
+branch: task/P1b-34-ephemeral-padding-spec
 attempts: 0
 ---
 
