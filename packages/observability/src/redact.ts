@@ -1,9 +1,8 @@
 /**
  * Leak barrier for logs and crash reports.
  *
- * INVARIANT #3 in AGENTS.md: logs may only contain `record_id`, `space_id`, `seq`, `epoch`,
- * `device_id`, `author_device_id`, `timestamp`.
- * No keys, no ciphertext, no plaintext.
+ * INVARIANT #3 in AGENTS.md: logs may only contain the identifiers and operational fields in
+ * `SAFE_LOG_FIELDS`. No keys, no ciphertext, no plaintext, no user data.
  *
  * There are TWO modes, for two different jobs — do not mix them up:
  *
@@ -27,6 +26,12 @@ export const SAFE_LOG_FIELDS = [
   'device_id',
   'author_device_id',
   'timestamp',
+  'method',
+  'route',
+  'status',
+  'duration_ms',
+  'purpose',
+  'reason',
 ] as const;
 
 export type SafeLogField = (typeof SAFE_LOG_FIELDS)[number];
@@ -42,12 +47,53 @@ const MAX_STRING_LENGTH = 512;
 /** Below this length, a base64/hex string is unlikely to be a key or a ciphertext. */
 const BLOB_MIN_LENGTH = 64;
 
+const HTTP_METHODS: ReadonlySet<unknown> = new Set([
+  'GET',
+  'HEAD',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+  'OPTIONS',
+  'CONNECT',
+  'TRACE',
+]);
+// One leading slash and template characters only: no scheme, authority, query or free text.
+const ROUTE = /^\/(?!\/)[A-Za-z0-9_.~:*{}/-]*$/;
+const MAX_ROUTE_LENGTH = 256;
+const CODE = /^[a-z][a-z0-9_.]{0,63}$/;
+
+function isCode(value: unknown): boolean {
+  // The shape alone would admit a 64-character hex token.
+  return typeof value === 'string' && CODE.test(value) && scrubString(value) === value;
+}
+
+/** Value rules of the operational fields; a value that fails is never logged. */
+export const SAFE_LOG_VALUE_RULES = Object.freeze({
+  method: (value: unknown): boolean => HTTP_METHODS.has(value),
+  // Scrubbed per segment: a long static template would otherwise look like one base64 blob.
+  route: (value: unknown): boolean =>
+    typeof value === 'string' &&
+    value.length <= MAX_ROUTE_LENGTH &&
+    ROUTE.test(value) &&
+    value.split('/').every((segment) => scrubString(segment) === segment),
+  status: (value: unknown): boolean =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599,
+  duration_ms: (value: unknown): boolean =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0,
+  purpose: isCode,
+  reason: isCode,
+} satisfies Partial<Record<SafeLogField, (value: unknown) => boolean>>);
+
 /** `walletKey`, `wallet_key` and `WALLETKEY` must all compare equal. */
 function normalizeKey(key: string): string {
   return key.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
 const SAFE_KEYS: ReadonlySet<string> = new Set(SAFE_LOG_FIELDS.map(normalizeKey));
+const RULES_BY_KEY: ReadonlyMap<string, (value: unknown) => boolean> = new Map(
+  Object.entries(SAFE_LOG_VALUE_RULES).map(([field, rule]) => [normalizeKey(field), rule]),
+);
 
 /** Short field names that must match exactly — as substrings they would hit everything. */
 const DENY_EXACT_KEYS: ReadonlySet<string> = new Set(['sk', 'pk', 'mk', 'kek', 'dek', 'iv']);
@@ -238,14 +284,18 @@ export function scrubValue(
 }
 
 /**
- * Allowlist: only the fields of INVARIANT #3 get through. Every other field is
- * dropped silently. This is the function app logging must use.
+ * Allowlist: only the fields of INVARIANT #3 get through. Every other field, and an
+ * operational field with an invalid value, is dropped silently. This is the function app logging must use.
  */
 export function redactContext(context: Readonly<Record<string, unknown>>): SafeLogContext {
   const safe: Record<string, string | number> = {};
   for (const [key, value] of Object.entries(context)) {
-    if (!SAFE_KEYS.has(normalizeKey(key))) continue;
-    if (typeof value === 'number') {
+    const normalized = normalizeKey(key);
+    if (!SAFE_KEYS.has(normalized)) continue;
+    const rule = RULES_BY_KEY.get(normalized);
+    if (rule) {
+      if (rule(value)) safe[key] = value as string | number;
+    } else if (typeof value === 'number') {
       safe[key] = value;
     } else if (typeof value === 'string') {
       safe[key] = scrubString(value);

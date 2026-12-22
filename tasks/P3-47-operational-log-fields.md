@@ -2,7 +2,7 @@
 id: P3-47
 title: Allow the operational log fields of INVARIANT #3
 phase: 3
-status: in-progress
+status: review
 size: S
 risk: medium
 tier: B
@@ -22,8 +22,8 @@ verify:
   - pnpm -F @moneta/observability test
 max_diff_lines: 360
 roadmap: []
-claimed_by: codex
-branch: task/P3-47-operational-log-fields
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-47-operational-log-fields-wip
 attempts: 0
 ---
 
@@ -55,11 +55,11 @@ passwords, secrets or tokens.
 
 ## Acceptance criteria
 
-- [ ] A URL with a query string, a token-like `reason` and free text are dropped
-- [ ] Names such as `password`, `token`, `amount`, `url`, `host` and `body` are still dropped
+- [x] A URL with a query string, a token-like `reason` and free text are dropped
+- [x] Names such as `password`, `token`, `amount`, `url`, `host` and `body` are still dropped
 
-- [ ] Every new or changed export has a unit test, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-47-operational-log-fields.md` passes
+- [x] Every new or changed export has a unit test, failure paths included
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-47-operational-log-fields.md` passes
 
 ## Open questions
 
@@ -70,3 +70,22 @@ _None._
 ### 2026-12-22 — Claude Opus 5.6 — Planner
 
 Created from the human's answers of 2026-12-22 (`tasks/QUESTIONS.md` § Answered).
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Added the six fields with value rules in `redact.ts`, exported once as `SAFE_LOG_VALUE_RULES`;
+`log-event.ts` wraps the same predicates in `z.custom` (observability has no Zod dependency and its
+`package.json` is outside `allowed_paths`). `docs/server.md` updated. Gate passes. Work is on the
+`-wip` branch because the claim branch is checked out in another worktree.
+
+Readings beyond the ticket text, for the reviewer:
+
+- `route` must start with a single `/`, use template characters only (`A-Za-z0-9_.~:*{}/-`) and be at
+  most 256 characters. Without this, free text and `//host/path` would pass.
+- `purpose`, `reason` and each `route` segment are also dropped when `scrubString` would alter them, so
+  a 64-character hex token does not pass the shape rule.
+- `method` is the upper-case RFC 9110 methods plus `PATCH`; `status` must be an integer.
+- A shorter lower-case token still matches the `purpose` / `reason` shape: the rule cannot tell it from
+  an error code.
+- Replacing a Zod rule in `log-event.ts` with a looser one is not observable by a test, because
+  `safeLog()` applies the same predicates again.
