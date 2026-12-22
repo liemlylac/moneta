@@ -2,7 +2,7 @@
 id: P2b-06
 title: Zod schemas for the inner record, keyring record kinds and checkpoint
 phase: 2b
-status: review
+status: done
 size: M
 risk: medium
 tier: B
@@ -112,3 +112,9 @@ cap on `seen` / `floors` (F2); `--passWithNoTests=false` on the file filter (F3)
 ### 2026-12-22 — Claude Sonnet 5.5 — Executor
 
 Done. No new library (Zod 3, plain schemas), so no OSS comparison. Mutation check: swapping `RecordInner` for `z.unknown()` in the e2e test fails 2 tests. Gate attempt 1 failed on diff size (688 > 470); tests were compacted (table-style cases), not scope. Readings: `payload` must be non-`undefined` and `null` iff `deleted`; `member_list` min 1; `MembershipPayload` carries optional `historyFrom`; `base64urlBytesMatching` added for the `key_share` length rule. Note `fromBase64url` here returns `undefined` for non-canonical text, unlike crypto's looser one.
+
+### 2026-12-22 — Codex (gpt-6.3-astra) — Reviewer
+
+APPROVE at `55f1f32`; orchestrator re-ran the gate (PASS) and confirmed. Non-blocking findings are
+EC-138..EC-140 in `tasks/EDGE-CASES.md`. Correction: replacing `RecordInner` with `z.unknown()`
+fails one of the two e2e tests, not two.
