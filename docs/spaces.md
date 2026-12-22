@@ -74,14 +74,20 @@ winning verified copy is not a deletion.
    after confirming the chat by name.
 8. Only a wallet admin's version retires or replaces the link; a deletion by a wallet admin retires
    it. A winning version, deletion included, by an author who is not an `admin` in the wallet's applied
-   state retires and replaces nothing and names no chat (open: P2b-05a Q13):
-   - a device that held a trusted link keeps using it for removals (rule 4) and shows W24;
+   state retires and replaces nothing and names no chat (an author later demoted or removed included):
+   - a device that held a trusted link keeps using it for removals (rule 4), also across a rebuild
+     ([sync-protocol § Client storage](sync-protocol.md#client-storage)), and shows W24. If its user is
+     an `admin` of both spaces, it writes the next version of the record, naming the held chat, at its
+     next sync; versions from several devices converge by the normal
+     [conflict rule](sync-protocol.md#conflicts);
    - a device that never held it cannot know the chat's name: on every removal it shows W24, saying
      that the chat link was changed by a non-admin and the removed user may still read the chat, and
      lists as candidates the chats its user administers whose `parentSpaceId` hint names this wallet,
      for the user to pick. The hint never causes a removal by itself.
 
-A wallet with no `linked_chat` record at all has no chat.
+A wallet with no `linked_chat` record at all has no chat. Residual risk, accepted: if no device of
+an admin of both spaces that holds the link is online for 90 days after a non-admin deletes it, the
+deletion is purged, and a fresh device sees no link and does not warn at a removal (EC-185).
 
 Whoever can set a trusted link can already add anyone to that chat, so the link grants nothing new.
 

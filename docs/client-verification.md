@@ -198,6 +198,6 @@ that can, per request:
 | Non-admin transition missing a `dev_seq`   | skipped at once, W10        |
 | Server changes a record's `format`         | W3                          |
 | Withhold a removed user's last write       | W5 badge naming the device  |
-| Member deletes the chat link               | W24; held link still used   |
+| Member deletes the chat link               | W24 until an admin restores |
 
 Each attack is a CI test (ROADMAP Phase 5′) and stays green from then on.

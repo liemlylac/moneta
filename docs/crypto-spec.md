@@ -176,8 +176,9 @@ cloud record key = "<user_id>:<server_name>", value { v: 2, pair_id, salt_e, esc
   `server_name` for both. The two registrations have separate OPRF keys and neither record verifies
   as the other. On success the server returns `pepper` sealed inside the OPAQUE session
   ([below](#pepper-transport)). Attempts are capped at `escrow.max_password_attempts`
-  (default 10, [configuration.md § `escrow`](configuration.md#escrow)); at the cap the server deletes
-  every `pepper`: escrow is dead, the paper key still works.
+  (default 10, [configuration.md § `escrow`](configuration.md#escrow)); once the cap is used up the server
+  deletes every `pepper` ([below](#setup-password-change-and-restore)): escrow is dead until a new
+  setup, the paper key still works.
 - Only the cloud blob **and** the server's `pepper` together allow brute-forcing the password —
   never the iCloud/Google account alone, never the server alone.
 - **The server can test guesses offline.** It holds the OPAQUE registration record, so the
@@ -210,12 +211,17 @@ change:
 - A pending pair does not expire.
 - **An attempt is charged when it starts.** The server atomically adds 1 to the account's one counter
   before it answers a check start. A check start that finds the counter at
-  `escrow.max_password_attempts` is refused, and the server deletes every `pepper`. An abandoned
+  `escrow.max_password_attempts` is refused and not charged; the server deletes every `pepper` and
+  sets the counter to `escrow.max_password_attempts − 1`. An abandoned
   exchange stays charged. A finished check of the active pair, or a confirm, resets the counter to 0;
   a finished check of a pending pair only takes back its own charge. Registering a pair resets nothing.
-- A lockout does not end escrow for good: a certified device may start a new setup. Until its confirm
-  resets the counter, one wrong attempt deletes the new pending `pepper` too.
-  (open: P2b-05a Q12)
+- When the attempt that reaches the cap is wrong or abandoned, the server deletes every `pepper` at
+  the latest at the next check start, and answers no further check in between.
+- A lockout does not end escrow for good: a certified device may then start a new setup. Its check is
+  charged (reaching the cap) and answered, the finished check of the pending pair takes the charge
+  back, and the confirm resets the counter to 0. One wrong or abandoned attempt before that brings
+  the next check start back to the refusal. A setup whose own check is the start that finds the
+  counter at the cap is refused like any other, and the client runs it again.
 - A restore reads the cloud value first and checks **only** the pair it names, so a correct password
   never costs a wrong attempt. When the server does not hold that pair, the client says so and offers
   the recovery key. When the pair is pending, the client confirms it, after it has uploaded its device

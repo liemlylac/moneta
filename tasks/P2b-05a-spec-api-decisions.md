@@ -2,7 +2,7 @@
 id: P2b-05a
 title: Spec the client API design decisions (login identity, pepper, contact note, sessions, genesis, DTO strictness, seen)
 phase: 2b
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -580,3 +580,27 @@ For the Planner / reviewer:
 - `packages/crypto` follow-ups: `escrow.ts` cloud value gains `pairId` (T1); writer helper for the
   closing checkpoint's `seen` in `integrity.ts` (T3); `write-rules.ts` `rewriteTarget` keeps
   `linked_chat` under `EK` (T6). T2, T4, T5 need no `packages/crypto` change.
+
+### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
+
+- **Q12 → A.** At the cap every `pepper` is deleted and the counter is set to cap − 1, so a new setup
+  can be confirmed but one wrong attempt ends it. B leaves an unmetered check.
+- **Q13 → A.** An admin's device re-writes a link that a non-admin deleted (or whose author was later
+  demoted or removed), before the 90-day purge can hide it. B lets a member silently keep reading the
+  chat. Rest: EC-185, accepted.
+- The last trusted link a device held is kept across a rebuild of the derived tables.
+- Revisit if: closing checkpoints pile up in a space with many removals.
+
+### 2026-12-22 — Claude Sonnet 5.6 — Executor
+
+Wrote Q12 (crypto-spec § Recovery-key escrow, § Setup, password change and restore), Q13 (spaces.md
+§ `linked_chat` rule 8; client-verification test row) and the kept link (sync-protocol § Client
+storage); removed the "open" markers.
+
+Own readings: a new setup whose own check is the first start to find the counter at the cap is
+refused too and run again; the kept link is the encrypted envelope of the trusted version in a
+layer-1 table `held_links` (no decrypted data at rest, web included); the re-write is the next
+version of the record whose winner is the non-admin's.
+
+For the reviewer: a device that was offline while a wallet admin deleted the link, and then sees only
+a later non-admin version, still holds the link and restores it.

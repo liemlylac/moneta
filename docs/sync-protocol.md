@@ -365,6 +365,12 @@ Further derived tables: `messages` (+ FTS), members and keyring state, balances 
 - Every report, chart, filter and search is ordinary SQL over layer 2 — as fast as an unencrypted app.
 - `rebuildDerived(spaceId)` drops and rebuilds layer 2 from `records_enc`. Call it after a new epoch
   key arrives, after `migrate()` changes a payload schema, or whenever drift is suspected.
+- The last trusted wallet → chat link survives a rebuild
+  ([spaces.md § `linked_chat`](spaces.md#the-wallets-chat-linked_chat), rule 8): the client keeps the
+  encrypted envelope of that verified version in a layer-1 table `held_links`, one row per
+  `linked_chat` record, replaced or dropped only by a wallet admin's version. It is encrypted at rest
+  like `records_enc` and decrypted only into memory or layer 2, so the web client persists only the
+  ciphertext (INVARIANT #17).
 
 | Client  | At rest                                                                                                                                                                                         |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
