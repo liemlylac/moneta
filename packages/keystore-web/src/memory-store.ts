@@ -15,6 +15,13 @@ export function createMemoryStore(): KeyValueStore {
       values.set(key, copy);
       return true;
     },
+    async replace(key, value, matches) {
+      const next = structuredClone(toStorable(value));
+      const verdict: unknown = matches(structuredClone(values.get(key)));
+      if (verdict !== true) return false;
+      values.set(key, next);
+      return true;
+    },
     async delete(key) {
       values.delete(key);
     },
