@@ -690,8 +690,11 @@ Typing and composing indicators ([D22](spaces.md#presence-typing-and-composing))
 
 ```
 AAD        = lp("moneta:ephemeral:v2", space_id, epoch, from_device_id)
-ciphertext = XChaCha20-Poly1305(K, nonce, JSON(event), AAD)        // K = EK or HK, current epoch
+ciphertext = XChaCha20-Poly1305(K, nonce, pad(JSON(event), 256), AAD)  // K = EK or HK, current epoch
 ```
+
+Padding keeps the server from telling `typing` from `composing` or learning whether a `recordId` is
+present ([spaces.md](spaces.md#typing-chat-and-composing-wallet)).
 
 `from_device_id` is stamped by the server from the authenticated socket; a receiver that gets a
 different stamp fails the AEAD. Ephemeral events are not signed (cost versus value for an indicator
