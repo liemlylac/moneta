@@ -30,6 +30,12 @@ that feature starts: the largest allowed difference, and whether the app refuses
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P4-03 — 2026-12-22 — small, decided by the orchestrator alone
+
+- **P4-03, atomic vault writes → A.** Both existing stores gain guarded vault operations that check the
+  generation, the pickle revision and the wrapped key in one transaction, instead of a second,
+  vault-only store contract. No stored format changes.
+
 ### P3-24 and P3-31 — 2026-12-22 — small, decided by the orchestrator alone
 
 - **P3-24, ownership check → B.** Enforced for every controller in role-based bootstrap, which
