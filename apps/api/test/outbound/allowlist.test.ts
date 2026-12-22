@@ -16,12 +16,15 @@ describe('compileAllowList', () => {
     [['Bücher.example:8448'], 'https://xn--bcher-kva.example:8448', 'Bücher.example:8448'],
     [['*'], 'https://anything.example', '*'],
     [['8.8.8.8'], 'https://8.8.8.8', '8.8.8.8'],
+    [['*'], 'https://[2606:4700::1111]', '*'],
   ] as const)('matches %j against %s', (entries, url, entry) => {
     const parsed = new URL(url);
     expect(compileAllowList(entries)(parsed)).toMatchObject({ ok: true, entry });
   });
   it.each([
     [['*.example.com'], 'https://example.com', 'host_not_allowed'],
+    [['*.example.com'], 'https://evilexample.com', 'host_not_allowed'],
+    [['*.example.com'], 'https://a.example.com.evil.com', 'host_not_allowed'],
     [['example.com'], 'https://8.8.8.8', 'host_not_allowed'],
     [['*.example.com'], 'https://[2606:4700::1111]', 'host_not_allowed'],
     [['*'], 'https://example.com.', 'host_not_allowed'],
@@ -50,6 +53,7 @@ describe('OutboundPolicy', () => {
     ['http://a.example.com', 'scheme'],
     ['malformed', 'scheme'],
     ['https://user:pw@a.example.com', 'credentials_in_url'],
+    [new URL('https://user:pw@a.example.com'), 'credentials_in_url'],
     ['https://@a.example.com', 'credentials_in_url'],
     ['https://a.example.com/#part', 'fragment'],
     ['https://a.example.com/#', 'fragment'],

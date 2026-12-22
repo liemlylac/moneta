@@ -1,9 +1,9 @@
 import ipaddr from 'ipaddr.js';
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_BLOCKED_IP_RANGES } from '../../src/config/sections/outbound.js';
-import { isBlockedAddress } from '../../src/outbound/ip-ranges.js';
+import { EXTRA_BLOCKED_IP_RANGES, isBlockedAddress } from '../../src/outbound/ip-ranges.js';
 
-const ranges = [...BUILTIN_BLOCKED_IP_RANGES, '2002::/16'];
+const ranges = [...BUILTIN_BLOCKED_IP_RANGES, ...EXTRA_BLOCKED_IP_RANGES];
 
 function fromNumber(value: bigint, bytes: number): string {
   const octets = Array.from({ length: bytes }, (_, i) => Number((value >> BigInt(8 * i)) & 255n));
@@ -36,6 +36,10 @@ describe('isBlockedAddress', () => {
     '::ffff:127.0.0.1',
     '64:ff9b::7f00:1',
     '::1',
+    '::a00:1',
+    '::ffff:0:a9fe:a9fe',
+    '5f00::1',
+    '2606:4700::1111%eth0',
     'fe80::',
     'fc00::',
     'hostname',
