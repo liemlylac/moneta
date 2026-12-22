@@ -72,6 +72,8 @@ assumes 64 KiB.
 
 `crypto-spec.md` § Epoch transitions should state: "a transition that relies on a purge floor is
 never judged invalid". It follows from "held fully as rows"; P1b-36 implements it now.
+Cost to weigh in that spec ticket: after the purge most old transitions need a floor, so an honestly
+invalid one then blocks writes (W5, visible) instead of being skipped.
 
 ## Decided without the human
 

@@ -36,7 +36,7 @@ One place for trust that outlives a resync and a restart.
 
 ## Requirements
 
-1. Define `TrustStore`: contact pins, own-key pins, verification evidence, signed revocations and rotations, pinned space kinds, server discovery pins keyed by `server_name`, and obligations (`id`, `spaceId`, `trigger`, `action`, `subjectUser?`, `chatSpaceId?`, `observedEpoch`, `attempts`, `batchId`, `done`).
+1. Define `TrustStore`: contact pins, own-key pins, verification evidence, signed revocations and rotations, pinned space kinds, server discovery pins keyed by `server_name`, and obligations (`id` as P5-83 and P5-82 define it, unique; `spaceId`, `trigger`, `action`, `subjectUser?`, `chatSpaceId?`, `observedEpoch`, `attempts`, `batchId`, `done`).
 2. Verification evidence is the encrypted personal record copy, re-verified on load: nothing decrypted is persisted.
 3. Revocations and rotations are add-only. `pinSpaceKind` is first-write-wins and reports `conflict`. A pin changes only through an explicit call.
 4. No per-space clear exists. `wipeUser()` removes everything but the server pins, which hold no user data and protect the next login. `wipe()` removes all (web logout: `sync-protocol.md` § Client storage says logout wipes everything). `forgetServer(serverName)` removes that pin. Done obligations are kept.
