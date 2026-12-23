@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-01, P5-14, P5-15, P5-86]
+depends_on: [P5-01, P5-14, P5-15, P5-19, P5-86]
 allowed_paths:
   - packages/sync-core/src/sync/sqlite-mirror.ts
   - packages/sync-core/test/support/node-sqlite.ts
@@ -87,3 +87,7 @@ Finding 3: SQLite adapter (desktop and mobile reuse it).
 ### 2026-12-22 — Claude — Planner (review round 2)
 
 Finding 4: the two wipes.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner
+
+Waits for P5-19, which adds the admitting UMK to `TrustStore.addRevocation`.

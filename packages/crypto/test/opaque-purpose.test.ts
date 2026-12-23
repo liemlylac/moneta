@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import * as o from '../src/opaque.js';
 
 const USER = { userId: 'u_abc234', serverName: 'a.example' };
+const LOGIN = { email: 'alice@example.com', serverName: USER.serverName };
+const identityFor = (purpose: o.OpaquePurpose): o.OpaqueIdentity =>
+  purpose === 'escrow' ? { ...USER, purpose } : { ...LOGIN, purpose };
 const PW = 'same password for both';
 
 async function register(setup: string, purpose: o.OpaquePurpose): Promise<string> {
@@ -16,14 +19,19 @@ async function register(setup: string, purpose: o.OpaquePurpose): Promise<string
     password: PW,
     state: start.state,
     response,
-    identity: { ...USER, purpose },
+    identity: identityFor(purpose),
   });
 }
 
 async function login(setup: string, record: string, purpose: o.OpaquePurpose): Promise<Uint8Array> {
-  const identity = { ...USER, purpose };
+  const identity = identityFor(purpose);
   const c = await o.clientStartLogin(PW);
-  const s = await o.serverStartLogin({ setup, record, request: c.message, identity });
+  const s = await o.serverStartLogin({
+    setup,
+    record,
+    request: c.message,
+    identity: { ...identity, userId: USER.userId },
+  });
   const f = await o.clientFinishLogin({
     password: PW,
     state: c.state,
@@ -66,7 +74,7 @@ describe('OPAQUE purpose', () => {
       password: PW,
       state: start.state,
       response,
-      identity: USER,
+      identity: LOGIN,
     });
     await expect(login(setup, record, 'login')).resolves.toHaveLength(64);
     await expect(

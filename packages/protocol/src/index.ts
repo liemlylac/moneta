@@ -6,3 +6,6 @@ export * from './endpoints.js';
 export * from './errors.js';
 export * from './sync.js';
 export * from './codec.js';
+export * from './auth.js';
+export * from './devices.js';
+export * from './keys.js';

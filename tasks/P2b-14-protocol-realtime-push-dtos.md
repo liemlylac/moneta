@@ -79,3 +79,8 @@ _None._
 ### 2026-12-22 — Claude Opus 5.5 — Planner
 
 Split from the discovery / social DTO ticket in review round 1 (F10, F12).
+
+### 2026-12-23 — Claude Opus 5.6 — Planner
+
+From the P2b-05c review: `GET /realtime` (the WebSocket upgrade) is under `API_PREFIX` but has no registry entry.
+The catalogue test lists it as the one named exception. P2b-15 must still describe the upgrade in `spec/`.

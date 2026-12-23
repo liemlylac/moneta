@@ -81,3 +81,8 @@ Wire integration waits for the referenced catalogue and shared contracts.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Orchestrator decision: client-side kind pin. A lie at first sight stays EC-127.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner
+
+From the P5-46 executor: `RequestError` keeps `code` and `retryable`, not the raw reply. A push answer without
+`seq` arrives as `invalid_response`, so this ticket must turn that code into W12.

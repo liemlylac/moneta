@@ -28,6 +28,48 @@ that feature starts: the largest allowed difference, and whether the app refuses
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P2b-05c, P3-33 and Phase 5 tickets — 2026-12-23 — small, decided by the orchestrator alone
+
+- **P2b-05c, who creates a contact → only the user.** The contact is saved when the user sends or accepts a
+  request. The server's "accepted" is only shown as a status. Revisit if: users find a waiting contact confusing.
+- **P2b-05c, deleting an attached file → only when the user confirms it.** The app never deletes a published
+  file by itself, because an offline device may still use it. Revisit if: users expect a deleted transaction to
+  free its attachment space.
+- **P2b-05c, server calls to S3 → a new outbound purpose `object_storage`.** The configured host is allowed
+  automatically.
+- **P3-33, deleted account → sessions are disabled, not revoked,** because the deletion can be cancelled.
+- **P3-33, unknown refresh token → counts as reuse.** The device key is checked before, so only the device
+  itself can end its own session this way.
+- **P5-19, P5-25, P5-26 and P5-46 → raise `max_diff_lines`** (1600, 1000, 600, 1000). The excess is mostly tests.
+- **P5-87, a non-admin deletes the wallet's chat link → a new device warns only when the server lists a chat
+  for that wallet.** A warning at every unknown deletion would appear all the time. Revisit if: a server hides
+  the hint in practice.
+
+### P5-19, P5-34, P2b-05c and P3-35b — 2026-12-23 — small, decided by the orchestrator alone
+
+- **P5-19, leaving W1b after a conflict → B, without a new stored form.** The newest key the user verified by
+  SAS or QR (a `cross_sign`) is the starting point; key changes that do not descend from it no longer block.
+  With A a thief holding the old key could block the contact again and again. Revisit if: a verified key can
+  itself be proven stolen without a rotation.
+- **P5-34 Q1, what ties a repaired snapshot to the admission → B.** Every version names the admitting epoch
+  record, the member and `historyFrom`. No change to the signed transition.
+- **P5-34 Q2, format of a sealed balance → B.** `balanceSealVersion: 2` in the signed payload and in the HPKE
+  `info`.
+- **P5-34 Q3, a hidden change that becomes visible again → B, short list.** The snapshot lists only the later
+  records that can come back; while one of them has changed, the member's balance shows as unconfirmed until an
+  admin's app repairs it. With A every ordinary edit would do that. Revisit if: the list outgrows a record.
+- **P5-19, a held revocation after the key was replaced by hand → A.** The app stores which key signed each
+  revocation and checks it again at every start.
+- **P2b-05c Q1, media download → B.** Any certified session that knows the object id gets the ciphertext; the
+  server is not told which space a file belongs to. Revisit if: download abuse shows up.
+- **P2b-05c Q2, UnifiedPush → A.** Always through a Moneta push gateway, so the server calls one fixed path.
+- **P2b-05c Q3, invite link → B.** The app shows and checks the inviter first; confirming uses up the token and
+  sends the contact request in one step.
+- **P2b-05c Q4, who is typing → A.** The name is shown only when the device certificate matches; it stays a
+  hint, because members share the key.
+- **P3-35b, space creation without genesis → kept as an internal storage step.** The push endpoint must
+  always pass the genesis. Keyring and role checks belong to 3f.
+
 ### P2b-11 and P5-21, diff size — 2026-12-23 — small, decided by the orchestrator alone
 
 - **P2b-11 and P5-21 → raise `max_diff_lines` (580 and 700) instead of splitting the tickets.** The excess is
