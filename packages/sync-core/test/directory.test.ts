@@ -503,6 +503,80 @@ describe('mergeDirectory', () => {
     await expect(merge(directory(B))).rejects.toThrow('invalid');
   });
 
+  const holdsOnly = async (result: DirectoryResult, reason: string) => {
+    expect(blockedBy(result)).toEqual([reason]);
+    expect(result.recipient).toBeUndefined();
+  };
+  const before = (method: 'pin' | 'repin' | 'addRevocation', write: () => Promise<unknown>) => {
+    const real = store[method].bind(store) as (...args: unknown[]) => Promise<never>;
+    vi.spyOn(store, method).mockImplementationOnce(async (...args: unknown[]) => {
+      await write();
+      return real(...args);
+    });
+  };
+  const moveTo = (keys: UserKeys) => () =>
+    store.repin('contact', A.umk.publicKey, { ...bob, umkPub: keys.umk.publicKey });
+
+  it('gives at most one recipient to concurrent first uses of two keys', async () => {
+    const both = await Promise.all([merge(directory(A)), merge(directory(B))]);
+    const [won, ...others] = both.filter((r) => r.recipient);
+    expect(others).toEqual([]);
+    const pinned = Buffer.from((await pinOf()) ?? []);
+    expect(won?.recipient?.uekPub).toEqual((pinned.equals(A.umk.publicKey) ? A : B).uek.publicKey);
+    expect(both.flatMap(blockedBy)).toEqual(['no_valid_rotation']);
+  });
+
+  it.each(['pin', 'repin'] as const)('blocks when another writer wins the %s', async (method) => {
+    if (method === 'repin') await merge(directory(A));
+    const other = { ...bob, umkPub: C.umk.publicKey };
+    before(method, method === 'pin' ? () => store.pin('contact', other) : moveTo(C));
+    const result = await merge(directory(B, { rotations: [rotation(A, B)], devices: [cert(B)] }));
+    await holdsOnly(result, 'not_from_pinned');
+    expect(reasons(result)).toEqual(['answer:pin_conflict', 'certificate:not_current_key']);
+  });
+
+  it('accepts a repin another writer already made, and passes on other failures', async () => {
+    await merge(directory(A));
+    vi.spyOn(store, 'repin').mockRejectedValueOnce(new Error('disk'));
+    const served = directory(B, { rotations: [rotation(A, B)] });
+    await expect(merge(served)).rejects.toThrow('disk');
+    before('repin', moveTo(B));
+    expect((await merge(served)).recipient).toBeDefined();
+  });
+
+  it('sees a rotation, revocation or cross_sign that lands during the merge', async () => {
+    before('pin', () => ingest({ kind: 'umk_rotation', ...rotation(A, B) }));
+    await holdsOnly(await merge(directory(A)), 'presented_mismatch');
+    await store.wipeUser();
+    await store.pin('own', { ...me, umkPub: own.umk.publicKey });
+    before('pin', () => ingest(crossSign(own, C)));
+    await holdsOnly(await merge(directory(A)), 'unverified_key');
+    before('addRevocation', () => ingest({ kind: 'device_revocation', ...revocation(A, 1) }));
+    const omitted = await merge(directory(A, { revocations: [revocation(A, 5)] }));
+    expect(codes(omitted)).toContain('W2');
+  });
+
+  it('sees a rotation that lands while the evidence is decrypted', async () => {
+    await ingest(crossSign(own, A));
+    let opened = 0;
+    const open = async (copy: RecordEnvelope) => {
+      if (++opened === 2) await ingest({ kind: 'umk_rotation', ...rotation(A, B) });
+      return openEvidence(copy);
+    };
+    const context = { ownUser: me, heldCerts, openEvidence: open };
+    await holdsOnly(await mergeDirectory(store, context, bob, directory(A)), 'presented_mismatch');
+  });
+
+  it('admits each revocation only under the key then held', async () => {
+    await merge(directory(A));
+    before('addRevocation', moveTo(C));
+    const served = { revocations: [revocation(A, 5), revocation(A, 4)], devices: [cert(A)] };
+    const result = await merge(directory(A, served));
+    await holdsOnly(result, 'no_valid_rotation');
+    expect(reasons(result)).toEqual(['revocation:not_current_key', 'certificate:not_current_key']);
+    expect(cutoffOf(result)).toBe(5);
+  });
+
   it('throws without an own pin', async () => {
     await store.wipeUser();
     await expect(merge(directory(A))).rejects.toThrow('pin_mismatch');

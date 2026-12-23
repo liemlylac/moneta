@@ -10,6 +10,7 @@ import {
 } from '@moneta/crypto';
 import type {
   Pin,
+  PinCheck,
   RecordEnvelope,
   RevocationIndex,
   RotationBlock,
@@ -34,7 +35,7 @@ import {
 } from '@moneta/schema';
 import { z } from 'zod';
 import { TrustStoreError } from '../local/trust-store.js';
-import type { HeldRevocation, PinScope, TrustStore } from '../local/trust-store.js';
+import type { HeldRevocation, PinScope, SignedEvidence, TrustStore } from '../local/trust-store.js';
 import type { ClientWarning } from '../local/warnings.js';
 
 // `umkPub` is the key the certificate was admitted under.
@@ -165,8 +166,7 @@ function corruptUnless(valid: boolean): void {
   if (!valid) throw new TrustStoreError('invalid');
 }
 
-async function heldRotations(store: TrustStore, user: UserRef): Promise<SignedRotation[]> {
-  const { rotations } = await store.signed();
+function rotationsOf({ rotations }: SignedEvidence, user: UserRef): SignedRotation[] {
   const held = rotations.filter((s) => sameUser(s.rotation, user));
   held.forEach((s) => {
     corruptUnless(rotationVerifies(s));
@@ -174,8 +174,7 @@ async function heldRotations(store: TrustStore, user: UserRef): Promise<SignedRo
   return held;
 }
 
-async function heldRevocations(store: TrustStore, user: UserRef): Promise<HeldRevocation[]> {
-  const { revocations } = await store.signed();
+function revocationsOf({ revocations }: SignedEvidence, user: UserRef): HeldRevocation[] {
   const held = revocations.filter((s) => sameUser(s.revocation, user));
   held.forEach((s) => {
     corruptUnless(revocationVerifies(s, s.umkPub));
@@ -202,13 +201,13 @@ async function requireOwnPin(store: TrustStore, ownUser: UserRef): Promise<Pin> 
 
 // Keys of `user` that a held cross_sign by the own current UMK covers.
 async function verifiedKeys(
-  store: TrustStore,
+  evidence: readonly RecordEnvelope[],
   open: OpenEvidence,
   ownPin: Pin,
   user: UserRef,
 ): Promise<Set<string>> {
   const keys = new Set<string>();
-  for (const copy of (await store.signed()).evidence) {
+  for (const copy of evidence) {
     const payload = await open(copy);
     if (payload === undefined) continue;
     const parsed = PersonalPayload.safeParse(payload);
@@ -266,16 +265,22 @@ function judgeKeys(
   return verdict;
 }
 
-async function currentKey(
+async function trustState(
   store: TrustStore,
-  scope: PinScope,
+  ownUser: UserRef,
   user: UserRef,
-  held: readonly SignedRotation[],
-): Promise<CurrentKey | undefined> {
-  const pin = await store.getPin(scope, user);
-  if (!pin) return undefined;
-  const replaced = held.some((s) => equal(s.rotation.oldUmkPub, pin.umkPub));
-  return { umkPub: pin.umkPub, replaced };
+  open: OpenEvidence = () => Promise.resolve(undefined),
+) {
+  const ownPin = await requireOwnPin(store, ownUser);
+  const { evidence } = await store.signed();
+  const verified = await verifiedKeys(evidence, open, ownPin, user);
+  // Read after the slow decryption, the pin last: these decide what is written and sealed.
+  const signed = await store.signed();
+  const pin = await store.getPin(scopeOf(ownUser, user), user);
+  const rotations = rotationsOf(signed, user);
+  const replaced = rotations.some((s) => pin && equal(s.rotation.oldUmkPub, pin.umkPub));
+  const key: CurrentKey | undefined = pin && { umkPub: pin.umkPub, replaced };
+  return { pin, key, rotations, revocations: revocationsOf(signed, user), verified };
 }
 
 // Anything new is accepted only under the current pinned UMK, and never once it was rotated away.
@@ -292,23 +297,24 @@ const sameRevocation = (a: SignedRevocation, b: SignedRevocation) =>
   equal(a.signature, b.signature) &&
   equal(deviceRevocationCodec.encode(a.revocation), deviceRevocationCodec.encode(b.revocation));
 
-// Adds to `held` what it admits; false when the entry is neither held nor admissible.
+// The pin is read right before the write: nothing is admitted under a key no longer held.
 async function takeRevocation(
   store: TrustStore,
-  held: HeldRevocation[],
+  ownUser: UserRef,
   signed: SignedRevocation,
-  key: CurrentKey | undefined,
   refuse: (reason: RejectionReason) => void,
-): Promise<boolean> {
-  if (held.some((h) => sameRevocation(h, signed))) return true;
+): Promise<void> {
+  const { key, revocations } = await trustState(store, ownUser, signed.revocation);
+  if (revocations.some((h) => sameRevocation(h, signed))) return;
   const admission = admit(key, (umkPub) => revocationVerifies(signed, umkPub));
-  if ('refused' in admission) {
-    refuse(admission.refused);
-    return false;
-  }
-  await store.addRevocation(signed, admission.umkPub);
-  held.push({ ...signed, umkPub: admission.umkPub });
-  return true;
+  if ('refused' in admission) refuse(admission.refused);
+  else await store.addRevocation(signed, admission.umkPub);
+}
+
+// Another writer may move the pin between the read and the write.
+function pinMoved(error: unknown): 'changed' {
+  if (error instanceof TrustStoreError && error.code === 'pin_mismatch') return 'changed';
+  throw error;
 }
 
 // The served set must be at least as strict as the held one, whoever signed it.
@@ -399,18 +405,17 @@ export async function mergeDirectory(
 ): Promise<DirectoryResult> {
   const rejected: Rejection[] = [];
   const reject: Reject = (kind, index, reason) => rejected.push({ kind, index, reason });
-  const ownPin = await requireOwnPin(store, context.ownUser);
+  await requireOwnPin(store, context.ownUser);
   const scope = scopeOf(context.ownUser, user);
   const heldCerts = context.heldCerts.filter((c) => sameUser(c.cert, user));
   heldCerts.forEach((c) => {
     corruptUnless(certVerifies(c, c.umkPub));
   });
-  const revocations = await heldRevocations(store, user);
 
   const parsed = Answer.safeParse(served);
   if (!parsed.success || !sameUser(parsed.data, user)) {
     reject('answer', -1, parsed.success ? 'wrong_user' : 'malformed');
-    const index = indexOf(user, revocations);
+    const index = indexOf(user, revocationsOf(await store.signed(), user));
     const nothing = { recipient: undefined, warnings: [] };
     return { ...nothing, certs: heldCerts, revocations: index, rejected };
   }
@@ -419,11 +424,10 @@ export async function mergeDirectory(
 
   // Rotations first: they decide under which key everything else is admitted.
   let badRotation = false;
-  const rotationOwner = (s: SignedRotation) => s.rotation;
-  const entries = parseEntries(
+  const rotationEntries = parseEntries(
     answer.rotations,
     WireRotation,
-    rotationOwner,
+    (s) => s.rotation,
     user,
     'rotation',
     (...rejection) => {
@@ -431,46 +435,63 @@ export async function mergeDirectory(
       reject(...rejection);
     },
   );
-  for (const { index, entry } of entries) {
+  for (const { index, entry } of rotationEntries) {
     if (rotationVerifies(entry)) await store.addRotation(entry);
     else {
       badRotation = true;
       reject('rotation', index, 'bad_signature');
     }
   }
-  const rotations = await heldRotations(store, user);
-  const verified = await verifiedKeys(store, context.openEvidence, ownPin, user);
-  const pinned = await store.getPin(scope, user);
+  const state = () => trustState(store, context.ownUser, user, context.openEvidence);
+  const before = await state();
   const judged: Verdict = badRotation
     ? { status: 'blocked', reason: 'invalid_rotation' }
-    : judgeKeys(scope, pinned, presented, rotations, verified);
-  const uekPub = boundUek(answer.uekBinding, user, presented.umkPub, rotations, reject);
+    : judgeKeys(scope, before.pin, presented, before.rotations, before.verified);
+  const bound = (rotations: readonly SignedRotation[], report: Reject) =>
+    boundUek(answer.uekBinding, user, presented.umkPub, rotations, report);
 
-  if (judged.status === 'keys_changed' && pinned)
-    await store.repin(scope, pinned.umkPub, presented);
-  if (judged.status === 'unchanged' && !pinned && uekPub) await store.pin(scope, presented);
-  const key = await currentKey(store, scope, user, rotations);
-  // A key that was rotated away and back counts as applied to evaluateUmkRotations.
-  const verdict: Verdict =
-    key?.replaced && judged.status !== 'blocked'
-      ? { status: 'blocked', reason: 'presented_mismatch' }
-      : judged;
+  let written: PinCheck | undefined;
+  if (judged.status === 'keys_changed' && before.pin)
+    written = await store
+      .repin(scope, before.pin.umkPub, presented)
+      .then(() => 'match' as const, pinMoved);
+  if (judged.status === 'unchanged' && !before.pin && bound(before.rotations, () => undefined))
+    written = await store.pin(scope, presented);
+  if (written === 'changed') reject('answer', -1, 'pin_conflict');
 
-  const answered: SignedRevocation[] = [];
-  for (const { index, entry } of parseEntries(
+  const revocationEntries = parseEntries(
     answer.revocations,
     WireRevocation,
     (s) => s.revocation,
     user,
     'revocation',
     reject,
-  )) {
-    const refuse = (reason: RejectionReason) => {
+  );
+  for (const { index, entry } of revocationEntries)
+    await takeRevocation(store, context.ownUser, entry, (reason) => {
       reject('revocation', index, reason);
-    };
-    if (await takeRevocation(store, revocations, entry, key, refuse)) answered.push(entry);
+    });
+
+  // Judged again on what is held after every write. Nothing below may await.
+  const now = await state();
+  const { key, verified, pin: held } = now;
+  const uekPub = bound(now.rotations, reject);
+  const holds = held !== undefined && equal(held.umkPub, presented.umkPub);
+  // A first use is judged as one again, unless another key got pinned meanwhile.
+  const kept = before.pin || !holds ? held : undefined;
+  const settled = judgeKeys(scope, kept, presented, now.rotations, verified);
+  // A key that was rotated away and back counts as applied to evaluateUmkRotations.
+  const unheld = held ? !holds || key?.replaced === true : uekPub !== undefined;
+  let verdict: Verdict = judged;
+  if (judged.status !== 'blocked') {
+    if (settled.status === 'blocked') verdict = settled;
+    else if (unheld) verdict = { status: 'blocked', reason: 'presented_mismatch' };
   }
-  const index = indexOf(user, revocations);
+
+  const index = indexOf(user, now.revocations);
+  const answered = revocationEntries
+    .map(({ entry }) => entry)
+    .filter((entry) => now.revocations.some((h) => sameRevocation(h, entry)));
 
   const devices = parseEntries(
     answer.devices,
@@ -482,7 +503,7 @@ export async function mergeDirectory(
   );
   const { certs, added, absent, conflicting } = mergeCerts(devices, heldCerts, key, reject);
   const outdated =
-    omitsRevocation(index, indexOf(user, revocations, answered)) ||
+    omitsRevocation(index, indexOf(user, now.revocations, answered)) ||
     absent.some((deviceId) => !index.devices.has(deviceId)) ||
     conflicting;
 
@@ -500,7 +521,7 @@ export async function mergeDirectory(
     warnings.push({ code: 'W11', ...contact });
 
   const sealable = verdict.status !== 'blocked' && !outdated;
-  const recipient = sealable && uekPub ? { ...contact, uekPub } : undefined;
+  const recipient = sealable && holds && uekPub ? { ...contact, uekPub } : undefined;
   return { recipient, certs, revocations: index, warnings, rejected };
 }
 
@@ -546,14 +567,9 @@ export async function ingestPersonal(
   for (const { index, data } of parsed) {
     if (data.kind !== 'device_revocation') continue;
     const signed = toRevocation(data);
-    const user = signed.revocation;
-    const rotations = await heldRotations(store, user);
-    const key = await currentKey(store, scopeOf(ownUser, user), user, rotations);
-    const held = await heldRevocations(store, user);
-    const refuse = (reason: RejectionReason) => {
+    await takeRevocation(store, ownUser, signed, (reason) => {
       reject('revocation', index, reason);
-    };
-    await takeRevocation(store, held, signed, key, refuse);
+    });
   }
   for (const { copy, index, data } of parsed) {
     if (data.kind !== 'cross_sign') continue;
