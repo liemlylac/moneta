@@ -2,7 +2,7 @@
 id: P5-19
 title: Retain trusted directory evidence and block unsafe sealing
 phase: 5
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -74,22 +74,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-How does explicit verification clear W1b for a conflict already held in the add-only store?
-For example, after accepting A → B, a reader pins B and later sees a valid competing A → C.
-If SAS/QR re-verifies B, its pin remains B and both rotations remain held. Re-running
-`evaluateUmkRotations` on the same evidence still raises W1b. A signed `cross_sign` names B,
-but by itself cannot distinguish verification before the conflict from verification that resolved it.
-
-- (A) Rule text: “On explicit SAS/QR resolution of W1b, persist the verified UMK and the exact
-  signed rotations covered by that resolution. Ignore only those conflicting rotations for future
-  W1b judgments at that pin. Keep them as history. New conflicting rotations raise W1b again.”
-- (B) Rule text: “On explicit SAS/QR resolution of W1b, persist the verified UMK as a new trust
-  anchor. Retain all old evidence for history and revocation checks. Judge future changes from
-  that anchor. Previously unseen rotations rooted exclusively in superseded UMKs do not reopen
-  W1b for an answer matching the anchor; a presented UMK that differs still needs valid proof.”
-
-Both options require a durable resolution contract. `TrustStore.repin` currently compares and writes
-the UMK only, and `addEvidence` retains encrypted records without a conflict-resolution binding.
+_None._
 
 ## Decisions
 
@@ -107,6 +92,21 @@ the UMK only, and `addEvidence` retains encrypted records without a conflict-res
 
 What the rotating client re-signs and publishes, and how a fresh reader verifies a revoked device's
 history, is P1b-39. Not in this ticket.
+
+**Leaving W1b after conflicting rotations → B, amended: the last verified key is the anchor.**
+
+- A UMK is _verified_ when the store holds a `cross_sign` of it (an `ingestPersonal` evidence record,
+  re-verified on load) signed by the own current pinned UMK. No new stored field and no `TrustStore` change.
+- The anchor of a user is the pinned UMK if it is verified, else its nearest verified ancestor through held
+  valid rotations, else none.
+- With an anchor, only held rotations that descend from it are passed to `evaluateUmkRotations`; the others
+  stay stored for history and revocation checks. With no anchor, all held rotations are judged as before.
+- Two rotations that both descend from the anchor still conflict: W1b until one new key is verified.
+- After an explicit SAS / QR check of key X, the caller writes the `cross_sign` of X and repins to X. A
+  presented UMK that is neither the pin nor reached by one valid rotation from it stays W1b.
+- A `cross_sign` missing after a rotation of the own UMK only brings W1b back (P1b-39 re-signs them).
+- Tests: A verified, A → B and A → C held: W1b; verifying B clears it, also after a restart; a later A → D
+  does not raise it again; B → E and B → F do; a `cross_sign` by another key changes nothing.
 
 ## Log
 
@@ -162,3 +162,11 @@ and Handle claims and pinning define the signers and evidence. `identity-and-aut
 and Devices define composite identities and certificate retention. `client-verification.md` Warning
 catalogue defines W1b recovery and W2's matching-answer recovery. Checked `client-api.md` Directory
 and backup, `TrustStore` and `evaluateUmkRotations` for a recovery rule or persisted marker.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+W1b recovery, small: with option A a thief who holds the replaced key signs a new rotation each time and blocks
+the contact again; B ends that, like the revocation decision above. Deriving the anchor from the signed
+`cross_sign` answers the executor's point that a signature cannot be dated: an explicit check of B stays valid
+whenever a rotation from the older key turns up. Rejected: A. Revisit if: a verified key can be proven stolen
+without a rotation.
