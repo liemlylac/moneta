@@ -142,6 +142,15 @@ requires `requires_email_verification: true`; otherwise the server refuses to st
 keys. In hidden mode registration finish returns the same pending answer for a new and a used email,
 with no session until the address is proven. Write this in configuration.md § `registration`.
 
+**Q4, browser SSO nonce → A.** The start query carries `dpop_jkt` and a fresh 32-byte random value. The
+server derives the OIDC nonce from them and its own `server_name`, and stores them with the PKCE
+challenge. The exchange issues a session only after checking the one-use code, the PKCE verifier, a DPoP
+proof whose thumbprint is the stored one, and the ID token's nonce recomputed from it.
+
+**Q5, password change → A.** A certified session first finishes a fresh OPAQUE login exchange for the
+current credential. The change is bound to that session and that credential, is consumed on success, and
+ends every other session of the account. Devices keep their keys and certificates; they log in again.
+
 ## Log
 
 ### 2026-12-22 — Claude Opus 5.5 — Planner
@@ -177,3 +186,29 @@ certificate exists. Q2: client-verification requires inbox messages sealed and s
 needs an exception to that. Q3: configuration.md promises sign-up "never" reveals an account; B would
 make that false at the next login. An operator without mail sets both keys to `false`.
 Revisit if: P1b-38 cannot fit a sealed SAS message in the inbox size cap.
+
+### 2026-12-23 — Executor
+
+Blocked on the browser SSO nonce lifecycle and login password-change authorization. Q1–Q3
+remain settled. The browser start and exchange DTOs and the password-change DTOs depend on the
+answers to Q4–Q5 above.
+
+Read `AGENTS.md`, `docs/ai-workflow.md`, `tasks/README.md`, the P2b-05a and P2b-05d decisions,
+and ROADMAP 3c–3d. Checked discovery, identity, login, SSO, provisional sessions, DPoP and
+devices in `identity-and-auth.md`. Checked certificates, revocations, recovery and escrow,
+pepper transport, SSO nonce binding, JSON forms and SAS/QR in `crypto-spec.md`. Read server
+trust, worker roles and storage ports, the error and response rules in `sync-protocol.md`, the
+configuration sections in Context, the space cap in `spaces.md`, the document map and metadata
+leakage in `architecture.md`, and the trust and warning rules in `client-verification.md`.
+Read `opaque.ts`, `escrow.ts`, `device-link.ts`, `sas.ts` and `dpop.ts`. Checked P1b-38,
+P2b-11, P2b-12, P5-51 and the supersession entry in P3-07 for any applicable decisions.
+
+The scope gate against `develop`, Prettier on this ticket and `git diff --check` passed. No
+full gate attempt was made in this round because the catalogue is pending the two decisions.
+
+### 2026-12-23 — Claude — Planner (autonomous decision, round 2)
+
+Q4: same shape as the `dpop_jkt` authorization parameter of RFC 9449; possession is proven where the
+session is issued, so a proof at start adds a request and no safety. INVARIANT #19 holds. Q5: B lets
+an unlocked, stolen session take the account over. Both small. Revisit if: a provider limits the nonce
+or the redirect cannot carry the query.
