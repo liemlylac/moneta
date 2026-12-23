@@ -16,7 +16,7 @@ verify:
   - test -s packages/sync-core/src/local/mirror-ddl.test.ts
   - pnpm -F @moneta/sync-core exec vitest run --root src local/mirror-ddl.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 480
 roadmap: []
 claimed_by: codex
 branch: task/P5-15-mirror-ddl
@@ -96,3 +96,7 @@ All three runs hit loopback `listen EPERM` in the web suite. The escalation requ
 
 The three failed gate runs were the sandbox denying loopback sockets, not the code. The full gate passed
 outside it on the unchanged tree. Status set to review.
+
+### 2026-12-23 — Claude — Orchestrator
+
+`max_diff_lines` raised to 480: the Log and review rounds count towards it.
