@@ -1,15 +1,26 @@
 import { v7 as uuidv7 } from 'uuid';
 import { base64url, fromBase64url } from './dpop.js';
-import { list, lp, text, uint } from './encoding.js';
-import { openKey, sealKey } from './hpke.js';
+import { TAG_LENGTH } from './aead.js';
+import { EncodingError, list, lp, pad, text, uint, unpad } from './encoding.js';
+import { HpkeError, openBase, openKey, sealBase, sealKey } from './hpke.js';
 import { uekBindingCodec, verifyObject, type UserRef } from './identity.js';
 import { label } from './kdf.js';
 import * as K from './keyring.js';
 import * as W from './keyring-writer.js';
 import * as R from './records.js';
 
-type RefusedWrite = 'not_admin' | 'not_from_join' | 'incomplete_keys' | 'untrusted_recipient';
-export type HistoryErrorCode = RefusedWrite | 'no_hk' | 'bad_share' | 'bad_amount';
+type RefusedWrite =
+  | 'not_admin'
+  | 'not_from_join'
+  | 'from_join_admin'
+  | 'not_inviter'
+  | 'unconfirmed_view'
+  | 'blocked_sync'
+  | 'cut_regression'
+  | 'too_large'
+  | 'incomplete_keys'
+  | 'untrusted_recipient';
+export type HistoryErrorCode = RefusedWrite | 'no_hk' | 'bad_share' | 'bad_amount' | 'bad_payload';
 
 export class HistoryError extends Error {
   override readonly name = 'HistoryError';
@@ -19,10 +30,29 @@ export class HistoryError extends Error {
 }
 
 export type Money = { currency: string; amount: number };
-type Snapshot = { balances: Money[]; config: unknown };
-export type OpeningSnapshotPayload = Snapshot & { kind: 'opening_snapshot' };
-type Adjustment = { currency: string; delta: number; at: number };
-export type AdjustmentPayload = Adjustment & { kind: 'balance_adjustment' };
+export type WalletMeta = { recordId: string; name: string; baseCurrency: string };
+export type Category = { recordId: string; name: string; icon?: string; color?: string };
+export type Budget = Money & {
+  recordId: string;
+  categoryId?: string;
+  period: 'weekly' | 'monthly';
+};
+export type SnapshotConfig = {
+  walletMeta?: WalletMeta;
+  categories: Category[];
+  budgets: Budget[];
+};
+export type Admission = UserRef & { historyFrom: number; admissionHash: string };
+export type OpeningSnapshotPayload = Admission & {
+  kind: 'opening_snapshot';
+  balanceSealVersion: 2;
+  sealedBalances: (UserRef & K.SealedBundle)[];
+  config: SnapshotConfig;
+  configStale: boolean;
+  cut: Record<string, number>;
+  coveredIds: string[];
+  coveredIdsComplete: boolean;
+};
 export type HistoryView = W.StandaloneView & { hk?: Uint8Array | undefined }; // current epoch
 
 const fail = (code: HistoryErrorCode): never => {
@@ -35,8 +65,14 @@ const requireAdmin = (state: K.KeyringState, user: UserRef) => {
 
 // D18: pre-join for a from-join member admitted after the record's first epoch; a superseded
 // record's re-write also for one admitted at that epoch (crypto-spec § Concurrent transitions).
-export function editKeyClass(state: K.KeyringState, originEpoch: number, superseded = false) {
-  const preJoin = (from: number) => originEpoch < from || (superseded && originEpoch === from);
+// originEpoch is version 1's: undefined when the writer holds neither its row nor its stub.
+export function editKeyClass(
+  state: K.KeyringState,
+  originEpoch: number | undefined,
+  superseded = false,
+) {
+  const preJoin = (from: number) =>
+    originEpoch === undefined || originEpoch < from || (superseded && originEpoch === from);
   const joins = [...state.members.values()].flatMap((m) => m.historyFrom ?? []);
   return joins.some(preJoin) ? 'hk' : 'ek';
 }
@@ -47,14 +83,24 @@ const fresh = (schemaVersion: number, payload: unknown, key: Uint8Array): Keyed 
   ...{ recordId: uuidv7(), version: 1, schemaVersion, payload, key },
 });
 
+function innerOf(
+  writer: W.Writer,
+  view: HistoryView,
+  devSeq: number,
+  payload: unknown,
+  deleted: boolean,
+): R.RecordInner {
+  const own = devSeq > 1 ? { [writer.deviceId]: devSeq - 1 } : {};
+  const keyringHead = R.keyringHeadOf(view.parent);
+  return { payload, deleted, seen: { ...view.seen, ...own }, keyringHead };
+}
+
 async function writeChain(writer: W.Writer, view: HistoryView, planned: Keyed[]): Promise<W.Built> {
   let counters = view.counters;
   const records: R.RecordEnvelope[] = [];
-  const keyringHead = R.keyringHeadOf(view.parent);
   for (const { payload, key, deleted = false, ...id } of planned) {
     const devSeq = counters.devSeq + 1;
-    const own = devSeq > 1 ? { [writer.deviceId]: devSeq - 1 } : {};
-    const inner = { payload, deleted, seen: { ...view.seen, ...own }, keyringHead };
+    const inner = innerOf(writer, view, devSeq, payload, deleted);
     const header = { ...id, spaceId: view.spaceId, epoch: view.state.epoch, devSeq };
     const sealed = { ...header, authorDeviceId: writer.deviceId, prevHash: counters.prevHash };
     const record = await R.encryptRecord(sealed, inner, key, writer.store);
@@ -78,65 +124,404 @@ function totals(items: readonly Money[]): Map<string, bigint> {
   return out;
 }
 
-// One formula for both views: full history passes every transaction and nothing else; a from-join
-// member passes its opening snapshot, its post-join transactions and its adjustments.
+// One formula for both views: full history passes every live transaction, a from-join member its
+// opening snapshot and the transactions it counts.
 export function balanceOf(parts: {
   snapshot?: readonly Money[];
   transactions: readonly Money[];
-  adjustments?: readonly AdjustmentPayload[];
 }): Map<string, bigint> {
-  const adjustments = (parts.adjustments ?? []).map((a) => ({ ...a, amount: a.delta }));
-  return totals([...(parts.snapshot ?? []), ...parts.transactions, ...adjustments]);
+  return totals([...(parts.snapshot ?? []), ...parts.transactions]);
 }
 
-export function adjustmentsFor(before: readonly Money[], after: readonly Money[], at: number) {
-  const [old, now] = [totals(before), totals(after)];
-  const currencies = [...new Set([...old.keys(), ...now.keys()])].sort();
-  return currencies.flatMap((c): AdjustmentPayload[] => {
-    const delta = (now.get(c) ?? 0n) - (old.get(c) ?? 0n);
-    if (delta === 0n) return [];
-    return [{ kind: 'balance_adjustment', currency: c, delta: safe(Number(delta)), at: safe(at) }];
-  });
-}
+const EK_ONLY = new Set(['opening_snapshot', 'linked_chat', 'checkpoint']);
 
-type Change = { originEpoch: number; deleted: boolean; before: Money[]; after: Money[] };
-export type Edit = Planned & Change & { at: number };
+export type Edit = Planned & {
+  kind: string;
+  deleted: boolean;
+  originEpoch: number | undefined;
+  superseded?: boolean;
+};
 
-// A pre-join version goes under HK and its balance effect under EK; never falls back to EK.
+// Only the new version is written; a pre-join one goes under HK and never falls back to EK.
 export async function buildEdit(writer: W.Writer, view: HistoryView, edit: Edit): Promise<W.Built> {
-  const { originEpoch, deleted, before, after, at, ...version } = edit;
-  if (editKeyClass(view.state, originEpoch) === 'ek')
-    return writeChain(writer, view, [{ ...version, key: view.ek, deleted }]);
-  const hk = view.hk ?? fail('no_hk');
-  const adjustments = adjustmentsFor(before, deleted ? [] : after, at);
-  const effects = adjustments.map((p) => fresh(version.schemaVersion, p, view.ek));
-  return writeChain(writer, view, [{ ...version, key: hk, deleted }, ...effects]);
+  const { kind, originEpoch, superseded, deleted, ...version } = edit;
+  const { payload } = version;
+  const named: unknown =
+    typeof payload === 'object' && payload !== null && Reflect.get(payload, 'kind');
+  if (deleted ? payload !== null : named !== kind) fail('bad_payload');
+  const ek = EK_ONLY.has(kind) || editKeyClass(view.state, originEpoch, superseded) === 'ek';
+  const key = ek ? view.ek : (view.hk ?? fail('no_hk'));
+  return writeChain(writer, view, [{ ...version, key, deleted }]);
 }
+
+// A deletion purged after 90 days would leave a from-join member's new device on a stale snapshot.
+export const purgeHint = (state: K.KeyringState, deleted: boolean): boolean =>
+  deleted && ![...state.members.values()].some((m) => m.historyFrom !== undefined);
 
 const perCurrency = (items: readonly Money[]): Money[] =>
   totals(items).size === items.length
     ? items.map(({ currency: c, amount }) => ({ currency: c, amount }))
     : fail('bad_amount');
 
-export async function buildOpeningSnapshot(
-  writer: W.Writer,
-  view: HistoryView,
-  { schemaVersion, balances, config }: Snapshot & { schemaVersion: number },
-): Promise<W.Built> {
-  requireAdmin(view.state, writer.user);
-  if (![...view.state.members.values()].some((m) => m.historyFrom === view.state.epoch))
-    fail('not_from_join');
-  const payload = { kind: 'opening_snapshot', balances: perCurrency(balances), config };
-  return writeChain(writer, view, [fresh(schemaVersion, payload, view.ek)]);
+const SEAL_VERSION = 2;
+const EMPTY = new Uint8Array(0);
+const CAPS = { balances: 100, categories: 200, budgets: 100 };
+
+type SnapshotAt = { spaceId: string; recordId: string; version: number };
+const balanceInfo = (at: SnapshotAt, { userId, serverName }: UserRef) =>
+  lp(
+    text('moneta:opening-balance:v2'), // not yet in kdf.LABELS
+    text(at.spaceId),
+    text(at.recordId),
+    uint(at.version),
+    uint(SEAL_VERSION),
+    text(userId),
+    text(serverName),
+  );
+
+function parseBalances(value: unknown): Money[] {
+  if (!Array.isArray(value) || value.length > CAPS.balances) return fail('bad_amount');
+  const items = value.map((item: unknown) => {
+    if (typeof item !== 'object' || item === null || Object.keys(item).length !== 2)
+      return fail('bad_amount');
+    const { currency: c, amount } = item as Money;
+    return { currency: c, amount };
+  });
+  return perCurrency(items);
 }
 
-// The joiner trusts a snapshot only from an admin, at its own admitting epoch (spaces.md D18).
-export type SnapshotRecord = { author: UserRef; epoch: number; payload: OpeningSnapshotPayload };
-export function acceptOpeningSnapshot(state: K.KeyringState, self: UserRef, r: SnapshotRecord) {
-  const { author, epoch, payload } = r;
-  requireAdmin(state, author);
-  if (memberOf(state, self)?.historyFrom !== epoch) fail('not_from_join');
-  return perCurrency(payload.balances);
+// undefined = unknown marker, no entry for self or an entry that does not open: never a balance.
+export function openBalances(
+  uekSecret: Uint8Array,
+  self: UserRef,
+  at: SnapshotAt & { payload: OpeningSnapshotPayload },
+): Money[] | undefined {
+  const { balanceSealVersion, sealedBalances } = at.payload;
+  const entry = sealedBalances.find((e) => K.memberKey(e) === K.memberKey(self));
+  const enc = entry && fromBase64url(entry.enc);
+  const ct = entry && fromBase64url(entry.ct);
+  if ((balanceSealVersion as number) !== SEAL_VERSION || !enc || !ct) return undefined;
+  try {
+    const plain = unpad(openBase(uekSecret, balanceInfo(at, self), EMPTY, enc, ct));
+    return parseBalances(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain)));
+  } catch (error) {
+    const unreadable = [HpkeError, EncodingError, HistoryError, SyntaxError, TypeError];
+    if (unreadable.some((type) => error instanceof type)) return undefined;
+    throw error;
+  }
+}
+
+// The winning (LWW) copy of one record, its chain and write right verified. payload: what the
+// caller opened (null = deletion); underHk: opened with HK, so a from-join member cannot.
+export type Winner = {
+  recordId: string;
+  authorDeviceId: string;
+  devSeq: number;
+  epoch: number;
+  payload?: unknown;
+  underHk?: boolean;
+  oldestHeldEpoch?: number; // lowest epoch of any held copy of the record, stubs included
+};
+
+const memberOpens = (w: Winner, historyFrom: number) =>
+  w.payload !== undefined && w.underHk !== true && w.epoch >= historyFrom;
+
+type Ledger =
+  | (Money & { kind: 'transaction' })
+  | (Omit<Category, 'recordId'> & { kind: 'category' })
+  | (Omit<Budget, 'recordId'> & { kind: 'budget' })
+  | (Omit<WalletMeta, 'recordId'> & { kind: 'wallet_meta' });
+const LEDGER = new Set<unknown>(['transaction', 'category', 'budget', 'wallet_meta']);
+const ledger = (payload: unknown): Ledger | undefined =>
+  typeof payload === 'object' && payload !== null && LEDGER.has(Reflect.get(payload, 'kind'))
+    ? (payload as Ledger)
+    : undefined;
+
+// Payloads are schema-validated by the caller. A later winner of the same id replaces the entry.
+function applyConfig(base: SnapshotConfig | undefined, winners: readonly Winner[]): SnapshotConfig {
+  let walletMeta = base?.walletMeta;
+  const categories = new Map(base?.categories.map((c) => [c.recordId, c]));
+  const budgets = new Map(base?.budgets.map((b) => [b.recordId, b]));
+  for (const { recordId, payload } of [...winners].sort(byRecordId)) {
+    categories.delete(recordId);
+    budgets.delete(recordId);
+    if (walletMeta?.recordId === recordId) walletMeta = undefined;
+    const entry = ledger(payload);
+    if (entry?.kind === 'category') {
+      const { kind: _, ...fields } = entry;
+      categories.set(recordId, { recordId, ...fields });
+    } else if (entry?.kind === 'budget') {
+      const { kind: _, ...fields } = entry;
+      budgets.set(recordId, { recordId, ...fields });
+    } else if (entry?.kind === 'wallet_meta') {
+      const { kind: _, ...fields } = entry;
+      walletMeta = { recordId, ...fields };
+    }
+  }
+  const lists = { categories: [...categories.values()], budgets: [...budgets.values()] };
+  return walletMeta ? { walletMeta, ...lists } : lists;
+}
+
+const byRecordId = (a: { recordId: string }, b: { recordId: string }) =>
+  a.recordId < b.recordId ? -1 : a.recordId > b.recordId ? 1 : 0;
+const transactionsOf = (winners: readonly Winner[]) =>
+  winners.flatMap((w) => {
+    const entry = ledger(w.payload);
+    return entry?.kind === 'transaction' ? [entry] : [];
+  });
+
+// What a version holds (spaces.md § Snapshot selection and cutoff, Contents).
+export function snapshotContents(winners: readonly Winner[], historyFrom: number) {
+  const covered = winners.filter(
+    (w) => !memberOpens(w, historyFrom) && (!w.payload || ledger(w.payload) !== undefined),
+  );
+  const sums = balanceOf({ transactions: transactionsOf(covered) });
+  const balances = [...sums]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([c, sum]) => ({ currency: c, amount: safe(Number(sum)) }));
+  const coveredIds = covered
+    .filter((w) => Math.min(w.epoch, w.oldestHeldEpoch ?? w.epoch) >= historyFrom)
+    .map((w) => w.recordId)
+    .sort();
+  return { balances, config: applyConfig(undefined, covered), coveredIds };
+}
+
+export type HeldSeq = { authorDeviceId: string; devSeq: number; unread?: boolean };
+
+// Per device, the highest dev_seq held without a gap above its purge floor; it stops before a
+// pending_key or newer_format copy (unread).
+export function snapshotCut(
+  held: readonly HeldSeq[],
+  floors: Readonly<Record<string, number>> = {},
+): Record<string, number> {
+  const seqs = new Map(Object.keys(floors).map((d) => [d, new Set<number>()]));
+  const stops = new Map<string, number>();
+  for (const { authorDeviceId: d, devSeq, unread } of held) {
+    const mine = seqs.get(d) ?? new Set<number>();
+    seqs.set(d, mine);
+    if (unread) stops.set(d, Math.min(stops.get(d) ?? devSeq, devSeq));
+    else mine.add(devSeq);
+  }
+  const cut: Record<string, number> = {};
+  for (const [d, mine] of seqs) {
+    let top = floors[d] ?? 0;
+    while (mine.has(top + 1)) top += 1;
+    top = Math.min(top, (stops.get(d) ?? Infinity) - 1);
+    if (top > 0) cut[d] = top;
+  }
+  return cut;
+}
+
+// Confirmation rules 4 and 5; either one is why an admin writes the next version.
+export function snapshotOutdated(
+  snapshot: Pick<OpeningSnapshotPayload, 'historyFrom' | 'cut' | 'coveredIds'>,
+  winners: readonly Winner[],
+) {
+  const listed = new Set(snapshot.coveredIds);
+  const beyond = winners.filter((w) => w.devSeq > (snapshot.cut[w.authorDeviceId] ?? 0));
+  const opens = (w: Winner) => memberOpens(w, snapshot.historyFrom);
+  return {
+    hiddenBeyondCut: beyond.some((w) => !opens(w)),
+    listedBeyondCut: beyond.some((w) => opens(w) && listed.has(w.recordId)),
+  };
+}
+
+export type VerifiedAdmission = Admission & { inviter: UserRef };
+export type SnapshotRecord = {
+  recordId: string;
+  version: number;
+  epoch: number;
+  author: UserRef;
+  state: K.KeyringState; // at the version's epoch
+  payload?: OpeningSnapshotPayload | null; // absent: a stub or not opened
+};
+export type LiveSnapshot = SnapshotRecord & { payload: OpeningSnapshotPayload };
+
+const fullAdmin = (state: K.KeyringState, user: UserRef) => {
+  const member = memberOf(state, user);
+  return member?.role === 'admin' && member.historyFrom === undefined;
+};
+
+// The live records of one admission, lowest id first: that one stays, admins delete the others.
+export function acceptOpeningSnapshot(
+  admission: VerifiedAdmission,
+  records: readonly SnapshotRecord[],
+): LiveSnapshot[] {
+  const eligible = (r: SnapshotRecord): r is LiveSnapshot => {
+    const p = r.payload;
+    if (!p || r.epoch < admission.historyFrom || r.state.epoch !== r.epoch) return false;
+    const bound =
+      K.memberKey(p) === K.memberKey(admission) &&
+      p.historyFrom === admission.historyFrom &&
+      p.admissionHash === admission.admissionHash;
+    if (!bound) return false;
+    return r.version === 1
+      ? K.memberKey(r.author) === K.memberKey(admission.inviter)
+      : fullAdmin(r.state, r.author);
+  };
+  return records.filter(eligible).sort(byRecordId);
+}
+
+export type ViewIssue =
+  | 'no_snapshot'
+  | 'two_snapshots'
+  | 'integrity_warning'
+  | 'cut_not_held'
+  | 'hidden_beyond_cut'
+  | 'listed_beyond_cut'
+  | 'ids_incomplete'
+  | 'balances_unreadable';
+export type WalletView = {
+  balances: Map<string, bigint>;
+  config: SnapshotConfig;
+  balanceConfirmed: boolean;
+  configConfirmed: boolean;
+  issues: ViewIssue[];
+};
+export type ViewInput = {
+  spaceId: string;
+  uekSecret: Uint8Array;
+  admission: VerifiedAdmission;
+  snapshots: readonly SnapshotRecord[];
+  winners: readonly Winner[]; // of every record in the space
+  held: readonly HeldSeq[];
+  floors?: Readonly<Record<string, number>>;
+  warnings: readonly string[]; // warning ids shown for the space, badge forms included
+};
+
+// A from-join member's view. The amounts are shown either way; only the two flags confirm them.
+export function walletView(input: ViewInput): WalletView {
+  const { spaceId, uekSecret, admission, winners, warnings } = input;
+  const live = acceptOpeningSnapshot(admission, input.snapshots);
+  const [snapshot] = live;
+  const payload = snapshot?.payload;
+  const opening = snapshot && openBalances(uekSecret, admission, { spaceId, ...snapshot });
+  const issues: ViewIssue[] = [];
+  if (!snapshot) issues.push('no_snapshot');
+  if (live.length > 1) issues.push('two_snapshots');
+  if (warnings.some((w) => w === 'W5' || w === 'W23')) issues.push('integrity_warning');
+  if (payload) {
+    const held = snapshotCut(input.held, input.floors);
+    if (Object.entries(payload.cut).some(([d, n]) => (held[d] ?? 0) < n))
+      issues.push('cut_not_held');
+    const outdated = snapshotOutdated(payload, winners);
+    if (outdated.hiddenBeyondCut) issues.push('hidden_beyond_cut');
+    if (outdated.listedBeyondCut) issues.push('listed_beyond_cut');
+    if (!payload.coveredIdsComplete) issues.push('ids_incomplete');
+    if (!opening) issues.push('balances_unreadable');
+  }
+  const listed = new Set(payload?.coveredIds);
+  const counted = winners.filter(
+    (w) => memberOpens(w, admission.historyFrom) && !listed.has(w.recordId),
+  );
+  const balanceConfirmed = issues.length === 0;
+  return {
+    balances: balanceOf({ snapshot: opening ?? [], transactions: transactionsOf(counted) }),
+    config: applyConfig(payload?.config, counted),
+    balanceConfirmed,
+    configConfirmed: balanceConfirmed && payload?.configStale === false,
+    issues,
+  };
+}
+
+export type SnapshotInput = {
+  schemaVersion: number;
+  maxRecordSize: number; // limits.max_record_size
+  balances: Money[];
+  config: SnapshotConfig;
+  cut: Record<string, number>;
+  coveredIds: string[];
+};
+
+async function writeSnapshot(
+  writer: W.Writer,
+  view: W.KeyringView,
+  admission: Admission,
+  at: { recordId: string; version: number },
+  input: SnapshotInput,
+  previous?: OpeningSnapshotPayload,
+): Promise<W.Built> {
+  const { userId, serverName, historyFrom, admissionHash } = admission;
+  const balances = perCurrency(input.balances);
+  if (balances.length > CAPS.balances) fail('too_large');
+  for (const b of input.config.budgets) {
+    currency(b.currency);
+    if (safe(b.amount) < 0) fail('bad_amount');
+  }
+  const full = [...view.state.members.values()].filter((m) => m.historyFrom === undefined);
+  const recipients = [trusted(view, admission), ...full.flatMap((m) => known(view, m) ?? [])];
+  const plain = pad(text(JSON.stringify(balances)));
+  const sealedBalances = recipients.map((r) => {
+    const info = balanceInfo({ spaceId: view.spaceId, ...at }, r);
+    const sealed = sealBase(r.uekPub, info, EMPTY, plain);
+    const [enc, ct] = [sealed.enc, sealed.ciphertext].map(base64url) as [string, string];
+    return { userId: r.userId, serverName: r.serverName, enc, ct };
+  });
+
+  const payloadWith = (
+    config: SnapshotConfig,
+    configStale: boolean,
+    coveredIdsComplete: boolean,
+  ): OpeningSnapshotPayload => ({
+    ...{ kind: 'opening_snapshot', userId, serverName, historyFrom, admissionHash },
+    ...{ balanceSealVersion: SEAL_VERSION, sealedBalances, config, configStale, cut: input.cut },
+    ...{ coveredIds: coveredIdsComplete ? input.coveredIds : [], coveredIdsComplete },
+  });
+  const devSeq = view.counters.devSeq + 1;
+  const fits = (p: OpeningSnapshotPayload) => {
+    const inner = innerOf(writer, view, devSeq, p, false);
+    const size = pad(text(JSON.stringify(inner))).length + TAG_LENGTH;
+    const { categories, budgets } = p.config;
+    const capped = categories.length <= CAPS.categories && budgets.length <= CAPS.budgets;
+    return capped && size <= input.maxRecordSize;
+  };
+  // A stale config only unconfirms the config, so it is tried before dropping the listed ids.
+  const candidates = [true, false].flatMap((complete) => [
+    payloadWith(input.config, false, complete),
+    ...(previous ? [payloadWith(previous.config, true, complete)] : []),
+  ]);
+  const usable = previous ? candidates : candidates.slice(0, 1);
+  const payload = usable.find(fits) ?? fail('too_large');
+  const planned = { ...at, schemaVersion: input.schemaVersion, payload, key: view.ek };
+  return writeChain(writer, view, [planned]);
+}
+
+// Version 1, by the inviting device right after its admitting transition (view.parent).
+export async function buildOpeningSnapshot(
+  writer: W.Writer,
+  view: W.KeyringView,
+  member: UserRef,
+  input: SnapshotInput & { own?: Pick<WalletView, 'balanceConfirmed' | 'configConfirmed'> },
+): Promise<W.Built> {
+  requireAdmin(view.state, writer.user);
+  const { epoch } = view.state;
+  if (memberOf(view.state, member)?.historyFrom !== epoch) fail('not_from_join');
+  if (view.parent.epoch !== epoch || view.parent.authorDeviceId !== writer.deviceId)
+    fail('not_inviter');
+  const fromJoin = memberOf(view.state, writer.user)?.historyFrom !== undefined;
+  if (fromJoin && !(input.own?.balanceConfirmed && input.own.configConfirmed))
+    fail('unconfirmed_view');
+  const admissionHash = R.keyringHeadOf(view.parent).hash;
+  const admission = { ...member, historyFrom: epoch, admissionHash };
+  return writeSnapshot(writer, view, admission, { recordId: uuidv7(), version: 1 }, input);
+}
+
+// A later version of the live record; the caller has pulled first and waited a random delay.
+export async function buildSnapshotUpdate(
+  writer: W.Writer,
+  view: W.KeyringView,
+  winner: Pick<LiveSnapshot, 'recordId' | 'version' | 'payload'>,
+  input: SnapshotInput & { warnings: readonly string[]; pendingPushes: number },
+): Promise<W.Built> {
+  requireAdmin(view.state, writer.user);
+  if (!fullAdmin(view.state, writer.user)) fail('from_join_admin');
+  const { recordId, version, payload } = winner;
+  if (memberOf(view.state, payload)?.historyFrom !== payload.historyFrom) fail('not_from_join');
+  if (input.pendingPushes !== 0 || input.warnings.some((w) => w === 'W5' || w === 'W23'))
+    fail('blocked_sync');
+  if (Object.entries(payload.cut).some(([d, n]) => (input.cut[d] ?? 0) < n)) fail('cut_regression');
+  const next = { recordId, version: version + 1 };
+  return writeSnapshot(writer, view, payload, next, input, payload);
 }
 
 const shareInfo = (spaceId: string, recordId: string, { userId, serverName }: UserRef) =>
@@ -164,13 +549,15 @@ export function decodeShare(bytes: Uint8Array): Map<number, K.Bundle> {
   return out;
 }
 
-function trusted(view: W.KeyringView, target: UserRef): K.BundleRecipient {
+function known(view: W.KeyringView, target: UserRef): K.BundleRecipient | undefined {
   const r = view.recipients.find((x) => K.memberKey(x) === K.memberKey(target));
   const binding = r && { userId: r.userId, serverName: r.serverName, uekPub: r.uekPub };
-  const known = r?.trust === 'pinned' || r?.trust === 'verified';
+  const pinned = r?.trust === 'pinned' || r?.trust === 'verified';
   const signed = r && binding && verifyObject(uekBindingCodec, binding, r.uekBindingSig, r.umkPub);
-  return r && known && signed && signed.ok ? r : fail('untrusted_recipient');
+  return r && pinned && signed && signed.ok ? r : undefined;
 }
+const trusted = (view: W.KeyringView, target: UserRef) =>
+  known(view, target) ?? fail('untrusted_recipient');
 
 // spaces.md D18 upgrade: every past EK and HK to a from-join member, then a rotation covering it.
 export async function buildUpgrade(
