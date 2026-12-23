@@ -32,7 +32,7 @@ verify:
   - test "$(git diff develop -- packages/crypto/test/vectors-v2.json | grep -c '^-[^-]')" -le 1
 max_diff_lines: 450
 roadmap: []
-claimed_by: codex
+claimed_by: claude-sonnet-5-6
 branch: task/P1b-42-sealed-pepper
 attempts: 0
 ---
