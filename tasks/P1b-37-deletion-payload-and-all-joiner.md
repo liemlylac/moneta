@@ -2,7 +2,7 @@
 id: P1b-37
 title: Enforce null payload on deletions in crypto and spec the full-history joiner bootstrap
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -31,8 +31,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json packages/crypto/test/vectors.json
 max_diff_lines: 260
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P1b-37-deletion-payload-and-all-joiner
 attempts: 0
 ---
 
