@@ -68,8 +68,8 @@ identifier in [Login](identity-and-auth.md#email--password-opaque).
 | `auth.resetFinish`            | `POST /auth/password/reset/finish`    | DPoP proof only                                 | `{ flowId, registrationRecord }`                                                    | `{}`                                                                    | `unauthorized` (invalid flow), `conflict` (credential changed), `forbidden` (reset off)           |
 
 `email` is the private canonical login email. `termsAccepted` is boolean, required as `true` when
-registration requires terms. A new registration for an unverified address replaces the pending one
-and mails a new code. CAPTCHA verification uses the server's outbound client.
+registration requires terms. A `registerFinish` for an address that is not yet verified replaces the pending
+registration and mails a new code; a `registerStart` alone replaces nothing. CAPTCHA verification uses the server's outbound client.
 With `registration.hide_email_in_use: true`, registration start has identical shape and
 observable handling for a new and a used address, and finish returns the same pending answer.
 Only a new account is activated, by a one-use code delivered to that address and bound to the
@@ -110,7 +110,7 @@ Role `generic`. `provider` is `google` or `apple`, enabled for the selected flow
 | `sso.exchange`     | `POST /sso/{provider}/exchange` | DPoP proof only | `{ code, codeVerifier, registrationToken?, termsAccepted? }`   | `Session`                                    | `unauthorized` (invalid, expired or used code, verifier, key or ID token), `forbidden` (provider or registration unavailable) |
 
 `registrationToken` and `termsAccepted` are read only when the login creates an account, under the
-same rules as `auth.registerStart`; a missing or refused one is `forbidden` and no account is created.
+same rules as `auth.registerStart`; a required one that is missing, or a refused one, is `forbidden` and no account is created.
 CAPTCHA does not apply to SSO sign-up. `sso.start` query names follow OAuth, not the JSON forms.
 
 For native login the server verifies issuer, signature, configured audience, expiry and the
@@ -155,8 +155,8 @@ then follows [At the device cap](identity-and-auth.md#at-the-device-cap) before 
 
 Deactivation blocks the device key and frees a slot, while its directory certificate remains.
 Signed revocation likewise denies the key immediately, including refresh and open sockets, and
-publishes the signed object. Clients revoke with this endpoint; `keys.publishRevocation` stores the same
-object for a device the `generic` role no longer lists. A device's historical
+publishes the signed object. Clients revoke with this endpoint; `keys.publishRevocation` is the same mutation on
+the `keys` role, with the same checks and effect. A device's historical
 records up to its verified cutoffs still count. Server status and activity are hints. Clients
 apply signed evidence, show W8 for a newly verified own certificate and offer to finish
 revoking a deactivated device as described in the identity spec.
@@ -171,15 +171,15 @@ Role `keys`. `certificate`, `uekBinding`, `revocation`, `rotation` and `handleCl
 
 ### Directory and backup
 
-| ID                       | Method and path                         | Auth                              | Request                                                                      | Response                                                                                      | Additional errors                                                                                    |
-| ------------------------ | --------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `keys.firstUpload`       | `PUT /keys/self/initial`                | DPoP session, provisional allowed | `{ umkPub, uekBinding, backupBlob, certificate }`                            | `{}`                                                                                          | `forbidden` (invalid binding or certificate), `conflict` (already initialized differently)           |
-| `keys.ownPublic`         | `GET /keys/self/public`                 | DPoP session, provisional allowed | —                                                                            | `{ status: "empty" }` or `{ status: "published", umkPub, uekBinding, rotations: rotation[] }` | —                                                                                                    |
-| `keys.directory`         | `GET /keys/directory/{userId}`          | DPoP session                      | —                                                                            | `Directory`                                                                                   | `not_found` (no published directory)                                                                 |
-| `keys.getBackup`         | `GET /keys/self/backup`                 | DPoP session, provisional allowed | —                                                                            | `{ backupBlob }`                                                                              | `not_found` (no backup)                                                                              |
-| `keys.putBackup`         | `PUT /keys/self/backup`                 | DPoP session                      | `{ umkPub, backupBlob }`                                                     | `{}`                                                                                          | `conflict` (named UMK is no longer current)                                                          |
-| `keys.publishRevocation` | `PUT /keys/self/revocations/{deviceId}` | DPoP session                      | `{ revocation }`                                                             | `{}`                                                                                          | `forbidden` (invalid revocation), `not_found` (unknown device), `conflict` (inconsistent revocation) |
-| `keys.publishRotation`   | `POST /keys/self/rotations`             | DPoP session                      | `{ rotation, uekBinding, devices: certificate[], backupBlob, handleClaim? }` | `{}`                                                                                          | `forbidden` (invalid signatures or bindings), `conflict` (stale key or active-device set)            |
+| ID                       | Method and path                         | Auth                              | Request                                                                      | Response                                                                                      | Additional errors                                                                                       |
+| ------------------------ | --------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `keys.firstUpload`       | `PUT /keys/self/initial`                | DPoP session, provisional allowed | `{ umkPub, uekBinding, backupBlob, certificate }`                            | `{}`                                                                                          | `forbidden` (invalid binding or certificate), `conflict` (already initialized differently)              |
+| `keys.ownPublic`         | `GET /keys/self/public`                 | DPoP session, provisional allowed | —                                                                            | `{ status: "empty" }` or `{ status: "published", umkPub, uekBinding, rotations: rotation[] }` | —                                                                                                       |
+| `keys.directory`         | `GET /keys/directory/{userId}`          | DPoP session                      | —                                                                            | `Directory`                                                                                   | `not_found` (no published directory)                                                                    |
+| `keys.getBackup`         | `GET /keys/self/backup`                 | DPoP session, provisional allowed | —                                                                            | `{ backupBlob }`                                                                              | `not_found` (no backup)                                                                                 |
+| `keys.putBackup`         | `PUT /keys/self/backup`                 | DPoP session                      | `{ umkPub, backupBlob }`                                                     | `{}`                                                                                          | `conflict` (named UMK is no longer current)                                                             |
+| `keys.publishRevocation` | `PUT /keys/self/revocations/{deviceId}` | DPoP session                      | `{ revocation }`                                                             | `{}`                                                                                          | `forbidden` (invalid revocation), `not_found` (unknown device), `conflict` (inconsistent revocation)    |
+| `keys.publishRotation`   | `POST /keys/self/rotations`             | DPoP session                      | `{ rotation, uekBinding, devices: certificate[], backupBlob, handleClaim? }` | `{}`                                                                                          | `forbidden` (invalid signatures, bindings or handle claim), `conflict` (stale key or active-device set) |
 
 First upload verifies that the signed objects name this user and server, that their signatures
 verify under the submitted UMK and that the certificate is for this proof key. It stores all four
@@ -207,8 +207,9 @@ atomically replaces the current public keys, backup blob and current certificate
 remaining active devices, conditional on the old UMK and that device set. It checks that the new
 binding names the rotation's UEK and that each replacement certificate retains its device ID
 and proof key. It retains the history and revocations needed to verify past records. A
-`handleClaim` for the current handle under the new UMK is required when the account has a username,
-and refused otherwise. An identical accepted
+`handleClaim` for the current handle under the new UMK is required when the account has a username, and refused
+otherwise. The client takes the username from a claim it verified under the old UMK and shows it to
+the user, never from an unsigned server value. A missing, extra or stale claim is `forbidden`. An identical accepted
 rotation is safe to retry. The client still performs the recovery-key, escrow and space epoch
 steps in the crypto spec.
 

@@ -251,3 +251,8 @@ Applied all ten with the reviewer's wording. Small decisions: no CAPTCHA on SSO 
 checks); a new registration replaces a pending one; `keys.publishRevocation` stays for devices the
 `generic` role no longer lists. SSO linking, email change and a first SSO login with a used email are
 follow-ups in EDGE-CASES.md. `max_diff_lines` raised to 800 for review rounds.
+
+### 2026-12-23 — Claude — Reviewer (round 2, 53caa96)
+
+APPROVE. Round 1 findings addressed; no takeover through replacing a pending registration; the offer rules
+are consistent. The four wording nits were applied with the reviewer's text.
