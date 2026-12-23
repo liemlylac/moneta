@@ -2,7 +2,7 @@
 id: P3-29
 title: Discovery endpoint /.well-known/moneta/server on the generic role
 phase: 3
-status: review
+status: done
 size: S
 risk: medium
 tier: B
@@ -120,3 +120,8 @@ Gate passed on the second run (first: existing tests); 32 hand mutations each fa
 - For the Planner: the config accepts a `server_name` the DTO rejects (label ending in `-` or over
   63 characters, name over 253); startup then fails on `discovery.serverName`. A `generic` worker
   without `messages` omits `chat`, even if another worker serves it.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (ee2ab45)
+
+Gate passes; the real server ran with about 30 configurations and every document parsed; planted secrets never appeared.
+28 of 30 mutations caught. EC-308 to EC-310.
