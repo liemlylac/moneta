@@ -2,7 +2,7 @@
 id: P1b-37
 title: Enforce null payload on deletions in crypto and spec the full-history joiner bootstrap
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
