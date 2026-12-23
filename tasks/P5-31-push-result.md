@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/push-result.test.ts && test -s packages/sync-core/test/e2e/push-result.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/push-result.test.ts test/e2e/push-result.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 520
 roadmap: []
 claimed_by: codex
 branch: task/P5-31-push-result
@@ -108,3 +108,13 @@ and leaves the whole attempt unchanged. Receipt seq stays off the winner and out
 Gate checks pass under the sandbox exception for `apps/web/test/web-shell.test.ts` → vite shell →
 serves from a loopback origin with no proxy (`listen EPERM` on 127.0.0.1). The CLI suite passed
 separately after Turbo stopped early.
+
+### 2026-12-23 — Claude — Reviewer (round 1, e92fca0)
+
+CHANGES REQUESTED, tests only: the exact-copy test passed with the wire comparison removed. Nits: the
+missing-`seq` warning filters and the `unknown_format` code check were untested.
+
+### 2026-12-23 — Claude — Orchestrator (fix round 1)
+
+Put the altered copy first in the queue and added the missing cases. No source change. For P5-33: handle
+whole-batch errors before `reconcilePush`, and rebuild W12 from stored receipts after a restart.

@@ -85,11 +85,14 @@ it('applies an old reply only to the exact copy even with a newer dirty winner',
   const other = queued(3);
   other.record.signature.fill(9);
   await add(other, queued(3, 2));
+  await store.transact(spaceId, (draft) => {
+    draft.queue.unshift(...draft.queue.splice(1, 1));
+  });
   await reconcilePush(store, attempt, {
     results: [{ recordId: id(3), outcome: 'row', seq: 7 }],
   });
   const state = await read();
-  expect(state.queue.map(({ receipt }) => receipt?.seq ?? null)).toEqual([7, null, null]);
+  expect(state.queue.map(({ receipt }) => receipt?.seq ?? null)).toEqual([null, 7, null]);
   expect(state.winners.get(id(3))).toMatchObject({ dirty: true, record: { version: 2 } });
 });
 
@@ -104,6 +107,16 @@ it.each([
   ['invalid seq', [accepted, { ...second, seq: 0 }], []],
   ['missing seq', [accepted, { recordId: id(4), outcome: 'row' }], [id(4)]],
   ['null seq', [accepted, { ...second, seq: null }], [id(4)]],
+  ['short missing seq', [{ recordId: id(3), outcome: 'row' }], []],
+  ['swapped missing seq', [{ recordId: id(4), outcome: 'row' }, accepted], []],
+  [
+    'refusal beside a missing seq',
+    [
+      { recordId: id(3), outcome: 'refused', reason: 'conflict' },
+      { recordId: id(4), outcome: 'row' },
+    ],
+    [id(4)],
+  ],
 ] as const)('retries a %s result without committing', async (_label, results, warnedIds) => {
   const { attempt, store, read } = await setup(queued(3), queued(4));
   const before = await read();
@@ -127,6 +140,25 @@ it.each([true, false])(
     expect(await read()).toEqual(before);
   },
 );
+
+it('raises no missing-seq warning for a copy that already has a receipt', async () => {
+  const { attempt, store } = await setup(queued(3));
+  await reconcilePush(store, attempt, { results: [accepted] });
+  const results = [{ recordId: id(3), outcome: 'row' }];
+  expect(await reconcilePush(store, attempt, { results })).toEqual({
+    status: 'malformed',
+    warnings: [],
+  });
+});
+
+it('does not report another retryable error as unknown_format', async () => {
+  const { attempt, store } = await setup(queued(3));
+  const error = { code: 'rate_limited', retryable: true, message: 'peer text' };
+  expect(await reconcilePush(store, attempt, { error })).toEqual({
+    status: 'malformed',
+    warnings: [],
+  });
+});
 
 it('rejects an invalid local attempt before touching the store', async () => {
   const { store, read } = await setup(queued(3));
