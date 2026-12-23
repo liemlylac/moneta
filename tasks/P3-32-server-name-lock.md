@@ -2,7 +2,7 @@
 id: P3-32
 title: Boot storage and server_name lock: create Storage at boot, refuse a different server_name
 phase: 3
-status: todo
+status: blocked
 size: M
 risk: medium
 tier: B
@@ -21,9 +21,9 @@ verify:
   - pnpm lint
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-32-server-name-lock
+attempts: 1
 ---
 
 ## Goal
@@ -60,15 +60,15 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Boot with `storage.driver: memory` exposes the `Storage` through `@Inject(STORAGE)` in the
+- [x] Boot with `storage.driver: memory` exposes the `Storage` through `@Inject(STORAGE)` in the
       running app and closes it in `close()`
-- [ ] Boot passes `mayMigrate: true` for `[all]` and `[generic]` and `false` for `[sync]` (test with a
+- [x] Boot passes `mayMigrate: true` for `[all]` and `[generic]` and `false` for `[sync]` (test with a
       registry double)
-- [ ] First start stores the name; second start with the same name passes
-- [ ] A different name fails before the listen step (boot test with a probe on the port)
-- [ ] Two instances starting concurrently with different names: exactly one boots
-- [ ] `StorageError('unavailable')` propagates, no fallback
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] First start stores the name; second start with the same name passes
+- [x] A different name fails before the listen step (boot test with a probe on the port)
+- [x] Two instances starting concurrently with different names: exactly one boots
+- [x] `StorageError('unavailable')` propagates, no fallback
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-32-server-name-lock.md` passes
 
 ## Out of scope
@@ -78,7 +78,23 @@ Read before starting:
 
 ## Open questions
 
-_None._
+Boot now calls `createStorage`, as requirement 1 says. `apps/api/test/boot.test.ts` and
+`discovery.test.ts` boot with the `minimal.yaml` fixture, whose driver is the default `postgres`,
+and no `postgres` adapter is registered before P3-37. So 7 existing tests fail with
+`storage adapter not registered`. After P3-37 they would instead try to reach the host `postgres`.
+Neither file is in `allowed_paths`. How should they pass?
+
+- **(A)** Recommended. Rule text: "`allowed_paths` and `allow_protected` also list
+  `apps/api/test/boot.test.ts` and `apps/api/test/discovery.test.ts`; the only change in each is the
+  line `storage: { driver: 'memory' },` in the config overlay of `setup()` / `bootArgs()`."
+  Tried locally and not committed: all 858 `@moneta/api` tests pass.
+- **(B)** Rule text: "Until P3-37 registers it, boot creates no `Storage` and runs no `server_name`
+  lock when `storage.driver` has no registered adapter." This needs no test change now, but a
+  `postgres` server starts without the lock (INVARIANT #25), `BootContext.storage` becomes optional,
+  and P3-37 meets the same test failures.
+
+Setting `driver: memory` in `minimal.yaml` instead was tried: it breaks
+`roles.test.ts` (split mode), so it is not an option as is.
 
 ## Log
 
@@ -94,3 +110,24 @@ Now the owner of storage creation in boot (the review found no ticket did) and o
 
 Finding 11: passes `roles` and `mayMigrate`. Finding 12: the ROADMAP box 3a moves to P3-45 (the
 cap and inbox keys wait for P2b-05b).
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor: blocked on existing tests
+
+Implemented all requirements; the ticket's two new test files pass. Blocked only by the open
+question above. One gate run, since the failure does not depend on the code.
+
+Readings made (all changeable later):
+
+- `ServerNameMismatchError` extends `ConfigError`, because `main.ts` prints the message only for
+  that class; otherwise the operator would not see the two names. The log line stays value-free.
+- The name must also pass the storage `serverName` type before it is written, so a name the config
+  accepts but clients reject is never stored for good. It fails as a `ConfigError` without the value,
+  on every role.
+- A failing `close()` after a failed boot is logged as `storage.unavailable` (class and code only)
+  and the boot error is rethrown.
+- On shutdown the storage closes after the server has drained.
+- The lock is written before the app is built and before listen, so a first boot that fails later
+  (bad `discovery_extra`, port taken) has already stored the name.
+
+Mutations: 19 of 20 failed a test; the survivor was a no-op rewrite of the `listen` call.
+Reviewer: check the last reading, and `boot.ts` cleanup paths.
