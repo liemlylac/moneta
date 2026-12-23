@@ -2,7 +2,7 @@
 id: P5-21
 title: Replay signed transitions and joiner admissions
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -17,9 +17,9 @@ verify:
   - test -s packages/sync-core/test/replay.test.ts && test -s packages/sync-core/test/e2e/replay.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/replay.test.ts test/e2e/replay.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 700
+max_diff_lines: 950
 roadmap: []
-claimed_by: claude-sonnet-5-6
+claimed_by: codex
 branch: task/P5-21-replay
 attempts: 0
 ---
@@ -136,3 +136,21 @@ Spec readings made here, all changeable later:
 
 Q3, small, process only → A: `max_diff_lines` 700. The source is about 210 lines; the rest is the failure-path
 tests the acceptance criteria ask for. Revisit if: the reviewer finds the diff too large.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: CHANGES REQUESTED (53c965c)
+
+Blockers: (1) an applied head missing from the entries is silently replaced by a rival; (2) an upgrade share
+that never took effect publishes earlier keys to a from-join member (INVARIANT 14); (3) `created` sees only the
+genesis `epoch` record. Should-fix: (4) a malformed member hint throws; (5) `held` names nothing; (6) test gaps.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small. All of 1–6, 10 and 11 are fixed in this ticket; `max_diff_lines` 950 for the tests.
+
+- **Re-admitted member, the creator included:** a user with epoch 0 data or a pinned head never takes the
+  joiner path here. The result ends at their removal and says so. Joining again is EC-272.
+- **Floors of removed users' devices:** replay keeps them, because old transitions need them (EC-270).
+- **Strict schema against crypto bounds:** hold the space and name the record. Every client uses the same
+  schema, so all of them stop at the same point. Aligning the bounds in `packages/crypto` is EC-273.
+
+Revisit if: a held space turns out to be reachable without a modified client.
