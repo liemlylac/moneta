@@ -2,7 +2,7 @@
 id: P5-19
 title: Retain trusted directory evidence and block unsafe sealing
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -77,7 +77,30 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-_None._
+**A later contact copy naming an unverified key removes the protection of the newest-contact-record rule.**
+
+Steps: A is verified and pinned on device 2. Device 1 verifies B (Bob's new identity, no rotation): contact v2 = B and
+`cross_sign` B. Bob then rotates B -> C, and device 1 writes contact v3 = C, `verified: false` (W1: the contact drops to
+_pinned_). Device 2 holds both `cross_sign` records and v3. v3 is the LWW winner and names an unverified key, so "it
+changes nothing": the server serves A and device 2 seals to A with no warning. A device 2 that was blocked on A after
+v2 is unblocked by v3. A probe on d70ddf9 rules (verified A and B, contact naming C) returned a recipient for A and
+no warning; the written rule adds nothing to that case. A -> B may also be a stolen or lost key, so this is a silent leak.
+
+- **(A) Every contact winner counts (recommended).** Replace "A winner naming an unverified key changes nothing" with:
+  when some key of the user is verified, a winner naming X, verified or not, requires the presented key to be X or to
+  be reached from X by the held rotations; otherwise `unverified_key`. With no verified key nothing changes. It also
+  covers a device that only ever received v3. Cost: an unverified record naming an unrelated key blocks sealing until
+  the user verifies the presented key.
+- **(B) An unverified copy never masks a verified one.** For each record id the winner is chosen by `compareCopies`
+  among the openable copies that name a verified key; the other copies are skipped. It never blocks because of an
+  unverified record. It does not cover a device that never received v2: there the leak stays.
+
+To settle with either option, for P5-55:
+
+- "Each winner counts" with two record ids for one user (one naming A, one updated to B) blocks both keys. It ends only
+  if the device that verifies writes every contact record of that user, not one.
+- A stale device that writes the same record at the same or a higher version, naming the verified old key A, wins
+  LWW and lets A be sealed again. Neither option covers it.
 
 ## Decisions
 
@@ -279,3 +302,9 @@ Small, only tightens → (a), the newest contact record is evidence.
 
 The device that verifies must write both records: the `contact` with the new key and the `cross_sign` (P5-55). Rejected:
 (b), because it misses a key change with no rotation. Revisit if: P5-55 cannot write both in one push.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor (blocked)
+
+The newest-contact-record rule leaves a silent leak, see Open questions. No code or test changed, no full gate run.
+Seen on d70ddf9 with a throwaway test (removed): verified A and B, contact naming unverified C, served A gives a
+recipient and no warning.
