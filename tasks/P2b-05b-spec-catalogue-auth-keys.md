@@ -122,6 +122,26 @@ Read before starting:
 
 _None._
 
+## Decisions
+
+**Q1, first link message → B, without a hash.** A link send names an offer by `ephPubNew` (base64url,
+from the QR) instead of a device. An offer is scoped to one account: the sender is a certified device
+of the same user. The new device claims the offer when it reads its inbox; the first session of that
+account to claim it is bound to it, and only that session reads or acknowledges its messages. The
+offer ends with the claiming provisional session, or after `inbox_message_ttl`. The QR format does not
+change. Answers EC-208.
+
+**Q2, `sas` and `verify` protection → A.** Every inbox message is opaque ciphertext to the server;
+`sas` and `verify` are sealed to the recipient's UEK (signed by a UMK the sender has pinned or
+verified, INVARIANT #13) and signed by a certified DSK. The byte format, with a version marker, is
+P1b-38's; the catalogue only carries `type`, the address and `ciphertext`. A `link` message carries
+the sender's public ephemeral key inside that opaque value.
+
+**Q3, hidden duplicate with verification off → A.** `hide_email_in_use: true` with `email` registration
+requires `requires_email_verification: true`; otherwise the server refuses to start and names both
+keys. In hidden mode registration finish returns the same pending answer for a new and a used email,
+with no session until the address is proven. Write this in configuration.md § `registration`.
+
 ## Log
 
 ### 2026-12-22 — Claude Opus 5.5 — Planner
@@ -129,3 +149,31 @@ _None._
 Split from the first catalogue ticket in review round 1 (F1, F4, F6, F11). Size: ~230 new doc
 lines in `client-api.md`, ~25 changed lines (numstat counts both sides) in four other docs, ~110
 ticket lines.
+
+### 2026-12-22 — Executor
+
+Blocked on the wire and authentication decisions above. Read `AGENTS.md`, `docs/ai-workflow.md`
+and `tasks/README.md`; P2b-05a's login identity, pepper transport and response strictness decisions;
+P2b-05d's provisional call list, first upload, and at-cap procedure; and ROADMAP 3c–3d.
+
+Read the worker roles, server trust and storage ports in `server.md`; discovery, identity, login,
+SSO, key setup, DPoP and devices in `identity-and-auth.md`; device certificates and revocation,
+cross-signing, device link, recovery, escrow including pepper transport, SSO nonce binding, JSON
+forms, signed objects, and SAS and QR in `crypto-spec.md`; errors and response strictness in
+`sync-protocol.md`; the example and registration, password, sessions, SSO, escrow and limits in
+`configuration.md`; document map and metadata leakage in `architecture.md`; trust and warnings
+in `client-verification.md`; and `opaque.ts`, `escrow.ts`, `device-link.ts`, `sas.ts` and
+`dpop.ts` in `packages/crypto/src`. The config example already uses `max_password_attempts`.
+
+Gate attempt 1 against `develop` passed the dependency, scope, diff size, typecheck, lint,
+formatting and existing test checks. It failed the catalogue and architecture-link checks.
+Those deliverables await the spec decisions above, so further gate runs are deferred.
+
+### 2026-12-23 — Claude — Planner (autonomous decision)
+
+Open questions answered, small. Q1: B keeps the QR format, and the QR secret still authenticates the
+channel, so the server learning a public key gains nothing. A needs device ids reserved before a
+certificate exists. Q2: client-verification requires inbox messages sealed and signed end to end; B
+needs an exception to that. Q3: configuration.md promises sign-up "never" reveals an account; B would
+make that false at the next login. An operator without mail sets both keys to `false`.
+Revisit if: P1b-38 cannot fit a sealed SAS message in the inbox size cap.
