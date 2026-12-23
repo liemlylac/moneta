@@ -10,7 +10,8 @@ human_review: required
 depends_on: [P2b-05a]
 allowed_paths:
   - docs/spaces.md
-allow_protected: [docs/spaces.md]
+  - docs/crypto-spec.md
+allow_protected: [docs/spaces.md, docs/crypto-spec.md]
 verify:
   - grep -Fxq '### Snapshot selection and cutoff' docs/spaces.md
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
@@ -40,7 +41,7 @@ Specify the admission snapshot and balance cutoff.
 3. No server timestamp or mutable seq as a trust anchor.
 4. Reconcile the formula with the existing signed forms.
 5. After a recorded decision, add a subsection named **Snapshot selection and cutoff** in the allowed spec. Reconcile existing statements there. If another normative document must change, keep blocked for a separately scoped spec review.
-6. Write option (A) as decided below.
+6. Write the rules under Decisions.
 
 ### npm dependencies
 
@@ -55,48 +56,39 @@ No additional runtime npm dependencies. Tooling uses `prettier`. Use the existin
 
 ## Out of scope
 
-- Implementation, API or vector edits and any other spec.
+- Implementation, API or vector edits and any spec but the two allowed ones.
 - No changes to the immutable test suite.
 
 ## Open questions
 
-Decided 2026-12-22: option (A).
-
-<details>
-<summary>The question</summary>
-
-P5-34 · EC-100 and EC-101 in `tasks/EDGE-CASES.md`. Which snapshot and cut define a from-join balance?
-
-- **A (recommended for review)**. “Only the admitting inviter’s signed snapshot is eligible. Base it on the verified state immediately before the admitting transition. Apply visible writes from the admission epoch once, including writes received before the snapshot. Conflicting eligible snapshots leave the balance unconfirmed pending repair.”
-- **B**. “Use the inviter’s snapshot and its signed seen frontier as the cut. Include only effects beyond it. If previous versions needed to compute an edit delta are unavailable, show an unconfirmed balance until repair.”
-
-A avoids counting same-epoch writes twice without reconstructing purged values. Check concurrent edits, missing evidence and config against both options before adoption. P5-35 must wait for the reviewed rule.
-
-</details>
-
-The two follow-up gaps (an old-epoch write in flight at the admission; adjustments of a losing hidden
-edit) were decided on 2026-12-23: see **Decisions**. The options are in this file's git history.
+_None._
 
 ## Decisions
 
-One rule closes both gaps, with the existing signed forms only. Write it in **Snapshot selection and
-cutoff**:
+**Snapshot selection and cutoff → versioned snapshots (B, amended).** Replaces the 2026-12-22 option (A) where
+they differ. The spec subsection states these rules:
 
-1. **What a snapshot holds.** Per currency, the sum of the winning copies of every transaction the
-   from-join member cannot read, plus the config. It never includes a transaction readable under an `EK`
-   of the admission epoch or later. Version 1 is written by the admitting inviter under `EK_{e+1}` from
-   the state just before the admitting transition (option A above).
-2. **Balance.** Winning version of that snapshot record + current rows of the visible transactions +
-   `balance_adjustment` records beyond the snapshot's signed `seen` (by author device and `dev_seq`).
-   An adjustment within `seen` is already in the snapshot and is not added.
-3. **Unconfirmed.** The joiner's view is marked unconfirmed while it holds, beyond the snapshot's `seen`,
-   (i) a copy (row or stub) from an epoch at or before `e`, or (ii) two different copies of the same
-   unreadable record at the same `version`, one of them beyond `seen`. Both show in the signed envelopes.
-4. **Repair.** A full-history admin client that sees (i) or (ii) writes the next `version` of the same
-   snapshot record under the current `EK`, with recomputed balances and config. The inviter does it
-   while still an admin, else any admin in the applied state. Concurrent repairs resolve by the normal
-   LWW order; each one's own `seen` is its cut. A version by a non-admin is rejected.
-5. **Full history.** A reader who holds the full history ignores snapshots and adjustments.
+1. One `opening_snapshot` record per from-join member and admission. Version 1 is the admitting inviter's.
+   Later versions are by any full-history room admin. Two eligible record ids leave the view unconfirmed;
+   admins delete all but the lowest id.
+2. It covers every ledger record whose winning copy the member cannot open: balances per currency, and
+   config. Version 1 uses the state just before the admitting transition.
+3. The member's balance is the winning snapshot plus the records whose winning copy it opens. A winning copy
+   it cannot open removes any older readable copy from the sum and the config.
+4. An explicit `cut` in the payload maps every device, removed users' devices included, to the highest
+   `dev_seq` covered. It never relies on `seen`, which omits removed users.
+5. The view is **confirmed** only if the winning snapshot is a verified admin version held as a row, the space
+   has no W5 or W23, every `cut` entry is held, and every ledger copy the member cannot open, row or stub, is
+   within `cut`. Otherwise balance and config show as unconfirmed.
+6. A full-history room admin's client writes the next version, under the current `EK`, when a copy the member
+   cannot open lies beyond `cut`, also when no amount changed. It first pulls, has no W5 or W23 and an
+   empty push queue, and its `cut` is at least the winner's in every entry. It waits a random short delay.
+7. `balances` is sealed to that member and to the current full-history members, so a member admitted later
+   cannot read an earlier opening balance.
+8. A full-history reader never counts snapshots; it flags a mismatch when its own state matches `cut`.
+9. If the config no longer fits the record limit, the writer keeps the last config, marks it stale and still
+   writes the balances.
+10. `balance_adjustment` is retired.
 
 ## Log
 
@@ -164,3 +156,19 @@ version + adjustment). Existing code to change later, not here: `acceptOpeningSn
 `packages/crypto/src/history.ts` accepts a snapshot only at the admitting epoch, and `balanceOf` has no
 cut. Revisit if: repairs are frequent, or a fresh device cannot bind a repaired snapshot after the
 version-1 stub is purged (logged in `tasks/EDGE-CASES.md`).
+
+### 2026-12-23 — Claude — Planner (autonomous decision)
+
+Decided with two analysts and a judge: (B) versioned snapshots, amended, against (A) hash-bound adjustments.
+All three found that (A) fails for good when the replaced value exists nowhere any more (an old-epoch edit
+replaced the only full copy; the server keeps stubs without ciphertext), and that a hidden config or
+note-only edit gives no delta, so the joiner shows a stale budget as confirmed. (B) rebuilds from the current
+state and always converges once an admin's client is online.
+Premises checked: stubs hold no ciphertext (`docs/crypto-spec.md` § Integrity, rule 2); `seen` omits removed
+users' devices (same, rule 4); any later joiner puts edits of older records under `HK` (`history.ts`
+`editKeyClass`); config edits produce no adjustment (`history.ts` `buildEdit`); no frozen vector holds either
+kind (0 matches in `vectors-v2.json`).
+Dissent: analyst B would let every full-history member write versions, so that the view is confirmed sooner.
+Kept to room admins: an unconfirmed balance is visible, a wrong one signed by any member is not.
+Scope: `docs/crypto-spec.md` is added for the record kinds and the re-write rule. Code is P1b-40.
+Revisit if: wallets often have no admin online for days.
