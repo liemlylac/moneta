@@ -2,7 +2,7 @@
 id: P2b-14
 title: Protocol DTOs for the realtime socket and the push gateway; complete the endpoint list
 phase: 2b
-status: review
+status: done
 size: M
 risk: medium
 tier: B
@@ -92,3 +92,7 @@ Added the realtime and push gateway DTOs and the catalogue test (`GET /realtime`
 - Ephemeral `ciphertext` is 16 + 256·k bytes (crypto-spec padding, as in `Envelope`); `max_ephemeral_size` stays a server check.
 - `RealtimeUpgradeQuery` is exported for the upgrade handler, without a registry entry. `PUSH_NOTIFY` is a plain object, because `Endpoint` needs a worker role.
 - `presence.subscribe` accepts an empty list (clears it); its cap is server config. "`rejected` holds only the sent token" is a caller rule.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (de15efb)
+
+Gate passes. All 69 endpoints match client-api.md on id, method and path; 39 mutants all failed a test. EC-307.
