@@ -2,7 +2,7 @@
 id: P5-19
 title: Retain trusted directory evidence and block unsafe sealing
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-19-directory
 attempts: 0
 ---
 
