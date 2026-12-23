@@ -2,7 +2,7 @@
 id: P2b-12
 title: Protocol DTOs for the keys role (directory, backup, to-device inbox, escrow)
 phase: 2b
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -22,7 +22,7 @@ max_diff_lines: 400
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P2b-12-protocol-keys-dtos
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -55,11 +55,11 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] One `ENDPOINTS` entry per § Keys endpoint (a test lists the expected ids)
-- [ ] The key-directory answer schema rejects an unsigned or wrongly shaped device certificate,
+- [x] One `ENDPOINTS` entry per § Keys endpoint (a test lists the expected ids)
+- [x] The key-directory answer schema rejects an unsigned or wrongly shaped device certificate,
       revocation or rotation; the escrow DTOs carry no password or recovery key in clear
       (INVARIANTS #11, #16)
-- [ ] Unit tests with failure paths for every DTO
+- [x] Unit tests with failure paths for every DTO
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-12-protocol-keys-dtos.md` passes
 
 ## Out of scope
@@ -69,7 +69,11 @@ Read before starting:
 
 ## Open questions
 
-_None._
+The gate fails on the diff size alone (more than 400 lines: `keys.ts` is 200, `keys.test.ts` 271).
+The excess is tests that the acceptance criteria need. No design question is open.
+
+- (A) Set `max_diff_lines: 560`. No code change; same answer as P2b-11.
+- (B) Keep 400 and split: directory and backup in this ticket, inbox and escrow in a new one.
 
 ## Log
 
@@ -77,3 +81,24 @@ _None._
 
 Split from the first auth/keys DTO ticket in review round 1 (F12). `risk: high`: input validation
 of key material and escrow.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor
+
+`keys.ts` (17 endpoints), registry, export and tests written; typecheck, lint, format, tests and
+`verify` pass. Blocked on the diff size alone (see Open questions). The ticket is tier A; run on
+Sonnet as dispatched. No new library, so no OSS comparison.
+
+Readings, all changeable:
+
+- `keys.inboxList` answers `{ messages: unknown[] }` (at most 25); `parseInboxItem` checks each
+  entry, as `PullPage` does, so one bad or newer-typed item never hides the others. It returns the
+  `messageId` when readable, so the client can ack a rejected item.
+- No ciphertext size bound: it is server configuration, refused as `message_too_large`, not
+  `malformed_request`.
+- No length bound on `devices` or the `Directory` lists: client-api.md gives none for them.
+- Generic UUIDs (`messageId`, `pairId`) must be lowercase, any version.
+- `sealedPepper`: 73 bytes with leading byte `0x02`, as `BackupBlob` checks its version.
+- Ack `messageIds` must be distinct ("1–25 distinct IDs").
+- The handler, not the schema, compares the path `deviceId` with the revocation, and signed objects'
+  `userId` / `serverName` with each other; clients verify signatures and identifiers.
+- Registry `auth: 'dpop'` does not record which calls allow a provisional session (Phase 3).
