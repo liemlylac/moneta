@@ -95,6 +95,7 @@ const formFields = (form: TransactionForm) => el('div', {}, form.amount, form.cu
 const aliceForm = transactionForm('Alice', '-45000', 'coffee');
 const bobForm = transactionForm('Bob', '-120000', 'groceries');
 const inlineEdits = new Map<string, { recordId: string; form: TransactionForm }>();
+let focusAfterRender: HTMLElement | undefined;
 const swapSelects = ['first record to swap', 'second record to swap'].map((label) =>
   el('select', { 'aria-label': label }),
 );
@@ -179,10 +180,7 @@ function startEdit(client: DemoClient, t: ShownTransaction): void {
   );
   inlineEdits.set(client.userId, { recordId: t.recordId, form });
   setStatus('');
-  // The row is only in the page after the render that follows this action.
-  requestAnimationFrame(() => {
-    form.amount.focus();
-  });
+  focusAfterRender = form.amount;
 }
 
 function walletView(client: DemoClient, space: string): HTMLElement[] {
@@ -463,10 +461,13 @@ function renderSas(): void {
 }
 
 function render(): void {
+  const focused = focusAfterRender ?? document.activeElement;
+  focusAfterRender = undefined;
   renderAlice();
   renderServer();
   renderBob();
   renderSas();
+  if (focused instanceof HTMLInputElement && focused.isConnected) focused.focus();
 }
 
 render();

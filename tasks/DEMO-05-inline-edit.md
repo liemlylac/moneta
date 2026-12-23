@@ -2,7 +2,7 @@
 id: DEMO-05
 title: Demo - edit a transaction inline in its row
 phase: demo
-status: review
+status: done
 size: S
 risk: low
 tier: C
@@ -61,3 +61,8 @@ The add form and the inline inputs share `transactionForm`. Checked in the brows
 the inputs open, Enter saves, Escape cancels, a VND row was changed to USD, Bob edited a record of Alice, and
 both add forms kept their values. Saving over an edit the other user made meanwhile writes the next version on
 top of it, as before.
+
+### 2026-12-23 — Claude Sonnet — Reviewer (round 1)
+
+APPROVE, five minor findings. Fixed after it: a refused value lost the keyboard focus; `render()` now restores
+it (checked in the browser pane). The others are edge cases of the demo, in `tasks/EDGE-CASES.md`.
