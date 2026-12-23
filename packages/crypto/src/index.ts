@@ -1,6 +1,5 @@
 import { randomBytes } from '@noble/hashes/utils.js';
 import { KEY_LENGTH } from './aead.js';
-import type { ClientFinish } from './opaque.js';
 
 export * from './device-keystore.js';
 export * from './identity.js';
@@ -72,26 +71,9 @@ export { checkEscrowPassword, createEscrow, escrowRecordKey } from './escrow.js'
 export { EscrowError, restoreEscrow } from './escrow.js';
 export type { Escrow, EscrowRecord } from './escrow.js';
 
-// @serenity-kit/opaque compiles its WASM while it is imported, so it is loaded on first use.
-const loadOpaque = () => import('./opaque.js');
-
+export { canonicalEmail, clientFinishLogin, clientFinishRegistration } from './opaque.js';
+export { clientStartLogin, clientStartRegistration } from './opaque.js';
 export type { ClientFinish, OpaqueIdentity, OpaquePurpose, OpaqueStep } from './opaque.js';
-
-export async function clientStartRegistration(password: string) {
-  return (await loadOpaque()).clientStartRegistration(password);
-}
-
-export async function clientFinishRegistration(params: ClientFinish) {
-  return (await loadOpaque()).clientFinishRegistration(params);
-}
-
-export async function clientStartLogin(password: string) {
-  return (await loadOpaque()).clientStartLogin(password);
-}
-
-export async function clientFinishLogin(params: ClientFinish) {
-  return (await loadOpaque()).clientFinishLogin(params);
-}
 
 export function generateSpaceKey(): Uint8Array {
   return randomBytes(KEY_LENGTH);

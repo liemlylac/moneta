@@ -2,7 +2,7 @@
 id: P2b-12
 title: Protocol DTOs for the keys role (directory, backup, to-device inbox, escrow)
 phase: 2b
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -18,10 +18,10 @@ verify:
   - pnpm -F @moneta/protocol --fail-if-no-match exec vitest run test/keys.test.ts --passWithNoTests=false
   - pnpm -F @moneta/protocol --fail-if-no-match test
   - pnpm -F @moneta/protocol --fail-if-no-match typecheck
-max_diff_lines: 400
+max_diff_lines: 560
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P2b-12-protocol-keys-dtos
 attempts: 0
 ---
 
@@ -55,12 +55,12 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] One `ENDPOINTS` entry per § Keys endpoint (a test lists the expected ids)
-- [ ] The key-directory answer schema rejects an unsigned or wrongly shaped device certificate,
+- [x] One `ENDPOINTS` entry per § Keys endpoint (a test lists the expected ids)
+- [x] The key-directory answer schema rejects an unsigned or wrongly shaped device certificate,
       revocation or rotation; the escrow DTOs carry no password or recovery key in clear
       (INVARIANTS #11, #16)
-- [ ] Unit tests with failure paths for every DTO
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-12-protocol-keys-dtos.md` passes
+- [x] Unit tests with failure paths for every DTO
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-12-protocol-keys-dtos.md` passes
 
 ## Out of scope
 
@@ -77,3 +77,33 @@ _None._
 
 Split from the first auth/keys DTO ticket in review round 1 (F12). `risk: high`: input validation
 of key material and escrow.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor
+
+`keys.ts` (17 endpoints), registry, export and tests written; typecheck, lint, format, tests and
+`verify` pass. Blocked on the diff size alone (see Open questions). The ticket is tier A; run on
+Sonnet as dispatched. No new library, so no OSS comparison.
+
+Readings, all changeable:
+
+- `keys.inboxList` answers `{ messages: unknown[] }` (at most 25); `parseInboxItem` checks each
+  entry, as `PullPage` does, so one bad or newer-typed item never hides the others. It returns the
+  `messageId` when readable, so the client can ack a rejected item.
+- No ciphertext size bound: it is server configuration, refused as `message_too_large`, not
+  `malformed_request`.
+- No length bound on `devices` or the `Directory` lists: client-api.md gives none for them.
+- Generic UUIDs (`messageId`, `pairId`) must be lowercase, any version.
+- `sealedPepper`: 73 bytes with leading byte `0x02`, as `BackupBlob` checks its version.
+- Ack `messageIds` must be distinct ("1–25 distinct IDs").
+- The handler, not the schema, compares the path `deviceId` with the revocation, and signed objects'
+  `userId` / `serverName` with each other; clients verify signatures and identifiers.
+- Registry `auth: 'dpop'` does not record which calls allow a provisional session (Phase 3).
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small, process only: diff size → A, `max_diff_lines` 560. The excess is tests the acceptance criteria ask for.
+Revisit if: the reviewer finds the diff too large.
+
+### 2026-12-23 — Codex — Reviewer: APPROVE (d0db0b8)
+
+All 17 Keys endpoints match the catalogue; one-by-one inbox parsing is supported by client-api.md. Edge cases EC-268 and EC-269.

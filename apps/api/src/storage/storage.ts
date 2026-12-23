@@ -5,12 +5,14 @@ import type { Lookups } from './ports/lookups.js';
 import type { Outbox } from './ports/outbox.js';
 import type { Records } from './ports/records.js';
 import type { ServerMeta } from './ports/server-meta.js';
+import type { Spaces } from './ports/spaces.js';
 
 export type Storage = {
   serverMeta: ServerMeta;
   lookups: Lookups;
   outbox: Outbox;
   records: Records;
+  spaces: Spaces;
 };
 export type StorageOptions = { roles: string[]; mayMigrate: boolean };
 export type StorageHandle = { storage: Storage; close(): Promise<void> };
@@ -35,7 +37,7 @@ export function createStorageRegistry() {
 }
 
 const registry = createStorageRegistry();
-registry.register('memory', createMemoryStorage);
+registry.register('memory', () => createMemoryStorage());
 
 export function createStorage(
   config: StorageConfig,
