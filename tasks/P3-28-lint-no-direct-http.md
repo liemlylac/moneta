@@ -2,7 +2,7 @@
 id: P3-28
 title: ESLint: forbid direct HTTP calls in apps/api outside the outbound client
 phase: 3
-status: in-progress
+status: review
 size: S
 risk: low
 tier: B
@@ -18,9 +18,9 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/lint --passWithNoTests=false
 max_diff_lines: 150
 roadmap: []
-claimed_by: codex
+claimed_by: claude-sonnet-5-6
 branch: task/P3-28-lint-no-direct-http
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -60,10 +60,10 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] `pnpm lint` is green on the current tree
-- [ ] The test above passes and fails if the override is removed, and fails if the `parseFloat`
+- [x] `pnpm lint` is green on the current tree
+- [x] The test above passes and fails if the override is removed, and fails if the `parseFloat`
       entry is dropped from the new block
-- [ ] `scripts/ai/gate.sh tasks/P3-28-lint-no-direct-http.md` passes
+- [x] `scripts/ai/gate.sh tasks/P3-28-lint-no-direct-http.md` passes
 
 ## Out of scope
 
@@ -87,3 +87,7 @@ The new `no-restricted-globals` block keeps the `parseFloat` ban (it would other
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Finding 9: `--fail-if-no-match` on verify.
+
+### 2026-12-23 — claude-sonnet-5-6 — Executor
+
+Allow-lists (`allowImportNames` + `allowTypeImports`), not ban-lists: `boot.ts` keeps `createServer` (it listens), while default, namespace and any client name of http/https fail closed; net allows only `isIP*`, tls and http2 (added) nothing. `ignores` for `outbound/**` replaces the second override block (same effect, outbound keeps the root values). Test uses `disableTypeChecked` (`projectService: false`). Gate run 1 failed: `global.fetch` needs `global` declared. Not caught: `import()` of a variable or template literal, `require` via `createRequire`, `process.getBuiltinModule`, destructuring from a re-export, other HTTP libraries, the `WebSocket` / `EventSource` globals (outside the ticket's list).
