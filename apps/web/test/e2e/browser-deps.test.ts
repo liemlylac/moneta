@@ -81,15 +81,16 @@ describe('static WASM probe build', () => {
     const entry = mkdtempSync(join(root, 'node_modules/.probe-'));
     const dist = join(entry, 'dist');
     const requests: string[] = [];
+    const files = new Set<string>();
     const server = createServer((request, response) => {
       const path = request.url === '/' ? '/index.html' : (request.url ?? '');
       requests.push(path);
-      try {
-        const body = readFileSync(join(dist, path));
-        response.writeHead(200, { 'content-type': contentTypes[extname(path)] ?? '' }).end(body);
-      } catch {
+      if (!files.has(path)) {
         response.writeHead(404).end();
+        return;
       }
+      const body = readFileSync(join(dist, path));
+      response.writeHead(200, { 'content-type': contentTypes[extname(path)] ?? '' }).end(body);
     });
     try {
       for (const [name, source] of Object.entries(probeEntry)) {
@@ -100,6 +101,10 @@ describe('static WASM probe build', () => {
         cwd: entry,
         env: { ...process.env, NODE_ENV: 'production' },
       });
+      const assets = readdirSync(join(dist, 'assets'));
+      ['/index.html', ...assets.map((file) => `/assets/${file}`)].forEach((path) =>
+        files.add(path),
+      );
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
       const origin = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/`;
 
@@ -113,7 +118,6 @@ describe('static WASM probe build', () => {
         probe: { version: '3.55.0', echo: 42 },
         exports: ['function', 'function'],
       });
-      const assets = readdirSync(join(dist, 'assets'));
       const wasm = assets.find((file) => file.endsWith('.wasm'));
       const worker = assets.find((file) => file.startsWith('worker-'));
       expect(requests).toContain(`/assets/${String(wasm)}`);
@@ -140,7 +144,14 @@ describe('browser store', () => {
     const vault = await PickleVault.create({ store, keyStore, randomKey: generateSpaceKey });
     const revision = await vault.save(keys, owner, null);
 
-    expect(await vault.load(owner)).toEqual({ keys, revision });
+    const loaded = await vault.load(owner);
+    // Compared as booleans, so a failure never prints a secret.
+    const same = (held: Uint8Array | undefined, secret: Uint8Array) =>
+      held !== undefined && Buffer.from(held).equals(secret);
+    expect(same(loaded?.keys.umkSecret, umk.secretKey)).toBe(true);
+    expect(same(loaded?.keys.uekSecret, uek.secretKey)).toBe(true);
+    expect(loaded?.keys.spaceKeys).toHaveLength(0);
+    expect(loaded?.revision).toBe(revision);
     await expect(probeSqlite()).resolves.toEqual({ version: '3.55.0', echo: 42 });
     expect((await indexedDB.databases()).map((database) => database.name)).toEqual(['moneta']);
     store.close();

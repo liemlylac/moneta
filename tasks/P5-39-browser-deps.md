@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-42, P4-03]
+depends_on: [P5-42, P4-03, P3-27]
 allowed_paths:
   - pnpm-lock.yaml
   - apps/web/package.json
@@ -119,3 +119,13 @@ from this MIT repo; the alternatives are compared on metadata only, as the stagi
 For P5-40: the package README says the Vite dev server needs
 `optimizeDeps.exclude: ['@sqlite.org/sqlite-wasm']` (not checked here), and the worker needs
 `type: 'module'`.
+
+### 2026-12-23 — Codex gpt-6.3-astra — Reviewer: CHANGES REQUESTED (6a64aca)
+
+(1) The vault assertion prints secret bytes when it fails (INVARIANT #3). (2) The loopback server of the test reads
+any path. Not blocking: missing type assertions, metadata-only comparison, P3-27 missing in `depends_on`.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner and fix round 1
+
+Fixed 1, 2, the type assertions and `depends_on`; test code only. Requirement 7 is waived down to the metadata table:
+the ticket itself names the package, and no decision rests on the sources of the others. Revisit if: P5-40 needs OPFS.

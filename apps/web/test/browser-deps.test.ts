@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { probeResultSchema, probeSqlite } from '../src/wasm.js';
+import type { ProbeResult, ProbeSqlite } from '../src/wasm.js';
 
 function fakeSqlite(selectObject: () => unknown) {
   const opened: string[][] = [];
@@ -67,4 +68,9 @@ describe('probeSqlite', () => {
       'no wasm',
     );
   });
+});
+
+it('types the probe result and its loader', () => {
+  expectTypeOf<ProbeResult>().toEqualTypeOf<{ version: string; echo: 42 }>();
+  expectTypeOf(probeSqlite).parameter(0).toEqualTypeOf<(() => Promise<ProbeSqlite>) | undefined>();
 });
