@@ -2,7 +2,7 @@
 id: P3-29
 title: Discovery endpoint /.well-known/moneta/server on the generic role
 phase: 3
-status: todo
+status: review
 size: S
 risk: medium
 tier: B
@@ -19,9 +19,9 @@ verify:
   - pnpm lint
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-29-discovery-endpoint
+attempts: 1
 ---
 
 ## Goal
@@ -66,14 +66,14 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] The response parses with the `@moneta/protocol` schema and contains no key outside the documented set plus allowed `discovery_extra`
-- [ ] With `serve_discovery: false` the path is 404
-- [ ] `registration.captcha` has `siteKey` only when the provider is not `none`; the captcha secret is never present (test greps the serialised body for a planted secret)
-- [ ] `discovery_extra: { serverKey: 'x' }` fails startup
-- [ ] Served while `disabled: true`
-- [ ] With `roles: [sync]` (no `generic`) the path is 404; with `all` it is mounted by the `generic` module
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-29-discovery-endpoint.md` passes
+- [x] The response parses with the `@moneta/protocol` schema and contains no key outside the documented set plus allowed `discovery_extra`
+- [x] With `serve_discovery: false` the path is 404
+- [x] `registration.captcha` has `siteKey` only when the provider is not `none`; the captcha secret is never present (test greps the serialised body for a planted secret)
+- [x] `discovery_extra: { serverKey: 'x' }` fails startup
+- [x] Served while `disabled: true`
+- [x] With `roles: [sync]` (no `generic`) the path is 404; with `all` it is mounted by the `generic` module
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-29-discovery-endpoint.md` passes
 
 ## Out of scope
 
@@ -108,3 +108,15 @@ Mounts through `modules/generic` (allowed path), uses the P3-24 path constants a
 
 Finding 7: discovery, health and the root redirect are documented by P2b-15b; provisional until
 Phase 2b ends.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor
+
+Gate passed on the second run (first: existing tests); 32 hand mutations each failed a test.
+
+- No `DiscoveryModule` (`roles.test.ts` allows only role modules). `DiscoveryController` is a
+  `GenericModule` provider adding a Fastify route, so it is absent when not served (a static route
+  clashes with `request-context.test.ts`). Not served and `disabled`: 503, not 404.
+- Only the DTO's fields are published, not every key `configuration.md` marks _published_.
+- For the Planner: the config accepts a `server_name` the DTO rejects (label ending in `-` or over
+  63 characters, name over 253); startup then fails on `discovery.serverName`. A `generic` worker
+  without `messages` omits `chat`, even if another worker serves it.
