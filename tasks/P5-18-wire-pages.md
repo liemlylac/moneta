@@ -58,7 +58,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - [ ] Round-trip a signed row and stub through JSON.
 - [ ] Corrupt one entry, insert a foreign space and retain following entries and nextSeq.
 - [ ] Reject a broken page or an oversized batch.
-- [ ] A page with one entry of 65537 ciphertext bytes rejects only that entry, keeps the others and `nextSeq`, and never calls a decrypt or verify spy for it; 65536 passes; a raised injected limit admits it.
+- [ ] A page with one entry of 65552 ciphertext bytes rejects only that entry, keeps the others and `nextSeq`, and never calls a decrypt or verify spy for it; 65520 passes at the default limit and is rejected under a lower injected limit; an injected limit above 65536 is refused.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-18-wire-pages.md` passes.
@@ -72,6 +72,12 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 _None._
 
+## Decisions
+
+**Boundary criterion → A.** The pull ciphertext limit defaults to 65536 bytes and may be lowered,
+never raised above it. A row must also pass the shared envelope schema, whose lengths are
+`16 + 256·k`.
+
 ## Log
 
 ### 2026-12-22 — Moneta — Planner
@@ -81,3 +87,25 @@ Wire integration waits for the referenced catalogue and shared contracts.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Edge case and EC-143: over-limit entries are rejected one by one before decryption. Publishing the server limit is asked in QUESTIONS.md.
+
+### 2026-12-22 — Moneta — Executor
+
+Blocked on the ciphertext boundary criterion. The published wire validator
+(`packages/schema/src/envelope.ts`) enforces the padding rule in
+`docs/sync-protocol.md` § Record entries. `docs/configuration.md` § Limits
+also describes 65536 as a protocol ceiling. The options above preserve the
+shared envelope and require a decision about the pull reader's size limit.
+Implementation, tests and the gate are pending that decision.
+
+Read AGENTS.md, the session protocol in `docs/ai-workflow.md`, the ticket
+format in `tasks/README.md`, ROADMAP Phase 5, and the P5-17 and P2b-10
+contracts and Logs. Read both package entry points, the protocol sync and
+codec sources, `docs/sync-protocol.md` §§ Cursor, Pull, Record entries, Push,
+Push result, Errors and The offline queue, and `docs/crypto-spec.md`
+§§ Envelope and JSON forms.
+
+### 2026-12-23 — Claude — Planner (autonomous decision)
+
+Open question answered: A, small. 65536 is the protocol ceiling (`docs/configuration.md`
+`max_record_size`), and padding makes 65520 the longest valid ciphertext under it. The acceptance
+criterion now uses valid lengths. Revisit if: the protocol ceiling changes.
