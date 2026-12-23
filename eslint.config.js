@@ -35,6 +35,24 @@ const CRYPTO_ONLY_IMPORTS = {
   ],
 };
 
+/** INVARIANT #26 — apps/api reaches other hosts only through src/outbound. */
+const OUTBOUND = 'INVARIANT #26: outbound HTTP goes through apps/api/src/outbound only.';
+const HTTP_LIBRARIES = ['undici', 'axios', 'got', 'node-fetch'];
+// Allow-lists, so new client APIs stay banned; createServer only listens (boot.ts).
+const NODE_NETWORK_NAMES = {
+  http: ['createServer'],
+  https: ['createServer'],
+  http2: [],
+  net: ['isIP', 'isIPv4', 'isIPv6'],
+  tls: [],
+};
+// no-restricted-imports does not see import() or `import x = require()`; \u002F is "/".
+const HTTP_SOURCE = `/^(node:)?(${Object.keys(NODE_NETWORK_NAMES).join('|')})$|^(${HTTP_LIBRARIES.join('|')})(\\u002F|$)/`;
+const PARSE_FLOAT = {
+  name: 'parseFloat',
+  message: 'INVARIANT #6: money is an integer. Use parseInt or BigInt.',
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -107,13 +125,7 @@ export default tseslint.config(
 
       // Money is an integer (INVARIANT #6) — parseFloat on financial data is the
       // shortest path to rounding errors.
-      'no-restricted-globals': [
-        'error',
-        {
-          name: 'parseFloat',
-          message: 'INVARIANT #6: money is an integer. Use parseInt or BigInt.',
-        },
-      ],
+      'no-restricted-globals': ['error', PARSE_FLOAT],
     },
   },
 
@@ -144,6 +156,54 @@ export default tseslint.config(
     files: ['apps/api/**/*.ts'],
     rules: {
       '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
+    },
+  },
+
+  // outbound/ keeps the root values; a later block replaces them, so these repeat INVARIANTS #2 and #6.
+  {
+    files: ['apps/api/src/**/*.ts'],
+    ignores: ['apps/api/src/outbound/**'],
+    languageOptions: { globals: { global: 'readonly' } },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...CRYPTO_ONLY_IMPORTS.patterns,
+            { group: HTTP_LIBRARIES.map((name) => `${name}/*`), message: OUTBOUND },
+          ],
+          paths: [
+            ...CRYPTO_ONLY_IMPORTS.paths,
+            ...HTTP_LIBRARIES.map((name) => ({ name, message: OUTBOUND })),
+            ...Object.entries(NODE_NETWORK_NAMES).flatMap(([module, allowImportNames]) =>
+              [module, `node:${module}`].map((name) => ({
+                name,
+                allowImportNames,
+                allowTypeImports: true,
+                message: OUTBOUND,
+              })),
+            ),
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        {
+          globals: [
+            PARSE_FLOAT,
+            ...['fetch', 'XMLHttpRequest'].map((name) => ({ name, message: OUTBOUND })),
+          ],
+          checkGlobalObject: true,
+          globalObjects: ['global'],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `ImportExpression[source.value=${HTTP_SOURCE}], TSExternalModuleReference[expression.value=${HTTP_SOURCE}]`,
+          message: OUTBOUND,
+        },
+      ],
     },
   },
 
