@@ -7,7 +7,7 @@ size: S
 risk: high
 tier: A
 human_review: required
-depends_on: [P1b-37, P5-32]
+depends_on: [P1b-37, P5-32, P5-34]
 allowed_paths:
   - docs/crypto-spec.md
   - docs/client-verification.md

@@ -48,6 +48,10 @@ input {
   margin: 2px 4px 2px 0;
   width: 9em;
 }
+.editing input {
+  box-sizing: border-box;
+  width: 7em;
+}
 .entry {
   border-bottom: 1px solid #d0d4da;
   padding: 4px 0;

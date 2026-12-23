@@ -240,8 +240,8 @@ the account has another UMK; the client then restores as a new device.
 #### At the device cap
 
 A certificate for this session's key that passes every check above proves possession of the UMK. If
-five devices are active, the server refuses it with `device_limit_reached`, and only this refusal
-carries the active devices' certificates and last activity.
+the configured device cap is reached, the server refuses it with `device_limit_reached`. Only this
+refusal carries the active devices' certificates and last activity before certification.
 
 1. The client offers only devices whose certificate verifies under its UMK. The user picks one, and
    _retired_ or _compromised_; the client stores that choice.
@@ -280,7 +280,7 @@ D8. Every authenticated call carries a DPoP proof (RFC 9449) signed by the devic
   revoke another, which frees its slot. The certificate stays in the key directory beside the
   revocation, so records up to the cutoffs still verify.
 - **At most 5 active devices per user.** A client that sees five refuses to sign a sixth device
-  certificate until one is revoked; the server rejects registering a sixth active device. A device
+  certificate until one is revoked. The server applies the configured cap, which may be lower. A device
   that restores cannot see them: [§ At the device cap](#at-the-device-cap).
 - A new device certificate on the user's own account shows a banner on every other device of that
   user, with one tap to revoke it as compromised
