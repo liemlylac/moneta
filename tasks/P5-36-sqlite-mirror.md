@@ -2,7 +2,7 @@
 id: P5-36
 title: Persist signed evidence and queue state through SQLite
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-36-sqlite-mirror
 attempts: 0
 ---
 
