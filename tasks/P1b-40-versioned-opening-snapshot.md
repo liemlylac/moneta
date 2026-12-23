@@ -82,3 +82,10 @@ _None._
 ### 2026-12-23 — Claude — Planner
 
 From the P5-34 decision round.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner
+
+From P5-34: a from-join admin is refused for later versions only, because a from-join inviter still signs version 1.
+Cover EC-288 with a test (a purged deletion of a listed id must not end confirmed with the old amount); block with
+options if the spec text lets it. The new HPKE label `moneta:opening-balance:v2` has no known-answer vector; it
+needs its own ticket after this one and before the Phase 1b freeze.

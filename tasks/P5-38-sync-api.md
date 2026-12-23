@@ -15,7 +15,9 @@ allowed_paths:
   - packages/sync-core/vitest.config.ts
   - packages/sync-core/test/sync-api.test.ts
   - packages/sync-core/test/e2e/sync-api.test.ts
-allow_protected: []
+  - packages/sync-core/test/screen-api.test.ts
+allow_protected:
+  - packages/sync-core/test/screen-api.test.ts
 verify:
   - test -s packages/sync-core/test/sync-api.test.ts && test -s packages/sync-core/test/e2e/sync-api.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/sync-api.test.ts test/e2e/sync-api.test.ts --passWithNoTests=false
@@ -84,3 +86,8 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Owns the listed ROADMAP completion check after the component tickets land.
+
+### 2026-12-23 — Orchestrator (from the P5-72 review)
+
+`test/screen-api.test.ts` pins the exact export and module lists of the root, so this ticket may edit it: extend the
+lists only, and keep the check that no driver, session or platform module is loaded by the presentation exports.
