@@ -322,8 +322,9 @@ using the local UMK fingerprint and a percent-encoded token. Preview does not co
 The redeemer verifies the preview against the link's user ID, server and fingerprint and applies
 existing pin and directory rules. If a check fails, show an invalid invite or the applicable
 key-change warning and stop. Only explicit confirmation sends the [contact request](#contacts)
-with the token. The server is trusted for the token's expiry, single use and delivery. Tokens and
-full invite URLs never enter logs.
+with the token. The app that previewed an invite is the app that confirms it: it never takes over a
+preview from another app or device. The server checks only the token. It is trusted for the token's
+expiry, single use and delivery. Tokens and full invite URLs never enter logs.
 
 ## Contacts
 
@@ -348,29 +349,34 @@ A request has no note or other free text. The username must currently resolve to
 or the token must be valid for that inviter. With a token, consume it atomically with creating the
 pending request in the inviter's partition. Repeating a request returns `{}` and creates no
 duplicate, also with a token that this sender and target already used. Acceptance removes the pending
-request and records the server's delivery permission. If two users have requested each other, the
-requests alone are no acceptance: the permission starts only after each user has accepted. Repeating
-acceptance while that permission still holds succeeds. Ignoring clears the pending request and leaves
-the sender's entry at `accepted: false`.
+request and starts the server's delivery permission. If two users have requested each other, the
+requests alone are no acceptance: the permission starts only after each user has accepted.
+`contacts.accept` returns `{}` also while the other side of a crossed request is pending, and when
+repeated, until a block discards the acceptance. Ignoring clears the pending request and leaves the
+sender's entry at `accepted: false`.
 
 Block is a server delivery rule for requests, invites and messages. It removes the delivery
 permission in both directions and hides the blocker's presence from the blocked user. Repeating block,
 unblock or ignore has the same effect. Unblocking restores no discarded request or permission.
 
-The incoming list is a server delivery hint. Before the user accepts, fetch and verify the sender's
-directory and apply the pin checks. Show the request as unverified until the user independently
-verifies the identity. The accepted contacts shown and used by a client come from its verified,
-encrypted `contact` records in the personal space. After the user confirms the checked identity
-and acceptance succeeds, the client writes the encrypted contact record through normal sync. A
-server-side acceptance or delivery permission cannot add a local contact or authorize sharing a
-key. A refusal to deliver is shown as a delivery failure.
+The incoming list is a server delivery hint. Before the user sends or accepts a request, the client
+fetches and verifies the other user's directory and applies the pin checks. Show an incoming request
+as unverified until the user independently verifies the identity.
 
-`sent` and `accepted` are server hints. For an accepted entry the client fetches the directory,
-applies the pin checks and writes its `contact` record. It does so without asking only for a request
-that it holds itself. Otherwise, for example on a new device, it asks the user first. An entry that
-the user never requested adds nothing. The client calls `contacts.ackSent` after its `contact` record
-is pushed, or after the user declines. The server then drops the accepted entry. The call keeps a
-pending entry. Repeating it succeeds.
+The contacts shown and used by a client come from its verified, encrypted `contact` records in the
+personal space. A record is the user's own decision, and the client writes it through normal sync:
+
+- the requester's client, when the user confirms the checked identity and sends the request;
+- the accepting client, when its user accepts.
+
+No server answer creates, changes or removes a `contact` record. A UMK-signed key change follows
+[W1 and W1b](client-verification.md#warning-catalogue). A server-side acceptance or delivery
+permission never authorizes sharing a key. A refusal to deliver is shown as a delivery failure.
+
+`sent` and `accepted` are server hints. `accepted` only drives the display, "waiting" or "accepted,
+according to the server", and says that delivery may start. The client calls `contacts.ackSent` once
+it has shown the acceptance. The server then drops the accepted entry. The call keeps a pending
+entry. Repeating it succeeds.
 
 ## Spaces
 
@@ -401,7 +407,7 @@ Role `media`. See [configuration](configuration.md#media) for the size, quota an
 | ID                      | Method and path                   | Auth             | Request                      | Response                       | Additional errors                                                                        |
 | ----------------------- | --------------------------------- | ---------------- | ---------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------- |
 | `media.presignUpload`   | `POST /media/upload`              | DPoP session     | `{ size }`                   | `{ objectId, url, expiresAt }` | `upload_too_large`, `media_quota_exceeded`                                               |
-| `media.completeUpload`  | `POST /media/{objectId}/complete` | DPoP session     | —                            | `{}`                           | `not_found` (no uploaded object), `forbidden` (not the uploader)                         |
+| `media.completeUpload`  | `POST /media/{objectId}/complete` | DPoP session     | —                            | `{}`                           | `not_found` (no uploaded object, or expired), `forbidden` (not the uploader)             |
 | `media.presignDownload` | `GET /media/{objectId}/download`  | DPoP session     | —                            | `MediaUrl`                     | `not_found` (no available object)                                                        |
 | `media.delete`          | `DELETE /media/{objectId}`        | DPoP session     | —                            | `{}`                           | `not_found` (no such object), `forbidden` (not the uploader)                             |
 | `media.localPut`        | `PUT /media/local/{objectId}`     | None (URL grant) | Query `{ token }`; raw bytes | `{}`                           | `forbidden` (invalid grant), `conflict` (other bytes already stored), `upload_too_large` |
@@ -414,11 +420,23 @@ HTTP 409 `media_quota_exceeded` for the storage, upload-period or pending-upload
 `malformed_request` for a length mismatch within the upload limit. Both new codes are nonretryable.
 
 The uploader calls `media.completeUpload` before pushing the record that references the file. The
-server checks the stored size against the reservation. An object is available from completion until
-deletion, and repeating completion succeeds. The server purges only uploads not completed within
-[`media.unused_upload_expiry`](configuration.md#media). `media.delete` removes the object and frees
-the uploader's storage quota. The server cannot see references, so the client deletes only a file that
-no record uses.
+server checks the stored size against the reservation. A first completion after
+[`media.unused_upload_expiry`](configuration.md#media) is `not_found`; repeating an earlier
+completion succeeds. The server purges only uploads not completed within that time. Completion and
+purge exclude each other. An object is available from completion until deletion. `media.delete`
+removes the object and frees the uploader's storage quota. With the `s3` driver, the server's own
+storage calls use the [outbound purpose](server.md#outbound-requests) `object_storage`.
+
+The server cannot see references, so the client decides when a file may go:
+
+| The upload                               | The client deletes it                                                                                    |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Never referenced in a pushed record      | By itself                                                                                                |
+| Published: referenced in a pushed record | Only after the user explicitly confirms a warning: the file is gone for every member and device for ever |
+
+A reference counts as pushed once the client has sent it, whatever the answer. Removing an attachment
+or deleting its record does not delete a published file. When a file is gone, a member sees the
+attachment as unavailable, and the rest of the record stays.
 
 A certified caller who names an existing object can receive its ciphertext. Download sends no space
 ID and provides no membership assurance. Rate limits and quota are per user, charged to the
@@ -500,8 +518,10 @@ socket is unavailable, it polls pull. Record ciphertext never travels on this so
 Open ephemeral events using [the specified AEAD](crypto-spec.md#ephemeral-events) and [the event
 payload and lifetime](spaces.md#typing-chat-and-composing-wallet). Show a named indicator only for a
 valid live event whose `fromDevice` matches a verified, unrevoked certificate of `fromUser` in the
-applied membership. Treat `until` as at most the time of receipt plus 10 s. Drop mismatches, expired
-events and failures to open or parse. The indicator is a hint because members share the key.
+applied membership. Treat `until` as at most the time of receipt plus 10 s. Drop mismatches and
+failures to open or parse. An expired event shows nothing; see the
+[explicit stop](spaces.md#typing-chat-and-composing-wallet). The indicator is a hint because members
+share the key.
 Presence uses [Redis heartbeat state](spaces.md#presence). Presence and ephemeral events expire,
 never reach durable storage and never generate push.
 

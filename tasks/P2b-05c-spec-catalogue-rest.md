@@ -2,7 +2,7 @@
 id: P2b-05c
 title: Spec the client API catalogue for users, contacts, spaces, media, pushers, realtime and push
 phase: 2b
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -261,3 +261,19 @@ Small, spec text only. `max_diff_lines` 700.
 - 7 goes to the edge-case backlog and 11 to P2b-14, both on `develop`.
 
 Revisit if: users expect a deleted transaction to free its attachment space.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor (fix round 2)
+
+Applied the newest planner entry: items 1, 2, 3 and 4, 5, 6, 8, 9 and 10. Items 7 and 11 are not in
+this ticket. No path or limit change in the frontmatter.
+
+Own readings, for the reviewer:
+
+- With `force_path_style` off, the host added to `outbound.object_storage` is the bucket's host under
+  the endpoint, because object requests go there.
+- A reference is "pushed" once the client has sent it, also when the server refused it or did not answer.
+- The requester keeps its `contact` record when the server refuses the request: no server answer
+  removes one. A UMK-signed key change still follows W1 and W1b.
+- A block ends the success answer of a repeated `contacts.accept`.
+- A receiver knows a stop by an `until` that is not in the future. Spaces holds the rule.
+- `spaces.md` § Chat now names the delivery permission instead of "accepted contacts".

@@ -191,7 +191,8 @@ D16.
   by the author and shown as the message time; display order stays by `seq`
   ([client-verification](client-verification.md#what-the-client-takes-from-the-server)). `txRef` links a
   transaction in the [linked wallet](#the-wallets-chat-linked_chat); it resolves only for people who can read that wallet.
-- DMs only between accepted contacts ([identity-and-auth § Contacts](identity-and-auth.md#contacts)).
+- DMs need the server's delivery permission between the two users
+  ([client API § Contacts](client-api.md#contacts)).
 - Sync: chat spaces pull newest-first with backward pagination; ledgers keep the full forward sync.
   Search runs on a local FTS table, as for transactions.
 - **Forward secrecy**: none within an epoch in v1 — same model as the ledger, one sync engine, one key
@@ -223,7 +224,9 @@ wire  = { spaceId, fromUser, fromDevice, nonce, ciphertext }   // AEAD under the
 - Key choice follows D18: an `edit` event about a pre-join record goes under `HK`, so from-join
   members don't learn it exists; a `create` event goes under `EK`.
 - The client sends on start and every ~4 s while active, with `until` ≈ now + 6 s, and an explicit
-  stop. The server rate-limits per device and drops anything older than a few seconds.
+  stop: an event with `until` at or before the time of sending. A receiver that opens and
+  authenticates a stop clears that sender's indicator, then drops the event. The server rate-limits
+  per device and drops anything older than a few seconds.
 - Wallet UI: "A is adding a transaction…" and "A is editing this transaction" on the open record.
   This also warns before two people edit the same record (fewer LWW conflicts).
 

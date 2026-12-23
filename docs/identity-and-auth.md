@@ -82,7 +82,7 @@ D14.
   for lookup as `email_hash` plus the address for mail delivery.
 - **Username** (optional, changeable, unique per server), shown as `@johndoe:server.com`:
   - normalised: NFKC, lowercase, `[a-z0-9._-]`, 3–32 characters; reserved names blocked;
-  - a released username cannot be claimed by someone else for 30 days;
+  - a released username has a [cooldown](configuration.md#usernames) before someone else can claim it;
   - signed by the user's UMK as a **handle claim** ([crypto-spec](crypto-spec.md#handle-claims-and-pinning)).
 - **Lookup**: `@johndoe:server.com` → the client asks `server.com` (Phase 11: through its own server)
   → `{ user_id, UMK_pub, UEK_pub, device certs, handle_claim }`. Exact match only, no prefix search,
@@ -90,11 +90,11 @@ D14.
 - **Discoverability = having a username.** No username → nobody can find you. Removing it makes you
   undiscoverable again; existing contacts are unaffected (they pin `user_id`).
 - **Invite link / QR** for people without a username and for in-person adding. It carries a
-  single-use or expiring token and the UMK fingerprint, which verifies the key at the same time.
-  Form and checks: [client API § Users](client-api.md#users).
-- **Pinning and verification**: contacts pin `(user_id, UMK)` on first use; a changed UMK shows a
-  blocking warning; SAS or QR verification marks the contact verified. A key-transparency log is a
-  possible later step.
+  invite token and the UMK fingerprint, which verifies the key at the same time.
+  Form, token rules and checks: [client API § Users](client-api.md#users).
+- **Pinning and verification**: contacts pin `(user_id, UMK)` on first use; a changed UMK shows the
+  warning [W1 or W1b](client-verification.md#warning-catalogue); SAS or QR verification marks the
+  contact verified. A key-transparency log is a possible later step.
 - **Display name and avatar**: an E2EE profile record readable by contacts and co-members (Phase 8);
   until then only the username is visible.
 
@@ -104,11 +104,13 @@ D14.
   (rate-limited). It carries no note in v1: free text from a stranger would be content, and its
   authenticity would rest on a first-use UMK the server supplied. You accept or ignore. A note can
   come later behind a capability, signed by the sender's UMK.
-- A request is server-mediated (the server sees who asked whom); the accepted contact list itself is
+- A request is server-mediated (the server sees who asked whom); your contact list itself is
   stored E2EE in your `personal` space, one `contact` record per contact:
   `{ kind: "contact", userId, serverName, umkPub, verified, pinnedAt }` (`umkPub` 32 bytes,
-  `verified` boolean, `pinnedAt` a `time`).
-- Only accepted contacts can open a DM with you or invite you to a wallet.
+  `verified` boolean, `pinnedAt` a `time`). Your own confirmation writes a record, never a server answer
+  ([client API § Contacts](client-api.md#contacts)).
+- A user can open a DM with you or invite you to a wallet only with the server's delivery
+  permission, which acceptance starts ([client API § Contacts](client-api.md#contacts)).
 - **Block**: enforced by the server ([client API § Contacts](client-api.md#contacts)).
 
 ## Login

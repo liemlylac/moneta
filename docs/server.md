@@ -128,7 +128,7 @@ self-hosters.
 | `email`           | Verification and notification mail                                     | queue    |
 | `tombstone_purge` | Removes rows deleted more than 90 days ago                             | periodic |
 | `quota_recount`   | Recomputes storage quotas                                              | periodic |
-| `media_purge`     | Purges never-completed uploads                                         | periodic |
+| `media_purge`     | Purges uploads not completed within `media.unused_upload_expiry`       | periodic |
 | `federation_send` | Phase 11 — outbound S2S delivery                                       | queue    |
 
 At start each instance registers `{ name, roles, tasks, version }` in Redis with a heartbeat. The
@@ -275,15 +275,18 @@ outbound:
     allow: [] # empty = federation off
   sso: # OIDC discovery, JWKS, token endpoints
     allow: [] # hosts of enabled providers are added automatically
+  object_storage: # server calls to the S3 endpoint
+    allow: [] # the host of media.s3.endpoint is added automatically
   # new purposes are added here as features need them
 ```
 
-| Purpose      | Used by                                                     | Default                                                                  |
-| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `pusher`     | `push_delivery`, pusher registration                        | the official pusher domain (from config)                                 |
-| `federation` | `federation_sender`, remote username / key lookups, inbound | empty — federation off                                                   |
-| `sso`        | ID-token key fetches (JWKS), browser OIDC flow              | hosts of the enabled providers (Google, Apple, a configured OIDC issuer) |
-| `captcha`    | CAPTCHA verification at sign-up                             | the configured provider's verify host                                    |
+| Purpose          | Used by                                                        | Default                                                                  |
+| ---------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `pusher`         | `push_delivery`, pusher registration                           | the official pusher domain (from config)                                 |
+| `federation`     | `federation_sender`, remote username / key lookups, inbound    | empty — federation off                                                   |
+| `sso`            | ID-token key fetches (JWKS), browser OIDC flow                 | hosts of the enabled providers (Google, Apple, a configured OIDC issuer) |
+| `captcha`        | CAPTCHA verification at sign-up                                | the configured provider's verify host                                    |
+| `object_storage` | `s3` driver: size check at completion, deletion, `media_purge` | the host of `media.s3.endpoint`, added automatically                     |
 
 **Matching**
 
@@ -295,14 +298,18 @@ outbound:
   example "this server does not accept that pusher").
 - A purpose that is not declared does not exist: code cannot make an outbound request for a purpose
   the config does not know.
+- `object_storage` covers the server's own calls only; clients use presigned URLs. With
+  `force_path_style` off, the automatic host is the bucket's host under the endpoint. The `local`
+  driver makes no outbound call.
 
 **Rules applied after the allow-list**, for every purpose:
 
 - `https` only; the path must be the one the spec defines for that purpose (e.g.
-  `/_moneta/push/v1/notify`, `/_moneta/federation/v1/…`).
+  `/_moneta/push/v1/notify`, `/_moneta/federation/v1/…`). For `object_storage`, only objects of
+  the configured bucket.
 - The resolved IP is checked at connection time: loopback, private, link-local and other non-public
   ranges are refused, even for an allowed name (stops DNS rebinding). A purpose may set
-  `allow_private_networks: [<CIDR>]` for an internal deployment, e.g. a pusher on the LAN.
+  `allow_private_networks: [<CIDR>]` for an internal deployment, e.g. a pusher or MinIO on the LAN.
 - No redirects followed, short timeout, response size limit, back-off per destination host so one
   slow host does not delay others.
 - A call is logged with `purpose`, `status`, `duration_ms` and `reason` (INVARIANT #3) and counted in

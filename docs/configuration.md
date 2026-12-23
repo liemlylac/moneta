@@ -358,7 +358,8 @@ Payloads never include content (INVARIANT #20); there is no option to include it
 
 ## `outbound`
 
-One entry per purpose: `pusher`, `federation`, `sso`, `captcha`. Each:
+One entry per purpose: `pusher`, `federation`, `sso`, `captcha`, `object_storage`
+([purposes](server.md#outbound-requests)). Each:
 
 | Key                      | Default         | Notes                                                         |
 | ------------------------ | --------------- | ------------------------------------------------------------- |
