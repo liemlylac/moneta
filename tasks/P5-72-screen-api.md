@@ -2,7 +2,7 @@
 id: P5-72
 title: Publish the screen model and presentation helpers
 phase: 5
-status: todo
+status: review
 size: M
 risk: high
 tier: A
@@ -19,9 +19,9 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: claude-sonnet-5-6
+branch: task/P5-72-screen-api
+attempts: 2
 ---
 
 ## Goal
@@ -51,10 +51,10 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Acceptance criteria
 
-- [ ] A root-import test navigates the fixture model, safely renders large amounts and checks reset and invalid form handling without opening any socket.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-72-screen-api.md` passes.
+- [x] A root-import test navigates the fixture model, safely renders large amounts and checks reset and invalid form handling without opening any socket.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-72-screen-api.md` passes.
 
 ## Out of scope
 
@@ -70,3 +70,16 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-23 — claude-sonnet-5-6 — Executor
+
+Published the model and the six presentation helpers, with their types, by name from `src/index.ts`;
+the two `export *` lines became named exports of the same v1 names. Gate passes (`attempts: 2`).
+Mutations (dropped value or type, `export *`, extra module, `node:net` import, fetch on import or in
+a helper, wrong binding) each fail vitest or typecheck.
+Readings: requirement 2 ("compose") is met by publishing the helpers for the caller to compose, with
+no new function; the flow is composed in the e2e test. "Session, storage and network code" means
+implementations: the existing v1 exports (throwing stubs, `SyncStorage`/`SyncTransport` types) stay,
+since removing them breaks the workspace tests; `local/` and `sync/` are not published.
+For the reviewer: `members` has its own removal notice in `SCREENS` with other wording than
+`removalText()` (both from earlier tickets, not editable here).
