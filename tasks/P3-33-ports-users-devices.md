@@ -2,7 +2,7 @@
 id: P3-33
 title: Users and Devices ports: accounts, devices, refresh-token families, revocation (memory + conformance)
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -138,3 +138,8 @@ ignored on a deleted account (the one behaviour change), N-way rotation test. Ea
 failed the tests, or typecheck for the two plaintext `password` ones.
 Readings: the N-way test checks one `rotated` and that no token works afterwards, not how the losers split between
 `reuse_detected` and `revoked`; a future expected version is a `conflict`, like a stale one.
+
+### 2026-12-23 — Codex gpt-6.3-astra — Reviewer: APPROVE (f7a93db)
+
+Round 2. Findings 1-5 and 9 fixed; no blocking defect. 105 storage tests, typecheck and lint passed. Fixture
+follow-ups moved to P3-33b. Orchestrator re-ran the gate (pass) and read the adapter and ports before the merge.

@@ -81,3 +81,15 @@ _None._
 
 From the P3-33 executor's report: these parts of identity-and-auth and client-api had no port. Requirement 2 is
 an own reading: the spec binds the token to `jkt` and does not say what a mismatch does to the family.
+
+### 2026-12-23 — Orchestrator (from the P3-33 review)
+
+Tighten these conformance fixtures here, since this ticket edits the same suites. Mutants that survived P3-33:
+
+- Public keys start with different bytes: use distinct P-256 keys that all start with `0x04`.
+- Revocation race: assert that `revoke` succeeds, `rotate` gives `rotated` or `revoked`, the final status, and one outbox event.
+- Hashes and OPAQUE records are uniform low bytes: use bytes above `0x7f` and vary every position. Check that `touch`
+  changes only its own device and user.
+- Family IDs: unique within a `userId` only (INVARIANT 22: the port is addressed by partition). The suite must not
+  require different IDs across users, nor reuse one token hash for several families.
+- `memory/users.ts` keeps a settled tail for ever: drop it when it is still the latest one.
