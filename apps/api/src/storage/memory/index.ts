@@ -4,6 +4,7 @@ import type { Lookups } from '../ports/lookups.js';
 import type { Outbox, OutboxEntry, OutboxPartition, OutboxWriter } from '../ports/outbox.js';
 import type { ServerMeta } from '../ports/server-meta.js';
 import type { StorageHandle } from '../storage.js';
+import { createMemoryRecords } from './records.js';
 
 function assertInteger(name: string, value: number, min: number): void {
   if (!Number.isSafeInteger(value) || value < min) {
@@ -131,7 +132,12 @@ function createOutbox() {
 export function createMemoryStorage(): StorageHandle & { outboxWriter: OutboxWriter } {
   const { outbox, outboxWriter } = createOutbox();
   return {
-    storage: { serverMeta: createServerMeta(), lookups: createLookups(), outbox },
+    storage: {
+      serverMeta: createServerMeta(),
+      lookups: createLookups(),
+      outbox,
+      records: createMemoryRecords()(),
+    },
     outboxWriter,
     async close() {},
   };

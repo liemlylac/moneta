@@ -16,8 +16,6 @@ negative budget) are asked. Small technical choices are made at once, without an
 These are provisioning and scheduling dependencies. They require no change to the approved security rules.
 
 - P5-39, P5-41 and P5-43 stay blocked until their respective offline npm and native artifacts are staged. Release one lockfile writer at a time, including P5-01 and P5-17 and any P2b, P3 or P4 dependency updates. Recheck the merged lock before releasing the next writer.
-- P5-50 needs the P2b-05a Q1 crypto follow-up. The current opaque.ts still binds the login client to userId. Add the actual follow-up ID to depends_on and require it done before release. Do not implement the identity change in a client.
-- P5-53 needs the P2b-05a Q2 sealed-pepper crypto follow-up and approved vector handling under invariant 8. Add its actual ID to depends_on before release. Never substitute plaintext transport or modify frozen vectors here.
 - P5-69 needs the as-yet unticketed v2 Phase 3 slice handlers and stack. Add the real IDs for 3c including SSO and escrow, 3d including handles and contacts, 3e, 3f including outbox, required realtime and replay controls, and 3j when planned. Require working local TLS discovery and a test issuer. P3-29 and P3-38 cover discovery and storage only. P3-01 through P3-15 were superseded.
 
 ### Online exchange rates — 2026-12-22 — business, deferred until after the demo
@@ -30,12 +28,24 @@ that feature starts: the largest allowed difference, and whether the app refuses
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P2b-11 and P5-21, diff size — 2026-12-23 — small, decided by the orchestrator alone
+
+- **P2b-11 and P5-21 → raise `max_diff_lines` (580 and 700) instead of splitting the tickets.** The excess is
+  tests. Revisit if: a reviewer finds the diff too large.
+
 ### P5-34, late and competing hidden writes — 2026-12-23 — small, decided by the orchestrator alone
 
 - **P5-34 → a repaired snapshot, no new signed form.** An admin client writes a new version of the same
   opening snapshot; its signed `seen` is the cut. Until then the new member's balance is marked
   unconfirmed. The listed options needed a close protocol or new signed forms. Revisit if: repairs are
   frequent.
+
+### P5-34 — 2026-12-23 — weighed, two analysts and a judge
+
+- **P5-34, balance of a member who joined later → versioned snapshots.** An admin's app rewrites the opening
+  balance whenever older, hidden transactions change; until then the member sees the balance marked
+  unconfirmed. Replaces separate balance adjustments, which cannot be repaired once an old value is gone.
+  Only room admins may write it. Revisit if: wallets often have no admin online for days.
 
 ### P5-19 — 2026-12-23 — weighed, two analysts and a judge
 

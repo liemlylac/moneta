@@ -2,12 +2,12 @@
 id: P5-50
 title: Run the email OPAQUE and device session exchange
 phase: 5′
-status: blocked
+status: todo
 size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-46, P5-47, P2b-11]
+depends_on: [P5-46, P5-47, P2b-11, P1b-41]
 allowed_paths:
   - packages/sync-core/src/client/login.ts
   - packages/sync-core/test/login.test.ts
@@ -67,10 +67,14 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Open questions
 
-P5-50 needs the P2b-05a Q1 crypto follow-up. The current opaque.ts still binds the login client to userId. Add the actual follow-up ID to depends_on and require it done before release. Do not implement the identity change in a client.
+_None._
 
 ## Log
 
 ### 2026-12-22 — Moneta — Planner
 
 Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-23 — Claude — Planner
+
+The crypto follow-up this ticket waited for is P1b-41, now in `depends_on`. No open question remains.

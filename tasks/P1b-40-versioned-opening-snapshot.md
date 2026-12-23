@@ -1,0 +1,84 @@
+---
+id: P1b-40
+title: Replace balance adjustments by versioned opening snapshots in schema and history
+phase: 1b
+status: todo
+size: M
+risk: high
+tier: A
+human_review: required
+depends_on: [P5-34, P1b-37]
+allowed_paths:
+  - packages/schema/src/payload.ts
+  - packages/schema/src/index.ts
+  - packages/schema/test/payload-signs.test.ts
+  - packages/schema/test/payload-v2.test.ts
+  - packages/schema/test/snapshot-versions.test.ts
+  - packages/schema/test/e2e/wallet-roundtrip.test.ts
+  - packages/crypto/src/history.ts
+  - packages/crypto/src/index.ts
+  - packages/crypto/test/history.test.ts
+  - packages/crypto/test/snapshot-versions.test.ts
+  - packages/sync-core/src/local/derived-ddl.ts
+  - packages/sync-core/src/local/derived-ddl.test.ts
+allow_protected:
+  - packages/schema/test/payload-signs.test.ts
+  - packages/schema/test/payload-v2.test.ts
+  - packages/schema/test/e2e/wallet-roundtrip.test.ts
+  - packages/crypto/test/history.test.ts
+  - packages/sync-core/src/local/derived-ddl.test.ts
+verify:
+  - test -s packages/crypto/test/snapshot-versions.test.ts && test -s packages/schema/test/snapshot-versions.test.ts
+  - pnpm -F @moneta/crypto exec vitest run --passWithNoTests=false
+  - pnpm -F @moneta/schema exec vitest run --passWithNoTests=false
+  - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
+max_diff_lines: 700
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+The payload schemas and `history.ts` follow `docs/spaces.md` § Snapshot selection and cutoff.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS #2, #4, #6, #8, #14, #27
+- `docs/spaces.md` § Snapshot selection and cutoff, § Wallet payloads; `docs/crypto-spec.md` § Record kinds
+- `packages/crypto/src/history.ts`, `packages/schema/src/payload.ts`, `packages/sync-core/src/local/derived-ddl.ts`
+- `tasks/P5-34-snapshot-rules.md` § Decisions
+
+## Requirements
+
+1. `opening_snapshot` names its member and `historyFrom`, holds `cut`, `config` and the balances sealed per
+   recipient (HPKE, a new label, a version marker), as the spec writes them. `balance_adjustment` is removed.
+2. `history.ts`: `buildEdit` writes only the hidden version; a builder for version 1 and one for later
+   versions with the writer's preconditions; acceptance per rules 1, 3 and 5 as pure functions.
+3. A reader's result names confirmed and unconfirmed separately from the amounts.
+4. No existing encoding or vector changes. Existing tests change only where they cover adjustments or the old
+   payload; list each in the Log.
+
+## Acceptance criteria
+
+- [ ] The worked examples of the spec subsection pass, in any arrival order
+- [ ] A later from-join member cannot open an earlier member's balances
+- [ ] Two concurrent hidden edits, an old-epoch write found late, a note-only edit and a deletion all end confirmed
+- [ ] A version by a non-admin or a from-join admin is refused
+- [ ] Unit tests cover every new or changed export, failure paths included
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-40-versioned-opening-snapshot.md` passes
+
+## Out of scope
+
+- When the client writes a version (P5-35), UI.
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-23 — Claude — Planner
+
+From the P5-34 decision round.

@@ -3,9 +3,15 @@ import { AlreadyExistsError, UnavailableError } from './errors.js';
 import { createMemoryStorage } from './memory/index.js';
 import type { Lookups } from './ports/lookups.js';
 import type { Outbox } from './ports/outbox.js';
+import type { Records } from './ports/records.js';
 import type { ServerMeta } from './ports/server-meta.js';
 
-export type Storage = { serverMeta: ServerMeta; lookups: Lookups; outbox: Outbox };
+export type Storage = {
+  serverMeta: ServerMeta;
+  lookups: Lookups;
+  outbox: Outbox;
+  records: Records;
+};
 export type StorageOptions = { roles: string[]; mayMigrate: boolean };
 export type StorageHandle = { storage: Storage; close(): Promise<void> };
 type Factory = (
