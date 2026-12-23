@@ -73,6 +73,14 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 _None._
 
+## Decisions
+
+**Key class of a deletion whose kind is unknown → A.** The kind / key-class table applies to live payloads
+and to deletions whose target kind is already verified. When the kind is unknown, an authorized, ordered
+`deleted: true, payload: null` is a kindless deletion under `EK` or `HK` in ledger and chat spaces, or
+`EK` in a personal space; never under `K_pub`. It may suppress a record by id. It never changes keyring
+state or a trusted chat link. A keyring withdrawal still needs its own replay verdict.
+
 ## Log
 
 ### 2026-12-22 — Moneta — Planner
@@ -82,3 +90,22 @@ Software scope only. Dependencies refer to the working v2 plan.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 6. Owns EC-156 (space-kind and key-class check) and takes `linked_chat` from P2b-08b.
+
+### 2026-12-23 — Executor
+
+Blocked before implementation. Read `ROADMAP.md` Phase 5, `client-verification.md` § Record
+pipeline, `crypto-spec.md` §§ Records, Record kinds, Integrity rules 2–3, Record format and Keyring
+and epochs, `spaces.md` §§ The wallet's chat, Wallet payloads and History visibility, and
+`sync-protocol.md` § Deletion. Checked the crypto and sync-core entry points, `verifyRecord`,
+`RecordInner`, the TrustStore space kind, and the contracts and Logs of P5-01, P5-08, P5-10,
+P2b-08 and P2b-08b. `RecordInner` enforces the null tombstone form, and neither the row header
+nor the predecessor stub can supply the deleted kind. Option A allows deletion on fresh sync
+without authenticating the target kind; option B keeps the key-class check strict but can leave a
+deletion deferred indefinitely when only a stub is available. The P5-21/P1b-37 decision covers
+rejecting a deletion carrying content. Gate attempts remain at zero pending the reader rule.
+
+### 2026-12-23 — Claude — Planner (autonomous decision)
+
+Open question answered: A, small. B leaves a deletion deferred for ever when its predecessor is only a
+stub, which every fresh sync after a purge meets. A shows nothing a verified author did not delete and
+cannot touch keys or the chat link. Revisit if: a deletion ever carries its kind.
