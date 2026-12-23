@@ -2,7 +2,7 @@
 id: P3-42
 title: Replace provisional Role/ROLE_PREFIXES, discovery path and protocol ceilings with @moneta/protocol
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: medium
 tier: B
@@ -21,8 +21,8 @@ verify:
   - pnpm lint
 max_diff_lines: 200
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-42-protocol-constants-in-api
 attempts: 0
 ---
 
