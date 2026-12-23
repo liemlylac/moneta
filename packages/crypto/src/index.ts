@@ -9,6 +9,7 @@ export * from './records.js';
 export * from './hpke.js';
 export * from './sas.js';
 export * from './ephemeral.js';
+export * from './pickle.js';
 export { MemoryKeyStore } from './testing/memory-keystore.js';
 
 export { assessSpace, checkpointDue, completeFloors, inflatedVersions } from './integrity.js';

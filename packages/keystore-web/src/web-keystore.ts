@@ -6,10 +6,7 @@ import {
   type DeviceKeyStore,
   type PublicKeyJwk,
 } from '@moneta/crypto';
-import type { KeyValueStore } from './idb-store';
-
-// A random id per store lifetime: wipe() removes it and no later open() can bring it back.
-const GENERATION = 'generation';
+import { GENERATION, type KeyValueStore } from './idb-store';
 const WRAP_KEY = 'hwk';
 const PUBLIC_KEY = 'dsk-public';
 const PRIVATE_KEY = 'dsk-private';

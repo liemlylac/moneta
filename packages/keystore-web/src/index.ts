@@ -7,3 +7,4 @@ export {
   type JsonValue,
 } from './idb-store';
 export { WebKeyStore } from './web-keystore';
+export { PickleVault, VaultError, VaultStaleError } from './pickle-vault';
