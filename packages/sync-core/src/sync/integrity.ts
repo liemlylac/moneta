@@ -8,6 +8,7 @@ import {
 } from '@moneta/crypto';
 import type { ChainLink, HeldEntry, RecordInner, UserRef } from '@moneta/crypto';
 import { CheckpointPayload, EpochPayload, RecordInner as InnerSchema } from '@moneta/schema';
+import { indexLinks } from '../local/chain.js';
 import type { ChainConflict } from '../local/chain.js';
 import type { ClientWarning } from '../local/warnings.js';
 
@@ -29,7 +30,8 @@ type Membership = {
   members: ReadonlySet<string>;
 };
 
-// The caller supplies authenticated chain evidence and checkpoints verified under applied keys.
+// The caller supplies authenticated chain evidence and checkpoints verified under applied keys;
+// `authors` names every device in that evidence.
 export function assessHeldSpace(
   { spaceId, held, conflicts }: HeldEvidence,
   checkpoints: readonly ChainLink[],
@@ -50,7 +52,7 @@ export function assessHeldSpace(
     if (entry.link.spaceId !== spaceId) throw new RecordError('malformed');
     if (entry.stub || !entry.inner) return [{ link: entry.link, stub: entry.stub }];
     const inner = InnerSchema.safeParse(entry.inner);
-    if (!inner.success) return [];
+    if (!inner.success) return [{ link: entry.link, stub: false }];
     const key = headKey(keyringHeadOf(entry.link));
     opened.set(key, inner.data);
     if (EpochPayload.safeParse(inner.data.payload).success) epochHeads.add(key);
@@ -94,7 +96,7 @@ export function assessHeldSpace(
   const inflated = new Set(assessment.inflated.map(versionKey));
   for (const { link, inner } of entries) {
     const { authorDeviceId: deviceId, recordId, devSeq } = link;
-    if (inflated.has(versionKey(link))) add(deviceId, false, recordId);
+    if (inflated.has(versionKey(link))) add(deviceId, removed(deviceId), recordId);
     if (devSeq >= (firstGap.get(deviceId) ?? Infinity)) add(deviceId, removed(deviceId), recordId);
     for (const [target, seen] of Object.entries(inner?.seen ?? {})) {
       if (seen < (firstGap.get(target) ?? Infinity)) continue;
@@ -122,7 +124,15 @@ export function assessHeldSpace(
     if (!fullResync || !banners.has(deviceId)) emit(deviceId, cause, true);
   if (fullResync) for (const [deviceId, cause] of banners) emit(deviceId, cause, false);
   const equivocation = new Map<string, Set<string>>();
-  for (const deviceId of assessment.equivocating) equivocation.set(deviceId, new Set());
+  const local = indexLinks(
+    spaceId,
+    entries.map(({ link }) => link),
+  ).conflicts;
+  for (const deviceId of assessment.equivocating) {
+    const found = local.filter((conflict) => conflict.deviceId === deviceId);
+    const ids = found.flatMap((conflict) => [conflict.held.recordId, conflict.offending.recordId]);
+    equivocation.set(deviceId, new Set(ids));
+  }
   for (const { deviceId, held: earlier, offending } of conflicts) {
     const ids = equivocation.get(deviceId) ?? new Set<string>();
     equivocation.set(deviceId, ids.add(earlier.recordId).add(offending.recordId));

@@ -2,7 +2,7 @@
 id: P5-20
 title: Assess withholding and checkpoint floors
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -21,7 +21,7 @@ max_diff_lines: 760
 roadmap: []
 claimed_by: codex
 branch: task/P5-20-integrity
-attempts: 1
+attempts: 0
 ---
 
 ## Goal
@@ -56,7 +56,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [x] Test inflated version, invalid floor, active top stub, inactive author, re-addition and a revoked device whose user is still a member.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-20-integrity.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-20-integrity.md` passes.
 
 ## Out of scope
 
@@ -82,3 +82,19 @@ The first gate failed template-expression lint, now fixed. All checks pass under
 
 CHANGES REQUESTED: an inflated version of a removed user stays a permanent banner (rule 7 says badge); a signed
 record with an invalid inner makes a false gap; the floor, removal and W9 paths have no killing test.
+
+### 2026-12-23 — Claude — Executor (fix round 1)
+
+Fixed the five review findings; the gate passes (`GATE_BASE=develop`).
+
+- An inflated version from a removed user's device is now a badge (rules 7 and 5); a revoked device
+  of a member stays a banner.
+- A signed record whose inner fails the schema counts its link without the inner: no false gap.
+- A W9 found only by `assessSpace` now names records, taken from `indexLinks` over the held links.
+  For a `prev_hash` mismatch these are both ends of the broken link, as for supplied conflicts.
+- A device missing from `authors` still throws: W9 requires `userId`. The precondition (`authors`
+  names every device in the evidence) is now commented and tested.
+- Mutations applied one at a time and restored: all listed ones are killed except dropping the
+  checkpoint `spaceId` check. That mutant is equivalent: `record_hash` covers `space_id`, so a
+  foreign checkpoint link never matches an opened inner. The check is kept as defence in depth;
+  the reviewer may ask to remove it.
