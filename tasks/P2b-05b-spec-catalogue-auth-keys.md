@@ -2,7 +2,7 @@
 id: P2b-05b
 title: Spec the client API catalogue for auth, SSO, devices and the keys role
 phase: 2b
-status: review
+status: done
 size: M
 risk: high
 tier: A
