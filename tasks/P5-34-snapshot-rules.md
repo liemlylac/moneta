@@ -2,7 +2,7 @@
 id: P5-34
 title: Specify the admission snapshot and balance cutoff
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -61,7 +61,37 @@ No additional runtime npm dependencies. Tooling uses `prettier`. Use the existin
 
 ## Open questions
 
-_None._
+### Q3. What happens when a hidden contribution becomes readable again?
+
+User J joins at epoch 1 and reads transaction T version 1 for 100 under `EK`. User K joins at
+epoch 2. An edit writes T version 2 for 130 under `HK`, because T predates K. J cannot open
+version 2. A room admin repairs J's snapshot, which now includes 130 in its cut. After K is
+removed at epoch 3, T no longer predates any current from-join member. Under the existing
+key-selection rule, a new edit writes version 3 for 150 under `EK`, which J can open.
+
+J can hold all cut evidence with no W5 or W23. The unreadable version 2 is within the cut and
+the readable version 3 does not trigger repair under decision 6. Decision 3 then gives J a
+confirmed 280 while a full-history reader gets 150. The same change in key class can leave
+obsolete config in the snapshot. The signed envelope and the old version's stub do not
+identify the old key class or prove whether it contributed to the cut.
+
+- **(A) Check for edits beyond the cut in both directions.** “A from-join view is unconfirmed
+  while it holds any readable winning ledger transaction or config version above version 1
+  whose signed author and `dev_seq` place it beyond the snapshot's cut. A full-history room
+  admin repairs the snapshot on that condition, using the same preconditions as for unreadable
+  evidence beyond the cut. The new cut includes that winner. The writer recomputes the hidden
+  contribution at the new cut and the reader counts the readable winner only once. Apply this
+  rule also to readable winning deletions of ledger data. When an opened deletion has no
+  verified prior kind, treat it as a potential transaction or config deletion.” This may
+  require a repair after ordinary visible edits or deletions.
+- **(B) Carry the hidden contribution ids.** “Each snapshot includes a signed list of the
+  record ids represented in its balances or config, retaining the config ids when the config
+  is marked stale. A from-join view is unconfirmed
+  whenever a readable winning copy of any listed id, deletion included, lies beyond the cut.
+  A full-history room admin repairs the snapshot using its ordinary preconditions and replaces
+  the list with that of the new cut. A snapshot whose contribution list cannot fit the record
+  limit cannot confirm a view.” This requires a payload and size review, including whether the
+  list must be sealed per recipient and what ledger information it discloses.
 
 ## Decisions
 
@@ -227,3 +257,26 @@ Q1 and Q2, small: both can change before the first release. Q1 (A) would extend 
 replay checks for no extra safety, since an eligible room admin is already trusted for later versions. Q2 (B)
 lets a reader reject an unknown version before opening. Rejected: Q1 (A), Q2 (A). Revisit if: a room admin's
 false binding could go unseen.
+
+### 2026-12-23 — Executor
+
+Blocked on Q3. The approved admission binding and seal are settled. The keyring writer signs
+the admitting `epoch` before the standalone snapshot, so its hash is available to version 1.
+Verified the selected balance-seal wire form against the blocked ticket commit `69d5704`.
+Q3 concerns a later readability change that the approved cutoff and repair trigger do not
+cover. The worked replay above yields 280 versus 150 with complete evidence. A role change
+that upgrades K to full history also removes K's `historyFrom` and permits the same replay.
+The ticket and its proposed rules need a decision before the normative subsection can land.
+
+Spec readings: `AGENTS.md` (INVARIANTS #4, #6, #8, #12–#14 and #27), `ROADMAP.md` (Phase 5),
+`docs/ai-workflow.md` (Gates, Session protocol and Autonomous decisions), `tasks/README.md`,
+`tasks/QUESTIONS.md` (Open and P5-34 decisions), `tasks/EDGE-CASES.md` (EC-100, EC-101, EC-103,
+EC-232 and EC-233), `docs/spaces.md` (Wallet payloads and History visibility),
+`docs/crypto-spec.md` (Records, Integrity rules 2–4 and 7, Epoch transitions, Roles and leaving,
+Concurrent transitions and Encodings), `docs/sync-protocol.md` (Push and Conflicts), and
+`docs/client-verification.md` (record pipeline, W5 and W23). Checked the transition and snapshot
+write order in `packages/crypto/src/keyring-writer.ts` and `packages/crypto/src/history.ts`.
+The latter's `editKeyClass` uses the current members' `historyFrom` values.
+
+The specs, executable code and vectors are untouched. No gate attempt was used in this round
+because the required subsection awaits the Q3 decision.
