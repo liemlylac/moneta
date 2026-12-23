@@ -31,7 +31,7 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
   async function withdraw(
     userId: UserId,
     partition: UserPartition,
-    deviceId: DeviceId,
+    { deviceId, jkt }: Device,
     kind: 'device_revoked' | 'device_deactivated',
     change: () => void,
   ) {
@@ -39,15 +39,16 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
       { kind, payload: { deviceId } },
     ]);
     change();
-    revokeWhere(partition, (family) => family.deviceId === deviceId);
+    revokeWhere(partition, (family) => same(family.jkt, jkt));
     publishOutbox();
   }
   return {
-    register(userId, { deviceId, publicKey, certificate }, cap, from) {
+    register(userId, { deviceId, publicKey, certificate, jkt }, cap, from) {
       const device = {
         deviceId,
         publicKey: new Uint8Array(publicKey),
         certificate: new Uint8Array(certificate),
+        jkt: new Uint8Array(jkt),
       };
       const session = from && { ...from };
       return partitions.write(userId, () => {
@@ -58,21 +59,22 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
           assertTime(session.at);
           family = families.get(session.familyId);
           const otherDevice = family?.deviceId !== undefined && family.deviceId !== deviceId;
-          if (!family || family.revoked || otherDevice || isExpired(family, session.at)) {
-            throw new NotFoundError();
-          }
+          const ended = !family || family.revoked || isExpired(family, session.at);
+          if (ended || otherDevice || !same(family?.jkt, device.jkt)) throw new NotFoundError();
         }
         const existing = devices.get(deviceId);
         if (existing) {
           const identical =
             same(existing.publicKey, device.publicKey) &&
-            same(existing.certificate, device.certificate);
+            same(existing.certificate, device.certificate) &&
+            same(existing.jkt, device.jkt);
           if (!identical || !isActive(existing)) throw new AlreadyExistsError();
         } else {
           const all = [...devices.values()];
-          if (all.some((other) => same(other.publicKey, device.publicKey))) {
-            throw new AlreadyExistsError();
-          }
+          const keyTaken = all.some(
+            (other) => same(other.publicKey, device.publicKey) || same(other.jkt, device.jkt),
+          );
+          if (keyTaken) throw new AlreadyExistsError();
           const active = all.filter(isActive);
           if (active.length >= cap) {
             return { status: 'device_limit_reached', devices: structuredClone(active) };
@@ -101,7 +103,7 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
           if (!same(device.revocation, signed)) throw new ConflictError();
           return;
         }
-        await withdraw(userId, partition, deviceId, 'device_revoked', () => {
+        await withdraw(userId, partition, device, 'device_revoked', () => {
           device.revokedAt = at;
           device.revocation = signed;
         });
@@ -112,7 +114,7 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
         assertTime(at);
         const { partition, device } = find(userId, deviceId);
         if (!isActive(device)) return;
-        await withdraw(userId, partition, deviceId, 'device_deactivated', () => {
+        await withdraw(userId, partition, device, 'device_deactivated', () => {
           device.deactivatedAt = at;
         });
       });
@@ -125,10 +127,15 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
       const hash = new Uint8Array(tokenHash);
       return partitions.write(userId, () => {
         const partition = partitions.live(userId);
-        if (deviceId === undefined) assertTime(endsAt);
-        else {
+        if (deviceId === undefined) {
+          assertTime(endsAt);
+          const withdrawn = [...partition.devices.values()].some(
+            (device) => !isActive(device) && same(device.jkt, key),
+          );
+          if (withdrawn) throw new NotFoundError();
+        } else {
           const device = partition.devices.get(deviceId);
-          if (!device || !isActive(device)) throw new NotFoundError();
+          if (!device || !isActive(device) || !same(device.jkt, key)) throw new NotFoundError();
         }
         const familyId = String(partition.families.size + 1);
         partition.families.set(familyId, {

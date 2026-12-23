@@ -1,6 +1,12 @@
 import type { DeviceId, UserId } from '../keys.js';
 
-export type NewDevice = { deviceId: DeviceId; publicKey: Uint8Array; certificate: Uint8Array };
+// jkt is the RFC 7638 thumbprint of the certified key (publicKey), computed by the caller.
+export type NewDevice = {
+  deviceId: DeviceId;
+  publicKey: Uint8Array;
+  certificate: Uint8Array;
+  jkt: Uint8Array;
+};
 
 // Times are Unix timestamps in milliseconds.
 export type Device = NewDevice & {
@@ -33,9 +39,11 @@ export type RotateResult = 'rotated' | 'reuse_detected' | 'revoked';
 // A deleted account takes no new device or family. Its families are disabled, not revoked,
 // while deletedAt is set, because the deletion can be cancelled.
 export interface Devices {
-  // A device ID or public key is never registered twice for one user, even after revocation or
-  // deactivation. Repeating an active device identically succeeds. cap bounds the active devices.
-  // `from` turns a provisional family into the device's; it must be live and not another device's.
+  // A device ID, public key or jkt is never registered twice for one user, even after revocation
+  // or deactivation. Repeating an active device identically succeeds.
+  // The caller validates cap (the active devices allowed), the protocol maximum included.
+  // `from` turns a provisional family into the device's; it must be live, bound to the device's jkt
+  // and not another device's, or it is not_found.
   register(
     userId: UserId,
     device: NewDevice,
@@ -44,13 +52,15 @@ export interface Devices {
   ): Promise<RegisterResult>;
   list(userId: UserId): Promise<Device[]>;
   get(userId: UserId, deviceId: DeviceId): Promise<Device | undefined>;
-  // Also revokes the device's families and appends one device_revoked outbox entry, all or nothing.
+  // Also revokes every family with the device's jkt, provisional ones too, and appends one
+  // device_revoked outbox entry, all or nothing.
   // Repeating the same revocation is a no-op; different bytes are a conflict.
   revoke(userId: UserId, deviceId: DeviceId, revocation: Uint8Array, at: number): Promise<void>;
   // Like revoke, with a device_deactivated entry. No-op on a device that is no longer active.
   deactivate(userId: UserId, deviceId: DeviceId, at: number): Promise<void>;
   // False for an unregistered or only deactivated device, so it is not by itself proof of access.
   isRevoked(userId: UserId, deviceId: DeviceId): Promise<boolean>;
+  // not_found for a withdrawn device's jkt, or a device family with another jkt than the device's.
   createFamily(userId: UserId, family: NewFamily, tokenHash: Uint8Array): Promise<FamilyId>;
   revokeFamily(userId: UserId, familyId: FamilyId): Promise<void>;
   // Revokes every family of the user but `except`.
