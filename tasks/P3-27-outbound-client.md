@@ -2,7 +2,7 @@
 id: P3-27
 title: Outbound HTTP client: connect-time IP check, no redirects, limits, back-off
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -201,3 +201,9 @@ already set the back-off, so it proved nothing; reordered. Mutations of every li
 one note: the abort signal is attached to both the request and the TLS connector, and the direct and proxied
 drip cases fail only when both are removed. Either one alone enforces the deadline.
 The fake proxy is now shared by three tests. `max_diff_lines` raised to 950: the rest over 900 is this Log.
+
+### 2026-12-23 — Claude — Reviewer (round 2, 67a2a10)
+
+APPROVE. Gate passes; outbound suite 100 of 100, five runs. Round 1 findings addressed, no INVARIANT issue.
+Correction to the two entries above: deleting `signal?.throwIfAborted()` alone survives the tests. It is killed
+only together with the request signal. A stalled TLS handshake test would cover it (`tasks/EDGE-CASES.md`).
