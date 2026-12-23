@@ -2,7 +2,7 @@
 id: P5-26
 title: Project verified changes through a disposable view port
 phase: 5
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/projection.test.ts && test -s packages/sync-core/test/e2e/projection.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/projection.test.ts test/e2e/projection.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 600
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P5-26-projection
@@ -70,11 +70,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-The gate fails on diff size only (about 500 lines, limit 400; over half are tests). No spec question.
-
-- **(A, recommended)** Raise `max_diff_lines` to 600, as for P5-14 and P5-22. The code is complete.
-- **(B)** Split: this ticket keeps the port and memory store; a new one takes `createProjector`,
-  `entriesOf`, `marksOf`, `timeWarnings` and the e2e test.
+_None._
 
 ## Log
 
@@ -103,3 +99,8 @@ Readings:
 
 For P5-27: `replaceSpace` must restore stale rows from the prior verified copies in `evidence`, and
 must not race a publish. A publish reads the whole space (mirror and view); revisit for SQLite.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small, process only → A: `max_diff_lines` 600. The source is 197 lines; the rest is tests. Revisit if: the
+reviewer finds the diff too large.
