@@ -38,6 +38,11 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
   record, the member and `historyFrom`. No change to the signed transition.
 - **P5-34 Q2, format of a sealed balance → B.** `balanceSealVersion: 2` in the signed payload and in the HPKE
   `info`.
+- **P5-34 Q3, a hidden change that becomes visible again → B, short list.** The snapshot lists only the later
+  records that can come back; while one of them has changed, the member's balance shows as unconfirmed until an
+  admin's app repairs it. With A every ordinary edit would do that. Revisit if: the list outgrows a record.
+- **P5-19, a held revocation after the key was replaced by hand → A.** The app stores which key signed each
+  revocation and checks it again at every start.
 - **P2b-05c Q1, media download → B.** Any certified session that knows the object id gets the ciphertext; the
   server is not told which space a file belongs to. Revisit if: download abuse shows up.
 - **P2b-05c Q2, UnifiedPush → A.** Always through a Moneta push gateway, so the server calls one fixed path.
