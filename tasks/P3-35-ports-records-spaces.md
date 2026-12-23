@@ -2,7 +2,7 @@
 id: P3-35
 title: Records port (memory + conformance): LWW order, stubs, refusals, seq, expected revision
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
