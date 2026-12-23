@@ -89,9 +89,9 @@ D14.
   no listing, rate-limited.
 - **Discoverability = having a username.** No username → nobody can find you. Removing it makes you
   undiscoverable again; existing contacts are unaffected (they pin `user_id`).
-- **Invite link / QR** for people without a username and for in-person adding:
-  `moneta://u/<user_id>@<server_name>#<UMK fingerprint>` with a single-use or expiring token; the
-  fingerprint verifies the key at the same time.
+- **Invite link / QR** for people without a username and for in-person adding. It carries a
+  single-use or expiring token and the UMK fingerprint, which verifies the key at the same time.
+  Form and checks: [client API § Users](client-api.md#users).
 - **Pinning and verification**: contacts pin `(user_id, UMK)` on first use; a changed UMK shows a
   blocking warning; SAS or QR verification marks the contact verified. A key-transparency log is a
   possible later step.
@@ -109,7 +109,7 @@ D14.
   `{ kind: "contact", userId, serverName, umkPub, verified, pinnedAt }` (`umkPub` 32 bytes,
   `verified` boolean, `pinnedAt` a `time`).
 - Only accepted contacts can open a DM with you or invite you to a wallet.
-- **Block**: enforced by the server for delivery (requests, invites, messages).
+- **Block**: enforced by the server ([client API § Contacts](client-api.md#contacts)).
 
 ## Login
 
@@ -269,8 +269,9 @@ D8. Every authenticated call carries a DPoP proof (RFC 9449) signed by the devic
   (reuse revokes the whole token family).
 - The server issues `DPoP-Nonce`; a `jti` replay cache lives in Redis.
 - **Revoking a device** = the server rejects its `jkt` immediately, on requests and on open sockets.
-- **WebSocket**: browsers cannot set headers, so the client gets a 30-second single-use ticket from a
-  DPoP-authenticated `POST` (`generic` role), then opens the socket (`realtime` role) with it.
+- **WebSocket**: browsers cannot set headers, so the client gets a single-use ticket from a
+  DPoP-authenticated `POST` (`generic` role), then opens the socket (`realtime` role) with it
+  ([client API § Realtime](client-api.md#realtime)).
 
 ## Devices
 

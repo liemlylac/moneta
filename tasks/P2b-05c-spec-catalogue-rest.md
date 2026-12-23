@@ -2,7 +2,7 @@
 id: P2b-05c
 title: Spec the client API catalogue for users, contacts, spaces, media, pushers, realtime and push
 phase: 2b
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -37,7 +37,7 @@ verify:
   - pnpm format:check
 max_diff_lines: 580
 roadmap: []
-claimed_by: codex
+claimed_by: Claude Sonnet 5.6
 branch: task/P2b-05c-spec-catalogue-rest
 attempts: 0
 ---
@@ -203,3 +203,25 @@ Small, spec text only. The endpoint set closes with this ticket, so the cheap ga
 - F7, F10, F11, F13 and F16 go to the edge-case backlog. F15: align the link in identity-and-auth.md.
 
 `max_diff_lines` 580. Revisit if: the social server design of Phase 7 needs other shapes.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor (fix round)
+
+Applied F1–F6, F8, F9, F12, F14, F15, F17 and F18. F7, F10, F11, F13 and F16 are left for the
+orchestrator. `docs/configuration.md` and `docs/identity-and-auth.md` were already in both path lists,
+so the frontmatter paths did not change. The gate passes against `develop`. The human-approval box
+stays open.
+
+New IDs: `users.getPresenceSettings`, `users.putPresenceSettings`, `contacts.ackSent`,
+`contacts.listBlocks`, `media.completeUpload`, `media.delete`.
+
+Own readings, for the reviewer:
+
+- Crossed requests (F6): neither request accepts the other. Delivery starts after both users accept.
+- `sent[].accepted` turns `true` when the permission starts. An ignored request stays `false`.
+- `contacts.ackSent` follows the pushed `contact` record or the user's refusal. It keeps pending entries.
+- Presence settings wire form: `{ visibility: "contacts_and_members" | "contacts" | "nobody", hideLastSeen }`.
+- An object is downloadable only after completion, because completion is where the size is checked.
+- `media.delete` and `media.completeUpload` answer `forbidden` to a non-uploader.
+- The client deletes only a file that no record uses, because the server cannot see references.
+- A block overrides the presence visibility setting. `spaces.md` § Presence links the rule.
+- The `media_purge` task line in `server.md` now matches the purge wording in `configuration.md`.

@@ -235,7 +235,8 @@ User-level, computed by the server from live connections:
   `offline`; plus `last_active`, rounded (e.g. to 5 minutes).
 - Stored only in Redis with a heartbeat TTL (sockets ping every ~30 s), sharded by `user_id`.
 - **Visibility setting** per user: contacts and co-members / contacts only / nobody, plus "hide last
-  seen". Default: contacts + co-members, last seen shown.
+  seen". Default: contacts + co-members, last seen shown. It is set through
+  [client API § Users](client-api.md#users). A [block](client-api.md#contacts) overrides it.
 - **Subscribe, don't broadcast**: a client subscribes only to users currently on screen (open chat,
   wallet member list, contact page), up to a cap. The server pushes changes only to subscribers and
   debounces flapping, so presence cost grows with what users look at, not with everyone they know.

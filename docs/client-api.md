@@ -293,13 +293,19 @@ Role `generic`. All calls require a certified DPoP session. `username` is the ca
 username defined in [Identity](identity-and-auth.md#identity), subject to the server's configured
 [username policy](configuration.md#usernames). This API serves identities local to the selected server.
 
-| ID                      | Method and path               | Request              | Response                                | Additional errors                                                    |
-| ----------------------- | ----------------------------- | -------------------- | --------------------------------------- | -------------------------------------------------------------------- |
-| `users.claimUsername`   | `PUT /users/username`         | `{ handleClaim }`    | `{}`                                    | `forbidden` (policy or invalid claim), `conflict` (name unavailable) |
-| `users.releaseUsername` | `DELETE /users/username`      | —                    | `{}`                                    | `forbidden` (policy forbids release)                                 |
-| `users.lookup`          | `GET /users/lookup`           | Query `{ username }` | `Directory` with required `handleClaim` | `not_found` (no discoverable exact match)                            |
-| `users.createInvite`    | `POST /users/invites`         | —                    | `{ inviteToken, expiresAt }`            | `conflict` (no published directory)                                  |
-| `users.previewInvite`   | `POST /users/invites/preview` | `{ inviteToken }`    | `Directory`                             | `not_found` (unknown, expired, consumed or unavailable)              |
+| ID                          | Method and path                | Request              | Response                                | Additional errors                                                    |
+| --------------------------- | ------------------------------ | -------------------- | --------------------------------------- | -------------------------------------------------------------------- |
+| `users.claimUsername`       | `PUT /users/username`          | `{ handleClaim }`    | `{}`                                    | `forbidden` (policy or invalid claim), `conflict` (name unavailable) |
+| `users.releaseUsername`     | `DELETE /users/username`       | —                    | `{}`                                    | `forbidden` (policy forbids release)                                 |
+| `users.lookup`              | `GET /users/lookup`            | Query `{ username }` | `Directory` with required `handleClaim` | `not_found` (no discoverable exact match)                            |
+| `users.createInvite`        | `POST /users/invites`          | —                    | `{ inviteToken, expiresAt }`            | `conflict` (no published directory)                                  |
+| `users.previewInvite`       | `POST /users/invites/preview`  | `{ inviteToken }`    | `Directory`                             | `not_found` (unknown, expired, consumed or unavailable)              |
+| `users.getPresenceSettings` | `GET /users/presence-settings` | —                    | `PresenceSettings`                      | —                                                                    |
+| `users.putPresenceSettings` | `PUT /users/presence-settings` | `PresenceSettings`   | `{}`                                    | —                                                                    |
+
+`PresenceSettings` is `{ visibility, hideLastSeen }`. `visibility` is `"contacts_and_members"`,
+`"contacts"` or `"nobody"`, and `hideLastSeen` is a boolean. [Presence](spaces.md#presence) defines
+their meaning and defaults. The server is trusted to enforce them.
 
 The claim must name the caller, this server and the requested username, and verify under the
 caller's current UMK. A successful rename releases the old name under the same cooldown as explicit
@@ -323,24 +329,33 @@ full invite URLs never enter logs.
 
 Role `generic`. All calls require a certified DPoP session. All user IDs in this section refer to
 accounts on this server. `ContactRequest` is `{ fromUserId }` with a canonical `user_id`.
-The authenticated recipient and sender ID identify an incoming pending request.
+The authenticated recipient and sender ID identify an incoming pending request. `SentRequest` is
+`{ userId, accepted }`: the target of the caller's own request, and `true` once that request's delivery
+permission has started.
 
-| ID                 | Method and path                           | Request                                             | Response                         | Additional errors                                                                                     |
-| ------------------ | ----------------------------------------- | --------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `contacts.request` | `POST /contacts/requests`                 | `{ userId, username }` or `{ userId, inviteToken }` | `{}`                             | `not_found` (target or invite unavailable), `forbidden` (blocked or self), `conflict` (contact limit) |
-| `contacts.list`    | `GET /contacts/requests`                  | —                                                   | `{ requests: ContactRequest[] }` | —                                                                                                     |
-| `contacts.accept`  | `POST /contacts/requests/{userId}/accept` | —                                                   | `{}`                             | `not_found` (no such request), `forbidden` (blocked), `conflict` (contact limit)                      |
-| `contacts.ignore`  | `POST /contacts/requests/{userId}/ignore` | —                                                   | `{}`                             | —                                                                                                     |
-| `contacts.block`   | `PUT /contacts/blocks/{userId}`           | —                                                   | `{}`                             | `not_found` (unknown user), `forbidden` (self)                                                        |
-| `contacts.unblock` | `DELETE /contacts/blocks/{userId}`        | —                                                   | `{}`                             | —                                                                                                     |
+| ID                    | Method and path                           | Request                                             | Response                                              | Additional errors                                                                                     |
+| --------------------- | ----------------------------------------- | --------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `contacts.request`    | `POST /contacts/requests`                 | `{ userId, username }` or `{ userId, inviteToken }` | `{}`                                                  | `not_found` (target or invite unavailable), `forbidden` (blocked or self), `conflict` (contact limit) |
+| `contacts.list`       | `GET /contacts/requests`                  | —                                                   | `{ requests: ContactRequest[], sent: SentRequest[] }` | —                                                                                                     |
+| `contacts.ackSent`    | `DELETE /contacts/sent/{userId}`          | —                                                   | `{}`                                                  | —                                                                                                     |
+| `contacts.listBlocks` | `GET /contacts/blocks`                    | —                                                   | `{ userIds: user_id[] }`                              | —                                                                                                     |
+| `contacts.accept`     | `POST /contacts/requests/{userId}/accept` | —                                                   | `{}`                                                  | `not_found` (no such request), `forbidden` (blocked), `conflict` (contact limit)                      |
+| `contacts.ignore`     | `POST /contacts/requests/{userId}/ignore` | —                                                   | `{}`                                                  | —                                                                                                     |
+| `contacts.block`      | `PUT /contacts/blocks/{userId}`           | —                                                   | `{}`                                                  | `not_found` (unknown user), `forbidden` (self)                                                        |
+| `contacts.unblock`    | `DELETE /contacts/blocks/{userId}`        | —                                                   | `{}`                                                  | —                                                                                                     |
 
 A request has no note or other free text. The username must currently resolve to the named user,
 or the token must be valid for that inviter. With a token, consume it atomically with creating the
-pending request in the inviter's partition. A repeat for an existing pending pair creates no
-duplicate. Acceptance removes the pending request and records the server's delivery permission.
-Repeating acceptance while that permission still holds succeeds. Ignoring clears the pending request. Block is a server delivery rule for requests, invites and
-messages. Repeating block, unblock or ignore has the same effect. Unblocking restores no discarded
-requests.
+pending request in the inviter's partition. Repeating a request returns `{}` and creates no
+duplicate, also with a token that this sender and target already used. Acceptance removes the pending
+request and records the server's delivery permission. If two users have requested each other, the
+requests alone are no acceptance: the permission starts only after each user has accepted. Repeating
+acceptance while that permission still holds succeeds. Ignoring clears the pending request and leaves
+the sender's entry at `accepted: false`.
+
+Block is a server delivery rule for requests, invites and messages. It removes the delivery
+permission in both directions and hides the blocker's presence from the blocked user. Repeating block,
+unblock or ignore has the same effect. Unblocking restores no discarded request or permission.
 
 The incoming list is a server delivery hint. Before the user accepts, fetch and verify the sender's
 directory and apply the pin checks. Show the request as unverified until the user independently
@@ -349,6 +364,13 @@ encrypted `contact` records in the personal space. After the user confirms the c
 and acceptance succeeds, the client writes the encrypted contact record through normal sync. A
 server-side acceptance or delivery permission cannot add a local contact or authorize sharing a
 key. A refusal to deliver is shown as a delivery failure.
+
+`sent` and `accepted` are server hints. For an accepted entry the client fetches the directory,
+applies the pin checks and writes its `contact` record. It does so without asking only for a request
+that it holds itself. Otherwise, for example on a new device, it asks the user first. An entry that
+the user never requested adds nothing. The client calls `contacts.ackSent` after its `contact` record
+is pushed, or after the user declines. The server then drops the accepted entry. The call keeps a
+pending entry. Repeating it succeeds.
 
 ## Spaces
 
@@ -376,12 +398,14 @@ Role `media`. See [configuration](configuration.md#media) for the size, quota an
 `objectId` is the canonical attachment UUID in [Files](crypto-spec.md#files).
 `MediaUrl` is `{ url, expiresAt }`, an absolute HTTPS URL and its expiry as a `time`.
 
-| ID                      | Method and path                  | Auth         | Request                      | Response                       | Additional errors                                                                   |
-| ----------------------- | -------------------------------- | ------------ | ---------------------------- | ------------------------------ | ----------------------------------------------------------------------------------- |
-| `media.presignUpload`   | `POST /media/upload`             | DPoP session | `{ size }`                   | `{ objectId, url, expiresAt }` | `upload_too_large`, `media_quota_exceeded`                                          |
-| `media.presignDownload` | `GET /media/{objectId}/download` | DPoP session | —                            | `MediaUrl`                     | `not_found` (no available object)                                                   |
-| `media.localPut`        | `PUT /media/local/{objectId}`    | URL grant    | Query `{ token }`; raw bytes | `{}`                           | `forbidden` (invalid grant), `conflict` (object already stored), `upload_too_large` |
-| `media.localGet`        | `GET /media/local/{objectId}`    | URL grant    | Query `{ token }`            | Raw bytes                      | `forbidden` (invalid grant), `not_found` (no available object)                      |
+| ID                      | Method and path                   | Auth             | Request                      | Response                       | Additional errors                                                                        |
+| ----------------------- | --------------------------------- | ---------------- | ---------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------- |
+| `media.presignUpload`   | `POST /media/upload`              | DPoP session     | `{ size }`                   | `{ objectId, url, expiresAt }` | `upload_too_large`, `media_quota_exceeded`                                               |
+| `media.completeUpload`  | `POST /media/{objectId}/complete` | DPoP session     | —                            | `{}`                           | `not_found` (no uploaded object), `forbidden` (not the uploader)                         |
+| `media.presignDownload` | `GET /media/{objectId}/download`  | DPoP session     | —                            | `MediaUrl`                     | `not_found` (no available object)                                                        |
+| `media.delete`          | `DELETE /media/{objectId}`        | DPoP session     | —                            | `{}`                           | `not_found` (no such object), `forbidden` (not the uploader)                             |
+| `media.localPut`        | `PUT /media/local/{objectId}`     | None (URL grant) | Query `{ token }`; raw bytes | `{}`                           | `forbidden` (invalid grant), `conflict` (other bytes already stored), `upload_too_large` |
+| `media.localGet`        | `GET /media/local/{objectId}`     | None (URL grant) | Query `{ token }`            | Raw bytes                      | `forbidden` (invalid grant), `not_found` (no available object)                           |
 
 `size` is the positive integer byte length of the complete encrypted object, including nonce and tag.
 Upload reserves that size for the authenticated user and allocates the object ID. The actual byte
@@ -389,14 +413,22 @@ count must match the reservation. Use HTTP 413 `upload_too_large` above `media.m
 HTTP 409 `media_quota_exceeded` for the storage, upload-period or pending-upload quota, and
 `malformed_request` for a length mismatch within the upload limit. Both new codes are nonretryable.
 
-A certified caller who names an existing object can receive its ciphertext. Download sends no
-space ID and provides no membership assurance. Rate limits and quota are per user, charged to
-the authenticated requester for the applicable operation. For the local driver, the grant is an
-opaque query token bound to its method, object and expiry, and to the issuing user for accounting.
-The local routes use `application/octet-stream` for binary data. The S3 driver supplies its own
-presigned URL with the same operation and expiry semantics. A successful upload fixes the bytes at
-that ID. Clients do not log these URLs, send Moneta credentials to transfer URLs, or follow
-redirects on them.
+The uploader calls `media.completeUpload` before pushing the record that references the file. The
+server checks the stored size against the reservation. An object is available from completion until
+deletion, and repeating completion succeeds. The server purges only uploads not completed within
+[`media.unused_upload_expiry`](configuration.md#media). `media.delete` removes the object and frees
+the uploader's storage quota. The server cannot see references, so the client deletes only a file that
+no record uses.
+
+A certified caller who names an existing object can receive its ciphertext. Download sends no space
+ID and provides no membership assurance. Rate limits and quota are per user, charged to the
+authenticated requester for the applicable operation. For the local driver, the grant is an opaque
+query token bound to its method, object and expiry, and to the issuing user for accounting. The
+grant is the only authorisation of the two local routes. The local routes use
+`application/octet-stream` for binary data. The S3 driver supplies its own presigned URL with the
+same operation and expiry semantics. A successful upload fixes the bytes at that ID: a local PUT
+retry with identical bytes returns `{}`. Clients do not log these URLs, send Moneta credentials to
+transfer URLs, or follow redirects on them.
 
 Only request an attachment from a verified record. Use that record's format, wrapped key and
 authenticated plaintext size to validate the download per [Files](crypto-spec.md#files).
@@ -421,13 +453,14 @@ unavailable. Push is a wake-up signal. Clients pull and verify before showing an
 
 ## Realtime
 
-| ID                | Method and path           | Role       | Auth         | Request            | Response          | Additional errors                                                                   |
-| ----------------- | ------------------------- | ---------- | ------------ | ------------------ | ----------------- | ----------------------------------------------------------------------------------- |
-| `realtime.ticket` | `POST /realtime/ticket`   | `generic`  | DPoP session | —                  | `{ ticket }`      | —                                                                                   |
-| — (WebSocket)     | `GET /realtime` (upgrade) | `realtime` | Ticket       | Query `{ ticket }` | HTTP 101, no JSON | `unauthorized` (invalid, used or expired ticket), `forbidden` (device access ended) |
+| ID                | Method and path           | Role       | Auth          | Request            | Response          | Additional errors                                                                   |
+| ----------------- | ------------------------- | ---------- | ------------- | ------------------ | ----------------- | ----------------------------------------------------------------------------------- |
+| `realtime.ticket` | `POST /realtime/ticket`   | `generic`  | DPoP session  | —                  | `{ ticket }`      | —                                                                                   |
+| — (WebSocket)     | `GET /realtime` (upgrade) | `realtime` | None (ticket) | Query `{ ticket }` | HTTP 101, no JSON | `unauthorized` (invalid, used or expired ticket), `forbidden` (device access ended) |
 
-The opaque ticket is valid for 30 seconds and single-use. It binds to the issuing certified device
-and session. The upgrade consumes it, checks device access and opens the only socket for that
+The WebSocket upgrade has no registry entry. The opaque ticket is single-use and valid for
+[`sessions.websocket_ticket_lifetime`](configuration.md#sessions). It binds to the issuing certified
+device and session. The upgrade consumes it, checks device access and opens the only socket for that
 device. Use WSS to the selected server and keep the ticket out of logs. Handshake errors use the
 HTTP error envelope. Send JSON text frames, discriminated by `type`:
 
@@ -451,25 +484,26 @@ bounded by `presence.max_subscriptions`. The server enforces visibility per
 [Presence](spaces.md#presence), and computes offline from live connections. Clients show presence
 as approximate for the requested users only.
 
-The server routes space signals automatically using the membership index and stamps ephemeral
-sender fields from the socket. It applies the configured rate limits and drops unauthorized,
-oversized, disabled or rate-limited live events. Client frames are closed objects. Invalid shapes
-close the socket with 1008. Clients drop unknown or malformed server messages and strip unknown
-fields on known shapes.
-Reply to `ping` with `pong` on the live connection, with heartbeats roughly every 30 seconds.
-On `revoked` the server closes the socket. The client stops using it and relies on the usual HTTP
-session checks and signed revocation evidence, never on the frame as durable evidence.
+The server routes space signals automatically using the membership index: `seq` and `ephemeral` go
+only to current members of the space. It stamps ephemeral sender fields from the socket. It applies
+the configured rate limits and drops unauthorized, oversized, disabled or rate-limited live events.
+Client frames are closed objects. Invalid shapes close the socket with 1008. Clients drop unknown or
+malformed server messages and strip unknown fields on known shapes. Reply to `ping` with `pong` on
+the live connection, with heartbeats roughly every 30 seconds. On `revoked` the server closes the
+socket. The client stops using it and relies on the usual HTTP session checks and signed revocation
+evidence, never on the frame as durable evidence.
 
 `seq` only prompts a pull. It never advances the local cursor or changes verified state. On
 reconnect the client restores presence subscriptions and pulls from its stored cursors. If the
 socket is unavailable, it polls pull. Record ciphertext never travels on this socket.
 
-Open ephemeral events using [the specified AEAD](crypto-spec.md#ephemeral-events) and
-[the event payload and lifetime](spaces.md#typing-chat-and-composing-wallet). Show a named indicator
-only for a valid live event whose `fromDevice` matches a verified certificate of `fromUser` in the
-applied membership. Drop mismatches, expired events and failures to open or parse. The indicator
-is a hint because members share the key. Presence uses [Redis heartbeat state](spaces.md#presence).
-Presence and ephemeral events expire, never reach durable storage and never generate push.
+Open ephemeral events using [the specified AEAD](crypto-spec.md#ephemeral-events) and [the event
+payload and lifetime](spaces.md#typing-chat-and-composing-wallet). Show a named indicator only for a
+valid live event whose `fromDevice` matches a verified, unrevoked certificate of `fromUser` in the
+applied membership. Treat `until` as at most the time of receipt plus 10 s. Drop mismatches, expired
+events and failures to open or parse. The indicator is a hint because members share the key.
+Presence uses [Redis heartbeat state](spaces.md#presence). Presence and ephemeral events expire,
+never reach durable storage and never generate push.
 
 ## Push gateway
 

@@ -128,7 +128,7 @@ self-hosters.
 | `email`           | Verification and notification mail                                     | queue    |
 | `tombstone_purge` | Removes rows deleted more than 90 days ago                             | periodic |
 | `quota_recount`   | Recomputes storage quotas                                              | periodic |
-| `media_purge`     | Removes orphaned objects                                               | periodic |
+| `media_purge`     | Purges never-completed uploads                                         | periodic |
 | `federation_send` | Phase 11 — outbound S2S delivery                                       | queue    |
 
 At start each instance registers `{ name, roles, tasks, version }` in Redis with a heartbeat. The
@@ -335,8 +335,8 @@ The pusher URL is part of the **client** build configuration (`pusher_url` in
 changes, the client registers a push target with its Moneta server using the
 [pusher endpoints](client-api.md#pushers).
 
-- One target per device. The server stores it in the user's partition (`Users`/`Devices` port)
-  and replaces it on re-registration.
+- One target per device. The server stores `{ device_id, pusher_url, app_id, kind, push_token }`
+  in the user's partition (`Users`/`Devices` port) and replaces it on re-registration.
 - The client removes the target on logout. Revoking a device deletes its target too.
 - UnifiedPush uses an allow-listed Moneta gateway and its opaque destination reference,
   as specified by the [notify contract](client-api.md#push-gateway).
