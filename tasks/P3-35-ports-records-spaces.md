@@ -2,7 +2,7 @@
 id: P3-35
 title: Records port (memory + conformance): LWW order, stubs, refusals, seq, expected revision
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -89,28 +89,28 @@ authorDeviceId, reason, createdAt }` (S1, P2b-05a). Refusals are never returned 
 The conformance suite must run unchanged on both adapters (memory here, Postgres in P3-38). Each
 ordering case checks the SHA-256 of the row's ciphertext and the `ciphertextHash` of every stub.
 
-- [ ] Version 2 by two devices, in both arrival orders: the lower device id is the row, the other a
+- [x] Version 2 by two devices, in both arrival orders: the lower device id is the row, the other a
       stub, two distinct `seq` values; the same two pushed concurrently give the same state
-- [ ] A higher version after a lower, and a lower after a higher: the maximum is the row both times
-- [ ] Exact retry of a row, of a demoted row and of a losing copy: same `seq`, `row` / `stub` by
+- [x] A higher version after a lower, and a lower after a higher: the maximum is the row both times
+- [x] Exact retry of a row, of a demoted row and of a losing copy: same `seq`, `row` / `stub` by
       current state, nothing written; concurrent identical batches write once
-- [ ] Exact retry of a refused copy after the caller now says `store: 'normal'`, after a later
+- [x] Exact retry of a refused copy after the caller now says `store: 'normal'`, after a later
       higher version arrived, and against a new adapter handle on the same data (restart):
       `refused_stub`, the same `seq` and reason
-- [ ] A second copy at version 1 (other device or same device) and a second copy of one version from
+- [x] A second copy at version 1 (other device or same device) and a second copy of one version from
       the same device are `refused` and change nothing; so is version 2 of an `immutable` record; so
       is a reused `dev_seq`
-- [ ] `requireAll` with one refused item writes nothing and consumes no `seq`; without it the other
+- [x] `requireAll` with one refused item writes nothing and consumes no `seq`; without it the other
       items are stored
-- [ ] A stale `expectedRevision` writes nothing; two concurrent `create` commits: one commits, one
+- [x] A stale `expectedRevision` writes nothing; two concurrent `create` commits: one commits, one
       is `stale`
-- [ ] 50 parallel commits of 3 records: 150 distinct gap-free `seq` values, each commit contiguous; a
+- [x] 50 parallel commits of 3 records: 150 distinct gap-free `seq` values, each commit contiguous; a
       reader looping `readRange` meanwhile never sees a gap filled later
-- [ ] `readRange` ascending and descending, `limit` and `afterSeq` boundaries; no read returns a
+- [x] `readRange` ascending and descending, `limit` and `afterSeq` boundaries; no read returns a
       refusal; `purgeBefore` removes a purged stub's refusal
-- [ ] Port row types have no key outside the spec's `records` / `record_stubs` columns (type test)
-- [ ] Every export of this ticket has a test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-35-ports-records-spaces.md` passes
+- [x] Port row types have no key outside the spec's `records` / `record_stubs` columns (type test)
+- [x] Every export of this ticket has a test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-35-ports-records-spaces.md` passes
 
 ## Out of scope
 
@@ -144,3 +144,23 @@ Findings 2 and 4: full LWW order, exact retry by nonce, version-1 and same-devic
 durable refusals (S1) with tests for both arrival orders, concurrency, retries and ciphertext
 hashes. Finding 3: split — this ticket owns the guarded atomic commit of records, P3-35b adds the
 transition step. Finding 8: runs before P3-33 (shared `storage.ts`, `memory/index.ts`).
+
+### 2026-12-22 — Executor
+
+Read AGENTS.md, the Session protocol, tasks/README.md, server § Scaling and Storage ports,
+sync § Before genesis, Pull, Push, Push result, Conflicts and Deletion, crypto § Envelope and
+Integrity rules 2/7/8, the envelope and push DTOs, `stubOf`, and the P3-31 storage harness.
+Ordinary writes keep the space revision. Aborted batches report rolled-back items as conflicts
+without provisional sequence numbers and return existing retries from committed state.
+Gate attempt 1 passed the records tests and typechecks. Lint flagged a reader-test conditional,
+now fixed. The full API suite needed loopback permission for its existing socket test.
+
+Gate attempts 2 and 3 passed all 15 records tests, typechecks, lint, and formatting. Both failed
+the existing `apps/api/test/errors.test.ts` socket test with `listen EPERM` on `127.0.0.1`.
+The request to run the gate with loopback access was rejected because approval failed.
+A full gate run with loopback access is required before moving to review.
+
+### 2026-12-23 — Claude — Orchestrator
+
+The three failed gate runs were the sandbox denying loopback sockets, not the code. The full gate passed
+outside it on the unchanged tree. Status set to review.
