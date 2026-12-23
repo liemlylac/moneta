@@ -33,7 +33,7 @@ roadmap:
   - 3a Scaffold (NestJS/Fastify), `moneta.yaml` config + Zod validation of every key in `docs/configuration.md`
 claimed_by: claude-opus-5-6
 branch: task/P3-45-config-caps
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -88,7 +88,8 @@ rest of 3a does not wait for the blocked P2b-05d chain.
 ### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
 
 Small, process only. Three existing tests pin the full default objects, or use the pair that requirement 4 now refuses, so
-they are in `allow_protected`: new keys added, no assertion removed. The rule of requirement 4 spans two sections, so it
+they are in `allow_protected`: new keys added; two cases that
+expected the then unknown keys to fail now use a value above the cap. The rule of requirement 4 spans two sections, so it
 sits in `schema.ts` beside the other cross-section rules instead of `registration.ts`; the caps sit in `ceilings.ts`.
 
 ### 2026-12-23 — Claude Opus 5.6 — Executor

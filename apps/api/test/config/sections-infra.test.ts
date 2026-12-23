@@ -177,7 +177,7 @@ describe('failing input', () => {
     ['rateLimits', { uploads: {} }, 'uploads'],
     ['limits', { max_pull_page: 501 }, 'max_pull_page'],
     ['limits', { max_records_per_push: 501 }, 'max_records_per_push'],
-    ['limits', { max_members_per_space: 6 }, 'max_members_per_space'],
+    ['limits', { max_members_per_space: 7 }, 'max_members_per_space'],
     ['storage', undefined, 'postgres'],
     ['storage', pg({ pool: { min: 21 } }), 'postgres.pool.min'],
     ['storage', pg({ read_replicas: [{}] }), 'postgres.read_replicas.0.host'],

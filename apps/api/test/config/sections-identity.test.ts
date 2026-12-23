@@ -242,7 +242,7 @@ describe('invalid input', () => {
     ['sessions', { delete_stale_devices_after: 'infinity' }, 'delete_stale_devices_after'],
     ['sessions', { delete_stale_devices_after: '0d' }, 'delete_stale_devices_after'],
     ['sessions', { dpop: { max_clock_skew: '0s' } }, 'dpop.max_clock_skew'],
-    ['sessions', { max_devices_per_user: 5 }, 'max_devices_per_user'],
+    ['sessions', { max_devices_per_user: 6 }, 'max_devices_per_user'],
     ['sso', one({ token_endpoint: 'https://x.test' }), 'browser_providers.0.token_endpoint'],
     ['sso', one({ pkce: 'never' }), 'browser_providers.0.pkce'],
     ['sso', one({ issuer: 'http://id.example.com' }), 'browser_providers.0.issuer'],
