@@ -58,7 +58,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - [ ] Round-trip a signed row and stub through JSON.
 - [ ] Corrupt one entry, insert a foreign space and retain following entries and nextSeq.
 - [ ] Reject a broken page or an oversized batch.
-- [ ] A page with one entry of 65552 ciphertext bytes rejects only that entry, keeps the others and `nextSeq`, and never calls a decrypt or verify spy for it; 65520 passes at the default limit and is rejected under a lower injected limit; an injected limit above 65536 is refused.
+- [ ] A page with one entry of 65552 ciphertext bytes rejects only that entry, keeps the others and `nextSeq`, and never calls a decrypt or verify spy for it; 65296 passes at the default limit and is rejected under a lower injected limit; an injected limit above 65536 is refused.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-18-wire-pages.md` passes.
@@ -77,6 +77,9 @@ _None._
 **Boundary criterion → A.** The pull ciphertext limit defaults to 65536 bytes and may be lowered,
 never raised above it. A row must also pass the shared envelope schema, whose lengths are
 `16 + 256·k`.
+
+**Fixture lengths.** The longest valid ciphertext under 65536 is 65296 (`16 + 256·255`); the next, 65552, is
+over the ceiling.
 
 ## Log
 
@@ -109,3 +112,23 @@ Push result, Errors and The offline queue, and `docs/crypto-spec.md`
 Open question answered: A, small. 65536 is the protocol ceiling (`docs/configuration.md`
 `max_record_size`), and padding makes 65520 the longest valid ciphertext under it. The acceptance
 criterion now uses valid lengths. Revisit if: the protocol ceiling changes.
+
+### 2026-12-23 — Executor
+
+Blocked on the boundary fixture after applying Decision A to a draft. The focused
+suite failed on the expected 65520-byte acceptance. The shared envelope schema
+correctly rejected the length. The signed row and stub round-trip passed, including
+per-entry rejection of a signed 65552-byte row before verification. Removed the
+draft files. The full gate is pending the fixture decision, with zero gate attempts.
+
+Read AGENTS.md, the session protocol in `docs/ai-workflow.md`, `tasks/README.md`,
+ROADMAP Phase 5, the P5-17 contract and Log, both package entry points and the
+shared protocol sync schemas, registry and codecs. Read `docs/sync-protocol.md`
+§§ Cursor, Pull, Record entries, Push, Push result, Errors and The offline queue,
+`docs/configuration.md` § Limits, `docs/crypto-spec.md` §§ Envelope and JSON forms,
+and `docs/client-verification.md` § Record pipeline. Checked the length rule against
+`packages/schema/src/envelope.ts` and confirmed the boundary arithmetic independently.
+
+### 2026-12-23 — Claude — Planner (autonomous decision, round 2)
+
+The planner's arithmetic was wrong: 65520 is not `16 + 256·k`. The criterion now uses 65296 (option A).
