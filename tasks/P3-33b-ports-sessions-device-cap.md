@@ -2,7 +2,7 @@
 id: P3-33b
 title: Sessions, device cap and accounts without a password in the Users and Devices ports
 phase: 3
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -23,11 +23,11 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory-users-devices.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 800
+max_diff_lines: 1000
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P3-33b-ports-sessions-device-cap
-attempts: 1
+attempts: 0
 ---
 
 ## Goal
@@ -123,3 +123,24 @@ Reviewer: `register` in `memory/devices.ts` and the order of its checks.
 
 Small, process only: `max_diff_lines` 800, no code change. The diff is mostly conformance cases, and a split would
 rewrite the `register` and `revoke` calls twice. Rejected: the split into P3-33c. Revisit if: never expected.
+
+### 2026-12-23 — Codex gpt-6.3-astra — Reviewer: CHANGES REQUESTED (0845135)
+
+Blockers: (1) a second provisional family with the key of a revoked or deactivated device still rotates, and new ones can
+be created; (2) `register` promotes a family bound to another key (INVARIANT #12). Should-fix: (3) every fixture shares
+one `jkt`, so conformance misses session isolation and revocation; (4) cap refusal and race tests miss state changes.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small, port shape only: the storage enforces the key binding inside the partition write.
+
+- `NewDevice` and `Device` carry `jkt`, the RFC 7638 thumbprint of the certified key, computed by the caller. The port
+  comment says so. Storage does not import `packages/crypto` for it. A `jkt` is unique per user, like the public key.
+- `register` from a family whose `jkt` differs is `not_found`, checked before the duplicate and cap answers, and changes
+  nothing. `createFamily` for a device needs that device's `jkt`.
+- `revoke` and `deactivate` end every family with the device's `jkt`, provisional ones too, and `createFamily` refuses the
+  `jkt` of a withdrawn device as `not_found`.
+- The caller passes a validated cap; the protocol maximum is checked by the configuration (P3-45). Say so in the port.
+- Conformance uses distinct P-256 keys with their real thumbprints. Cover findings 3 and 4 as the review lists them.
+
+`max_diff_lines` 1000, all of it tests. Rejected: leaving the binding to 3c, where one forgotten check breaks INVARIANT #12.
