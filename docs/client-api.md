@@ -68,7 +68,8 @@ identifier in [Login](identity-and-auth.md#email--password-opaque).
 | `auth.resetFinish`            | `POST /auth/password/reset/finish`    | DPoP proof only                                 | `{ flowId, registrationRecord }`                                                    | `{}`                                                                    | `unauthorized` (invalid flow), `conflict` (credential changed), `forbidden` (reset off)           |
 
 `email` is the private canonical login email. `termsAccepted` is boolean, required as `true` when
-registration requires terms. CAPTCHA verification uses the server's outbound client.
+registration requires terms. A new registration for an unverified address replaces the pending one
+and mails a new code. CAPTCHA verification uses the server's outbound client.
 With `registration.hide_email_in_use: true`, registration start has identical shape and
 observable handling for a new and a used address, and finish returns the same pending answer.
 Only a new account is activated, by a one-use code delivered to that address and bound to the
@@ -76,8 +77,11 @@ registration and proof key. Verification issues no tokens: the client then logs 
 When hiding is off, a used address gets `conflict` at finish. A new account gets a provisional
 session at finish only if email verification is off.
 
-Login start returns an OPAQUE fake response for an unknown identifier with the same observable
-handling, including limits for unknown and known addresses. It never returns a `userId`. Login
+Login start returns an OPAQUE fake response, with the same observable handling and limits, for an
+unknown address and for one whose registration is not yet verified: a pending record is never used
+to answer a login. The fake response uses a credential identifier that is stable per canonical email
+and derived with a server secret, so repeating a request does not tell it from a real account. Login
+start never returns a `userId`. Login
 finish releases the ID only with a session after a successful real exchange. The proof key's
 certificate determines whether the session is provisional.
 
@@ -97,19 +101,25 @@ Role `generic`. `provider` is `google` or `apple`, enabled for the selected flow
 `dpop_jkt` are 32 bytes each. `idToken` is a nonempty compact JWT. PKCE uses S256:
 `code_challenge` is 32 bytes in base64url and `codeVerifier` is 43–128 ASCII unreserved characters.
 
-| ID             | Method and path                 | Auth            | Request                                                      | Response                                     | Additional errors                                                                                                             |
-| -------------- | ------------------------------- | --------------- | ------------------------------------------------------------ | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `sso.native`   | `POST /sso/{provider}/native`   | DPoP proof only | `{ idToken, random32 }`                                      | `Session`                                    | `unauthorized` (invalid token, nonce or key), `forbidden` (provider or registration unavailable)                              |
-| `sso.start`    | `GET /sso/{provider}/start`     | None            | Query `{ redirect_uri, code_challenge, dpop_jkt, random32 }` | 302 with provider URL in `Location`, no JSON | `forbidden` (provider or redirect disallowed)                                                                                 |
-| `sso.exchange` | `POST /sso/{provider}/exchange` | DPoP proof only | `{ code, codeVerifier }`                                     | `Session`                                    | `unauthorized` (invalid, expired or used code, verifier, key or ID token), `forbidden` (provider or registration unavailable) |
+| ID                 | Method and path                 | Auth            | Request                                                        | Response                                     | Additional errors                                                                                                             |
+| ------------------ | ------------------------------- | --------------- | -------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `sso.native`       | `POST /sso/{provider}/native`   | DPoP proof only | `{ idToken, random32, registrationToken?, termsAccepted? }`    | `Session`                                    | `unauthorized` (invalid token, nonce or key), `forbidden` (provider or registration unavailable)                              |
+| `sso.start`        | `GET /sso/{provider}/start`     | None            | Query `{ redirect_uri, code_challenge, dpop_jkt, random32 }`   | 302 with provider URL in `Location`, no JSON | `forbidden` (provider or redirect disallowed)                                                                                 |
+| `sso.callback`     | `GET /sso/{provider}/callback`  | None            | Query `{ state, code?, error? }`                               | 302 to the stored client URI, no JSON        | `unauthorized` (invalid state)                                                                                                |
+| `sso.callbackForm` | `POST /sso/{provider}/callback` | None            | `application/x-www-form-urlencoded` `{ state, code?, error? }` | 302 to the stored client URI, no JSON        | `unauthorized` (invalid state)                                                                                                |
+| `sso.exchange`     | `POST /sso/{provider}/exchange` | DPoP proof only | `{ code, codeVerifier, registrationToken?, termsAccepted? }`   | `Session`                                    | `unauthorized` (invalid, expired or used code, verifier, key or ID token), `forbidden` (provider or registration unavailable) |
+
+`registrationToken` and `termsAccepted` are read only when the login creates an account, under the
+same rules as `auth.registerStart`; a missing or refused one is `forbidden` and no account is created.
+CAPTCHA does not apply to SSO sign-up. `sso.start` query names follow OAuth, not the JSON forms.
 
 For native login the server verifies issuer, signature, configured audience, expiry and the
 [nonce](crypto-spec.md#sso-nonce-binding) recomputed from its own `server_name`, the proof key and
 `random32`. Browser start accepts an absolute `redirect_uri` allowed by
 [`sso.allowed_client_redirects`](configuration.md#sso) and stores it with the challenge, thumbprint
 and random value under the one-use OIDC state. It derives the same nonce for the provider request.
-The provider-facing `/sso/{provider}/callback` receives `state` and either `code` or `error`
-via GET query or form POST. It consumes valid state before a 302 to the stored client URI with a
+The two callback requests come from the provider, not a client, and carry exactly one of `code` and
+`error`. They are the exception to closed requests: unknown parameters are ignored. The callback consumes valid state before a 302 to the stored client URI with a
 single-use Moneta `code` on success or `error=access_denied` on cancellation. Invalid state returns
 `unauthorized` without a redirect. The exchange checks the code, S256 verifier, provider and proof
 thumbprint, and verifies the provider ID token, including its nonce recomputed with the proven
@@ -145,7 +155,8 @@ then follows [At the device cap](identity-and-auth.md#at-the-device-cap) before 
 
 Deactivation blocks the device key and frees a slot, while its directory certificate remains.
 Signed revocation likewise denies the key immediately, including refresh and open sockets, and
-publishes the signed object (same mutation as `keys.publishRevocation`). A device's historical
+publishes the signed object. Clients revoke with this endpoint; `keys.publishRevocation` stores the same
+object for a device the `generic` role no longer lists. A device's historical
 records up to its verified cutoffs still count. Server status and activity are hints. Clients
 apply signed evidence, show W8 for a newly verified own certificate and offer to finish
 revoking a deactivated device as described in the identity spec.
@@ -190,12 +201,14 @@ Cross-signatures between users live in their encrypted personal spaces.
 
 Revocation must name the path device and verify under the user's UMK. Publishing it stores the
 revocation and blocks the device in one user-partition update. Identical repeats succeed.
-Rotation follows [compromised-device revocation](crypto-spec.md#device-revocation). The server
+Rotation follows [compromised-device revocation](crypto-spec.md#device-revocation). The client publishes
+the compromised device's revocation first, so that device is no longer in the active set. The server
 atomically replaces the current public keys, backup blob and current certificates for all
 remaining active devices, conditional on the old UMK and that device set. It checks that the new
 binding names the rotation's UEK and that each replacement certificate retains its device ID
-and proof key. It retains the history and revocations needed to verify past records. A handle
-claim, if supplied, must be for the current handle under the new UMK. An identical accepted
+and proof key. It retains the history and revocations needed to verify past records. A
+`handleClaim` for the current handle under the new UMK is required when the account has a username,
+and refused otherwise. An identical accepted
 rotation is safe to retry. The client still performs the recovery-key, escrow and space epoch
 steps in the crypto spec.
 
@@ -217,12 +230,18 @@ The relay caps decoded ciphertext size, unacknowledged messages per mailbox (off
 retention per message via [inbox limits](configuration.md#limits). `message_too_large` is HTTP
 413, nonretryable. `inbox_full` is HTTP 429, retryable, with `Retry-After`. List returns up to 25
 unexpired messages in enqueue order; ack names 1–25 distinct IDs, removes only matching messages in
-the caller's mailbox, and is safe to repeat.
+the caller's mailbox, and is safe to repeat. A client acknowledges every listed message once it has
+processed or rejected it, keeping locally any ciphertext it still needs, so that rejected messages
+never hide later ones.
 
 A certified sender addresses messages to the new device's link offer by `ephPubNew`, scoped to
 the sender's own account. The first provisional session of that account to list a live offer
-claims it atomically. Only that session may list or ack it. The offer ends when its claiming
-provisional session ends or at `inbox_message_ttl`. The provisional sender replies with `link`
+claims it atomically. Only that session may list or ack it. The first send to an unused `ephPubNew`
+creates the offer, which expires `inbox_message_ttl` after that send. Listing an `ephPubNew` with no
+offer returns `{ messages: [] }` and claims nothing, so the new device can poll while it shows the QR.
+`not_found` means that the offer ended or that another session claimed it. A certified session cannot
+claim an offer. The offer also ends when its
+claiming provisional session ends. The provisional sender replies with `link`
 only to a certified device of its own account through its claimed link. The certified device
 continues sending to the offer. There is no separate link endpoint. The old device's public
 ephemeral key travels inside the opaque first message; the QR secret stays off the wire.
@@ -264,5 +283,5 @@ Confirm uses the successful check's `flowId` for the same pair and session after
 A provisional restore certifies its current key before confirming, which preserves the check
 binding to that session. Confirm consumes the check authorization, promotes that pair, deletes
 older pairs and resets the shared counter atomically. Retrying a completed confirm for the same
-active pair leaves the counter untouched. Turning escrow off removes all server-side pairs and
+active pair returns `{}`, also with a consumed `flowId`, and leaves the counter untouched. Turning escrow off removes all server-side pairs and
 the client deletes the platform value.

@@ -205,7 +205,7 @@ published and enforced by clients; it is a UX rule, not a security boundary.
 | `access_token_lifetime`       | `10m`      | DPoP-bound JWT.                                                                                                                |
 | `refresh_token_idle_lifetime` | `90d`      | A device unused this long must log in again. `infinity` allowed.                                                               |
 | `session_lifetime`            | `infinity` | Absolute limit since login.                                                                                                    |
-| `delete_stale_devices_after`  | `null`     | Daily task revokes and deletes devices unused this long (and their push targets).                                              |
+| `delete_stale_devices_after`  | `null`     | Daily task deactivates devices unused this long and removes their push targets; certificates are kept.                         |
 | `dpop.nonce_lifetime`         | `5m`       | Server-issued `DPoP-Nonce` validity.                                                                                           |
 | `dpop.max_clock_skew`         | `60s`      | Accepted difference for a proof's `iat`.                                                                                       |
 | `websocket_ticket_lifetime`   | `30s`      | Single-use ticket for the `realtime` socket.                                                                                   |

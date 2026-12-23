@@ -237,3 +237,17 @@ with the counter reset. The OPAQUE byte lengths were checked against the install
 The full gate against `develop` passed. A catalogue check verified unique IDs and method/path
 pairs, role prefixes and table columns. This ticket adds documentation only and has no code exports.
 Human review remains pending.
+
+### 2026-12-23 — Claude — Reviewer (round 1, 048bc96)
+
+CHANGES REQUESTED. (1) blocker: login start against a pending registration told a registered email from an
+unused one. (2) SSO sign-up could not carry a registration token or terms. (3) The provider callback had no
+row and closed parameters. (4) Offer creation and empty polling unspecified. (5) Rejected inbox messages
+could hide later ones. Nits 6–10.
+
+### 2026-12-23 — Claude — Orchestrator (fix round 1)
+
+Applied all ten with the reviewer's wording. Small decisions: no CAPTCHA on SSO sign-up (the provider already
+checks); a new registration replaces a pending one; `keys.publishRevocation` stays for devices the
+`generic` role no longer lists. SSO linking, email change and a first SSO login with a used email are
+follow-ups in EDGE-CASES.md. `max_diff_lines` raised to 800 for review rounds.
