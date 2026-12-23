@@ -51,13 +51,14 @@ export class OutboundClient {
     const match = this.policy.check(purpose, rawUrl);
     let status: Status = 'error';
     let dispatcher: Dispatcher | undefined;
+    let signal: AbortSignal | undefined;
     try {
       if (!match.ok) throw new OutboundRefusedError(match.reason);
       const url = new URL(rawUrl);
       if (url.pathname !== expectedPath) throw new OutboundRefusedError('path_not_allowed');
       const { method, headers, body, max_response_bytes } = requestOptions.parse(input);
       const timeout = Math.min(this.config[purpose].timeout, 2 ** 31 - 1);
-      const signal = AbortSignal.timeout(timeout);
+      signal = AbortSignal.timeout(timeout);
       const proxy = this.config.proxy;
       const proxyUrl =
         proxy && !proxy.no_proxy.some((host) => host.toLowerCase() === match.host)
@@ -102,8 +103,9 @@ export class OutboundClient {
           purpose,
           reason: error.reason,
         });
-      } else if (match.ok) {
+      } else if (match.ok && !(error instanceof z.ZodError)) {
         this.backoff.fail(match.host);
+        signal?.throwIfAborted();
       }
       throw error;
     } finally {
