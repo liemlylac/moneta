@@ -2,7 +2,7 @@
 id: P5-21
 title: Replay signed transitions and joiner admissions
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -171,3 +171,8 @@ Readings, all changeable later:
 - `held` marks each refused record `invalid:bad_payload` under one W10.
 - W4 writes a member as `userId:serverName` (the projection drops `@` and spaces), a bad hint as
   `invalid:<index>`.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (22fe145)
+
+Round 1 findings 1–6, 10 and 11 are fixed; gate passes. Attack tests found no INVARIANT break. Edge cases:
+EC-281 to EC-284. Codex refused this review twice (content filter), so no other vendor has read the code.
