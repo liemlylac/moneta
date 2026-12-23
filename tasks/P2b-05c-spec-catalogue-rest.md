@@ -2,7 +2,7 @@
 id: P2b-05c
 title: Spec the client API catalogue for users, contacts, spaces, media, pushers, realtime and push
 phase: 2b
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -88,70 +88,24 @@ Read before starting:
 
 ## Open questions
 
-### Q1. Who may obtain a media download URL?
+_None._
 
-[Files](../docs/crypto-spec.md#files) puts the attachment ID and wrapped key inside the encrypted
-record. The [media role](../docs/server.md#least-privilege) cannot read records and the
-[Media port](../docs/server.md#storage-ports) is keyed by user. The download policy therefore
-needs an explicit rule independent of the encrypted attachment reference.
+## Decisions
 
-- **(A) Space membership.** "Upload presign binds the object ID to a space. Download presign
-  requires a certified session, that space ID and the object ID. It issues a URL only when the
-  object belongs to that space and the caller is a current member according to the access index.
-  The client only requests and opens files from verified records."
-- **(B) Ciphertext access by object ID.** "Download presign requires a certified session and the
-  object ID. Any such session that supplies a valid existing ID may obtain the encrypted object.
-  The client only requests and opens files from verified records, using the file key from that
-  record. The server makes no membership promise for ciphertext availability."
+- **Q1, media download → B.** A certified session that names an existing object id gets the ciphertext. The
+  server promises nothing about membership and is not told the space. The client opens only files referenced
+  by verified records. Rate limits and quota apply per user.
+- **Q2, UnifiedPush → A.** `pusherUrl` is always an allow-listed gateway with the path
+  `/_moneta/push/v1/notify`; for `unifiedpush`, `pushToken` is the gateway's opaque destination reference.
+  Correct the UnifiedPush line of server.md § Registration.
+- **Q3, invite → B.** A preview call returns the inviter's directory without using up the token. The contact
+  request, sent only after the client checked the fingerprint and the user confirmed, carries the token and
+  consumes it in the same step. No separate grant.
+- **Q4, ephemeral sender → A.** A name is shown only after the AEAD opens and `fromDevice` matches a verified
+  certificate of `fromUser` in the applied membership; mismatches are dropped. It stays a hint, never a
+  decision, because members share the key.
 
-### Q2. What outbound request does a UnifiedPush target authorize?
-
-[Pusher registration](../docs/server.md#registration-the-client-tells-its-server-which-pusher-to-use)
-uses the distributor-supplied URL for UnifiedPush, while
-[Outbound requests](../docs/server.md#outbound-requests) requires a path defined for the purpose.
-The [notify contract](../docs/server.md#notify-the-server-calls-the-pusher-the-client-registered)
-describes the pusher response only for APNs and FCM.
-
-- **(A) Moneta gateway.** "Every `pusherUrl` is an allow-listed HTTPS Moneta gateway URL with
-  path `/_moneta/push/v1/notify`. For `unifiedpush`, `pushToken` is an opaque gateway-issued
-  destination reference. The gateway handles distributor delivery and returns the same
-  `rejected` response as for other kinds."
-- **(B) Direct distributor.** "For `unifiedpush`, `pusherUrl` is the HTTPS distributor URL.
-  Outbound policy requires a configured host and path rule specifically for that distributor,
-  checked at registration and delivery. Send a content-free wake-up to that URL using the
-  distributor contract. `/_moneta/push/v1/notify` and its `rejected` response apply to gateway
-  delivery only." This option needs the exact distributor request and rejection mapping in the
-  outbound contract before publication.
-
-### Q3. What does invite redemption authorize?
-
-[Identity](../docs/identity-and-auth.md#identity) permits an invite token to reach a user
-without a handle and requires checking the UMK fingerprint. [Contacts](../docs/identity-and-auth.md#contacts)
-lets an invite holder send a request. A separate redemption endpoint needs to specify whether
-it grants that permission or uses it.
-
-- **(A) Redeem, then request.** "A certified session redeems the invite token for the inviter's
-  directory and a short-lived, single-use contact-request grant bound to the redeemer and
-  inviter. After checking the inviter's ID, server name and UMK fingerprint, the client may
-  submit the grant with a separate contact request. Redemption alone sends no request."
-- **(B) Redeem and request atomically.** "The invite flow returns the inviter's directory for
-  fingerprint and pin checks before consuming the token. Only an explicit confirmation from
-  the same certified session consumes that token and creates its pending contact request to
-  the inviter. There is no transferable contact-request grant."
-
-### Q4. How may the client attribute an ephemeral event?
-
-[Realtime](../docs/sync-protocol.md#realtime) carries both `fromUser` and `fromDevice`.
-[Ephemeral events](../docs/crypto-spec.md#ephemeral-events) binds the device ID in the AAD.
-The user ID is server-stamped, and the ciphertext is authenticated with a shared space key.
-
-- **(A) Attribute with verified directory evidence.** "Display a named indicator only after
-  AEAD verification and matching `fromDevice` to a verified certificate of `fromUser` in the
-  applied membership. Drop mismatches. Treat the resulting identity as an ephemeral hint
-  because the space key is shared."
-- **(B) Display activity without attribution.** "Display only an anonymous space activity
-  indicator after AEAD verification and TTL checks. Never use the server's sender fields to
-  display a named indicator or to make a membership decision."
+The full option texts are in this ticket's git history (the blocked commit).
 
 ## Log
 
@@ -189,3 +143,10 @@ Own readings:
 
 The session protocol stops at the specification blocker. No catalogue changes, gate attempts,
 or acceptance checks were recorded.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Q1–Q4, small: spec text only, changeable until the DTOs ship. Q1: (A) needs an object-to-space link the
+server does not have today. Q2: keeps one outbound path rule. Q3: fewer states and no transferable grant.
+Q4: (B) drops the feature for a risk that only a co-member can cause. Revisit if: download abuse shows up, or
+self-hosters need direct UnifiedPush.
