@@ -1,6 +1,5 @@
 import { MAX_VERSION } from '@moneta/crypto';
-import { z } from 'zod';
-import type { HeldState } from './local-store.js';
+import { assertSpaceId, type HeldState } from './local-store.js';
 
 const MAX = String(Number.MAX_SAFE_INTEGER);
 const integer = (name: string, min = 0, max = MAX, nullable = false) =>
@@ -40,14 +39,14 @@ const ciphertext = 'ciphertext BLOB NOT NULL';
 export const MIRROR_DDL_V1 = `
 CREATE TABLE records_enc (
   ${header}, ${ciphertext}, ${optionalInt('seq', 1)},
-  ${optionalInt('updated_at')}, ${optionalInt('deleted_at')},
+  ${optionalInt('updated_at', -Number.MAX_SAFE_INTEGER)}, ${optionalInt('deleted_at', -Number.MAX_SAFE_INTEGER)},
   ${flag('dirty')} DEFAULT 0, ${heldState}, ${receivedAt},
   PRIMARY KEY (space_id, record_id)
 ) STRICT;
 CREATE INDEX records_enc_space_seq ON records_enc (space_id, seq);
 CREATE TABLE records_rejected (
   ${space}, rejection_id TEXT NOT NULL, record_id TEXT, author_device_id TEXT,
-  ${optionalInt('seq', 1)}, ${receivedAt},
+  ${optionalInt('seq')}, ${receivedAt},
   reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 64
     AND reason GLOB '[a-z]*' AND reason NOT GLOB '*[^a-z0-9_]*'),
   PRIMARY KEY (space_id, rejection_id)
@@ -117,16 +116,12 @@ CREATE TABLE trust_obligations (
 ) STRICT;
 `;
 
-const spaceIdSchema = z
-  .string()
-  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-
 export function clearResyncCursor(
   db: { prepare(sql: string): { run(spaceId: string): unknown } },
   spaceId: string,
 ): void {
-  const id = spaceIdSchema.parse(spaceId);
+  assertSpaceId(spaceId);
   db.prepare(
     'UPDATE sync_cursor SET cursor = 0, synced_at = NULL, revision = revision + 1 WHERE space_id = ?',
-  ).run(id);
+  ).run(spaceId);
 }

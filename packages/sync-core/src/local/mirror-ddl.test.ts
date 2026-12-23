@@ -133,10 +133,45 @@ it('creates only the expected strict tables and columns, and indexes replay and 
   }))
     expect(index.all(name).map((c) => c['name'])).toEqual(columns);
   const primaryKey = db.prepare('SELECT name FROM pragma_table_info(?) WHERE pk > 0 ORDER BY pk');
-  expect(primaryKey.all('record_versions').map((c) => c['name'])).toEqual([
-    'space_id',
-    'record_id',
-  ]);
+  const expectedPrimaryKeys = {
+    records_enc: ['space_id', 'record_id'],
+    records_rejected: ['space_id', 'rejection_id'],
+    record_versions: ['space_id', 'record_id'],
+    sync_cursor: ['space_id'],
+    signed_evidence: ['evidence_id'],
+    records_deferred: ['deferred_id'],
+    applied_heads: ['space_id', 'epoch'],
+    device_counters: ['space_id', 'device_id'],
+    stub_badges: ['space_id', 'record_id', 'version', 'author_device_id', 'dev_seq'],
+    trust_pins: ['scope', 'user_id', 'server_name'],
+    trust_evidence: ['space_id', 'record_id', 'version', 'author_device_id', 'signature'],
+    trust_revocations: ['user_id', 'server_name', 'signature'],
+    trust_rotations: ['user_id', 'server_name', 'old_sig', 'new_sig'],
+    trust_space_kinds: ['space_id'],
+    trust_server_pins: ['server_name'],
+    trust_obligations: ['id'],
+  } satisfies Record<keyof typeof fixtures, string[]>;
+  for (const [name, columns] of Object.entries(expectedPrimaryKeys)) {
+    expect(primaryKey.all(name).map((c) => c['name'])).toEqual(columns);
+  }
+  const columnFlags = db.prepare(
+    'SELECT "notnull", dflt_value FROM pragma_table_info(?) WHERE name = ?',
+  );
+  expect(columnFlags.get('records_enc', 'dirty')).toEqual({ notnull: 1, dflt_value: '0' });
+  for (const table of ['records_enc', 'signed_evidence', 'records_deferred', 'trust_evidence']) {
+    expect(columnFlags.get(table, 'nonce')).toEqual({ notnull: 1, dflt_value: null });
+  }
+});
+
+it('stores pre-epoch timestamp hints and a rejection at sequence zero', () => {
+  const db = open();
+  insert(db, 'records_enc', { updated_at: -1, deleted_at: -1 });
+  insert(db, 'records_rejected', { seq: 0 });
+  expect(db.prepare('SELECT updated_at, deleted_at FROM records_enc').get()).toEqual({
+    updated_at: -1,
+    deleted_at: -1,
+  });
+  expect(db.prepare('SELECT seq FROM records_rejected').get()).toEqual({ seq: 0 });
 });
 
 it('reopens with distinct evidence, malformed rejections and one winner and guard per space', () => {
@@ -197,6 +232,8 @@ it('accepts each held state and rejects invalid states, envelopes and metadata',
     { state: 'invalid' },
     { prev_hash: new Uint8Array() },
     { seq: -1 },
+    { updated_at: Number.MIN_SAFE_INTEGER - 1 },
+    { deleted_at: Number.MAX_SAFE_INTEGER + 1 },
     { format: 0 },
     { version: 2 ** 31 },
     { received_at: 1.5 },
@@ -206,6 +243,7 @@ it('accepts each held state and rejects invalid states, envelopes and metadata',
   expect(() => insert(db, 'signed_evidence', { ciphertext_hash: null })).toThrow('CHECK');
   expect(() => insert(db, 'signed_evidence', { ciphertext: full.ciphertext })).toThrow('CHECK');
   expect(() => insert(db, 'records_rejected', { reason: 'server input' })).toThrow('CHECK');
+  expect(() => insert(db, 'records_rejected', { seq: -1 })).toThrow('CHECK');
   expect(() => insert(db, 'trust_obligations', { subject_server_name: null })).toThrow('CHECK');
 });
 
@@ -221,7 +259,7 @@ it('resets replay for one space while preserving every other table, even on fail
   const before = snapshot();
   const readCursor = () => db.prepare('SELECT * FROM sync_cursor ORDER BY space_id').all();
   const original = readCursor();
-  expect(clearResyncCursor.bind(null, db, "' OR 1 = 1")).toThrow();
+  expect(clearResyncCursor.bind(null, db, "' OR 1 = 1")).toThrow('local store: invalid_space');
   db.exec(
     "CREATE TRIGGER stop BEFORE UPDATE ON sync_cursor BEGIN SELECT raise(ABORT, 'stop'); END",
   );
