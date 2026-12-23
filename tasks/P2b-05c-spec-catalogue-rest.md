@@ -2,7 +2,7 @@
 id: P2b-05c
 title: Spec the client API catalogue for users, contacts, spaces, media, pushers, realtime and push
 phase: 2b
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -35,7 +35,7 @@ verify:
   - grep -q '^## Realtime' docs/client-api.md
   - grep -q '^## Push gateway' docs/client-api.md
   - pnpm format:check
-max_diff_lines: 580
+max_diff_lines: 700
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P2b-05c-spec-catalogue-rest
@@ -225,3 +225,39 @@ Own readings, for the reviewer:
 - The client deletes only a file that no record uses, because the server cannot see references.
 - A block overrides the presence visibility setting. `spaces.md` § Presence links the rule.
 - The `media_purge` task line in `server.md` now matches the purge wording in `configuration.md`.
+
+### 2026-12-23 — Codex gpt-6.3-astra — Reviewer: CHANGES REQUESTED (fd93e0c)
+
+Blockers: (1) server-side S3 calls have no outbound purpose (INVARIANT 26); (2) deleting a published attachment
+can destroy a file that a concurrent or offline edit still references. Should-fix: (3) a server hint of
+acceptance makes the client write a contact (INVARIANT 27). Edge cases 4–8, nits 9–11.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small, spec text only. `max_diff_lines` 700.
+
+- **1 → a purpose `object_storage`.** It covers the server's own calls to the S3 endpoint: size check at
+  completion, deletion and `media_purge`. The host of `media.s3.endpoint` is added to its allow-list
+  automatically, as the provider hosts are for `sso`. Paths: only objects of the configured bucket. All
+  outbound rules apply; a private MinIO uses `allow_private_networks`. Add it to server.md § Outbound
+  requests and configuration.md § `outbound`. The `local` driver makes no outbound call.
+- **2 → never delete a published file by itself.** The client deletes automatically only an upload that it
+  never referenced in a pushed record. Deleting a file that was published needs the user's explicit
+  confirmation, after a warning that it is gone for every member and device for ever.
+- **3 and 4 → the contact record is the user's own decision.** The requester's client writes its `contact`
+  record when the user confirms the checked identity and sends the request; the accepting client when its user
+  accepts. No server answer creates, changes or removes one. `sent[].accepted` only drives the display
+  "waiting" or "accepted, according to the server" and says that delivery may start. This replaces the client
+  behaviour of F1, the question on a new device included. The client calls `contacts.ackSent` once it has
+  shown the acceptance. `contacts.accept` answers `{}` also while the other side of a crossed request is
+  pending, and when repeated. Correct identity-and-auth § Contacts where it says "accepted contact".
+- **5:** completing for the first time after `media.unused_upload_expiry` is `not_found`; repeating an earlier
+  completion succeeds. Completion and purge exclude each other. server.md uses the wording of configuration.md.
+- **6:** the app that previewed an invite is the one that confirms it. This is a client rule; the server checks
+  only the token.
+- **8:** a stop is an event with `until` at or before the time of sending. A receiver that opens and
+  authenticates one clears that sender's indicator, then drops it.
+- **9, 10:** link to the authoritative rules, as the review suggests.
+- 7 goes to the edge-case backlog and 11 to P2b-14, both on `develop`.
+
+Revisit if: users expect a deleted transaction to free its attachment space.
