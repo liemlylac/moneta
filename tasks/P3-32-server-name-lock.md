@@ -2,7 +2,7 @@
 id: P3-32
 title: Boot storage and server_name lock: create Storage at boot, refuse a different server_name
 phase: 3
-status: blocked
+status: review
 size: M
 risk: medium
 tier: B
@@ -13,13 +13,17 @@ allowed_paths:
   - apps/api/src/boot.ts
   - apps/api/test/server-name-lock.test.ts
   - apps/api/test/boot-storage.test.ts
-allow_protected: []
+  - apps/api/test/boot.test.ts
+  - apps/api/test/discovery.test.ts
+allow_protected:
+  - apps/api/test/boot.test.ts
+  - apps/api/test/discovery.test.ts
 verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/server-name-lock.test.ts test/boot-storage.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match test
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 400
+max_diff_lines: 450
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P3-32-server-name-lock
@@ -78,23 +82,7 @@ Read before starting:
 
 ## Open questions
 
-Boot now calls `createStorage`, as requirement 1 says. `apps/api/test/boot.test.ts` and
-`discovery.test.ts` boot with the `minimal.yaml` fixture, whose driver is the default `postgres`,
-and no `postgres` adapter is registered before P3-37. So 7 existing tests fail with
-`storage adapter not registered`. After P3-37 they would instead try to reach the host `postgres`.
-Neither file is in `allowed_paths`. How should they pass?
-
-- **(A)** Recommended. Rule text: "`allowed_paths` and `allow_protected` also list
-  `apps/api/test/boot.test.ts` and `apps/api/test/discovery.test.ts`; the only change in each is the
-  line `storage: { driver: 'memory' },` in the config overlay of `setup()` / `bootArgs()`."
-  Tried locally and not committed: all 858 `@moneta/api` tests pass.
-- **(B)** Rule text: "Until P3-37 registers it, boot creates no `Storage` and runs no `server_name`
-  lock when `storage.driver` has no registered adapter." This needs no test change now, but a
-  `postgres` server starts without the lock (INVARIANT #25), `BootContext.storage` becomes optional,
-  and P3-37 meets the same test failures.
-
-Setting `driver: memory` in `minimal.yaml` instead was tried: it breaks
-`roles.test.ts` (split mode), so it is not an option as is.
+_None._
 
 ## Log
 
@@ -131,3 +119,10 @@ Readings made (all changeable later):
 
 Mutations: 19 of 20 failed a test; the survivor was a no-op rewrite of the `listen` call.
 Reviewer: check the last reading, and `boot.ts` cleanup paths.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small → (A): `boot.test.ts` and `discovery.test.ts` each get the one line `storage: { driver: 'memory' }` in their config
+overlay. Boot now needs a storage adapter, and no assertion changes. Rejected: (B), because a server without an adapter
+would start without the `server_name` lock (INVARIANT #25). `max_diff_lines` 450. Revisit if: P3-37 boots these tests on
+Postgres.
