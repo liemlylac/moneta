@@ -76,6 +76,23 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 _None._
 
+## Decisions
+
+**Revocations first seen after a UMK rotation → B, amended.**
+
+- Judge the rotations of an answer or pull first, then its revocations and certificates. A newly learned
+  `device_revocation` is admitted only under the user's current pinned UMK (for the own user: the own UMK).
+- Once the client holds a valid rotation signed by the pinned UMK, also while W1b is raised, it admits no
+  new revocation and no new certificate under that replaced UMK.
+- Revocations admitted earlier stay effective across rotation and restart, and count for W2. W2 compares
+  device, reason and cutoffs, not the signature: a copy re-signed by the new UMK satisfies it, a looser one
+  does not.
+- A revocation that is not admitted is reported to the caller as rejected, never dropped silently.
+- Certificates already accepted keep verifying the history they covered (requirement 3).
+
+What the rotating client re-signs and publishes, and how a fresh reader verifies a revoked device's
+history, is P1b-39. Not in this ticket.
+
 ## Log
 
 ### 2026-12-22 — Moneta — Planner
@@ -85,3 +102,33 @@ Software scope only. Dependencies refer to the working v2 plan.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 3 and edge case: trust is persisted and fed by personal records; W1b blocks sealing.
+
+### 2026-12-23 — Executor
+
+Blocked on the signer policy above, tracked as open in `tasks/EDGE-CASES.md` EC-70. P1b-10's
+implementation Log leaves the choice of trusted signer keys to the caller. No Decisions section
+in this ticket resolves it. The scope-only gate against `develop` and ticket formatting passed.
+Implementation and the full gate remain pending.
+
+Readings: `ROADMAP.md` Phase 5 and the P5-01, P5-08, P5-12 and P5-86 contracts and Logs.
+`crypto-spec.md` §§ Device certificate, Device revocation, Cross-signing other users, personal-space
+signed objects and Handle claims and pinning establish signed evidence, cutoffs and first-use pins.
+`identity-and-auth.md` §§ Identity, Contacts and Devices use the composite user identity and
+retain certificates to verify history up to the cutoff. `client-verification.md` Warning
+catalogue makes W1b and W2 sealing blocks. Checked both package entry points and their contracts:
+the crypto index verifies revocations against the supplied UMKs, and `TrustStore.signed()` retains
+admitted revocations and rotations. Neither selects the signer policy for newly learned evidence.
+
+### 2026-12-23 — Claude — Planner (autonomous decision)
+
+Open question answered with two analysts and a judge: B, amended. All three found the same decisive
+failure of A: a thief holding the replaced UMK signs a revocation with no cutoffs for a legitimate device;
+every reader admits it, all that device's history becomes invalid (genesis and transitions included), and
+nothing can loosen it, so a rotation never ends the thief's power.
+Premises checked: a missing cutoff is 0 and merging keeps the strictest (`packages/crypto/src/revocation.ts`
+`withinRevocationCutoff`, `buildRevocationIndex`); the index trusts any key the caller passes (same); the
+thief may hold the UMK (`docs/crypto-spec.md` § Device revocation, `compromised`); only remaining devices
+are re-signed (same, step 2; `rotateCompromised`).
+Dissent: analyst B showed that B alone drops genuine late revocations and can launder forged ones when the
+rotating client re-signs blindly. The rejected-list rule covers the first; P1b-39 the second.
+Revisit if: P1b-39 finds that a reader needs an old-key revocation.
