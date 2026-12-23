@@ -2,7 +2,7 @@
 id: DEMO-04
 title: Demo - Bob writes, clients delete, the server attacks any record
 phase: demo
-status: review
+status: done
 size: M
 risk: medium
 tier: B
@@ -82,3 +82,8 @@ warning. Four coverage gaps.
 
 All fixed. Held records keep `authorDeviceId` and apply the tie-break of `docs/sync-protocol.md` § Conflicts.
 The rollback warning is derived from the version served. The coverage gaps have tests. Checked again in the browser pane.
+
+### 2026-12-23 — Claude — Reviewer (round 2, 72674f7)
+
+APPROVE. Round 1 findings are fixed and the tie-break matches the spec; the server alone cannot revive a deletion
+a client saw. Six mutations all caught. Not blocking: EC-245.
