@@ -2,7 +2,7 @@
 id: P3-35b
 title: Spaces port and the atomic transition step of the space commit (memory + conformance)
 phase: 3
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -23,11 +23,11 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory-records.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 500
+max_diff_lines: 750
 roadmap: []
-claimed_by: Claude Sonnet 5.6
+claimed_by: codex
 branch: task/P3-35b-ports-spaces-transition-commit
-attempts: 1
+attempts: 0
 ---
 
 ## Goal
@@ -102,3 +102,17 @@ Edge case E1 of round 3: exact retries are answered before the epoch and revisio
 No await precedes publication. Outbox: space partition, `space_member`, `role: null` = removed. No
 library comparison. Readings: a `refused_stub` item refuses a transition; a second genesis is
 refused; `create` alone stays allowed; exact retries precede the revision check; bad input throws.
+
+### 2026-12-23 — Codex — Reviewer: CHANGES REQUESTED (3bd3d31)
+
+1. Blocker: a rejected outbox append leaves records and members committed, and the retry loses the event.
+2. Blocker: accepted transition records can be replaced when the caller omits `immutable`.
+   3–4. Tests miss lost rows, multi-item retries, partial matches and `seq` use on rejection.
+   5–6. Edge cases: the concurrent test assumes the first call wins; `create` alone makes an unusable space.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small. Fix 1–5. The port itself makes every item of an accepted transition immutable. `create` without a
+transition stays an internal step (the push endpoint always passes genesis). The port throws when an item's
+epoch differs from the transition's; keyring, role and member-count checks belong to 3f, which also stores
+refused stubs with an ordinary commit. `max_diff_lines` 750 for the added tests.
