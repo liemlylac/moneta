@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-01, P5-08, P5-10, P5-12, P2b-06, P1b-36]
+depends_on: [P5-01, P5-08, P5-10, P5-12, P2b-06, P1b-36, P1b-37]
 allowed_paths:
   - packages/sync-core/src/sync/replay.ts
   - packages/sync-core/test/replay.test.ts
@@ -74,6 +74,20 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 _None._
 
+## Decisions
+
+**Q1, strict schema inside replay → neither; fixed at the source.** crypto-spec § Records already says
+`payload` is `null` exactly when `deleted` is `true` and a breach is `invalid` (`bad_payload`). P1b-37
+makes `packages/crypto` enforce it, so replay never sees a decoded inner that `RecordInner` rejects
+for that reason. No replay hook. Requirement 7's recheck stays; a difference it finds between the
+two validators holds the whole replay result (nothing published).
+
+**Q2, fresh `all` joiner → A.** It verifies its admission with the bootstrap of a `from-join` joiner
+(`admitJoiner`). Only then it opens the `key_share` records under that epoch written by a device of an
+admin in the admitted state, passes the keys as `knownKeys`, and replays from genesis. Keys and state
+are published only if that replay applies the same admitting `epoch` record with the same members;
+otherwise the admission stays pending and nothing is published. P1b-37 writes the rule in crypto-spec.
+
 ## Log
 
 ### 2026-12-22 — Moneta — Planner
@@ -87,3 +101,23 @@ Finding 7: replay takes purge floors. The wider checkpoint source is the blocked
 ### 2026-12-22 — Claude — Planner (review round 2)
 
 Finding 1: `onTop` goes to `purgeFloors`.
+
+### 2026-12-22 — Executor
+
+Blocked before implementation and gate. Read the Phase 5 roadmap; crypto-spec § Keyring and
+epochs, Genesis, Epoch transitions, Roles and leaving, and Replay including Concurrent
+transitions; client-verification § Record pipeline and Warning catalogue; spaces § History
+visibility; and the dependency contracts and package entry points. Requirements 7–9 put W23
+publication in the integrating caller, limit floor inputs to checkpoints under already applied
+keys, and require active stubs on top to bound those floors. Neither floor iteration nor the W23
+hold resolves the strict-schema decision or the full-history bootstrap above. Acceptance boxes
+remain open. No ROADMAP checkbox is listed.
+
+### 2026-12-23 — Claude — Planner (autonomous decision)
+
+Open questions answered, small. Q1: checked `records.ts` `validInner` (accepts any payload with
+`deleted: true`), crypto-spec § Records (`null` exactly when deleted) and `keyring-replay.ts`
+`withdrawn` (uses the opened inner): fixing `validInner` removes the case for every caller, where A
+added a hook and B left it open. Q2: `admitJoiner` does not look at `historyFrom`, so it also judges an
+`all` admission; the full replay then checks strictly more than a `from-join` joiner can. B leaves
+every fresh `all` joiner pending for ever. Revisit if: P1b-37 shows an existing vector depends on it.
