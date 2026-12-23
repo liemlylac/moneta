@@ -72,3 +72,11 @@ _None._
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Split out of P3-38 for review finding 3; now the last ticket of the 3b group.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (from the P3-35b review)
+
+This ticket also closes the gaps the review left in the conformance suite, all of which a Postgres adapter
+could fail unseen: version 2 of a record after genesis, after a stored competitor and after a mixed retry
+batch is refused; an ordinary push concurrent with a member removal; an outbox append that fails inside the
+record transaction leaves nothing stored; outbox events and members are compared without order; `setup`
+resets the database. Raise `allowed_paths` for `apps/api/test/storage/conformance/spaces.ts` if missing.

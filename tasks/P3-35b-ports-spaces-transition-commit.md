@@ -2,7 +2,7 @@
 id: P3-35b
 title: Spaces port and the atomic transition step of the space commit (memory + conformance)
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -133,3 +133,7 @@ The gate passed scope, typecheck, lint, formatting and both storage suites. Only
 - outbound/proxy.test.ts — rejects private destinations on both routes and rejects a blocked proxy itself
 - outbound/proxy.test.ts — bypasses the proxy for no_proxy and pins the proxy hostname with injected DNS
 - outbound/proxy.test.ts — aborts a response that drips bytes beyond the deadline through direct and proxy transports
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (53a118f)
+
+Round 1 findings are fixed. Test gaps E1 to E5 are carried into P3-38b.
