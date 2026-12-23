@@ -2,7 +2,7 @@
 id: P5-34
 title: Specify the admission snapshot and balance cutoff
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -16,8 +16,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-34-snapshot-rules
 attempts: 0
 ---
 
