@@ -2,7 +2,7 @@
 id: P5-19
 title: Retain trusted directory evidence and block unsafe sealing
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -20,7 +20,7 @@ verify:
   - test -s packages/sync-core/test/directory.test.ts && test -s packages/sync-core/test/e2e/directory.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/directory.test.ts test/e2e/directory.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 1700
+max_diff_lines: 1850
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P5-19-directory
@@ -254,3 +254,28 @@ Small, only tightens: when some key of the user is verified and neither the pres
 is, the answer is blocked as `unverified_key`, as without a pin. A valid rotation to the verified key still clears it.
 Added the missing test of a repin during decryption. `max_diff_lines` 1700. Rejected: repinning by itself on a
 `cross_sign`, because the caller owns the repin (Decisions above). Revisit if: P5-55 moves the repin into this module.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: CHANGES REQUESTED (d70ddf9)
+
+The unverified first-use case is fixed. Open: a verified pin A still gets a recipient, silently, after B was verified on
+another device, because two `cross_sign` records have no order. Nit: no test for "no pin, unverified successor of a
+verified key".
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small, only tightens → (a), the newest contact record is evidence.
+
+- `ingestPersonal` also stores the copy of each valid `contact` record with `addEvidence`, like a `cross_sign`. The
+  port and its format do not change. A pin conflict is still reported.
+- For a contact, the winning record is the LWW winner (`compareCopies`) among its stored copies, per record id, that
+  still open. If several record ids name the same user, each winner counts.
+- When a winner names a verified key X, a recipient needs the presented key to be X or to be reached from X by the
+  held rotations as `evaluateUmkRotations` allows. Otherwise the answer is blocked as `unverified_key`.
+- A winner naming an unverified key changes nothing: only a `cross_sign` makes it count.
+- The rules of `d70ddf9` stay. They apply to contacts only, never to the own user.
+- Tests: A verified, then `contact` B and `cross_sign` B arrive, the server serves A: blocked, no recipient, also after a
+  restart and in either order of arrival. Serving B after a repin gives a recipient with no warning. An old contact copy
+  replayed after the new one changes nothing. No pin and an unverified successor of a verified key stays blocked.
+
+The device that verifies must write both records: the `contact` with the new key and the `cross_sign` (P5-55). Rejected:
+(b), because it misses a key change with no rotation. Revisit if: P5-55 cannot write both in one push.
