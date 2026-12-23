@@ -2,7 +2,7 @@
 id: P5-36
 title: Persist signed evidence and queue state through SQLite
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -22,7 +22,7 @@ max_diff_lines: 450
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P5-36-sqlite-mirror
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -58,11 +58,11 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Acceptance criteria
 
-- [ ] Run the memory conformance suite against a temporary SQLite file, close and reopen mid-queue, fail a partial page and race two handles.
-- [ ] Inspect columns and file for plaintext sentinels.
-- [ ] The P5-86 conformance suite passes on a file database, including reopen after a full resync clear and an empty store after `wipe`.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] Run the memory conformance suite against a temporary SQLite file, close and reopen mid-queue, fail a partial page and race two handles.
+- [x] Inspect columns and file for plaintext sentinels.
+- [x] The P5-86 conformance suite passes on a file database, including reopen after a full resync clear and an empty store after `wipe`.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-36-sqlite-mirror.md` passes.
 
 ## Out of scope
@@ -72,7 +72,22 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-_None._
+**Q1. P5-19 is not merged, and its contract does not fit the current DDL.** `depends_on` names it,
+it is in `review` on `task/P5-19-directory`, and the gate fails on it. It changes `addRevocation` to
+`addRevocation(signed, umkPub)` and returns `umkPub` from `signed()`; "same bytes under a second UMK
+add an entry, never replace one". `trust_revocations` in `mirror-ddl.ts` (outside `allowed_paths`)
+has no such column and its key `(user_id, server_name, signature)` refuses the second entry.
+After P5-19 is merged into `develop` and this branch:
+
+- **(A)** Add `packages/sync-core/src/local/mirror-ddl.ts` to `allowed_paths` and
+  `mirror-ddl.test.ts` to `allow_protected`. Rule: "`trust_revocations` has `umk_pub` (32 bytes) and
+  `umk_pub` is part of its primary key", edited in `MIRROR_DDL_V1` in place (no released data).
+- **(B)** Keep `allowed_paths`. Rule: "the SQLite adapter's own migration recreates
+  `trust_revocations` with `umk_pub`, keyed by every column". Recommended: no existing test changes;
+  the cost is a stale table definition in `MIRROR_DDL_V1`.
+
+`max_diff_lines: 450` also fails (about 1040 lines, 605 of them the adapter for two ports and nine
+mirror tables). Proposed: 1200.
 
 ## Log
 
@@ -91,3 +106,24 @@ Finding 4: the two wipes.
 ### 2026-12-23 — Claude Opus 5.6 — Planner
 
 Waits for P5-19, which adds the admitting UMK to `TrustStore.addRevocation`.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor
+
+Built `sync/sqlite-mirror.ts` (`SqlExecutor`, `migrateMirror`, `SqliteLocalStore`,
+`SqliteTrustStore`), `test/support/node-sqlite.ts`, unit and e2e tests, against the port on
+`develop`. Gate: everything passes except the P5-19 dependency and the diff size. Blocked on Q1.
+
+Comparison (from prior knowledge, projects not re-fetched): matrix-rust-sdk `matrix-sdk-sqlite`
+(Apache-2.0, hand-written SQL with its own migrations behind store traits) is the closest shape;
+WatermelonDB (MIT) and RxDB (Apache-2.0 core) own the schema, sync and plaintext models, which
+INVARIANT #9 rules out. Chosen: hand-written SQL behind a two-method port, no new dependency.
+
+Readings, for the reviewer:
+
+- `SqlExecutor.transaction` takes a synchronous body, so no transaction spans an `await`.
+- `wipeUser` empties every table but the server pins, mirror and queue included.
+- `transact` still loads the whole space (the port hands out a whole `SpaceData`), but writes only
+  changed rows: by key for maps, from the first differing row for lists.
+- Trust values are validated through a throwaway `MemoryTrustStore`, so the rules exist once.
+  `updateObligation` is a compare-and-swap: `change` may run again after a concurrent update.
+- Duplicate `badges` entries are stored once.
