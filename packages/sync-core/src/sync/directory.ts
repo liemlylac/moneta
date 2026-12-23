@@ -253,10 +253,12 @@ function judgeKeys(
   held: readonly SignedRotation[],
   verified: Set<string>,
 ): Verdict {
-  if (!pinned && verified.size > 0 && !verified.has(hex(presented.umkPub)))
-    return { status: 'blocked', reason: 'unverified_key' };
   const pin = pinned ?? presented;
   const anchors = anchorsOf(pin.umkPub, held, verified);
+  // The user verified another key, maybe on another device: a first-use pin no longer counts.
+  const outranked = verified.size > 0 && !verified.has(hex(presented.umkPub));
+  if (outranked && (!pinned || anchors.length === 0))
+    return { status: 'blocked', reason: 'unverified_key' };
   const relevant = anchors.length > 0 ? descendantsOf(anchors, held) : held;
   const verdict = evaluateUmkRotations(pin, presented.umkPub, relevant);
   // The own UMK changes through device link or recovery, never on a directory answer.

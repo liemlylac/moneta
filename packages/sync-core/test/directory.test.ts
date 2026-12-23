@@ -316,6 +316,34 @@ describe('mergeDirectory', () => {
     expect((await merge(directory(A))).recipient).toBeDefined();
   });
 
+  it('stops sealing to a first-use pin once another key was verified on another device', async () => {
+    await merge(directory(A));
+    await ingest(contact(B), crossSign(own, B));
+    const result = await merge(directory(A));
+    expect(blockedBy(result)).toEqual(['unverified_key']);
+    expect(result.recipient).toBeUndefined();
+    expect(blockedBy(await merge(directory(B)))).toEqual(['no_valid_rotation']);
+    const rotated = await merge(directory(B, { rotations: [rotation(A, B)] }));
+    expect(codes(rotated)).toEqual(['W1']);
+    expect(rotated.recipient?.uekPub).toEqual(B.uek.publicKey);
+  });
+
+  it('sees a repin that lands while the evidence is decrypted', async () => {
+    await merge(directory(A));
+    await ingest(crossSign(own, A));
+    const [from, to] = [A, B].map((keys) => ({ ...bob, umkPub: keys.umk.publicKey }));
+    let opened = 0;
+    const open = async (copy: RecordEnvelope) => {
+      opened += 1;
+      if (opened === 2 && from && to) await store.repin('contact', from.umkPub, to);
+      return openEvidence(copy);
+    };
+    const context = { ownUser: me, heldCerts, openEvidence: open };
+    const result = await mergeDirectory(store, context, bob, directory(A));
+    expect(opened).toBe(2);
+    expect(result.recipient).toBeUndefined();
+  });
+
   it('keeps a revocation across restart and repin, and raises W2 when it is omitted', async () => {
     const served = { devices: [cert(A)], revocations: [revocation(A, 5)] };
     expect(cutoffOf(await merge(directory(A, served)))).toBe(5);
