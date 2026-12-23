@@ -170,7 +170,7 @@ const CAPS = { balances: 100, categories: 200, budgets: 100 };
 type SnapshotAt = { spaceId: string; recordId: string; version: number };
 const balanceInfo = (at: SnapshotAt, { userId, serverName }: UserRef) =>
   lp(
-    text('moneta:opening-balance:v2'), // not yet in kdf.LABELS
+    label('moneta:opening-balance:v2'),
     text(at.spaceId),
     text(at.recordId),
     uint(at.version),

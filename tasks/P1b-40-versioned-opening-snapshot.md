@@ -2,7 +2,7 @@
 id: P1b-40
 title: Replace balance adjustments by versioned opening snapshots in schema and history
 phase: 1b
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -21,7 +21,15 @@ allowed_paths:
   - packages/crypto/test/snapshot-versions.test.ts
   - packages/sync-core/src/local/derived-ddl.ts
   - packages/sync-core/src/local/derived-ddl.test.ts
+  - packages/sync-core/src/sync/payload.ts
+  - packages/crypto/src/kdf.ts
+  - packages/sync-core/test/payload.test.ts
+  - packages/crypto/test/scenario.test.ts
+  - packages/crypto/test/crypto-surface.test.ts
 allow_protected:
+  - packages/sync-core/test/payload.test.ts
+  - packages/crypto/test/scenario.test.ts
+  - packages/crypto/test/crypto-surface.test.ts
   - packages/schema/test/payload-signs.test.ts
   - packages/schema/test/payload-v2.test.ts
   - packages/schema/test/e2e/wallet-roundtrip.test.ts
@@ -32,7 +40,7 @@ verify:
   - pnpm -F @moneta/crypto exec vitest run --passWithNoTests=false
   - pnpm -F @moneta/schema exec vitest run --passWithNoTests=false
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
-max_diff_lines: 700
+max_diff_lines: 2100
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P1b-40-versioned-opening-snapshot
@@ -67,7 +75,7 @@ The payload schemas and `history.ts` follow `docs/spaces.md` § Snapshot selecti
 - [x] Two concurrent hidden edits, an old-epoch write found late, a note-only edit and a deletion all end confirmed
 - [x] A version by a non-admin or a from-join admin is refused
 - [x] Unit tests cover every new or changed export, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-40-versioned-opening-snapshot.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-40-versioned-opening-snapshot.md` passes
 
 ## Out of scope
 
@@ -75,15 +83,7 @@ The payload schemas and `history.ts` follow `docs/spaces.md` § Snapshot selecti
 
 ## Open questions
 
-`allowed_paths` is too narrow; no spec question. Removing `balance_adjustment` and the old history API
-(Requirements 1 and 2) breaks typecheck or tests in four files the ticket does not allow.
-
-- (A) Add to `allowed_paths` and `allow_protected`: `packages/sync-core/src/sync/payload.ts` (path only),
-  `packages/sync-core/test/payload.test.ts`, `packages/crypto/test/scenario.test.ts`,
-  `packages/crypto/test/crypto-surface.test.ts`, and `packages/crypto/src/kdf.ts` (register the label);
-  raise `max_diff_lines` to what the gate reports. Recommended.
-- (B) Keep `balance_adjustment` and the old functions until a later ticket. This contradicts
-  `docs/spaces.md` ("There is no `balance_adjustment` record") and Requirement 1.
+_None._
 
 ## Log
 
@@ -151,3 +151,11 @@ Follow-ups, all outside this ticket:
 - A hidden deletion accepted just before the admission, outside version 1's `cut`, was pushed with the
   hint set; if no admin repairs within 90 days it is purged and the old amount can show as confirmed.
 - `moneta:opening-balance:v2` has no known-answer vector (planner entry above).
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small, scope only → (A). The five files are callers of what requirements 1 and 2 remove; their edits follow the spec
+and change no other assertion. `max_diff_lines` 2100: over half is `snapshot-versions.test.ts`. Rejected: (B), because
+spaces.md says there is no `balance_adjustment` record. For the reviewer: `scenario.test.ts` now checks the
+from-join member's balance before an admin's next version; the balance after it is checked in `snapshot-versions.test.ts`.
+Revisit if: never expected.
