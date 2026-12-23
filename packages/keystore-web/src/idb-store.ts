@@ -4,6 +4,9 @@ export type StoredValue = Uint8Array | CryptoKey | JsonValue;
 
 export type Guard = readonly [key: string, expected: string];
 
+// A random id per store lifetime: wipe() removes it and no later open() can bring it back.
+export const GENERATION = 'generation';
+
 export interface KeyValueStore {
   get<T extends StoredValue = StoredValue>(key: string): Promise<T | undefined>;
   put(key: string, value: StoredValue): Promise<void>;
@@ -23,6 +26,12 @@ export interface KeyValueStore {
   ): Promise<boolean>;
   /** Clears the store only while the guard matches. */
   clearIf(guard: Guard): Promise<boolean>;
+  updateIf(
+    guard: Guard,
+    checks: Record<string, (current: StoredValue | undefined) => unknown>,
+    records: Record<string, StoredValue>,
+    remove?: readonly string[],
+  ): Promise<boolean>;
 }
 
 export class KeyStoreUnavailableError extends Error {
@@ -112,7 +121,11 @@ export async function openIdbStore({
     run: (store: IDBObjectStore, abort: (reason: Error) => void) => () => T,
   ): Promise<T> {
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, mode);
+      const tx = db.transaction(
+        storeName,
+        mode,
+        mode === 'readwrite' ? { durability: 'strict' } : undefined,
+      );
       let aborted: { reason: Error } | undefined;
       tx.onabort = () => {
         reject(aborted ? aborted.reason : (tx.error ?? new Error('Transaction aborted')));
@@ -218,6 +231,31 @@ export async function openIdbStore({
         },
         (store) => store.clear(),
       ),
+    async updateIf([key, expected], checks, records, remove = []) {
+      const next = snapshotRecords(records);
+      const deletions = [...remove];
+      return writeIf(
+        (store) => {
+          const reads = Object.entries(checks).map(([name, match]) => ({
+            request: store.get(name),
+            match,
+          }));
+          const generation = store.get(key);
+          return [
+            generation,
+            () =>
+              generation.result === expected &&
+              reads.every(
+                ({ request, match }) => match(request.result as StoredValue | undefined) === true,
+              ),
+          ];
+        },
+        (store) => {
+          for (const name of deletions) store.delete(name);
+          for (const [name, value] of next) store.put(value, name);
+        },
+      );
+    },
     close: () => {
       db.close();
     },

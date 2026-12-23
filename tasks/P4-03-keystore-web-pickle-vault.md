@@ -2,7 +2,7 @@
 id: P4-03
 title: Web pickle-key vault: pickle_key wrapped by the device wrap key, stored in IndexedDB
 phase: 4
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -10,6 +10,9 @@ human_review: required
 depends_on: [P4-02, P4-05, P3-21, P5-08]
 allowed_paths:
   - packages/keystore-web/src/idb-store.ts
+  - packages/keystore-web/src/memory-store.ts
+  - packages/keystore-web/src/web-keystore.ts
+  - packages/keystore-web/test/vault-store.test.ts
   - packages/keystore-web/src/pickle-vault.ts
   - packages/keystore-web/src/index.ts
   - packages/keystore-web/test/pickle-vault.test.ts
@@ -23,10 +26,10 @@ verify:
   - pnpm -F @moneta/crypto --fail-if-no-match test
   - pnpm -F @moneta/keystore-web --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 500
+max_diff_lines: 640
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P4-03-keystore-web-pickle-vault
 attempts: 0
 ---
 
@@ -82,24 +85,24 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Round trip with a `WebKeyStore` and the in-memory store: `load` returns what `save` stored and its revision
-- [ ] The raw `pickle_key` bytes never appear in any value written to the store (test scans all stored values, including serialised CryptoKey-free blobs)
-- [ ] Wrong owner (`userId`, `serverName` or `deviceId` changed) fails; flipped byte in the pickle fails; a wrap blob from another device's key store fails
-- [ ] `wipe()` then `load()` returns `undefined`; a second `save` creates a new `pickle_key`
-- [ ] Two vaults on one store with genuinely different keys: B saves a rotated UMK and UEK, then A
+- [x] Round trip with a `WebKeyStore` and the in-memory store: `load` returns what `save` stored and its revision
+- [x] The raw `pickle_key` bytes never appear in any value written to the store (test scans all stored values, including serialised CryptoKey-free blobs)
+- [x] Wrong owner (`userId`, `serverName` or `deviceId` changed) fails; flipped byte in the pickle fails; a wrap blob from another device's key store fails
+- [x] `wipe()` then `load()` returns `undefined`; a second `save` creates a new `pickle_key`
+- [x] Two vaults on one store with genuinely different keys: B saves a rotated UMK and UEK, then A
       saves its older set with its old revision: `VaultStaleError`, and `load` returns B's keys
-- [ ] A wipe and a new login between the steps of a save never leave a pickle sealed under the old
+- [x] A wipe and a new login between the steps of a save never leave a pickle sealed under the old
       `pickle_key`; every write transaction is opened with strict durability
-- [ ] Two parallel first saves (`expectedRevision: null`) with different keys: one succeeds, one is
+- [x] Two parallel first saves (`expectedRevision: null`) with different keys: one succeeds, one is
       `VaultStaleError`, one `pickle_key` remains, `load` returns the winner's keys
-- [ ] A save with a revision from before a wipe is `VaultStaleError` and leaves no `pickle_key` behind
-- [ ] e2e (`test/e2e/keys-at-rest.test.ts`): identity keys made with `@moneta/crypto` are saved
+- [x] A save with a revision from before a wipe is `VaultStaleError` and leaves no `pickle_key` behind
+- [x] e2e (`test/e2e/keys-at-rest.test.ts`): identity keys made with `@moneta/crypto` are saved
       through `WebKeyStore` + `PickleVault` over IndexedDB, the store is reopened, the loaded keys
       sign and open what the originals verify and seal; a rotation saved from a second handle
       survives a stale save from the first; `WebKeyStore.wipe()` leaves nothing after reopen
-- [ ] `import { pickle, unpickle } from '@moneta/crypto'` works and `test/index.test.ts` still passes
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P4-03-keystore-web-pickle-vault.md` passes
+- [x] `import { pickle, unpickle } from '@moneta/crypto'` works and `test/index.test.ts` still passes
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P4-03-keystore-web-pickle-vault.md` passes
 
 ## Out of scope
 
@@ -108,9 +111,25 @@ Read before starting:
 
 ## Open questions
 
-_None._
+Which storage contract should make save and wipe atomic? A read followed by a pickle-only
+replacement can race with a wipe and persist a pickle under a replaced wrap.
+
+- **(A)** Extend `KeyValueStore`. Rule: atomically check generation and revision before creating a
+  wrap, check both plus exact wrap bytes before committing, and check generation before deleting both
+  vault records.
+- **(B)** Require a separate vault store adapter. Rule: expose dedicated create, commit and wipe
+  operations that enforce the same checks in strict IndexedDB transactions.
 
 ## Decisions
+
+- **Atomic vault writes → (A)** (orchestrator, 2026-12-22; small, changeable later, no stored format
+  changes). Overrides Requirement 2 and 4 where they differ. Extend `KeyValueStore`, in both stores:
+  creating the wrapped key checks the bound generation and the expected pickle revision; the final
+  pickle write checks the generation, the expected revision and the exact wrapped-key bytes; a vault
+  wipe deletes both vault records only in the bound generation. Each is one strict read-write
+  transaction. Existing operations keep their behaviour and existing tests stay unchanged.
+  `web-keystore.ts` may change only to share the generation record's name. A failed check in `save`
+  is `VaultStaleError`.
 
 - Random-key generation for `pickle_key` must go through `packages/crypto` (INVARIANT #2), which
   today exports `generateSpaceKey()` (32 random bytes) but no pickle-specific generator. This ticket
@@ -142,3 +161,51 @@ P5-08 and this ticket both edit `packages/crypto/src/index.ts`; P5-08 goes first
 ### 2026-12-22 — Claude Opus 5.6 — Planner
 
 Two requirements added from the P4-05 review.
+
+### 2026-12-22 — Executor
+
+Blocked on the atomic write contract described under Open questions. The existing `replace`
+predicate receives only the target value, and `clearIf` clears the entire store. The in-memory
+implementation is outside this ticket's allowed paths. Implementation and the gate are pending
+resolution of the storage contract.
+
+Spec readings: AGENTS.md INVARIANTS #2, #3 and #17. Crypto spec § Keys at rest on the client
+requires the wrapped 32-byte pickle key and owner-bound pickle. § Encodings places the
+24-byte revision nonce immediately after the `0x02` marker, consistent with `pickle.ts`.
+Sync protocol § Client storage permits pickled keys on disk and requires logout to wipe the web
+store. P4-02's `WebKeyStore.wipe` uses the generation guard, and P4-05's conditional replacement
+checks only one record.
+
+### 2026-12-22 — Planner (autonomous decision)
+
+Open question answered: (A), see Decisions. Checked in the code: `replace` sees one record only and
+`clearIf` clears the whole store, so the race is real. A keeps one store contract; B would add a
+second one for a single caller. Allowed paths gain `memory-store.ts`, `web-keystore.ts` and
+`test/vault-store.test.ts`.
+
+### 2026-12-22 — Executor
+
+Read AGENTS.md #2/#3/#17, crypto spec § Keys at rest and § Encodings, and sync protocol § Client storage.
+Used the specified nonce as a hex revision and made wipe of a superseded generation a no-op.
+Vault and crypto suites pass. Gate attempt 1 found size, type and lint issues now fixed. Attempts 2 and 3 failed only on the existing web test binding to localhost (`EPERM`). Escalation was rejected.
+
+### 2026-12-23 — Claude — Orchestrator
+
+The three failed gate runs were the sandbox denying loopback sockets, not the code. The full gate passed
+outside it on the unchanged tree. Status set to review.
+
+### 2026-12-23 — Claude — Orchestrator
+
+`max_diff_lines` raised to 640: the Log and review rounds count towards it. Review round 1 on
+2c81e4b: CHANGES REQUESTED (raw-key scan, wipe over IndexedDB untested, two nits).
+
+### 2026-12-23 — Executor
+
+Captured values at all five store write methods and checked their raw bytes and serialized forms.
+Added regressions for both vault records staying deleted after IndexedDB reopens and for a matching
+revision with a missing wrap returning `VaultStaleError`. Restored the generation comment and import
+spacing. The full gate passed with `GATE_BASE=develop` on the first attempt.
+
+Spec readings: AGENTS.md INVARIANTS #2, #3 and #17, crypto spec § Keys at rest on the client and
+§ Encodings, sync protocol § Client storage, and the ticket's atomic write decision. These establish
+wrapped-only storage, the pickle nonce layout, logout wipe behavior, and stale-save handling.

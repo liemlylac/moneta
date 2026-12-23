@@ -76,6 +76,9 @@ rate_limits:
 limits:
   max_request_body: 2M
   max_monthly_active_users: null
+  inbox_message_ttl: 7d
+  max_inbox_message_size: 64K
+  max_inbox_messages_per_device: 1000
 
 storage:
   driver: postgres
@@ -160,11 +163,16 @@ cors:
 | `captcha.provider`            | `none`  | `none`, `hcaptcha`, `turnstile` or `recaptcha`; with `site_key` (_published_), `secret`, `verify_url`. Only on sign-up. Verified via `outbound` purpose `captcha`. |
 | `attestation`                 | `off`   | `off` or `signal`: App Attest / Play Integrity as one anti-spam signal at sign-up, never a gate (D11). Public instance only.                                       |
 | `shared_secret`               | `null`  | Lets provisioning scripts create accounts with an HMAC over the request, even when `enabled: false`.                                                               |
-| `hide_email_in_use`           | `true`  | Sign-up and reset never reveal whether an email already has an account.                                                                                            |
+| `hide_email_in_use`           | `true`  | Sign-up and reset hide whether an address has an account. With `false`, duplicate sign-up returns `conflict`.                                                      |
 
 `enabled: false` + no token = closed; `enabled: true` + `requires_token: true` = invite only;
 `enabled: true` = open. The discovery document publishes
 `registration: { enabled, requiresToken, requiresEmailVerification, captcha }`.
+
+When email registration is enabled, `registration.hide_email_in_use: true` requires
+`registration.requires_email_verification: true`. The server refuses to start with the incompatible
+combination and names both keys. Hidden registration returns the same pending answer for new and
+used addresses and issues no session before proof of address ownership.
 
 ## `usernames`
 
@@ -192,16 +200,16 @@ published and enforced by clients; it is a UX rule, not a security boundary.
 
 ## `sessions`
 
-| Key                           | Default    | Notes                                                                             |
-| ----------------------------- | ---------- | --------------------------------------------------------------------------------- |
-| `access_token_lifetime`       | `10m`      | DPoP-bound JWT.                                                                   |
-| `refresh_token_idle_lifetime` | `90d`      | A device unused this long must log in again. `infinity` allowed.                  |
-| `session_lifetime`            | `infinity` | Absolute limit since login.                                                       |
-| `delete_stale_devices_after`  | `null`     | Daily task revokes and deletes devices unused this long (and their push targets). |
-| `dpop.nonce_lifetime`         | `5m`       | Server-issued `DPoP-Nonce` validity.                                              |
-| `dpop.max_clock_skew`         | `60s`      | Accepted difference for a proof's `iat`.                                          |
-| `websocket_ticket_lifetime`   | `30s`      | Single-use ticket for the `realtime` socket.                                      |
-| `max_devices_per_user`        | `20`       | Login on a new device beyond this is refused until one is revoked.                |
+| Key                           | Default    | Notes                                                                                                                          |
+| ----------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `access_token_lifetime`       | `10m`      | DPoP-bound JWT.                                                                                                                |
+| `refresh_token_idle_lifetime` | `90d`      | A device unused this long must log in again. `infinity` allowed.                                                               |
+| `session_lifetime`            | `infinity` | Absolute limit since login.                                                                                                    |
+| `delete_stale_devices_after`  | `null`     | Daily task deactivates devices unused this long and removes their push targets; certificates are kept.                         |
+| `dpop.nonce_lifetime`         | `5m`       | Server-issued `DPoP-Nonce` validity.                                                                                           |
+| `dpop.max_clock_skew`         | `60s`      | Accepted difference for a proof's `iat`.                                                                                       |
+| `websocket_ticket_lifetime`   | `30s`      | Single-use ticket for the `realtime` socket.                                                                                   |
+| `max_devices_per_user`        | `5`        | Active certificates per account. May lower the protocol cap of 5. Provisional login remains available for recovery at the cap. |
 
 ## `sso`
 
@@ -269,20 +277,23 @@ with `Retry-After`.
 
 ## `limits`
 
-| Key                        | Default | Notes                                                                                                                                            |
-| -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `max_request_body`         | `2M`    | Every endpoint except media upload. Also set on the reverse proxy.                                                                               |
-| `max_record_size`          | `64K`   | Ciphertext of one record after padding; at most the protocol ceiling `MAX_RECORD_SIZE = 65536`.                                                  |
-| `max_records_per_push`     | `500`   | At most the protocol ceiling `MAX_PUSH_RECORDS = 500`.                                                                                           |
-| `max_pull_page`            | `500`   | Upper bound for `limit` on pull; at most the protocol ceiling `MAX_PULL_LIMIT = 500`.                                                            |
-| `max_ephemeral_size`       | `1K`    | One ephemeral event.                                                                                                                             |
-| `max_spaces_per_user`      | `500`   |                                                                                                                                                  |
-| `max_members_per_space`    | `100`   | Wallet and group-chat size; each epoch seals one key per member.                                                                                 |
-| `max_contacts_per_user`    | `2000`  |                                                                                                                                                  |
-| `max_monthly_active_users` | `null`  | When reached, new sign-ups and logins of users inactive this month get a "server full" error with `admin_contact`. `null` = no cap. _reloadable_ |
-| `mau_trial_days`           | `0`     | Days a new account is active before it counts toward the cap.                                                                                    |
-| `mau_stats_only`           | `false` | Count monthly active users (metrics) without enforcing a cap.                                                                                    |
-| `mau_reserved_emails`      | `[]`    | Accounts that are never blocked by the cap (admins, support).                                                                                    |
+| Key                             | Default | Notes                                                                                                                                            |
+| ------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `max_request_body`              | `2M`    | Every endpoint except media upload. Also set on the reverse proxy.                                                                               |
+| `max_record_size`               | `64K`   | Ciphertext of one record after padding; at most the protocol ceiling `MAX_RECORD_SIZE = 65536`.                                                  |
+| `max_records_per_push`          | `500`   | At most the protocol ceiling `MAX_PUSH_RECORDS = 500`.                                                                                           |
+| `max_pull_page`                 | `500`   | Upper bound for `limit` on pull; at most the protocol ceiling `MAX_PULL_LIMIT = 500`.                                                            |
+| `max_ephemeral_size`            | `1K`    | One ephemeral event.                                                                                                                             |
+| `max_spaces_per_user`           | `500`   |                                                                                                                                                  |
+| `max_members_per_space`         | `6`     | Users per shared wallet or chat. May lower the protocol cap of 6.                                                                                |
+| `inbox_message_ttl`             | `7d`    | Maximum retention of an unacknowledged to-device message or link offer.                                                                          |
+| `max_inbox_message_size`        | `64K`   | Maximum decoded ciphertext size of one to-device message.                                                                                        |
+| `max_inbox_messages_per_device` | `1000`  | Positive maximum number of unacknowledged, unexpired messages per device or link offer.                                                          |
+| `max_contacts_per_user`         | `2000`  |                                                                                                                                                  |
+| `max_monthly_active_users`      | `null`  | When reached, new sign-ups and logins of users inactive this month get a "server full" error with `admin_contact`. `null` = no cap. _reloadable_ |
+| `mau_trial_days`                | `0`     | Days a new account is active before it counts toward the cap.                                                                                    |
+| `mau_stats_only`                | `false` | Count monthly active users (metrics) without enforcing a cap.                                                                                    |
+| `mau_reserved_emails`           | `[]`    | Accounts that are never blocked by the cap (admins, support).                                                                                    |
 
 ## `storage`
 
