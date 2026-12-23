@@ -44,15 +44,41 @@ export async function httpsServer(onTestFinished: TestContext['onTestFinished'])
     targets.push(req.url);
     hosts.push(req.headers.host);
     if (req.url === '/slow') return;
+    if (req.url === '/drip') {
+      res.writeHead(200);
+      res.flushHeaders();
+      const timer = setInterval(() => res.write('x'), 50);
+      res.on('close', () => {
+        clearInterval(timer);
+      });
+      return;
+    }
+    if (req.url === '/large') {
+      res.end(Buffer.alloc(1024 * 1024 + 1));
+      return;
+    }
+    if (req.url === '/fail') {
+      res.writeHead(503).end('unavailable');
+      return;
+    }
     const redirect = Number(req.url?.slice(1));
     if ([301, 302, 307].includes(redirect)) res.writeHead(redirect, { location: '/followed' });
     res.end('hello');
   });
   server.on('secureConnection', (socket) => names.push(String(Reflect.get(socket, 'servername'))));
   let connections = 0;
+  let closedConnections = 0;
   server.on('connection', () => connections++);
+  server.on('connection', (socket) => socket.on('close', () => closedConnections++));
   const port = await listen(server, onTestFinished);
-  return { port, targets, names, hosts, connections: () => connections };
+  return {
+    port,
+    targets,
+    names,
+    hosts,
+    connections: () => connections,
+    closedConnections: () => closedConnections,
+  };
 }
 
 export const get = (url: string, expectedPath = '/notify') => ({

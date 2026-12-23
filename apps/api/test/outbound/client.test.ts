@@ -1,5 +1,6 @@
 import { resetLogSink, setLogSink } from '@moneta/observability';
 import { expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { createApp } from '../../src/app.js';
 import { ConfigModule } from '../../src/config/config.module.js';
 import { createMetricsRegistry } from '../../src/metrics/counters.js';
@@ -83,10 +84,50 @@ it('returns redirects, enforces the byte cap and times out only the affected hos
     client.request({ ...get(url + '/notify'), max_response_bytes: 5 }),
   ).resolves.toMatchObject({ status: 200 });
   expect(client.isBackingOff('localhost')).toBe(false);
-  await expect(client.request(get(url + '/slow', '/slow'))).rejects.toThrow();
+  await expect(client.request(get(url + '/slow', '/slow'))).rejects.toMatchObject({
+    name: 'TimeoutError',
+  });
   expect(targets.at(-1)).toBe('/slow');
   expect(client.isBackingOff('LOCALHOST')).toBe(true);
   expect(client.isBackingOff('other')).toBe(false);
+});
+
+it('uses the default 1 MiB cap, backs off on non-2xx, and destroys each dispatcher', async ({
+  onTestFinished,
+}) => {
+  const server = await httpsServer(onTestFinished);
+  const client = new OutboundClient(
+    config({ allow: [`localhost:${String(server.port)}`], allow_private_networks: localNetworks }),
+    createMetricsRegistry(),
+    { ca, resolver: async () => [localAddress] },
+  );
+  const url = `https://localhost:${String(server.port)}`;
+  await expect(client.request(get(`${url}/fail`, '/fail'))).resolves.toMatchObject({ status: 503 });
+  expect(client.isBackingOff('localhost')).toBe(true);
+  await expect(client.request(get(`${url}/large`, '/large'))).rejects.toMatchObject({
+    code: 'UND_ERR_RES_EXCEEDED_MAX_SIZE',
+  });
+  await vi.waitFor(() => {
+    expect(server.closedConnections()).toBe(server.connections());
+  });
+});
+
+it('validates a CONNECT method before resolving and does not back off on invalid input', async ({
+  onTestFinished,
+}) => {
+  const server = await httpsServer(onTestFinished);
+  const resolver = vi.fn(async () => [localAddress]);
+  const client = new OutboundClient(
+    config({ allow: [`localhost:${String(server.port)}`], allow_private_networks: localNetworks }),
+    createMetricsRegistry(),
+    { ca, resolver },
+  );
+  const url = `https://localhost:${String(server.port)}/notify`;
+  await expect(client.request({ ...get(url), method: 'CONNECT' })).rejects.toBeInstanceOf(
+    z.ZodError,
+  );
+  expect(resolver).not.toHaveBeenCalled();
+  expect(client.isBackingOff('localhost')).toBe(false);
 });
 
 it('counts outcomes with the matched entry and sends nothing to the log sink', async ({
@@ -133,11 +174,4 @@ it('injects the configured client and uses derived provider hosts', async ({ onT
   await expect(
     client.request({ ...get('https://www.googleapis.com/wrong', '/keys'), purpose: 'sso' }),
   ).rejects.toMatchObject({ reason: 'path_not_allowed' });
-  await expect(
-    client.request({
-      ...get('https://www.googleapis.com/keys', '/keys'),
-      purpose: 'sso',
-      method: 'CONNECT',
-    }),
-  ).rejects.toThrow();
 });
