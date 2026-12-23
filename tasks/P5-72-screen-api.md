@@ -2,7 +2,7 @@
 id: P5-72
 title: Publish the screen model and presentation helpers
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -83,3 +83,8 @@ implementations: the existing v1 exports (throwing stubs, `SyncStorage`/`SyncTra
 since removing them breaks the workspace tests; `local/` and `sync/` are not published.
 For the reviewer: `members` has its own removal notice in `SCREENS` with other wording than
 `removalText()` (both from earlier tickets, not editable here).
+
+### 2026-12-23 — Codex gpt-6.3-astra — Reviewer: APPROVE (97dc924)
+
+15 runtime values and 14 type exports verified, no driver or platform import behind them. Edge case EC-295; P5-38 may
+now edit the export list test. Orchestrator gate pass before the merge.
