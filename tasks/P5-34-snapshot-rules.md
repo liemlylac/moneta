@@ -15,7 +15,7 @@ allow_protected: [docs/spaces.md, docs/crypto-spec.md]
 verify:
   - grep -Fxq '### Snapshot selection and cutoff' docs/spaces.md
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
-max_diff_lines: 400
+max_diff_lines: 550
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P5-34-snapshot-rules
@@ -292,3 +292,9 @@ Readings for the reviewer to check:
   mismatch and the unconfirmed view (nothing there or in `sync-protocol.md` contradicts these rules).
   No vector covers the new label (`vectors-v2.json` is untouched). Undecided residual risk: a readable
   deletion of a listed id purged before any repair leaves a fresh device with the old amount.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner
+
+Gate re-run on `40ab426`: passes. The limit goes to 550 so that review fixes fit. Readings 1 and 5 (a stub under a
+readable winner; a from-join inviter's version 1) are kept for the reviewer to confirm. A missing version 1 and
+a purged deletion of a listed id are EC-287 and EC-288; the warning ids are EC-289.
