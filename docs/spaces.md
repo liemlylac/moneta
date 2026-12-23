@@ -168,6 +168,13 @@ pre-join transaction works the same. A room admin's client then
 [updates the snapshot](#snapshot-selection-and-cutoff). `linked_chat` and `opening_snapshot` are the
 exceptions: every version is under `EK`.
 
+- A record counts as pre-join for a member when its version 1 has an `epoch` below their
+  `historyFrom`. A writer that does not hold version 1, as row or stub, treats the record as pre-join
+  for every from-join member: a later version never proves when the record was created.
+- While a from-join member exists, every deletion in the space is pushed with the purge hint
+  `deleted: false`; `deleted: true` stands only inside the signed plaintext. A purged deletion would
+  leave no trace for a from-join member's new device, which would then trust an outdated snapshot.
+
 - The joiner trusts an eligible author's snapshot. A wrong one is visible to full-history members.
 - A from-join member's client does not show hidden edits: by default they are invisible; a setting
   shows a "hidden from me" placeholder instead ([crypto-spec § Records](crypto-spec.md#records)).
@@ -181,7 +188,9 @@ Terms, for one from-join member K:
 
 - **Admission**: K's `(userId, serverName)`, `historyFrom` and `admissionHash`, the `record_hash` of
   the admitting `epoch` record.
-- **Winning copy**: the [LWW](sync-protocol.md#conflicts) winner among the verified rows and stubs.
+- **Winning copy**: the [LWW](sync-protocol.md#conflicts) winner among the rows and stubs whose
+  signature chain and author's right to write K verified. A copy K cannot decrypt can win; a
+  superseded or refused one cannot.
 - K **opens** a copy only if its `epoch` is at least `historyFrom` and K's key for that epoch opens
   it. Every other copy is hidden from K, keys kept from an earlier membership included.
 - A copy is **within `cut`** when its `dev_seq` is at most `cut[author_device_id]` (absent = 0).
@@ -193,26 +202,30 @@ the version's epoch, is: for version 1, the admitting inviter; for a later versi
 full history. Two live records leave the view unconfirmed; a full-history room admin's client deletes
 all but the lowest id (canonical text, bytewise).
 
-**Contents.** The snapshot covers every ledger record whose winning copy at `cut` is hidden from K.
+**Contents.** The snapshot covers every `transaction`, `category`, `wallet_meta` and `budget` record
+whose winning copy at `cut` is hidden from K.
 Version 1 uses the state just before the admitting transition.
 
 - `balances`: the sum per currency of its live transactions, sealed
   ([crypto-spec](crypto-spec.md#sealed-opening-balances)).
 - `config`: its live wallet meta, categories and budgets, each with its `recordId`.
 - `cut`: maps every device, removed users' devices included, to the highest `dev_seq` up to which the
-  writer holds every copy, none `pending_key` or `newer_format`. It never relies on `seen`.
-- `coveredIds`: the ids of those records whose first version has `epoch >= historyFrom`, judged by
-  the oldest copy the writer holds. Only these **listed** ids can turn readable again.
+  writer holds every copy or the copy is below that device's purge floor, none `pending_key` or
+  `newer_format`. It never relies on `seen`.
+- `coveredIds`: the ids of those records, except the ones of which the writer holds a copy with
+  `epoch < historyFrom`. Only these **listed** ids can turn readable again.
 
 A from-join inviter computes version 1 from its own view, and only while that view is confirmed.
 
 **K's view.** A balance is the snapshot's plus the live transactions whose winning copy K opens. A
 hidden winning copy removes any older readable copy from the sum and the config. A winning copy K
-opens of a config entry's `recordId`, deletion included, replaces the entry. A winning copy K opens of
-a listed id that lies beyond `cut`, deletion included, is left out of the sum.
+opens of a config entry's `recordId`, deletion included, replaces the entry, and one of a new
+category, budget or wallet meta adds it. A copy K opens of a listed id, deletion included, is left out
+of the sum and never replaces a config entry, within `cut` or beyond it: the snapshot counted a newer
+copy than any that K can open within `cut`.
 
 The view is **confirmed** only if all of these hold. Otherwise balance and config show as
-unconfirmed.
+unconfirmed. With `configStale: true` the config alone shows as unconfirmed.
 
 1. Exactly one record is live, and its winning copy is held as a row.
 2. The space has no W5 (badge form included) or W23.
@@ -230,6 +243,9 @@ entry. It writes none if it cannot seal to K (INVARIANT #13).
 **Record limit.** A later version whose `config` no longer fits the caps or `limits.max_record_size`
 keeps the last `config`, sets `configStale: true` and still writes the balances. If `coveredIds` does
 not fit, it is empty and `coveredIdsComplete` is `false`.
+
+**End.** Room admins stop writing versions once K leaves, is upgraded to full history or has a newer
+admission.
 
 **Full-history members** never count snapshots. When its own state matches `cut` (it holds every
 entry and no transaction or config copy beyond it), such a reader compares and flags a mismatch.

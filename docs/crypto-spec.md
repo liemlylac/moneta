@@ -661,7 +661,7 @@ The `opening_snapshot` payload
 
 info = lp("moneta:opening-balance:v2", space_id, record_id, version, balanceSealVersion,
           user_id, server_name)                     // version, balanceSealVersion: uint
-enc, ct = HPKE.Seal(pk = UEK_pub(recipient), info, aad = empty, pt = UTF8(JSON(balances)))
+enc, ct = HPKE.Seal(pk = UEK_pub(recipient), info, aad = empty, pt = pad(JSON(balances), 256))
 ```
 
 - The outer `userId`, `serverName` name the from-join member; `historyFrom` is a `uint`,
@@ -669,7 +669,9 @@ enc, ct = HPKE.Seal(pk = UEK_pub(recipient), info, aad = empty, pt = UTF8(JSON(b
 - One entry per distinct recipient: that member and the current full-history members, each only with
   a UEK that passes INVARIANT #13. `userId`, `serverName` in `info` are the recipient's. A member
   admitted later cannot open an earlier entry.
-- A reader rejects an unknown `balanceSealVersion` or invalid balance JSON: the view is unconfirmed.
+- Padding hides the number of digits from later from-join members, who can read the outer record.
+- A reader rejects an unknown `balanceSealVersion`, bad padding or invalid balance JSON: the view is
+  unconfirmed.
 
 ### Genesis
 
