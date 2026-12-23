@@ -102,3 +102,13 @@ parameter. The e2e flow is in `test/e2e/opaque-escrow.test.ts`; `recovery-and-li
 - No open-source comparison: the spec fixes the construction, and it reuses the package's AEAD, HKDF and `lp`.
 - Gate: run 1 failed on one timeout in `apps/api/test/outbound/client.test.ts` (untouched here); run 2
   passed with no code change.
+
+### 2026-12-23 — Codex gpt-6.3-astra — Reviewer: CHANGES REQUESTED (4177586)
+
+Construction, version, owner binding, exports and all 26 earlier vectors verified; 565 tests pass. Two length
+checks could be removed with every test green: `sealed_pepper` (1) and the session key on opening (2).
+
+### 2026-12-23 — Claude Opus 5.6 — Executor (fix round 1)
+
+Tests only. Both cases now use blobs that are authentic under the key given, so only the length check can refuse
+them. Removing either check in `escrow.ts` fails `sealed-pepper.test.ts`.
