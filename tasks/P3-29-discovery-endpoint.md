@@ -2,7 +2,7 @@
 id: P3-29
 title: Discovery endpoint /.well-known/moneta/server on the generic role
 phase: 3
-status: in-progress
+status: review
 size: S
 risk: medium
 tier: B
@@ -21,7 +21,7 @@ max_diff_lines: 400
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P3-29-discovery-endpoint
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -66,14 +66,14 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] The response parses with the `@moneta/protocol` schema and contains no key outside the documented set plus allowed `discovery_extra`
-- [ ] With `serve_discovery: false` the path is 404
-- [ ] `registration.captcha` has `siteKey` only when the provider is not `none`; the captcha secret is never present (test greps the serialised body for a planted secret)
-- [ ] `discovery_extra: { serverKey: 'x' }` fails startup
-- [ ] Served while `disabled: true`
-- [ ] With `roles: [sync]` (no `generic`) the path is 404; with `all` it is mounted by the `generic` module
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-29-discovery-endpoint.md` passes
+- [x] The response parses with the `@moneta/protocol` schema and contains no key outside the documented set plus allowed `discovery_extra`
+- [x] With `serve_discovery: false` the path is 404
+- [x] `registration.captcha` has `siteKey` only when the provider is not `none`; the captcha secret is never present (test greps the serialised body for a planted secret)
+- [x] `discovery_extra: { serverKey: 'x' }` fails startup
+- [x] Served while `disabled: true`
+- [x] With `roles: [sync]` (no `generic`) the path is 404; with `all` it is mounted by the `generic` module
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-29-discovery-endpoint.md` passes
 
 ## Out of scope
 
@@ -108,3 +108,31 @@ Mounts through `modules/generic` (allowed path), uses the P3-24 path constants a
 
 Finding 7: discovery, health and the root redirect are documented by P2b-15b; provisional until
 Phase 2b ends.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor
+
+Added `apps/api/src/discovery/` (builder, `DiscoveryController`, `RootController`) and
+`test/discovery.test.ts`. Gate passed on the second run; 32 hand mutations each failed a test.
+
+Readings made here (changeable later):
+
+- No `DiscoveryModule`: `test/roles.test.ts` requires that `all` loads exactly the role modules, so
+  both classes are listed in `GenericModule`.
+- `DiscoveryController` is a provider that registers its route on Fastify (`config.role: generic`),
+  not a Nest `@Controller`: the route must be absent when not served, and
+  `test/request-context.test.ts` declares its own route on the same path.
+- It also stays unmounted when no `SERVER_KEY` or `CONFIG` is provided (test apps only; `boot`
+  provides both). With `serve_discovery: false` nothing is built, so nothing is validated.
+- `GET /` answers 302. Under `disabled: true` it, and an unserved discovery path, answer 503.
+- Only the fields of the discovery table are published. Other keys that `configuration.md` marks
+  _published_ (`admin_contact`, `usernames`, `password`, limits, ...) have no field in the DTO.
+
+For the Planner (outside this ticket's paths):
+
+- The config schema accepts a `server_name` that the DTO rejects: a label starting or ending with
+  `-`, a label over 63 characters, or a name over 253. Such a server now fails startup with
+  `discovery.serverName` while it serves discovery. Fix: tighten `canonicalHost`.
+- `chat` follows this instance's `instance.roles`, as the ticket says. In a split deployment a
+  `generic` worker without `messages` omits `chat` although another worker serves it.
+- Reviewer: the `@moneta/sync-core` tests timed out once in the first gate run and passed on the
+  second; this diff does not touch them.
