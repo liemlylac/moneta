@@ -60,7 +60,8 @@ const SURFACE: [object, string][] = [
   [encoding, ''],
   [kdf, ''],
 ];
-const LAZY = 'clientFinishLogin clientFinishRegistration clientStartLogin clientStartRegistration';
+const OPAQUE =
+  'canonicalEmail clientFinishLogin clientFinishRegistration clientStartLogin clientStartRegistration';
 
 const exported: Record<string, unknown> = root;
 const USER = { userId: 'u_alice', serverName: 'a.example' };
@@ -84,6 +85,7 @@ async function person(user: root.UserRef, deviceId: string) {
 
 describe('package root surface', () => {
   it('does not load OPAQUE until a client step is called', async () => {
+    expect(root.canonicalEmail(' Alice@Example.COM ')).toBe('alice@example.com');
     expect(loaded.opaque).toBe(false);
     await root.clientStartLogin('correct horse');
     expect(loaded.opaque).toBe(true);
@@ -98,10 +100,10 @@ describe('package root surface', () => {
     }
   });
 
-  it('exports the OPAQUE client steps and no server step or setup', async () => {
+  it('exports email canonicalization and the OPAQUE client steps', async () => {
     const opaque: Record<string, unknown> = await import('../src/opaque.js');
     const present = Object.keys(opaque).filter((name) => name in root);
-    expect(present.sort()).toEqual(LAZY.split(' '));
+    expect(present.sort()).toEqual(OPAQUE.split(' '));
   });
 
   it('exports the associated types (checked by tsc)', () => {
@@ -246,7 +248,8 @@ describe('flows through root imports', () => {
   it('registers and logs in with OPAQUE, and refuses a wrong password', async () => {
     const server = await import('../src/opaque.js');
     const setup = await server.createServerSetup();
-    const identity = { userId: USER.userId, serverName: USER.serverName };
+    const identity = { email: 'alice@example.com', serverName: USER.serverName };
+    const serverIdentity = { ...identity, userId: USER.userId };
     const reg = await root.clientStartRegistration('login password');
     const request = { setup, userId: USER.userId, request: reg.message };
     const response = await server.serverRegistrationResponse(request);
@@ -254,7 +257,7 @@ describe('flows through root imports', () => {
     const record = await root.clientFinishRegistration(finish);
     const attempt = async (password: string) => {
       const start = await root.clientStartLogin(password);
-      const hello = { setup, record, request: start.message, identity };
+      const hello = { setup, record, request: start.message, identity: serverIdentity };
       const reply = await server.serverStartLogin(hello);
       const params = { password, state: start.state, response: reply.message, identity };
       return root.clientFinishLogin(params);
