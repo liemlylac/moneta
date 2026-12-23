@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-08, P5-26, P5-29, P5-34]
+depends_on: [P5-08, P5-26, P5-29, P5-34, P1b-40]
 allowed_paths:
   - packages/sync-core/src/sync/balances.ts
   - packages/sync-core/test/balances.test.ts
