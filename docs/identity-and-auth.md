@@ -85,7 +85,7 @@ D14.
   - a released username has a [cooldown](configuration.md#usernames) before someone else can claim it;
   - signed by the user's UMK as a **handle claim** ([crypto-spec](crypto-spec.md#handle-claims-and-pinning)).
 - **Lookup**: `@johndoe:server.com` → the client asks `server.com` (Phase 11: through its own server)
-  → `{ user_id, UMK_pub, UEK_pub, device certs, handle_claim }`. Exact match only, no prefix search,
+  → the signed directory and handle claim of [`users.lookup`](client-api.md#users). Exact match only, no prefix search,
   no listing, rate-limited.
 - **Discoverability = having a username.** No username → nobody can find you. Removing it makes you
   undiscoverable again; existing contacts are unaffected (they pin `user_id`).

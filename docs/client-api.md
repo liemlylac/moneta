@@ -429,10 +429,16 @@ storage calls use the [outbound purpose](server.md#outbound-requests) `object_st
 
 The server cannot see references, so the client decides when a file may go:
 
-| The upload                               | The client deletes it                                                                                    |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Never referenced in a pushed record      | By itself                                                                                                |
-| Published: referenced in a pushed record | Only after the user explicitly confirms a warning: the file is gone for every member and device for ever |
+| The upload                                                        | The client deletes it                                                                                    |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Never published, and nothing on the device can still publish it   | By itself                                                                                                |
+| Never published, but something on the device can still publish it | Not yet                                                                                                  |
+| Published: referenced in a pushed record                          | Only after the user explicitly confirms a warning: the file is gone for every member and device for ever |
+
+A record in the local store, a queued write, a draft or a push under way can still publish a
+reference. The device that uploaded the file checks this and deletes the file under the same lock as
+its write queue, so no write that references the file is queued in between. Another device cannot
+know the uploader's queue and never deletes an unpublished upload by itself.
 
 A reference counts as pushed once the client has sent it, whatever the answer. Removing an attachment
 or deleting its record does not delete a published file. When a file is gone, a member sees the

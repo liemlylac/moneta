@@ -277,3 +277,16 @@ Own readings, for the reviewer:
 - A block ends the success answer of a repeated `contacts.accept`.
 - A receiver knows a stop by an `until` that is not in the future. Spaces holds the rule.
 - `spaces.md` § Chat now names the delivery permission instead of "accepted contacts".
+
+### 2026-12-23 — Codex gpt-6.3-astra — Reviewer: CHANGES REQUESTED (955f302)
+
+Blocker: automatic deletion can remove a completed upload that a queued, unsent record references. Edge cases:
+media partition routing, stale stops, the outbound code. All ticket verify commands passed.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision) and fix round 3
+
+Small, spec text only. Automatic deletion now needs both: never published, and no local record, queued write,
+draft or running push that can still publish the file. Only the uploading device does it, under the lock of its
+write queue. Rejected: never deleting automatically, because an abandoned upload would hold quota for ever.
+Edge cases and the crypto-spec nit are EC-291 to EC-294 on `develop`. Nit 6: identity-and-auth § Lookup now links `users.lookup` instead of repeating its shape. Revisit if: media gets a server-side
+reference count.
