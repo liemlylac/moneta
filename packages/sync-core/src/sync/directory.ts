@@ -34,6 +34,7 @@ import {
   UmkRotationPayload,
 } from '@moneta/schema';
 import { z } from 'zod';
+import { compareCopies } from '../local/ordering.js';
 import { TrustStoreError } from '../local/trust-store.js';
 import type { HeldRevocation, PinScope, SignedEvidence, TrustStore } from '../local/trust-store.js';
 import type { ClientWarning } from '../local/warnings.js';
@@ -199,26 +200,36 @@ async function requireOwnPin(store: TrustStore, ownUser: UserRef): Promise<Pin> 
   return pin;
 }
 
-// Keys of `user` that a held cross_sign by the own current UMK covers.
-async function verifiedKeys(
+// `verified`: cross-signed by the own UMK. `recorded`: named by the winners of contact records.
+async function readEvidence(
   evidence: readonly RecordEnvelope[],
   open: OpenEvidence,
   ownPin: Pin,
   user: UserRef,
-): Promise<Set<string>> {
-  const keys = new Set<string>();
+): Promise<{ verified: Set<string>; recorded: Uint8Array[] }> {
+  const verified = new Set<string>();
+  const contacts = new Map<string, { copy: RecordEnvelope; data: ContactPayload }[]>();
   for (const copy of evidence) {
     const payload = await open(copy);
     if (payload === undefined) continue;
     const parsed = PersonalPayload.safeParse(payload);
     if (!parsed.success) throw new TrustStoreError('invalid');
-    if (parsed.data.kind !== 'cross_sign' || !sameUser(parsed.data.object, user)) continue;
-    const object = { ...parsed.data.object, umkPub: bytes(parsed.data.object.umkPub) };
-    const signature = bytes(parsed.data.signature);
-    if (verifyObject(crossSignCodec, object, signature, ownPin.umkPub).ok)
-      keys.add(hex(object.umkPub));
+    const { data } = parsed;
+    if (data.kind === 'contact') {
+      const id = `${copy.spaceId}/${copy.recordId}`;
+      const [best, ...ties] = contacts.get(id) ?? [];
+      const order = best ? compareCopies(copy, best.copy) : 1;
+      if (order > 0) contacts.set(id, [{ copy, data }]);
+      // Same version and author: nothing tells them apart, so both count.
+      else if (best && order === 0) contacts.set(id, [best, ...ties, { copy, data }]);
+    } else if (data.kind === 'cross_sign' && sameUser(data.object, user)) {
+      const object = { ...data.object, umkPub: bytes(data.object.umkPub) };
+      if (verifyObject(crossSignCodec, object, bytes(data.signature), ownPin.umkPub).ok)
+        verified.add(hex(object.umkPub));
+    }
   }
-  return keys;
+  const winners = [...contacts.values()].flat().filter((w) => sameUser(w.data, user));
+  return { verified, recorded: winners.map((w) => bytes(w.data.umkPub)) };
 }
 
 // The verified keys nearest to the pin, walking back through held rotations.
@@ -246,18 +257,28 @@ function descendantsOf(anchors: string[], held: readonly SignedRotation[]): Sign
   return held.filter((s) => reached.has(hex(s.rotation.oldUmkPub)));
 }
 
+const leadsTo = (from: Uint8Array, to: Pin, held: readonly SignedRotation[]) =>
+  equal(from, to.umkPub) ||
+  evaluateUmkRotations({ ...to, umkPub: from }, to.umkPub, descendantsOf([hex(from)], held))
+    .status === 'keys_changed';
+
 function judgeKeys(
   scope: PinScope,
   pinned: Pin | undefined,
   presented: Pin,
   held: readonly SignedRotation[],
-  verified: Set<string>,
+  { verified, recorded }: { verified: Set<string>; recorded: readonly Uint8Array[] },
 ): Verdict {
   const pin = pinned ?? presented;
   const anchors = anchorsOf(pin.umkPub, held, verified);
   // The user verified another key, maybe on another device: a first-use pin no longer counts.
   const outranked = verified.size > 0 && !verified.has(hex(presented.umkPub));
-  if (outranked && (!pinned || anchors.length === 0))
+  // Once any key is verified, the presented one must also follow from every contact record.
+  const unrecorded =
+    scope === 'contact' &&
+    verified.size > 0 &&
+    !recorded.every((key) => leadsTo(key, presented, held));
+  if (unrecorded || (outranked && (!pinned || anchors.length === 0)))
     return { status: 'blocked', reason: 'unverified_key' };
   const relevant = anchors.length > 0 ? descendantsOf(anchors, held) : held;
   const verdict = evaluateUmkRotations(pin, presented.umkPub, relevant);
@@ -275,14 +296,14 @@ async function trustState(
 ) {
   const ownPin = await requireOwnPin(store, ownUser);
   const { evidence } = await store.signed();
-  const verified = await verifiedKeys(evidence, open, ownPin, user);
+  const trusted = await readEvidence(evidence, open, ownPin, user);
   // Read after the slow decryption, the pin last: these decide what is written and sealed.
   const signed = await store.signed();
   const pin = await store.getPin(scopeOf(ownUser, user), user);
   const rotations = rotationsOf(signed, user);
   const replaced = rotations.some((s) => pin && equal(s.rotation.oldUmkPub, pin.umkPub));
   const key: CurrentKey | undefined = pin && { umkPub: pin.umkPub, replaced };
-  return { pin, key, rotations, revocations: revocationsOf(signed, user), verified };
+  return { pin, key, rotations, revocations: revocationsOf(signed, user), ...trusted };
 }
 
 // Anything new is accepted only under the current pinned UMK, and never once it was rotated away.
@@ -448,7 +469,7 @@ export async function mergeDirectory(
   const before = await state();
   const judged: Verdict = badRotation
     ? { status: 'blocked', reason: 'invalid_rotation' }
-    : judgeKeys(scope, before.pin, presented, before.rotations, before.verified);
+    : judgeKeys(scope, before.pin, presented, before.rotations, before);
   const bound = (rotations: readonly SignedRotation[], report: Reject) =>
     boundUek(answer.uekBinding, user, presented.umkPub, rotations, report);
 
@@ -481,7 +502,7 @@ export async function mergeDirectory(
   const holds = held !== undefined && equal(held.umkPub, presented.umkPub);
   // A first use is judged as one again, unless another key got pinned meanwhile.
   const kept = before.pin || !holds ? held : undefined;
-  const settled = judgeKeys(scope, kept, presented, now.rotations, verified);
+  const settled = judgeKeys(scope, kept, presented, now.rotations, now);
   // A key that was rotated away and back counts as applied to evaluateUmkRotations.
   const unheld = held ? !holds || key?.replaced === true : uekPub !== undefined;
   let verdict: Verdict = judged;
@@ -548,16 +569,17 @@ export async function ingestPersonal(
     return result.success ? [{ copy, index, data: result.data }] : [];
   });
 
-  for (const { index, data } of parsed) {
+  for (const { copy, index, data } of parsed) {
     if (data.kind !== 'contact') continue;
     const { userId, serverName, umkPub } = data;
     const subject = CrossSign.safeParse({ userId, serverName, umkPub });
     if (!subject.success) reject('contact', index, 'malformed');
     else if (sameUser(subject.data, ownUser)) reject('contact', index, 'own_user');
-    else if (
-      (await store.pin('contact', { userId, serverName, umkPub: bytes(umkPub) })) === 'changed'
-    )
-      reject('contact', index, 'pin_conflict');
+    else {
+      await store.addEvidence(copy);
+      const pin = { userId, serverName, umkPub: bytes(umkPub) };
+      if ((await store.pin('contact', pin)) === 'changed') reject('contact', index, 'pin_conflict');
+    }
   }
   // Rotations before revocations, as for a directory answer.
   for (const { index, data } of parsed) {

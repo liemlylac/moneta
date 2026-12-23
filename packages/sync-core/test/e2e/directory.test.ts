@@ -49,8 +49,8 @@ it('carries a personal-space revocation through a restart and a compromise rotat
     if (opened.status !== 'verified') throw new Error(opened.status);
     return opened.inner.payload;
   };
-  const personal = async (payload: Record<string, unknown>) => {
-    const header = { spaceId, recordId: id(9), authorDeviceId: deviceId, epoch: 0, version: 1 };
+  const personal = async (payload: Record<string, unknown>, version = 1) => {
+    const header = { spaceId, recordId: id(9), authorDeviceId: deviceId, epoch: 0, version };
     const copy = await encryptRecord(
       { ...header, schemaVersion: 1, devSeq: 1, prevHash: new Uint8Array(32) },
       { deleted: false, payload, seen: {}, keyringHead: null },
@@ -146,4 +146,11 @@ it('carries a personal-space revocation through a restart and a compromise rotat
   const omitted = await fetchBob();
   expect(omitted.warnings.map((w) => w.code)).toEqual(['W2', 'W11']);
   expect(omitted.recipient).toBeUndefined();
+  revocations = [revoked];
+  const umkPub = b64(generateUserKeys().umk.publicKey);
+  const contact = { kind: 'contact', ...bob, umkPub, verified: false, pinnedAt: 1 };
+  await ingestPersonal(store, me, [await personal(contact, 2)]);
+  const stale = await fetchBob();
+  expect(stale.warnings.map((w) => w.code)).toEqual(['W1b', 'W11']);
+  expect(stale.recipient).toBeUndefined();
 });

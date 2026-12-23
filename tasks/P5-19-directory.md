@@ -2,7 +2,7 @@
 id: P5-19
 title: Retain trusted directory evidence and block unsafe sealing
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -24,7 +24,7 @@ max_diff_lines: 1850
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P5-19-directory
-attempts: 0
+attempts: 2
 ---
 
 ## Goal
@@ -302,3 +302,8 @@ sealed again. Small, only tightens → (A), replacing two bullets of the entry b
 Rejected: (B), because a device that never received v2 still leaks. Tests: the A, B, C case above, with v2 received and
 with only v3 received; an unverified record naming an unrelated key blocks until the presented key is verified and written.
 Revisit if: contacts get one fixed record id per user.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor (fix: every contact winner counts)
+
+Readings: "reached from X" is one rotation (two behind blocks); tied copies all count; a record's winner is chosen
+before matching the user. P5-55: rewrite every contact record with the `cross_sign`, also after a W1 repin.

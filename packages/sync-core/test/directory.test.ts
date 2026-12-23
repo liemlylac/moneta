@@ -103,13 +103,17 @@ beforeEach(async () => {
 });
 
 // The copy stands for the encrypted record; its version points at the decrypted payload.
-const openEvidence = async (copy: RecordEnvelope) => records[copy.version];
-const copyOf = (payload: unknown): RecordEnvelope => ({
-  ...{ spaceId: SPACE, recordId: uuid(records.length), authorDeviceId: DEVICE, epoch: 0 },
-  ...{ schemaVersion: 1, format: 1, version: records.push(payload) - 1, devSeq: 1 },
-  ...{ prevHash: new Uint8Array(32), nonce: new Uint8Array(24) },
-  ...{ ciphertext: new Uint8Array(16), signature: new Uint8Array(64) },
-});
+const openEvidence = async (copy: RecordEnvelope) => records[copy.devSeq - 1];
+const copyOf = (payload: unknown, at: Partial<RecordEnvelope> = {}): RecordEnvelope => {
+  const devSeq = records.push(payload);
+  return {
+    ...{ spaceId: SPACE, recordId: uuid(devSeq), authorDeviceId: DEVICE, epoch: 0 },
+    ...{ schemaVersion: 1, format: 1, version: 1, devSeq },
+    ...{ prevHash: new Uint8Array(32), nonce: new Uint8Array(24) },
+    ...{ ciphertext: new Uint8Array(16), signature: new Uint8Array(64).fill(devSeq) },
+    ...at,
+  };
+};
 const ingest = (...payloads: unknown[]) =>
   ingestPersonal(
     store,
@@ -122,6 +126,10 @@ const merge = async (served: unknown, user: User = bob) => {
   heldCerts = result.certs;
   return result;
 };
+const write = (payload: unknown, version: number, at: Partial<RecordEnvelope> = {}) =>
+  ingestPersonal(store, me, [
+    { payload, copy: copyOf(payload, { recordId: uuid(800), version, ...at }) },
+  ]);
 const codes = (result: DirectoryResult) => result.warnings.map((w) => w.code);
 const reasons = (result: { rejected: { kind: string; reason: string }[] }) =>
   result.rejected.map((r) => `${r.kind}:${r.reason}`);
@@ -582,6 +590,11 @@ describe('mergeDirectory', () => {
     before('addRevocation', () => ingest({ kind: 'device_revocation', ...revocation(A, 1) }));
     const omitted = await merge(directory(A, { revocations: [revocation(A, 5)] }));
     expect(codes(omitted)).toContain('W2');
+    await store.wipeUser();
+    await store.pin('own', { ...me, umkPub: own.umk.publicKey });
+    await ingest(crossSign(own, A));
+    before('pin', () => store.addEvidence(copyOf(contact(C))));
+    await holdsOnly(await merge(directory(A)), 'unverified_key');
   });
 
   it('sees a rotation that lands while the evidence is decrypted', async () => {
@@ -666,5 +679,116 @@ describe('ingestPersonal', () => {
     expect(reasons(result)).toEqual(['rotation:bad_signature', 'cross_sign:not_current_key']);
     const held = await store.signed();
     expect([held.rotations, held.evidence]).toEqual([[], []]);
+  });
+});
+
+describe('contact records', () => {
+  const recipientOf = async (keys: UserKeys, rotations: unknown[] = []) =>
+    (await merge(directory(keys, { rotations }))).recipient?.uekPub;
+  const expectBlocked = async (keys: UserKeys) => {
+    const result = await merge(directory(keys));
+    expect(blockedBy(result)).toEqual(['unverified_key']);
+    expect(result.recipient).toBeUndefined();
+  };
+  const repinTo = (from: UserKeys, to: UserKeys) =>
+    store.repin('contact', from.umk.publicKey, { ...bob, umkPub: to.umk.publicKey });
+  const verifiedA = async () => {
+    await write(contact(A), 1);
+    await ingest(crossSign(own, A));
+  };
+
+  it.each(['contact', 'cross_sign'])('stops sealing to verified A, %s first', async (first) => {
+    await verifiedA();
+    const arrivals = [() => write(contact(B), 2), () => ingest(crossSign(own, B))];
+    if (first === 'cross_sign') arrivals.reverse();
+    for (const arrive of arrivals) await arrive();
+    await expectBlocked(A);
+    // A restart has the store alone, and a replayed old copy changes nothing.
+    heldCerts = [];
+    await write(contact(A), 1);
+    await expectBlocked(A);
+    await repinTo(A, B);
+    const result = await merge(directory(B));
+    expect(codes(result)).toEqual([]);
+    expect(result.recipient?.uekPub).toEqual(B.uek.publicKey);
+  });
+
+  it.each([true, false])('keeps A blocked by a later unverified key (v2 %s)', async (seen) => {
+    await verifiedA();
+    if (seen) await write(contact(B), 2);
+    await ingest(crossSign(own, B));
+    await write(contact(C), 3);
+    await expectBlocked(A);
+  });
+
+  it('blocks on an unrelated recorded key until every record is rewritten', async () => {
+    await verifiedA();
+    const other = { recordId: uuid(801) };
+    await write(contact(C), 1, other);
+    await expectBlocked(A);
+    await write(contact(A), 2);
+    await expectBlocked(A);
+    await write(contact(A), 2, other);
+    expect(await recipientOf(A)).toEqual(A.uek.publicKey);
+  });
+
+  it('accepts one rotation from the recorded key, not two', async () => {
+    await verifiedA();
+    const [D, chain] = [generateUserKeys(), [rotation(A, B), rotation(B, C)]];
+    await ingest({ kind: 'umk_rotation', ...rotation(C, D) });
+    expect(await recipientOf(B, chain.slice(0, 1))).toEqual(B.uek.publicKey);
+    const result = await merge(directory(C, { rotations: chain.slice(1) }));
+    expect(blockedBy(result)).toEqual(['unverified_key']);
+  });
+
+  it('changes nothing while no key is verified', async () => {
+    await write(contact(A), 1);
+    await write(contact(C), 2);
+    expect(await recipientOf(A)).toEqual(A.uek.publicKey);
+  });
+
+  it('does not pin an unverified successor of a verified key', async () => {
+    await ingest(crossSign(own, A), { kind: 'umk_rotation', ...rotation(A, B) });
+    await expectBlocked(B);
+    expect(await pinOf()).toBeUndefined();
+  });
+
+  it.each([true, false])('settles equal versions by the author (%s)', async (lowerFirst) => {
+    await verifiedA();
+    await ingest(crossSign(own, B));
+    const copies = [
+      () => write(contact(B), 2, { authorDeviceId: DEVICE }),
+      () => write(contact(C), 2, { authorDeviceId: OTHER }),
+    ];
+    if (!lowerFirst) copies.reverse();
+    for (const arrive of copies) await arrive();
+    await repinTo(A, B);
+    expect(await recipientOf(B)).toEqual(B.uek.publicKey);
+  });
+
+  it.each([true, false])('counts both of two copies nothing tells apart (%s)', async (cFirst) => {
+    await verifiedA();
+    for (const keys of cFirst ? [C, A] : [A, C]) await write(contact(keys), 2);
+    await expectBlocked(A);
+  });
+
+  it('judges the winner of a record before the user it names', async () => {
+    await verifiedA();
+    await write(contact(C), 2);
+    await write(contact(C, { ...bob, userId: 'u_carol' }), 3);
+    expect(await recipientOf(A)).toEqual(A.uek.publicKey);
+  });
+
+  it('skips a copy that no longer opens', async () => {
+    await verifiedA();
+    await write(contact(C), 2);
+    records[records.length - 1] = undefined;
+    expect(await recipientOf(A)).toEqual(A.uek.publicKey);
+  });
+
+  it('ignores a record naming the own user', async () => {
+    await ingest(crossSign(own, own, me));
+    await store.addEvidence(copyOf(contact(C, me)));
+    expect((await merge(directory(own, {}, me), me)).recipient).toBeDefined();
   });
 });
