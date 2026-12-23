@@ -10,13 +10,13 @@ human_review: required
 depends_on: [P5-01, P5-14, P5-15, P5-19, P5-86]
 allowed_paths:
   - packages/sync-core/src/local/mirror-ddl.ts
-  - packages/sync-core/test/mirror-ddl.test.ts
+  - packages/sync-core/src/local/mirror-ddl.test.ts
   - packages/sync-core/src/sync/sqlite-mirror.ts
   - packages/sync-core/test/support/node-sqlite.ts
   - packages/sync-core/test/sqlite-mirror.test.ts
   - packages/sync-core/test/e2e/sqlite-mirror.test.ts
 allow_protected:
-  - packages/sync-core/test/mirror-ddl.test.ts
+  - packages/sync-core/src/local/mirror-ddl.test.ts
 verify:
   - test -s packages/sync-core/test/sqlite-mirror.test.ts && test -s packages/sync-core/test/e2e/sqlite-mirror.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/sqlite-mirror.test.ts test/e2e/sqlite-mirror.test.ts --passWithNoTests=false
