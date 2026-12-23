@@ -94,8 +94,8 @@ CREATE TABLE trust_evidence (
 ) STRICT;
 CREATE TABLE trust_revocations (
   ${identity}, device_id TEXT NOT NULL, reason TEXT NOT NULL CHECK (reason IN ('retired', 'compromised')),
-  ${integer('revoked_at')}, cutoffs TEXT NOT NULL, ${signature},
-  PRIMARY KEY (user_id, server_name, signature)
+  ${integer('revoked_at')}, cutoffs TEXT NOT NULL, ${signature}, ${bytes('umk_pub', 32)},
+  PRIMARY KEY (user_id, server_name, signature, umk_pub)
 ) STRICT;
 CREATE TABLE trust_rotations (
   ${identity}, ${bytes('old_umk_pub', 32)}, ${bytes('new_umk_pub', 32)}, ${bytes('new_uek_pub', 32)},

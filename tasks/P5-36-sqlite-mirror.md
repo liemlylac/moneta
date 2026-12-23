@@ -2,7 +2,7 @@
 id: P5-36
 title: Persist signed evidence and queue state through SQLite
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -25,7 +25,7 @@ max_diff_lines: 1250
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P5-36-sqlite-mirror
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -75,7 +75,8 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-None. Q1 is decided, see the Log entry of 2026-12-23 (Planner, autonomous decision).
+**Q2. Only the diff size fails** (1274 lines with this file, limit 1250). (A) raise `max_diff_lines` to
+1300 (recommended, no code change); (B) keep 1250 and move the trust store into its own ticket.
 
 ## Log
 
@@ -131,3 +132,15 @@ Also check in the next round: `INSERT OR REPLACE` gives an updated obligation a 
 
 P5-19 is merged: a stored revocation now has the UMK it was admitted under, and contact record copies are evidence too.
 The stored trust rows carry a version marker.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor (Q1 applied; blocked on diff size)
+
+Done as decided: `umk_pub` in `trust_revocations` and its key, the merged port, upsert (a changed row keeps its
+place), add-only writes that tolerate key conflicts only. Gate: all checks pass, only the diff size fails.
+19 mutations, all caught.
+
+Readings:
+
+- Version marker: `row_version` (1) on every `trust_*` table, added by `migrateMirror`, so the DDL test changes
+  only for `umk_pub`. A read of any other version throws; a confirmed `replaceServerPin` resets it.
+- A held evidence copy is kept, where the memory store would overwrite the same key (only unverified input differs).

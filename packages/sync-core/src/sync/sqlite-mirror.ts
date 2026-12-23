@@ -37,12 +37,22 @@ CREATE TRIGGER sync_queue_immutable BEFORE UPDATE ON sync_queue
 BEGIN SELECT RAISE(ABORT, 'immutable'); END;
 `;
 
+const TRUST_TABLES = [
+  ...['trust_pins', 'trust_evidence', 'trust_revocations', 'trust_rotations'],
+  ...['trust_space_kinds', 'trust_obligations', 'trust_server_pins'],
+];
+const ROW_VERSION = 1;
+const VERSION_DDL = TRUST_TABLES.map(
+  (table) =>
+    `ALTER TABLE ${table} ADD COLUMN row_version INTEGER NOT NULL DEFAULT ${String(ROW_VERSION)};`,
+).join('');
+
 export async function migrateMirror(db: SqlExecutor): Promise<void> {
   await db.transaction((run) => {
     run.exec('CREATE TABLE IF NOT EXISTS mirror_schema (version INTEGER PRIMARY KEY) STRICT');
     const applied = run.all('SELECT version FROM mirror_schema');
     if (applied.length > 0) return;
-    run.exec(MIRROR_DDL_V1 + QUEUE_DDL);
+    run.exec(MIRROR_DDL_V1 + QUEUE_DDL + VERSION_DDL);
     run.all('INSERT INTO mirror_schema VALUES (1)');
   });
 }
@@ -51,11 +61,13 @@ type Flat = Record<string, SqlValue>;
 const snake = (name: string) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const camel = (name: string) => name.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 
-function insert(run: SqlRun, table: string, flat: Flat): void {
+// An upsert keeps the rowid, so a changed row keeps its place; only key conflicts are tolerated.
+function insert(run: SqlRun, table: string, flat: Flat, held: 'update' | 'keep' = 'update'): void {
   const columns = Object.keys(flat).map((key) => `"${snake(key)}"`);
   const marks = columns.map(() => '?').join(', ');
-  const sql = `INSERT OR REPLACE INTO ${table} (${columns.join(', ')}) VALUES (${marks})`;
-  run.all(sql, Object.values(flat));
+  const update = `UPDATE SET ${columns.map((c) => `${c} = excluded.${c}`).join(', ')}`;
+  const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${marks})`;
+  run.all(`${sql} ON CONFLICT DO ${held === 'keep' ? 'NOTHING' : update}`, Object.values(flat));
 }
 const select = (run: SqlRun, sql: string, ...params: SqlValue[]) =>
   run.all(sql, params).map((row) => {
@@ -346,22 +358,28 @@ const checkedServer = async (pin: ServerPin) =>
   )) as ServerPin;
 const sameBytes = (a: Uint8Array, b: Uint8Array) => String(a) === String(b);
 
+// A row in another form must throw, never be misread or taken as absent.
+const trustRows = (run: SqlRun, sql: string, ...params: SqlValue[]) =>
+  select(run, sql, ...params).map(({ rowVersion, ...row }) => {
+    if (rowVersion !== ROW_VERSION) throw new TrustStoreError('invalid');
+    return row;
+  });
 const pinRow = (run: SqlRun, scope: PinScope, u: UserRef) => {
   const sql = 'SELECT * FROM trust_pins WHERE scope = ? AND user_id = ? AND server_name = ?';
-  const [row] = select(run, sql, scope, u.userId, u.serverName);
+  const [row] = trustRows(run, sql, scope, u.userId, u.serverName);
   if (!row) return undefined;
   return { userId: row.userId, serverName: row.serverName, umkPub: row.umkPub } as Pin;
 };
 const serverRow = (run: SqlRun, name: string) => {
-  const [row] = select(run, 'SELECT * FROM trust_server_pins WHERE server_name = ?', name);
+  const [row] = trustRows(run, 'SELECT * FROM trust_server_pins WHERE server_name = ?', name);
   return row as unknown as ServerPin | undefined;
 };
 const kindRow = (run: SqlRun, spaceId: string) => {
-  const [row] = select(run, 'SELECT kind FROM trust_space_kinds WHERE space_id = ?', spaceId);
+  const [row] = trustRows(run, 'SELECT * FROM trust_space_kinds WHERE space_id = ?', spaceId);
   return row?.kind as SpaceKind | undefined;
 };
 const obligationRow = (run: SqlRun, id: string) =>
-  select(run, 'SELECT * FROM trust_obligations WHERE id = ?', id)[0];
+  trustRows(run, 'SELECT * FROM trust_obligations WHERE id = ?', id)[0];
 
 function toObligation(row: Flat): Obligation {
   const { subjectUserId, subjectServerName, chatSpaceId, done, dismissed, ...rest } = row;
@@ -391,12 +409,8 @@ function writeObligation(run: SqlRun, obligation: Obligation): void {
 const USER_TABLES = [
   ...TABLES.map((t) => t.name),
   'sync_cursor',
-  ...['trust_pins', 'trust_evidence', 'trust_revocations', 'trust_rotations'],
-  ...['trust_space_kinds', 'trust_obligations'],
+  ...TRUST_TABLES.filter((table) => table !== 'trust_server_pins'),
 ];
-const clear = (run: SqlRun, tables: string[]) => {
-  for (const table of tables) run.all(`DELETE FROM ${table}`);
-};
 
 export class SqliteTrustStore implements TrustStore {
   constructor(private readonly db: SqlExecutor) {}
@@ -426,59 +440,63 @@ export class SqliteTrustStore implements TrustStore {
     return row && checkedPin(scope, row);
   }
 
-  async addEvidence(copy: RecordEnvelope): Promise<void> {
-    const { evidence } = await checked(
-      (m) => m.addEvidence(copy),
-      (m) => m.signed(),
-    );
+  // Add-only: what is already held under a key stays.
+  private async keep(
+    table: string,
+    put: (memory: MemoryTrustStore) => Promise<void>,
+    rows: (held: SignedEvidence) => Flat[],
+  ): Promise<void> {
+    const held = await checked(put, (m) => m.signed());
     await this.db.transaction((run) => {
-      for (const next of evidence) insert(run, 'trust_evidence', { ...next });
+      for (const row of rows(held)) insert(run, table, row, 'keep');
     });
   }
 
-  // Add-only: INSERT OR IGNORE, so a held statement is never replaced.
-  async addRevocation(signed: SignedRevocation): Promise<void> {
-    const { revocations } = await checked(
-      (m) => m.addRevocation(signed),
-      (m) => m.signed(),
+  async addEvidence(copy: RecordEnvelope): Promise<void> {
+    await this.keep(
+      'trust_evidence',
+      (m) => m.addEvidence(copy),
+      (held) => held.evidence.map((next) => ({ ...next })),
     );
-    await this.db.transaction((run) => {
-      for (const { revocation: r, signature } of revocations)
-        run.all('INSERT OR IGNORE INTO trust_revocations VALUES (?, ?, ?, ?, ?, ?, ?)', [
-          ...[r.userId, r.serverName, r.deviceId, r.reason, r.revokedAt],
-          ...[JSON.stringify(r.cutoffs), signature],
-        ]);
-    });
+  }
+
+  async addRevocation(signed: SignedRevocation, umkPub: Uint8Array): Promise<void> {
+    await this.keep(
+      'trust_revocations',
+      (m) => m.addRevocation(signed, umkPub),
+      (held) =>
+        held.revocations.map(({ revocation, signature, umkPub: admittedBy }) => {
+          const cutoffs = JSON.stringify(revocation.cutoffs);
+          return { ...revocation, cutoffs, signature, umkPub: admittedBy };
+        }),
+    );
   }
 
   async addRotation(signed: SignedRotation): Promise<void> {
-    const { rotations } = await checked(
+    await this.keep(
+      'trust_rotations',
       (m) => m.addRotation(signed),
-      (m) => m.signed(),
+      (held) => held.rotations.map((r) => ({ ...r.rotation, oldSig: r.oldSig, newSig: r.newSig })),
     );
-    await this.db.transaction((run) => {
-      for (const { rotation: r, oldSig, newSig } of rotations)
-        run.all('INSERT OR IGNORE INTO trust_rotations VALUES (?, ?, ?, ?, ?, ?, ?)', [
-          ...[r.userId, r.serverName, r.oldUmkPub, r.newUmkPub, r.newUekPub],
-          ...[oldSig, newSig],
-        ]);
-    });
   }
 
   async signed(): Promise<SignedEvidence> {
     const rows = await this.db.transaction((run) => ({
-      evidence: select(run, 'SELECT * FROM trust_evidence'),
-      revocations: select(run, 'SELECT * FROM trust_revocations'),
-      rotations: select(run, 'SELECT * FROM trust_rotations'),
+      evidence: trustRows(run, 'SELECT * FROM trust_evidence'),
+      revocations: trustRows(run, 'SELECT * FROM trust_revocations'),
+      rotations: trustRows(run, 'SELECT * FROM trust_rotations'),
     }));
     return checked(
       async (m) => {
         for (const row of rows.evidence) await m.addEvidence(row as unknown as RecordEnvelope);
-        for (const { signature, cutoffs, ...revocation } of rows.revocations)
-          await m.addRevocation({
-            revocation: { ...revocation, cutoffs: parseJson(cutoffs) },
-            signature,
-          } as SignedRevocation);
+        for (const { signature, cutoffs, umkPub, ...revocation } of rows.revocations)
+          await m.addRevocation(
+            {
+              revocation: { ...revocation, cutoffs: parseJson(cutoffs) },
+              signature,
+            } as SignedRevocation,
+            umkPub as unknown as Uint8Array,
+          );
         for (const { oldSig, newSig, ...rotation } of rows.rotations)
           await m.addRotation({ rotation, oldSig, newSig } as unknown as SignedRotation);
       },
@@ -488,12 +506,16 @@ export class SqliteTrustStore implements TrustStore {
 
   async pinSpaceKind(spaceId: string, kind: SpaceKind) {
     await new MemoryTrustStore().pinSpaceKind(spaceId, kind);
-    return this.db.transaction((run) => {
+    const held = await this.db.transaction((run) => {
       const current = kindRow(run, spaceId);
-      if (current !== undefined) return current === kind ? 'match' : 'conflict';
-      insert(run, 'trust_space_kinds', { spaceId, kind });
-      return 'first_use';
+      if (current === undefined) insert(run, 'trust_space_kinds', { spaceId, kind });
+      return current;
     });
+    if (held === undefined) return 'first_use';
+    return checked(
+      (m) => m.pinSpaceKind(spaceId, held),
+      (m) => m.pinSpaceKind(spaceId, kind),
+    );
   }
 
   async spaceKind(spaceId: string): Promise<SpaceKind | undefined> {
@@ -507,22 +529,22 @@ export class SqliteTrustStore implements TrustStore {
 
   async pinServer(pin: ServerPin): Promise<PinCheck> {
     const next = await checkedServer(pin);
-    return this.db.transaction((run) => {
+    const held = await this.db.transaction((run) => {
       const current = serverRow(run, next.serverName);
-      if (!current) {
-        insert(run, 'trust_server_pins', { ...next });
-        return 'first_use';
-      }
-      const match =
-        sameBytes(current.serverKey, next.serverKey) && current.discovery === next.discovery;
-      return match ? 'match' : 'changed';
+      if (!current) insert(run, 'trust_server_pins', { ...next });
+      return current;
     });
+    if (!held) return 'first_use';
+    return checked(
+      (m) => m.pinServer(held),
+      (m) => m.pinServer(next),
+    );
   }
 
   async replaceServerPin(pin: ServerPin): Promise<void> {
     const next = await checkedServer(pin);
     await this.db.transaction((run) => {
-      insert(run, 'trust_server_pins', { ...next });
+      insert(run, 'trust_server_pins', { ...next, rowVersion: ROW_VERSION });
     });
   }
 
@@ -573,7 +595,7 @@ export class SqliteTrustStore implements TrustStore {
 
   async obligations(): Promise<Obligation[]> {
     const rows = await this.db.transaction((run) =>
-      select(run, 'SELECT * FROM trust_obligations ORDER BY rowid'),
+      trustRows(run, 'SELECT * FROM trust_obligations ORDER BY rowid'),
     );
     return checked(
       async (m) => {
@@ -583,15 +605,17 @@ export class SqliteTrustStore implements TrustStore {
     );
   }
 
-  async wipeUser(): Promise<void> {
-    await this.db.transaction((run) => {
-      clear(run, USER_TABLES);
-    });
+  wipeUser(): Promise<void> {
+    return this.clear(USER_TABLES);
   }
 
-  async wipe(): Promise<void> {
-    await this.db.transaction((run) => {
-      clear(run, [...USER_TABLES, 'trust_server_pins']);
+  wipe(): Promise<void> {
+    return this.clear([...USER_TABLES, 'trust_server_pins']);
+  }
+
+  private clear(tables: string[]): Promise<void> {
+    return this.db.transaction((run) => {
+      for (const table of tables) run.all(`DELETE FROM ${table}`);
     });
   }
 }

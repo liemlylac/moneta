@@ -104,6 +104,18 @@ describe('SqliteLocalStore', () => {
     expect(versions(await second.local.read(SPACE))).toEqual([2, 3, 4]);
   });
 
+  it('keeps the place of a changed map entry', async () => {
+    const { local } = await open(newPath());
+    const none = { seq: null, recordId: null, authorDeviceId: null };
+    const reject = (reason: string) => ({ ...none, reason, receivedAt: 1 });
+    await local.transact(SPACE, (d) => {
+      d.rejected.set('a', reject('malformed'));
+      d.rejected.set('b', reject('malformed'));
+    });
+    await local.transact(SPACE, (d) => d.rejected.set('a', reject('bad_signature')));
+    expect([...(await local.read(SPACE)).rejected.keys()]).toEqual(['a', 'b']);
+  });
+
   it('removes map entries, and leaves unchanged rows in place', async () => {
     const { local, handle } = await open(newPath());
     await local.transact(SPACE, (d) => {
@@ -280,19 +292,143 @@ describe('SqliteTrustStore', () => {
     expect(await trust.spaceKind('x')).toBeUndefined();
   });
 
-  it.each([
-    [
-      'a non-JSON cutoff list',
-      "INSERT INTO trust_revocations VALUES ('u_abc', 'a.example', 'd', 'retired', 1, 'x', zeroblob(64))",
-    ],
-    [
-      'a mistyped obligation',
-      "INSERT INTO trust_obligations VALUES ('o', 'x', 't', 'a', NULL, NULL, NULL, 0, 0, NULL, 0, 0)",
-    ],
-  ])('throws on %s instead of skipping it', async (_, sql) => {
+  const server = { serverName: 'a.example', serverKey: bytes(1), discovery: '{}' };
+  const pin = { ...user, umkPub: bytes(1) };
+  const revocation = {
+    revocation: {
+      ...user,
+      ...{ deviceId: ID, reason: 'retired' as const, revokedAt: 1, cutoffs: [] },
+    },
+    signature: bytes(4, 64),
+  };
+  const rotation = {
+    rotation: { ...user, oldUmkPub: bytes(1), newUmkPub: bytes(2), newUekPub: bytes(3) },
+    ...{ oldSig: bytes(4, 64), newSig: bytes(5, 64) },
+  };
+  const obligation = (id: string) => ({
+    ...{ id, spaceId: SPACE, trigger: 'leave', action: 'remove', observedEpoch: 1 },
+    ...{ attempts: 0, batchId: null, done: false, dismissed: false },
+  });
+  async function filled(trust: SqliteTrustStore) {
+    await trust.pin('contact', pin);
+    await trust.addEvidence(record(1));
+    await trust.addRevocation(revocation, bytes(1));
+    await trust.addRotation(rotation);
+    await trust.pinSpaceKind(SPACE, 'ledger');
+    await trust.pinServer(server);
+    await trust.addObligation(obligation('one'));
+  }
+  const dump = (handle: ReturnType<typeof openNodeSqlite>) =>
+    handle.db
+      .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
+      .all()
+      .map((t) => handle.db.prepare(`SELECT * FROM ${String(t['name'])}`).all());
+
+  const reads: [string, (t: SqliteTrustStore) => Promise<unknown>][] = [
+    ['trust_pins', (t) => t.getPin('contact', user)],
+    ['trust_pins', (t) => t.pin('contact', pin)],
+    ['trust_pins', (t) => t.repin('contact', bytes(1), pin)],
+    ['trust_evidence', (t) => t.signed()],
+    ['trust_revocations', (t) => t.signed()],
+    ['trust_rotations', (t) => t.signed()],
+    ['trust_space_kinds', (t) => t.spaceKind(SPACE)],
+    ['trust_space_kinds', (t) => t.pinSpaceKind(SPACE, 'ledger')],
+    ['trust_server_pins', (t) => t.serverPin('a.example')],
+    ['trust_server_pins', (t) => t.pinServer(server)],
+    ['trust_obligations', (t) => t.obligations()],
+    ['trust_obligations', (t) => t.addObligation(obligation('one'))],
+    ['trust_obligations', (t) => t.updateObligation('one', () => ({}))],
+  ];
+  it.each(reads)('throws on a %s row of another version', async (table, read) => {
     const { trust, handle } = await open(newPath());
-    handle.db.exec(sql);
-    const read = Promise.all([trust.signed(), trust.obligations()]);
-    await expect(read).rejects.toThrow('invalid');
+    await filled(trust);
+    await read(trust);
+    handle.db.exec(`UPDATE ${table} SET row_version = 2`);
+    const before = dump(handle);
+    await expect(read(trust)).rejects.toThrow('invalid');
+    expect(dump(handle)).toEqual(before);
+  });
+
+  it.each<[string, string, (t: SqliteTrustStore) => Promise<unknown>]>([
+    ['cutoff list', "trust_revocations SET cutoffs = 'x'", (t) => t.signed()],
+    ['admitting key', "trust_revocations SET umk_pub = x'00'", (t) => t.signed()],
+    ['evidence nonce', "trust_evidence SET nonce = x'00'", (t) => t.signed()],
+    ['rotation key', "trust_rotations SET new_umk_pub = x'00'", (t) => t.signed()],
+    ['pinned key', "trust_pins SET umk_pub = x'00'", (t) => t.pin('contact', pin)],
+    ['space kind', "trust_space_kinds SET kind = 'x'", (t) => t.pinSpaceKind(SPACE, 'chat')],
+    ['server key', "trust_server_pins SET server_key = x'00'", (t) => t.pinServer(server)],
+    ['obligation', "trust_obligations SET space_id = 'x'", (t) => t.obligations()],
+  ])('throws on a corrupt %s instead of skipping it', async (_, assignment, read) => {
+    const { trust, handle } = await open(newPath());
+    await filled(trust);
+    handle.db.exec(`PRAGMA ignore_check_constraints = 1; UPDATE ${assignment}`);
+    await expect(read(trust)).rejects.toThrow('invalid');
+  });
+
+  it('a confirmed server replacement also replaces a row of another version', async () => {
+    const { trust, handle } = await open(newPath());
+    await trust.pinServer(server);
+    handle.db.exec('UPDATE trust_server_pins SET row_version = 2');
+    await trust.replaceServerPin(server);
+    expect(await trust.serverPin('a.example')).toEqual(server);
+  });
+
+  it('never replaces a held copy, rotation or revocation', async () => {
+    const { trust, handle } = await open(newPath());
+    await filled(trust);
+    const held = await trust.signed();
+    const rows = dump(handle);
+    await trust.addEvidence({ ...record(1), ciphertext: bytes(9, 272) });
+    const { revocation: body, signature } = revocation;
+    await trust.addRevocation({ revocation: { ...body, revokedAt: 2 }, signature }, bytes(1));
+    await trust.addRotation({
+      ...rotation,
+      rotation: { ...rotation.rotation, newUekPub: bytes(9) },
+    });
+    expect(await trust.signed()).toEqual(held);
+    expect(dump(handle)).toEqual(rows);
+  });
+
+  it('refuses a revocation without a 32-byte admitting key', async () => {
+    const { trust } = await open(newPath());
+    await expect(trust.addRevocation(revocation, bytes(1, 31))).rejects.toThrow('invalid');
+    expect((await trust.signed()).revocations).toEqual([]);
+  });
+
+  it('reports a row the table refuses instead of dropping it silently', async () => {
+    const { trust } = await open(newPath());
+    // Passes the port's schema, breaks a CHECK of the DDL.
+    await expect(trust.addEvidence({ ...record(1), format: 0 })).rejects.toThrow('constraint');
+    expect((await trust.signed()).evidence).toEqual([]);
+  });
+
+  it('keeps obligation order through updates from two handles', async () => {
+    const path = newPath();
+    const [a, b] = [await open(path), await open(path)];
+    for (const id of ['one', 'two', 'three']) await a.trust.addObligation(obligation(id));
+    const bump = (t: SqliteTrustStore) =>
+      t.updateObligation('one', (o) => ({ attempts: o.attempts + 1 }));
+    await Promise.all([bump(a.trust), bump(b.trust), bump(a.trust), bump(b.trust)]);
+    const held = await b.trust.obligations();
+    expect(held.map((o) => [o.id, o.attempts])).toEqual([
+      ['one', 4],
+      ['two', 0],
+      ['three', 0],
+    ]);
+  });
+
+  it.each([
+    ['wipeUser', (t: SqliteTrustStore) => t.wipeUser()],
+    ['wipe', (t: SqliteTrustStore) => t.wipe()],
+  ])('%s that fails partway removes nothing', async (_, wipe) => {
+    const { local, trust, handle } = await open(newPath());
+    await local.transact(SPACE, push(1));
+    await filled(trust);
+    handle.db.exec(
+      "CREATE TRIGGER stop BEFORE DELETE ON trust_obligations BEGIN SELECT raise(ABORT, 'stop'); END",
+    );
+    const before = dump(handle);
+    await expect(wipe(trust)).rejects.toThrow('stop');
+    expect(dump(handle)).toEqual(before);
   });
 });
