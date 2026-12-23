@@ -2,7 +2,7 @@
 id: P2b-14
 title: Protocol DTOs for the realtime socket and the push gateway; complete the endpoint list
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -23,8 +23,8 @@ verify:
 max_diff_lines: 330
 roadmap:
   - packages/protocol Zod DTOs for every client↔server endpoint + discovery document + capabilities, shared by apps/api and clients, versioned v1
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P2b-14-protocol-realtime-push-dtos
 attempts: 0
 ---
 
