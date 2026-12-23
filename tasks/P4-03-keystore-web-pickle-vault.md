@@ -2,7 +2,7 @@
 id: P4-03
 title: Web pickle-key vault: pickle_key wrapped by the device wrap key, stored in IndexedDB
 phase: 4
-status: review
+status: done
 size: M
 risk: high
 tier: A
