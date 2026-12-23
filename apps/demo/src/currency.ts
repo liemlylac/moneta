@@ -34,14 +34,19 @@ export function parseAmount(input: string, currency: Currency): number {
   return amount;
 }
 
-export function formatAmount(minorUnits: number | bigint, currency: Currency): string {
+export function toDecimalString(minorUnits: number | bigint, currency: Currency): string {
   if (typeof minorUnits === 'number' && !Number.isSafeInteger(minorUnits))
     throw new DemoError('amount must be a safe integer');
   const value = BigInt(minorUnits);
   const decimals = decimalsOf(currency);
   const digits = String(value < 0n ? -value : value).padStart(decimals + 1, '0');
   const point = digits.length - decimals;
-  const decimal = `${value < 0n ? '-' : ''}${digits.slice(0, point)}.${digits.slice(point)}`;
+  const whole = `${value < 0n ? '-' : ''}${digits.slice(0, point)}`;
+  return decimals === 0 ? whole : `${whole}.${digits.slice(point)}`;
+}
+
+export function formatAmount(minorUnits: number | bigint, currency: Currency): string {
+  const decimal = toDecimalString(minorUnits, currency);
   // A decimal string is formatted exactly; a number would round large values.
   return formatter(currency).format(decimal as `${number}`);
 }

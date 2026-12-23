@@ -16,9 +16,17 @@ import {
   type SasComparison,
   type WalletView,
 } from './flow.js';
-import { CURRENCIES, formatAmount, parseAmount, toCurrency, type Currency } from './currency.js';
+import {
+  CURRENCIES,
+  formatAmount,
+  parseAmount,
+  toCurrency,
+  toDecimalString,
+  type Currency,
+} from './currency.js';
 
 type Child = Node | string;
+type ShownTransaction = WalletView['transactions'][number];
 
 function el(tag: string, attrs: Record<string, string> = {}, ...children: Child[]): HTMLElement {
   const node = document.createElement(tag);
@@ -51,29 +59,43 @@ const short = (bytes: Uint8Array) => `${toHex(bytes).slice(0, 16)}…`;
 const inputValue = (node: HTMLElement) => (node as HTMLInputElement | HTMLSelectElement).value;
 
 interface TransactionForm {
-  fields: HTMLElement;
+  amount: HTMLElement;
+  currency: HTMLElement;
+  note: HTMLElement;
   values: () => [number, Currency, string];
 }
 
-function transactionForm(owner: string, amount: string, note: string): TransactionForm {
+function transactionForm(
+  owner: string,
+  amount: string,
+  note: string,
+  currency: Currency = 'VND',
+): TransactionForm {
   const amountInput = el('input', { value: amount, 'aria-label': `${owner} amount` });
   const currencySelect = el(
     'select',
     { 'aria-label': `${owner} currency` },
     ...CURRENCIES.map((c) => el('option', { value: c }, c)),
   );
+  (currencySelect as HTMLSelectElement).value = currency;
   const noteInput = el('input', { value: note, 'aria-label': `${owner} note` });
   return {
-    fields: el('div', {}, amountInput, currencySelect, noteInput),
+    amount: amountInput,
+    currency: currencySelect,
+    note: noteInput,
     values: () => {
-      const currency = toCurrency(inputValue(currencySelect));
-      return [parseAmount(inputValue(amountInput), currency), currency, inputValue(noteInput)];
+      const chosen = toCurrency(inputValue(currencySelect));
+      return [parseAmount(inputValue(amountInput), chosen), chosen, inputValue(noteInput)];
     },
   };
 }
 
+const formFields = (form: TransactionForm) => el('div', {}, form.amount, form.currency, form.note);
+
 const aliceForm = transactionForm('Alice', '-45000', 'coffee');
 const bobForm = transactionForm('Bob', '-120000', 'groceries');
+const inlineEdits = new Map<string, { recordId: string; form: TransactionForm }>();
+let focusAfterRender: HTMLElement | undefined;
 const swapSelects = ['first record to swap', 'second record to swap'].map((label) =>
   el('select', { 'aria-label': label }),
 );
@@ -114,22 +136,70 @@ function identity(client: DemoClient): HTMLElement {
   );
 }
 
-function walletView(client: DemoClient, space: string, form: TransactionForm): HTMLElement[] {
+function editRow(
+  client: DemoClient,
+  space: string,
+  t: ShownTransaction,
+  form: TransactionForm,
+): HTMLElement {
+  const save = async () => {
+    await editTransaction(client, server, space, t.recordId, ...form.values());
+    inlineEdits.delete(client.userId);
+    setStatus(`${client.userId} wrote a new signed version of the transaction.`);
+  };
+  const cancel = () => {
+    inlineEdits.delete(client.userId);
+    setStatus('');
+  };
+  const row = el(
+    'tr',
+    { class: 'editing' },
+    el('td', {}, form.amount, form.currency),
+    el('td', {}, form.note),
+    versionCell(t),
+    el('td', {}, button('Save', save), button('Cancel', cancel)),
+  );
+  row.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.repeat) return;
+    if (event.key === 'Escape') void run(cancel);
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement) void run(save);
+  });
+  return row;
+}
+
+const versionCell = (t: ShownTransaction) =>
+  el('td', { class: 'muted' }, `v${String(t.version)} by ${t.authorUserId}`);
+
+function startEdit(client: DemoClient, t: ShownTransaction): void {
+  const { amount, currency, note } = t.tx;
+  const form = transactionForm(
+    `${client.userId} edit`,
+    toDecimalString(amount, currency),
+    note ?? '',
+    currency,
+  );
+  inlineEdits.set(client.userId, { recordId: t.recordId, form });
+  setStatus('');
+  focusAfterRender = form.amount;
+}
+
+function walletView(client: DemoClient, space: string): HTMLElement[] {
   const view = views.get(client.userId);
   if (view === undefined) return [el('p', { class: 'muted' }, 'No wallet open.')];
-  const rows = view.transactions.map((t) =>
-    el(
+  const edit = inlineEdits.get(client.userId);
+  const rows = view.transactions.map((t) => {
+    if (edit?.recordId === t.recordId) return editRow(client, space, t, edit.form);
+    return el(
       'tr',
       {},
       el('td', {}, formatAmount(t.tx.amount, t.tx.currency)),
       el('td', {}, t.tx.note ?? ''),
-      el('td', { class: 'muted' }, `v${String(t.version)} by ${t.authorUserId}`),
+      versionCell(t),
       el(
         'td',
         {},
-        button('Edit', async () => {
-          await editTransaction(client, server, space, t.recordId, ...form.values());
-          setStatus(`${client.userId} wrote a new signed version with the values of the form.`);
+        button('Edit', () => {
+          startEdit(client, t);
         }),
         button('Delete', async () => {
           await deleteTransaction(client, server, space, t.recordId);
@@ -138,8 +208,8 @@ function walletView(client: DemoClient, space: string, form: TransactionForm): H
           );
         }),
       ),
-    ),
-  );
+    );
+  });
   const rejections = view.rejections.map((r) => {
     const where =
       r.recordId === undefined
@@ -224,7 +294,7 @@ function renderAlice(): void {
   }
   const space = spaceId;
   panel.append(
-    aliceForm.fields,
+    formFields(aliceForm),
     addButton(a, space, aliceForm),
     button(
       '4. Share with Bob',
@@ -238,7 +308,7 @@ function renderAlice(): void {
       },
       !shared,
     ),
-    ...walletView(a, space, aliceForm),
+    ...walletView(a, space),
   );
 }
 
@@ -272,13 +342,13 @@ function renderBob(): void {
     return;
   }
   panel.append(
-    bobForm.fields,
+    formFields(bobForm),
     addButton(b, spaceId, bobForm),
     button('Sync and verify', () => {
       setStatus('Bob re-read every record from the server.');
     }),
     ...rollbackCaveat(),
-    ...walletView(b, spaceId, bobForm),
+    ...walletView(b, spaceId),
   );
 }
 
@@ -391,10 +461,13 @@ function renderSas(): void {
 }
 
 function render(): void {
+  const focused = focusAfterRender ?? document.activeElement;
+  focusAfterRender = undefined;
   renderAlice();
   renderServer();
   renderBob();
   renderSas();
+  if (focused instanceof HTMLInputElement && focused.isConnected) focused.focus();
 }
 
 render();
