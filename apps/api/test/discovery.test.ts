@@ -20,9 +20,7 @@ import { ServerKeyModule } from '../src/server-key/server-key.module.js';
 import type { ServerKeyStore } from '../src/server-key/server-key.js';
 import { fixture, prepare } from './config/fixtures/files.js';
 
-afterEach(() => {
-  resetLogSink();
-});
+afterEach(resetLogSink);
 
 const connection = { host: 'db', database: 'moneta', user: 'moneta', password: 'moneta' };
 const postgres = { driver: 'postgres', postgres: connection };
@@ -74,6 +72,8 @@ it('builds the default document', () => {
     terms: { required: false, documents: [] },
     serverKey: encodeServerKey(publicKey),
   });
+  const unused = build({ registration: { captcha: { provider: 'none', site_key: 'site' } } });
+  expect(unused.registration.captcha).toEqual({ provider: 'none' });
 });
 
 it('maps every published setting', () => {
@@ -102,13 +102,7 @@ it('maps every published setting', () => {
   });
 });
 
-it('omits the site key without a captcha provider', () => {
-  const document = build({ registration: { captcha: { provider: 'none', site_key: 'site' } } });
-  expect(document.registration.captcha).toEqual({ provider: 'none' });
-});
-
-const on = { client_ids: ['id'] };
-const off = { enabled: false, client_ids: ['id'] };
+const [on, off] = [{ client_ids: ['id'] }, { enabled: false, client_ids: ['id'] }];
 
 it.each([
   [['all'], { google: on, apple: off }, ['sso.google', 'chat']],
@@ -191,12 +185,6 @@ it.each([
   expect(response.headers['access-control-allow-origin']).toBeUndefined();
 });
 
-it('answers 404 JSON at the root without a web client', async () => {
-  const response = await (await app()).inject('/');
-  expect(response.statusCode).toBe(404);
-  expect(response.headers['content-type']).toContain('application/json');
-});
-
 it('mounts in the generic module and stays silent without config or key', async () => {
   expect(Reflect.getMetadata('providers', GenericModule)).toContain(DiscoveryController);
   expect(Reflect.getMetadata('controllers', GenericModule)).toContain(RootController);
@@ -204,7 +192,9 @@ it('mounts in the generic module and stays silent without config or key', async 
     const server = await createApp({ modules });
     onTestFinished(() => server.close());
     expect((await server.inject(DISCOVERY_PATH)).statusCode).toBe(404);
-    expect((await server.inject('/')).statusCode).toBe(404);
+    const root = await server.inject('/');
+    expect(root.statusCode).toBe(404);
+    expect(root.headers['content-type']).toContain('application/json');
   }
 });
 

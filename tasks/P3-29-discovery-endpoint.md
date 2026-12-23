@@ -111,28 +111,12 @@ Phase 2b ends.
 
 ### 2026-12-23 — Claude Sonnet 5.6 — Executor
 
-Added `apps/api/src/discovery/` (builder, `DiscoveryController`, `RootController`) and
-`test/discovery.test.ts`. Gate passed on the second run; 32 hand mutations each failed a test.
+Gate passed on the second run (first: existing tests); 32 hand mutations each failed a test.
 
-Readings made here (changeable later):
-
-- No `DiscoveryModule`: `test/roles.test.ts` requires that `all` loads exactly the role modules, so
-  both classes are listed in `GenericModule`.
-- `DiscoveryController` is a provider that registers its route on Fastify (`config.role: generic`),
-  not a Nest `@Controller`: the route must be absent when not served, and
-  `test/request-context.test.ts` declares its own route on the same path.
-- It also stays unmounted when no `SERVER_KEY` or `CONFIG` is provided (test apps only; `boot`
-  provides both). With `serve_discovery: false` nothing is built, so nothing is validated.
-- `GET /` answers 302. Under `disabled: true` it, and an unserved discovery path, answer 503.
-- Only the fields of the discovery table are published. Other keys that `configuration.md` marks
-  _published_ (`admin_contact`, `usernames`, `password`, limits, ...) have no field in the DTO.
-
-For the Planner (outside this ticket's paths):
-
-- The config schema accepts a `server_name` that the DTO rejects: a label starting or ending with
-  `-`, a label over 63 characters, or a name over 253. Such a server now fails startup with
-  `discovery.serverName` while it serves discovery. Fix: tighten `canonicalHost`.
-- `chat` follows this instance's `instance.roles`, as the ticket says. In a split deployment a
-  `generic` worker without `messages` omits `chat` although another worker serves it.
-- Reviewer: the `@moneta/sync-core` tests timed out once in the first gate run and passed on the
-  second; this diff does not touch them.
+- No `DiscoveryModule` (`roles.test.ts` allows only role modules). `DiscoveryController` is a
+  `GenericModule` provider adding a Fastify route, so it is absent when not served (a static route
+  clashes with `request-context.test.ts`). Not served and `disabled`: 503, not 404.
+- Only the DTO's fields are published, not every key `configuration.md` marks _published_.
+- For the Planner: the config accepts a `server_name` the DTO rejects (label ending in `-` or over
+  63 characters, name over 253); startup then fails on `discovery.serverName`. A `generic` worker
+  without `messages` omits `chat`, even if another worker serves it.
