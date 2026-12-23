@@ -86,7 +86,7 @@ Wire integration waits for the referenced catalogue and shared contracts.
 ### 2026-12-23 — claude-sonnet-5-6 — Executor (blocked)
 
 `client/request.ts`: `createRequestClient({ apiBase, keys, send, session?, saveSession })` gives `call`
-and `adoptSession`. Gate run 1 passed every check and verify command except diff size. 67 line
+and `adoptSession`. Gate run 1 passed every check and verify command except diff size. 65 line
 mutations of the security conditions each failed a test. No further run: size cannot change.
 
 Readings, all changeable:
