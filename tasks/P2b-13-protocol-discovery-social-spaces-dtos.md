@@ -2,7 +2,7 @@
 id: P2b-13
 title: Protocol DTOs for discovery, users, contacts, spaces, media and pushers
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: medium
 tier: B
@@ -27,8 +27,8 @@ verify:
   - pnpm -F @moneta/protocol --fail-if-no-match typecheck
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P2b-13-protocol-discovery-social-spaces-dtos
 attempts: 0
 ---
 
