@@ -44,6 +44,9 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **P5-87, a non-admin deletes the wallet's chat link → a new device warns only when the server lists a chat
   for that wallet.** A warning at every unknown deletion would appear all the time. Revisit if: a server hides
   the hint in practice.
+- **P5-36, where the local table of revocations gets the admitting key → in the first table definition (A).**
+  Nothing is released, so no migration is needed. The line limit goes to 1250. Revisit if: P5-19 merges with
+  another contract.
 
 ### P5-19, P5-34, P2b-05c and P3-35b — 2026-12-23 — small, decided by the orchestrator alone
 
