@@ -2,7 +2,7 @@
 id: P5-81
 title: Resolve the wallet chat link and its trust from verified records
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P5-81-linked-chat-trust
 attempts: 0
 ---
 
