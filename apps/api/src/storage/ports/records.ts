@@ -16,7 +16,8 @@ export type RecordCommit = {
   create?: { kind: SpaceKind; parentSpaceId?: SpaceId };
   items: readonly RecordCommitItem[];
   requireAll?: boolean;
-  // Applied atomically with the items; implies requireAll.
+  // Applied atomically with the items and outbox; implies requireAll and makes accepted items immutable.
+  // Except on an exact batch retry, item epochs must match the transition epoch.
   transition?: SpaceTransition;
 };
 

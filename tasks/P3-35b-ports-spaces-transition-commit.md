@@ -2,7 +2,7 @@
 id: P3-35b
 title: Spaces port and the atomic transition step of the space commit (memory + conformance)
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -116,3 +116,20 @@ Small. Fix 1–5. The port itself makes every item of an accepted transition imm
 transition stays an internal step (the push endpoint always passes genesis). The port throws when an item's
 epoch differs from the transition's; keyring, role and member-count checks belong to 3f, which also stores
 refused stubs with an ordinary commit. `max_diff_lines` 750 for the added tests.
+
+### 2026-12-23 — Executor (review fixes)
+
+Read AGENTS.md #14, #22 and #27, docs/ai-workflow.md § Session protocol, tasks/README.md, docs/sync-protocol.md §§ Before genesis and Push, docs/crypto-spec.md § Keyring and epochs, and docs/server.md § Storage ports. Exact retries precede the transition checks. Outbox IDs are assigned at publication so a failed batch consumes none.
+
+The gate passed scope, typecheck, lint, formatting and both storage suites. Only these existing tests hit `listen EPERM` on `127.0.0.1` (zero counted attempts):
+
+- errors.test.ts — cuts a started response and logs the exception
+- outbound/client.test.ts — refuses host and path before DNS or sockets, and validates a hostname once per connection
+- outbound/client.test.ts — returns redirects, enforces the byte cap and times out only the affected host
+- outbound/client.test.ts — uses the default 1 MiB cap, backs off on non-2xx, and destroys each dispatcher
+- outbound/client.test.ts — validates a CONNECT method before resolving and does not back off on invalid input
+- outbound/client.test.ts — counts outcomes with the matched entry and sends nothing to the log sink
+- outbound/proxy.test.ts — pins CONNECT to a checked address, keeps TLS on the original name and checks DNS again on a new call
+- outbound/proxy.test.ts — rejects private destinations on both routes and rejects a blocked proxy itself
+- outbound/proxy.test.ts — bypasses the proxy for no_proxy and pins the proxy hostname with injected DNS
+- outbound/proxy.test.ts — aborts a response that drips bytes beyond the deadline through direct and proxy transports

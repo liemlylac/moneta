@@ -1,7 +1,13 @@
 import { AlreadyExistsError, ConflictError } from '../errors.js';
 import type { ServerName, SpaceId, UserId } from '../keys.js';
 import type { Lookups } from '../ports/lookups.js';
-import type { Outbox, OutboxEntry, OutboxPartition, OutboxWriter } from '../ports/outbox.js';
+import type {
+  Outbox,
+  OutboxEntry,
+  OutboxEvent,
+  OutboxPartition,
+  OutboxWriter,
+} from '../ports/outbox.js';
 import type { ServerMeta } from '../ports/server-meta.js';
 import type { CommitStep, Space } from '../ports/spaces.js';
 import type { StorageHandle } from '../storage.js';
@@ -63,7 +69,7 @@ function createLookups(): Lookups {
   };
 }
 
-function createOutbox() {
+function createOutbox(onAppend?: () => Promise<void>) {
   type Row = { entry: OutboxEntry; order: number; leasedUntil: number; processedAt?: number };
   type Bucket = { partition: OutboxPartition; nextId: bigint; rows: Map<string, Row> };
   const partitions = new Map<string, Bucket>();
@@ -71,21 +77,34 @@ function createOutbox() {
   const isClaimable = (row: Row, now: number) =>
     row.processedAt === undefined && row.leasedUntil <= now;
   const keyOf = ({ kind, key }: OutboxPartition) => `${kind}:${key}`;
+  const publish = (partition: OutboxPartition, event: OutboxEvent) => {
+    const key = keyOf(partition);
+    const bucket = partitions.get(key) ?? {
+      partition: { ...partition },
+      nextId: 0n,
+      rows: new Map<string, Row>(),
+    };
+    const id = { ...partition, localId: String(++bucket.nextId) };
+    bucket.rows.set(id.localId, { entry: { ...event, id }, order: ++appended, leasedUntil: 0 });
+    partitions.set(key, bucket);
+    return { ...id };
+  };
   const outboxWriter: OutboxWriter = {
     async append(partition, event) {
-      const key = keyOf(partition);
-      const bucket = partitions.get(key) ?? {
-        partition: { ...partition },
-        nextId: 0n,
-        rows: new Map<string, Row>(),
-      };
-      const copy = structuredClone(event);
-      const id = { ...partition, localId: String(++bucket.nextId) };
-      bucket.rows.set(id.localId, { entry: { ...copy, id }, order: ++appended, leasedUntil: 0 });
-      partitions.set(key, bucket);
-      return { ...id };
+      return publish(partition, structuredClone(event));
     },
   };
+  async function stageOutbox(spaceId: SpaceId, events: readonly OutboxEvent[]) {
+    const partition = { kind: 'space', key: spaceId } as const;
+    const staged: OutboxEvent[] = [];
+    for (const event of events) {
+      await onAppend?.();
+      staged.push(structuredClone(event));
+    }
+    return () => {
+      for (const event of staged) publish(partition, event);
+    };
+  }
   const outbox: Outbox = {
     async listPending(limit) {
       assertInteger('limit', limit, 0);
@@ -128,20 +147,21 @@ function createOutbox() {
       return removed;
     },
   };
-  return { outbox, outboxWriter };
+  return { outbox, outboxWriter, stageOutbox };
 }
 
 export function createMemoryStorage(testHooks?: {
-  onStep: (step: CommitStep) => void;
+  onStep?: (step: CommitStep) => void;
+  onAppend?: () => Promise<void>;
 }): StorageHandle & { outboxWriter: OutboxWriter } {
-  const { outbox, outboxWriter } = createOutbox();
+  const { outbox, outboxWriter, stageOutbox } = createOutbox(testHooks?.onAppend);
   const states = new Map<SpaceId, Space>();
   return {
     storage: {
       serverMeta: createServerMeta(),
       lookups: createLookups(),
       outbox,
-      records: createMemoryRecords({ states, outboxWriter, onStep: testHooks?.onStep })(),
+      records: createMemoryRecords({ states, stageOutbox, onStep: testHooks?.onStep })(),
       spaces: createMemorySpaces(states),
     },
     outboxWriter,
