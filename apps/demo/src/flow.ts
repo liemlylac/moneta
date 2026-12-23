@@ -41,11 +41,12 @@ export function shortenWire(json: string): string {
 }
 
 // The server's side of a push: only what survives the JSON round trip is stored.
-function receivePush(envelope: v2.RecordEnvelope, seq: number): string {
-  const body = JSON.stringify({ records: [encodePushRecord(envelope, false)] });
+function receivePush(envelope: v2.RecordEnvelope, seq: number, deleted: boolean): string {
+  const body = JSON.stringify({ records: [encodePushRecord(envelope, deleted)] });
   const [record] = PushRequest.parse(JSON.parse(body)).records;
-  const { deleted: _deleted, ...columns } = record as PushRecord;
-  const entry: Envelope = { ...columns, seq, updatedAt: new Date().toISOString(), deletedAt: null };
+  const { deleted: purgeHint, ...columns } = record as PushRecord;
+  const updatedAt = new Date().toISOString();
+  const entry: Envelope = { ...columns, seq, updatedAt, deletedAt: purgeHint ? updatedAt : null };
   return JSON.stringify(entry);
 }
 
@@ -128,8 +129,8 @@ export class DemoServer {
     return this.#devices.get(deviceId);
   }
 
-  push(envelope: v2.RecordEnvelope): number {
-    this.#history.push(this.#store(envelope));
+  push(envelope: v2.RecordEnvelope, deleted = false): number {
+    this.#history.push(this.#store(envelope, deleted));
     this.#overrides.delete(envelope.recordId);
     this.#rolledBack.delete(envelope.recordId);
     return this.#seq;
@@ -210,7 +211,7 @@ export class DemoServer {
   }
 
   serveOlderVersion(recordId: string): void {
-    const versions = this.#history.filter((r) => r.recordId === recordId);
+    const versions = this.#versions(recordId);
     const latest = versions.at(-1);
     const older = versions.at(-2);
     if (latest === undefined) throw new DemoError(`no record ${recordId}`);
@@ -235,10 +236,10 @@ export class DemoServer {
     this.#malformed.length = 0;
   }
 
-  #store(envelope: v2.RecordEnvelope): StoredRow {
+  #store(envelope: v2.RecordEnvelope, deleted = false): StoredRow {
     this.#seq += 1;
     const { spaceId, recordId } = envelope;
-    return { seq: this.#seq, spaceId, recordId, json: receivePush(envelope, this.#seq) };
+    return { seq: this.#seq, spaceId, recordId, json: receivePush(envelope, this.#seq, deleted) };
   }
 
   #served(spaceId: string): (StoredRow & { tampered: boolean })[] {
@@ -252,7 +253,11 @@ export class DemoServer {
     });
     const injected = this.#injected
       .filter((row) => row.spaceId === spaceId)
-      .map((row) => ({ ...row, tampered: true }));
+      .map((row) => ({
+        ...row,
+        json: this.#overrides.get(row.recordId) ?? row.json,
+        tampered: true,
+      }));
     return [...honest, ...injected].sort((a, b) => a.seq - b.seq);
   }
 
@@ -261,10 +266,14 @@ export class DemoServer {
     this.#rolledBack.delete(recordId);
   }
 
+  #versions(recordId: string): StoredRow[] {
+    return [...this.#history, ...this.#injected].filter((r) => r.recordId === recordId);
+  }
+
   #current(recordId: string): string {
     const override = this.#overrides.get(recordId);
     if (override !== undefined) return override;
-    const row = this.#history.findLast((r) => r.recordId === recordId);
+    const row = this.#versions(recordId).at(-1);
     if (row === undefined) throw new DemoError(`no record ${recordId}`);
     return row.json;
   }
@@ -282,6 +291,15 @@ interface HeldTransaction {
   tx: Transaction;
 }
 
+interface HeldDeletion {
+  recordId: string;
+  version: number;
+  authorUserId: string;
+  tx: null;
+}
+
+type HeldRecord = HeldTransaction | HeldDeletion;
+
 interface WalletState {
   spaceId: string;
   epoch: number;
@@ -289,7 +307,7 @@ interface WalletState {
   members: Set<string>;
   devSeq: number;
   lastLink: v2.ChainLink | undefined;
-  held: Map<string, HeldTransaction>;
+  held: Map<string, HeldRecord>;
 }
 
 export interface DemoClient {
@@ -355,8 +373,9 @@ async function writeRecord(
   state: WalletState,
   recordId: string,
   version: number,
-  tx: Transaction,
+  tx: Transaction | null,
 ): Promise<void> {
+  const deleted = tx === null;
   const devSeq = state.devSeq + 1;
   const prevHash =
     state.lastLink === undefined
@@ -372,12 +391,13 @@ async function writeRecord(
     devSeq,
     prevHash,
   };
-  const inner = { payload: tx, deleted: false, seen: {}, keyringHead: null };
+  const inner = { payload: tx, deleted, seen: {}, keyringHead: null };
   const envelope = await v2.encryptRecord(header, inner, state.key, client.store);
-  server.push(envelope);
+  server.push(envelope, deleted);
   state.devSeq = devSeq;
   state.lastLink = v2.chainLinkOf(envelope);
-  state.held.set(recordId, { recordId, version, authorUserId: client.userId, tx });
+  const written = { recordId, version, authorUserId: client.userId };
+  state.held.set(recordId, deleted ? { ...written, tx: null } : { ...written, tx });
 }
 
 function checkedTransaction(
@@ -414,6 +434,24 @@ export async function addTransaction(
   return recordId;
 }
 
+function heldTransaction(state: WalletState, recordId: string): HeldTransaction {
+  const held = state.held.get(recordId);
+  if (held === undefined) throw new DemoError('read the wallet before changing this record');
+  if (held.tx === null) throw new DemoError('this transaction was already deleted');
+  return held;
+}
+
+export async function deleteTransaction(
+  client: DemoClient,
+  server: DemoServer,
+  spaceId: string,
+  recordId: string,
+): Promise<void> {
+  const state = wallet(client, spaceId);
+  const { version } = heldTransaction(state, recordId);
+  await writeRecord(client, server, state, recordId, version + 1, null);
+}
+
 export async function editTransaction(
   client: DemoClient,
   server: DemoServer,
@@ -424,8 +462,7 @@ export async function editTransaction(
   note: string,
 ): Promise<void> {
   const state = wallet(client, spaceId);
-  const held = state.held.get(recordId);
-  if (held === undefined) throw new DemoError('read the wallet before editing this record');
+  const held = heldTransaction(state, recordId);
   const tx = checkedTransaction(amount, currency, note, held.tx.occurredAt);
   await writeRecord(client, server, state, recordId, held.version + 1, tx);
 }
@@ -556,7 +593,7 @@ function verifyRow(
   server: DemoServer,
   state: WalletState,
   envelope: v2.RecordEnvelope,
-): HeldTransaction | v2.NewerFormatRecord {
+): HeldRecord | v2.NewerFormatRecord {
   const device = server.device(envelope.authorDeviceId);
   if (device === undefined) throw new RejectedRow('unknown_device');
   const authorUserId = device.cert.userId;
@@ -575,9 +612,15 @@ function verifyRow(
   if (reading.status === 'newer_format') return reading;
   const inner = RecordInner.safeParse(reading.inner);
   if (!inner.success) throw new RejectedRow('bad_payload');
+  const { recordId, version } = envelope;
+  if (inner.data.deleted) {
+    // Version 1 has nothing to delete.
+    if (version === 1) throw new RejectedRow('bad_payload');
+    return { recordId, version, authorUserId, tx: null };
+  }
   const tx = DemoTransaction.safeParse(inner.data.payload);
   if (!tx.success) throw new RejectedRow('bad_payload');
-  return { recordId: envelope.recordId, version: envelope.version, authorUserId, tx: tx.data };
+  return { recordId, version, authorUserId, tx: tx.data };
 }
 
 class RejectedRow extends Error {
@@ -615,7 +658,7 @@ export function readWallet(client: DemoClient, server: DemoServer, spaceId: stri
       reject(code, { seq, recordId: envelope.recordId });
     }
   }
-  const transactions = [...state.held.values()];
+  const transactions = [...state.held.values()].filter((held) => held.tx !== null);
   const balances: WalletView['balances'] = {};
   for (const { tx } of transactions)
     balances[tx.currency] = (balances[tx.currency] ?? 0n) + BigInt(tx.amount);
