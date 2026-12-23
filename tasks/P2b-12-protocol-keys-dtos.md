@@ -2,7 +2,7 @@
 id: P2b-12
 title: Protocol DTOs for the keys role (directory, backup, to-device inbox, escrow)
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - pnpm -F @moneta/protocol --fail-if-no-match typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P2b-12-protocol-keys-dtos
 attempts: 0
 ---
 
