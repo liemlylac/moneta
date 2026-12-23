@@ -11,6 +11,7 @@ depends_on: [P3-32, P2b-05b]
 allowed_paths:
   - apps/api/src/config/sections/sessions.ts
   - apps/api/src/config/sections/limits.ts
+  - apps/api/src/config/sections/registration.ts
   - apps/api/test/config/sections-caps.test.ts
   - moneta.example.yaml
   - ROADMAP.md
@@ -48,12 +49,15 @@ Read before starting:
 3. `limits.inbox_message_ttl` (`7d`, `duration()`), `limits.max_inbox_message_size` (`64K`,
    `size()`), `limits.max_inbox_messages_per_device` (`1000`, at least 1). If P2b-05b wrote other
    names or values, the document wins and the Log says so.
-4. A setting may lower a protocol cap, never raise it.
+4. `registration.hide_email_in_use: true` with `email` registration and
+   `requires_email_verification: false` is refused at startup; the error names both keys.
+5. A setting may lower a protocol cap, never raise it.
 
 ## Acceptance criteria
 
 - [ ] Defaults equal the amended documentation
 - [ ] `max_devices_per_user: 6` and `max_members_per_space: 7` fail with the dotted path; lower values pass
+- [ ] The refused `registration` combination has a failing test, and each allowed combination a passing one
 - [ ] Each inbox key has a passing and a failing input
 - [ ] ROADMAP box 3a ticked in this commit
 - [ ] Every export of this ticket has a test, failure paths included
