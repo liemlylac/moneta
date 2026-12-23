@@ -2,7 +2,7 @@
 id: P3-35b
 title: Spaces port and the atomic transition step of the space commit (memory + conformance)
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -25,8 +25,8 @@ verify:
   - pnpm lint
 max_diff_lines: 500
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-35b-ports-spaces-transition-commit
 attempts: 0
 ---
 
