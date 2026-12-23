@@ -2,7 +2,7 @@
 id: P2b-05c
 title: Spec the client API catalogue for users, contacts, spaces, media, pushers, realtime and push
 phase: 2b
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -33,7 +33,7 @@ max_diff_lines: 420
 roadmap: []
 claimed_by: codex
 branch: task/P2b-05c-spec-catalogue-rest
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -75,11 +75,11 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Every endpoint named in server.md § Worker roles for `generic` (users, contacts, spaces,
+- [x] Every endpoint named in server.md § Worker roles for `generic` (users, contacts, spaces,
       pushers, realtime ticket), `media` and `realtime`, plus the push gateway, has an entry
-- [ ] Push notify and realtime messages carry no space id, sender or content beyond what
+- [x] Push notify and realtime messages carry no space id, sender or content beyond what
       INVARIANTS #20 and #21 allow
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-05c-spec-catalogue-rest.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-05c-spec-catalogue-rest.md` passes
 - [ ] Human (or a different-vendor reviewer standing in) approves
 
 ## Out of scope
@@ -150,3 +150,24 @@ Q1–Q4, small: spec text only, changeable until the DTOs ship. Q1: (A) needs an
 server does not have today. Q2: keeps one outbound path rule. Q3: fewer states and no transferable grant.
 Q4: (B) drops the feature for a risk that only a co-member can cause. Revisit if: download abuse shows up, or
 self-hosters need direct UnifiedPush.
+
+### 2026-12-23 — Executor
+
+Completed the catalogue using Q1–Q4 and moved the realtime and push wire shapes into it. No
+exports changed. The gate passed; a catalogue check also matched 20 distinct endpoint IDs, both
+transport routes and the notify and ephemeral-send field sets. Reviewer approval is pending.
+
+Own readings: `AGENTS.md` #1/#15/#18/#20/#21/#22/#23/#24/#26/#27, client-api § Conventions and
+§ Directory and backup, identity-and-auth § Discovery document, § Identity, § Contacts and § DPoP,
+and P2b-05a Q3/Q5. Read spaces § Spaces and § Presence, typing and composing, sync-protocol § Listing
+spaces, § Before genesis, § Errors, § Response bodies and § Realtime, server § Worker roles,
+§ Storage ports, § Outbound requests and § Push gateway, configuration § usernames, § limits,
+§ media, § presence and § push, crypto-spec § Files, § Ephemeral events and § JSON forms, and
+client-verification § What the client takes from the server and § Warning catalogue.
+
+Used `media.max_upload_size` from configuration. Kept the existing realtime message set by routing
+space notices from the access index and treating presence subscriptions as a replaceable list.
+Used the existing certified-session default for social endpoints and listed incoming requests only.
+
+The handoff initially brought the diff above 420 lines. Preserved the role table's formatting and
+recorded ticket ownership below it to reduce the diff.

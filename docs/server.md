@@ -66,6 +66,8 @@ Traefik) routes by prefix. Roles never call each other over HTTP. See the
 | `federation_reader` | Phase 11 — inbound `/_moneta/federation/v1/*`: RFC 9421 signature check, remote key queries, membership and record exchange                                          | inbound S2S traffic               |
 | `federation_sender` | Phase 11 — outbound S2S queues per destination, batching, retry with backoff                                                                                         | number of remote servers          |
 
+The exact `POST /realtime/ticket` route belongs to `generic`.
+
 Why this split:
 
 - `messages` is its own route group and pool because chat writes far more often than a ledger, but it
@@ -330,45 +332,25 @@ a self-hosted one — cannot push to the official app directly. A separate **pus
 
 The pusher URL is part of the **client** build configuration (`pusher_url` in
 `apps/mobile/config/<profile>.yaml`), not the server's. On login, and whenever the OS push token
-changes, the client registers a push target with its Moneta server:
+changes, the client registers a push target with its Moneta server using the
+[pusher endpoints](client-api.md#pushers).
 
-```http
-POST /_moneta/client/v1/pushers                    (generic role, DPoP)
-{
-  "pusherUrl": "https://push.moneta.liemlylac.com/_moneta/push/v1/notify",
-  "appId": "<bundle / application id>",
-  "kind": "apns" | "fcm" | "unifiedpush",
-  "pushToken": "…"
-}
-```
-
-- One target per device: the server stores `{ device_id, pusher_url, app_id, kind, push_token }` in
-  the user's partition (`Users`/`Devices` port) and replaces it on re-registration.
-- `DELETE /_moneta/client/v1/pushers` on logout; revoking a device deletes its target too.
-- UnifiedPush (de-Googled Android): `pusherUrl` is the distributor endpoint the device was given.
+- One target per device. The server stores it in the user's partition (`Users`/`Devices` port)
+  and replaces it on re-registration.
+- The client removes the target on logout. Revoking a device deletes its target too.
+- UnifiedPush uses an allow-listed Moneta gateway and its opaque destination reference,
+  as specified by the [notify contract](client-api.md#push-gateway).
 
 ### Notify: the server calls the pusher the client registered
 
 1. A write that should notify (new message, new transaction in a shared wallet, invite, contact
    request) enqueues a job; the write does not wait for push.
-2. The `push_delivery` task loads the recipients' push targets and calls each target's own
-   `pusher_url`:
+2. The `push_delivery` task loads the recipients' push targets and calls the
+   [notify API](client-api.md#push-gateway) at each target's registered URL.
+3. The device wakes and pulls in an iOS Notification Service Extension or Android handler.
+   The keys it needs are shared through a keychain access group or app-private storage.
 
-   ```http
-   POST <pusher_url>
-   { "appId": "…", "kind": "apns", "pushToken": "…", "counter": 3 }
-   ```
-
-   No `space_id`, no sender, no content (INVARIANT #20). `counter` is the unread count for the badge.
-
-3. The pusher checks it has credentials for `appId`, forwards a content-free wake-up to APNs / FCM,
-   and answers `{ "rejected": ["<pushToken>"] }` for tokens APNs / FCM refused; the server deletes
-   those targets.
-4. The device wakes, pulls and decrypts in an iOS Notification Service Extension / Android FCM
-   handler; the keys it needs are shared through a keychain access group / app-private storage.
-
-The pusher API (`/_moneta/push/v1/notify`) is part of `spec/`, so a self-hoster's pusher and the
-official one are interchangeable.
+The notify API is part of `spec/`, so a self-hoster's pusher and the official one are interchangeable.
 
 ### Which pushers a server accepts
 
