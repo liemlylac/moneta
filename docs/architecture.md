@@ -19,6 +19,7 @@ implements v1 until ROADMAP Phase 1b.
 | This file                                          | Goals, threat model, components, decision index (D1–D23), accepted metadata    |
 | [`crypto-spec.md`](crypto-spec.md)                 | Every key, every encryption and signature format, envelope, test vectors       |
 | [`identity-and-auth.md`](identity-and-auth.md)     | Login (OPAQUE, SSO), DPoP, discovery, `user_id` / usernames, contacts, devices |
+| [`client-api.md`](client-api.md)                   | Client endpoint catalogue, roles, authentication and wire DTOs                 |
 | [`spaces.md`](spaces.md)                           | Spaces, wallets, history visibility, chat, presence / typing / composing       |
 | [`sync-protocol.md`](sync-protocol.md)             | Pull / push, conflicts, deletion, realtime socket, client storage layers       |
 | [`client-verification.md`](client-verification.md) | What clients take from the server, how each item is verified, warnings         |
@@ -104,8 +105,11 @@ The server (and, where noted, others) can see:
   (`personal` / `ledger` / `chat`);
 - `device_id`s and their security level — how many devices each user has;
 - contact requests (who asked whom) and block lists;
+- to-device inbox routing addresses, message type, ciphertext size and timing;
 - connection times (presence) and the timing of ephemeral events per space (D22);
-- usernames and the email address used to log in (never shown to other users);
+- usernames and the private email address used to log in;
+- a registration caller learns that an address is in use if the operator sets
+  `registration.hide_email_in_use: false`;
 - the push gateway sees push tokens, timing and which server sent each notification — no space, no
   content; the server sees which pusher each device registered (D17).
 
