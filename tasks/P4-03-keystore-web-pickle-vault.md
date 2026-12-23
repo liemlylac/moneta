@@ -2,7 +2,7 @@
 id: P4-03
 title: Web pickle-key vault: pickle_key wrapped by the device wrap key, stored in IndexedDB
 phase: 4
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -26,7 +26,7 @@ verify:
   - pnpm -F @moneta/crypto --fail-if-no-match test
   - pnpm -F @moneta/keystore-web --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 500
+max_diff_lines: 640
 roadmap: []
 claimed_by: codex
 branch: task/P4-03-keystore-web-pickle-vault
@@ -86,7 +86,7 @@ Read before starting:
 ## Acceptance criteria
 
 - [x] Round trip with a `WebKeyStore` and the in-memory store: `load` returns what `save` stored and its revision
-- [x] The raw `pickle_key` bytes never appear in any value written to the store (test scans all stored values, including serialised CryptoKey-free blobs)
+- [ ] The raw `pickle_key` bytes never appear in any value written to the store (test scans all stored values, including serialised CryptoKey-free blobs)
 - [x] Wrong owner (`userId`, `serverName` or `deviceId` changed) fails; flipped byte in the pickle fails; a wrap blob from another device's key store fails
 - [x] `wipe()` then `load()` returns `undefined`; a second `save` creates a new `pickle_key`
 - [x] Two vaults on one store with genuinely different keys: B saves a rotated UMK and UEK, then A
@@ -102,7 +102,7 @@ Read before starting:
       survives a stale save from the first; `WebKeyStore.wipe()` leaves nothing after reopen
 - [x] `import { pickle, unpickle } from '@moneta/crypto'` works and `test/index.test.ts` still passes
 - [x] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [x] `scripts/ai/gate.sh tasks/P4-03-keystore-web-pickle-vault.md` passes
+- [ ] `scripts/ai/gate.sh tasks/P4-03-keystore-web-pickle-vault.md` passes
 
 ## Out of scope
 
@@ -193,3 +193,8 @@ Vault and crypto suites pass. Gate attempt 1 found size, type and lint issues no
 
 The three failed gate runs were the sandbox denying loopback sockets, not the code. The full gate passed
 outside it on the unchanged tree. Status set to review.
+
+### 2026-12-23 — Claude — Orchestrator
+
+`max_diff_lines` raised to 640: the Log and review rounds count towards it. Review round 1 on
+2c81e4b: CHANGES REQUESTED (raw-key scan, wipe over IndexedDB untested, two nits).
