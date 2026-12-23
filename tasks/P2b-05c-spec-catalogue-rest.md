@@ -2,7 +2,7 @@
 id: P2b-05c
 title: Spec the client API catalogue for users, contacts, spaces, media, pushers, realtime and push
 phase: 2b
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -13,6 +13,9 @@ allowed_paths:
   - docs/sync-protocol.md
   - docs/server.md
   - docs/client-verification.md
+  - docs/spaces.md
+  - docs/identity-and-auth.md
+  - docs/configuration.md
   - tasks/P2b-05c-spec-catalogue-rest.md
   - tasks/QUESTIONS.md
 allow_protected:
@@ -20,6 +23,9 @@ allow_protected:
   - docs/sync-protocol.md
   - docs/server.md
   - docs/client-verification.md
+  - docs/spaces.md
+  - docs/identity-and-auth.md
+  - docs/configuration.md
 verify:
   - grep -q '^## Users' docs/client-api.md
   - grep -q '^## Contacts' docs/client-api.md
@@ -29,11 +35,11 @@ verify:
   - grep -q '^## Realtime' docs/client-api.md
   - grep -q '^## Push gateway' docs/client-api.md
   - pnpm format:check
-max_diff_lines: 420
+max_diff_lines: 580
 roadmap: []
 claimed_by: codex
 branch: task/P2b-05c-spec-catalogue-rest
-attempts: 1
+attempts: 0
 ---
 
 ## Goal
@@ -171,3 +177,29 @@ Used the existing certified-session default for social endpoints and listed inco
 
 The handoff initially brought the diff above 420 lines. Preserved the role table's formatting and
 recorded ticket ownership below it to reduce the diff.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: CHANGES REQUESTED (796c082)
+
+1. The contact requester never learns of acceptance. 2. No upload completion signal, so the purge either
+   deletes live attachments or never runs. 3–11. Edge cases. 12–18. Nits. Q1–Q4 are reflected.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small, spec text only. The endpoint set closes with this ticket, so the cheap gaps are filled now:
+
+- **F1 → `sent` hint.** `contacts.list` returns `{ requests, sent: [{ userId, accepted }] }`. For an accepted
+  entry the client fetches the directory, applies the pin checks and writes its `contact` record. It does so
+  without asking only for a request it holds itself; on a fresh device it asks the user first. An entry never
+  requested adds nothing. The server drops an accepted entry when the client acknowledges it
+  (`DELETE /contacts/sent/{userId}`).
+- **F2 → explicit completion.** `POST /media/{objectId}/complete`, called before the referencing record is
+  pushed; the server checks the size. Only uploads not completed within `media.unused_upload_expiry` are
+  purged. `DELETE /media/{objectId}`, uploader only, frees the quota. Correct the wording in configuration.md.
+- **F3 → `GET` and `PUT /users/presence-settings`**, with exactly the values of spaces.md § Presence.
+- **F4, F5, F6:** a block removes the delivery permission both ways and hides the blocker's presence; add
+  `GET /contacts/blocks`; repeating a request is idempotent, also with a token this pair already used; crossed
+  requests count as acceptance only after each user accepted.
+- **F8, F9, F12, F14, F17, F18:** as the review suggests, with `until` capped at receipt plus 10 s.
+- F7, F10, F11, F13 and F16 go to the edge-case backlog. F15: align the link in identity-and-auth.md.
+
+`max_diff_lines` 580. Revisit if: the social server design of Phase 7 needs other shapes.
