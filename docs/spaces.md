@@ -15,7 +15,7 @@ space = { space_id (UUIDv7), kind, home_server, parent_space_id? }
 | kind       | Use                                                                     |
 | ---------- | ----------------------------------------------------------------------- |
 | `personal` | One member (the user's devices): contacts, settings, read markers, pins |
-| `ledger`   | A wallet: transactions, categories, budgets, snapshots, adjustments     |
+| `ledger`   | A wallet: transactions, categories, budgets, opening snapshots          |
 | `chat`     | A DM (2 members) or a group chat; a wallet's chat is linked to it       |
 
 - A wallet's chat is a separate `chat` space. The wallet names it in a signed
@@ -96,9 +96,10 @@ Whoever can set a trusted link can already add anyone to that chat, so the link 
 
 - Money is an integer in the currency's smallest unit (INVARIANT #6).
 - Wallet payloads (Zod in `packages/schema`): transaction, category, budget, wallet meta,
-  `opening_snapshot`, `balance_adjustment`, `linked_chat`.
-- Balance per currency (and per account, if accounts exist) is computed on the client from records,
-  by the same formula for every member.
+  `opening_snapshot`, `linked_chat`.
+- Balance per currency (and per account, if accounts exist) is computed on the client from records.
+  A from-join member takes what it cannot open from its
+  [opening snapshot](#snapshot-selection-and-cutoff).
 - Revoking a member starts a new epoch; the confirmation screen says plainly that it does not claw
   back data the person already downloaded.
 
@@ -108,29 +109,26 @@ JSON forms per [crypto-spec § JSON forms](crypto-spec.md#json-forms); every obj
 payload holds its `kind` plus the fields below. `currency` is `^[A-Z]{3}$` in every payload; amounts
 are safe integers in the smallest unit; every time is a `time` in milliseconds.
 
-| `kind`               | Fields                                                                                                                                                               |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `transaction`        | `amount`, `currency`, `fxRateMicro?` (rate × 10⁶, integer), `occurredAt`, `categoryId?`, `note?` (≤ 2000), `merchant?` (≤ 200), `attachments?` (≤ 20, absent = none) |
-| `category`           | `name` (≤ 100), `icon?`, `color?`                                                                                                                                    |
-| `wallet_meta`        | `name` (≤ 100), `baseCurrency`                                                                                                                                       |
-| `budget`             | `categoryId?` (absent = whole wallet), `amount`, `currency`, `period` (`weekly` \| `monthly`)                                                                        |
-| `opening_snapshot`   | `balances`, `config` (below)                                                                                                                                         |
-| `balance_adjustment` | `currency`, `delta`, `at`                                                                                                                                            |
-| `linked_chat`        | `chatSpaceId` (`uuid`): [the wallet's chat](#the-wallets-chat-linked_chat)                                                                                           |
+| `kind`             | Fields                                                                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `transaction`      | `amount`, `currency`, `fxRateMicro?` (rate × 10⁶, integer), `occurredAt`, `categoryId?`, `note?` (≤ 2000), `merchant?` (≤ 200), `attachments?` (≤ 20, absent = none) |
+| `category`         | `name` (≤ 100), `icon?`, `color?`                                                                                                                                    |
+| `wallet_meta`      | `name` (≤ 100), `baseCurrency`                                                                                                                                       |
+| `budget`           | `categoryId?` (absent = whole wallet), `amount`, `currency`, `period` (`weekly` \| `monthly`)                                                                        |
+| `opening_snapshot` | [Snapshot selection and cutoff](#snapshot-selection-and-cutoff)                                                                                                      |
+| `linked_chat`      | `chatSpaceId` (`uuid`): [the wallet's chat](#the-wallets-chat-linked_chat)                                                                                           |
 
 - Lengths count UTF-16 code units. An attachment is the object of
   [crypto-spec § Files](crypto-spec.md#files). `categoryId` is the `record_id` of a `category`.
 - `occurredAt` is in milliseconds, like `sentAt` and every other `time`.
 - A budget `amount` is at least 0, also in a snapshot; `fxRateMicro`, when present, is above 0.
-  Transaction amounts, balances and `balance_adjustment.delta` keep their sign.
+  Transaction amounts and balances keep their sign.
 - `opening_snapshot`: `balances` is a list of `{ currency, amount }`, currencies unique, at most 100;
-  `config` is `{ walletMeta?, categories, budgets }`, where `walletMeta` is `{ name, baseCurrency }`
+  `config` is `{ walletMeta?, categories, budgets }`, `walletMeta` is `{ recordId, name, baseCurrency }`
   (absent when the wallet has none), a category is `{ recordId, name, icon?, color? }` (at most 200)
   and a budget is `{ recordId, categoryId?, amount, currency, period }` (at most 100). The inviting
   client refuses a from-join invite whose snapshot exceeds these caps or `limits.max_record_size`,
   and says why.
-- `balance_adjustment`: `delta` is a non-zero safe integer; `at` is the author's time of the edit,
-  never the edited record's `occurredAt`, which would reveal a pre-join date to a from-join member.
 
 ## History visibility
 
@@ -147,7 +145,7 @@ The wallet's default is configurable; the same choice applies to the wallet's li
 **Keys.** Each epoch has two keys:
 
 ```
-EK_e   all current members          new records, opening snapshots, adjustments, config
+EK_e   all current members          new records, opening snapshots, config
 HK_e   members with full history    edits to records a from-join member must not see
 ```
 
@@ -159,26 +157,118 @@ When no from-join member exists nothing is written under `HK_e`; it costs nothin
 **`from-join`** — the inviting client, in one operation:
 
 1. starts epoch `e+1` (new `EK`, `HK`); the joiner receives only `EK_{e+1}`;
-2. writes an **opening snapshot** under `EK_{e+1}`, signed by the inviter: balance per currency (and
-   per account) at the join point, plus a copy of the config the joiner needs — wallet meta,
-   categories, budgets;
+2. writes version 1 of the joiner's [opening snapshot](#snapshot-selection-and-cutoff) under
+   `EK_{e+1}`: balances per currency and config (wallet meta, categories, budgets) at the join point;
 3. records `historyFrom = e+1` for the joiner in the signed membership record and in the
    transition's `member_list`, from which the joiner takes the member list it cannot replay.
 
 **Edits to pre-join records** while a from-join member exists: the editing client encrypts the new
-version under `HK_current` (unreadable to the joiner, still current for revocation) and writes a
-**balance adjustment** under `EK_current` containing only `{ currency, delta, at }`. Deleting a
-pre-join transaction works the same: hidden version + adjustment. `linked_chat` is the exception:
-every version is under `EK` ([the wallet's chat](#the-wallets-chat-linked_chat)).
+version under `HK_current` (unreadable to the joiner, still current for revocation). Deleting a
+pre-join transaction works the same. A room admin's client then
+[updates the snapshot](#snapshot-selection-and-cutoff). `linked_chat` and `opening_snapshot` are the
+exceptions: every version is under `EK`.
 
-- Balance = opening snapshot + transactions after the join + adjustments.
-- The joiner trusts the snapshot's author (signature verified; the author must be an admin). A wrong
-  snapshot is visible to full-history members, who see both.
+- A record counts as pre-join for a member when its version 1 has an `epoch` below their
+  `historyFrom`. A writer that does not hold version 1, as row or stub, treats the record as pre-join
+  for every from-join member: a later version never proves when the record was created.
+- While a from-join member exists, every deletion in the space is pushed with the purge hint
+  `deleted: false`; `deleted: true` stands only inside the signed plaintext. A purged deletion would
+  leave no trace for a from-join member's new device, which would then trust an outdated snapshot.
+
+- The joiner trusts an eligible author's snapshot. A wrong one is visible to full-history members.
 - A from-join member's client does not show hidden edits: by default they are invisible; a setting
   shows a "hidden from me" placeholder instead ([crypto-spec § Records](crypto-spec.md#records)).
 - Upgrading a member from `from-join` to `all` later = seal the older `EK`s and `HK`s to them
   (`key_share` record); from the next epoch they count as full history and receive `HK`.
 - Invariant: a from-join member never receives a key that decrypts pre-join transactions.
+
+### Snapshot selection and cutoff
+
+Terms, for one from-join member K:
+
+- **Admission**: K's `(userId, serverName)`, `historyFrom` and `admissionHash`, the `record_hash` of
+  the admitting `epoch` record.
+- **Winning copy**: the [LWW](sync-protocol.md#conflicts) winner among the rows and stubs whose
+  signature chain and author's right to write K verified. A copy K cannot decrypt can win; a
+  superseded or refused one cannot.
+- K **opens** a copy only if its `epoch` is at least `historyFrom` and K's key for that epoch opens
+  it. Every other copy is hidden from K, keys kept from an earlier membership included.
+- A copy is **within `cut`** when its `dev_seq` is at most `cut[author_device_id]` (absent = 0).
+
+**Records and signers.** There is one `opening_snapshot` record per from-join member and admission.
+It is **live** while its winning copy is an eligible version. A version is **eligible** when it is
+verified, all of its admission equals the one K verified and applied, and its author, in the state at
+the version's epoch, is: for version 1, the admitting inviter; for a later version, a room admin with
+full history. Two live records leave the view unconfirmed; a full-history room admin's client deletes
+all but the lowest id (canonical text, bytewise).
+
+**Contents.** The snapshot covers every `transaction`, `category`, `wallet_meta` and `budget` record
+whose winning copy at `cut` is hidden from K.
+Version 1 uses the state just before the admitting transition.
+
+- `balances`: the sum per currency of its live transactions, sealed
+  ([crypto-spec](crypto-spec.md#sealed-opening-balances)).
+- `config`: its live wallet meta, categories and budgets, each with its `recordId`.
+- `cut`: maps every device, removed users' devices included, to the highest `dev_seq` up to which the
+  writer holds every copy or the copy is below that device's purge floor, none `pending_key` or
+  `newer_format`. It never relies on `seen`.
+- `coveredIds`: the ids of those records, except the ones of which the writer holds a copy with
+  `epoch < historyFrom`. Only these **listed** ids can turn readable again.
+
+A from-join inviter computes version 1 from its own view, and only while that view is confirmed.
+
+**K's view.** A balance is the snapshot's plus the live transactions whose winning copy K opens. A
+hidden winning copy removes any older readable copy from the sum and the config. A winning copy K
+opens of a config entry's `recordId`, deletion included, replaces the entry, and one of a new
+category, budget or wallet meta adds it. A copy K opens of a listed id, deletion included, is left out
+of the sum and never replaces a config entry, within `cut` or beyond it: the snapshot counted a newer
+copy than any that K can open within `cut`.
+
+The view is **confirmed** only if all of these hold. Otherwise balance and config show as
+unconfirmed. With `configStale: true` the config alone shows as unconfirmed.
+
+1. Exactly one record is live, and its winning copy is held as a row.
+2. The space has no W5 (badge form included) or W23.
+3. K holds every `cut` entry: that device's `dev_seq`s up to it, or they are below its purge floor.
+4. Every copy hidden from K, row or stub, is within `cut`. A stub under a winning copy K opens does
+   not count.
+5. No winning copy K opens of a listed id lies beyond `cut`.
+6. `coveredIdsComplete` is `true`, and K opens its sealed `balances`.
+
+**Later versions.** When rule 4 or 5 fails, a full-history room admin's client writes the next
+version under the current `EK`, also when no amount changed. It waits a random short delay. It first
+pulls, has no W5 or W23 and has an empty push queue. Its `cut` is at least the winner's in every
+entry. It writes none if it cannot seal to K (INVARIANT #13).
+
+**Record limit.** A later version whose `config` no longer fits the caps or `limits.max_record_size`
+keeps the last `config`, sets `configStale: true` and still writes the balances. If `coveredIds` does
+not fit, it is empty and `coveredIdsComplete` is `false`.
+
+**End.** Room admins stop writing versions once K leaves, is upgraded to full history or has a newer
+admission.
+
+**Full-history members** never count snapshots. When its own state matches `cut` (it holds every
+entry and no transaction or config copy beyond it), such a reader compares and flags a mismatch.
+
+There is no `balance_adjustment` record.
+
+**Examples** (minor units; F has full history, K is from-join). The result depends only on the copies
+held, so arrival order changes only how long K is unconfirmed.
+
+| Step                                                    | F   | K                              |
+| ------------------------------------------------------- | --- | ------------------------------ |
+| Admission: hidden transaction P = 100, budget 50        | 100 | 100, budget 50 (version 1)     |
+| Same-epoch +20, arriving before version 1               | 120 | unconfirmed, then 120          |
+| Two eligible record ids, either order                   | 120 | unconfirmed; after cleanup 120 |
+| Hidden edits of P to 110 and 130; 130 wins              | 150 | unconfirmed; next version 150  |
+| Hidden budget edit to 60, or old-epoch write found late | F's | unconfirmed; next version F's  |
+| Deletion of P                                           | 20  | unconfirmed; next version 20   |
+
+Replay of a record that comes back. K reads R = 130 and +20, both created after K's join: F and K
+show 150. L joins from-join, so a note edit of R goes under `HK`. K is unconfirmed; the next version
+has balances 130 and `coveredIds: [R]`, and K shows 150. L leaves the wallet and R is edited again
+under `EK`. Counting both would give 280. K leaves R's copy out and shows 150, unconfirmed. The next
+version drops R, and K shows 150, confirmed.
 
 ## Chat
 
