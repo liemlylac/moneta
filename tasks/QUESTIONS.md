@@ -30,6 +30,28 @@ that feature starts: the largest allowed difference, and whether the app refuses
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P2b-05b, P5-18, P5-21 and P5-31 — 2026-12-23 — small, decided by the orchestrator alone
+
+- **P2b-05b Q1, first device-link message → B.** Addressed by the QR's public key within one account; the
+  first session to claim it is bound to it. No QR change. Revisit if: offers need to cross accounts.
+- **P2b-05b Q2, SAS and QR messages → A.** Sealed and signed like every inbox message; format in P1b-38.
+  Revisit if: a SAS message cannot fit the inbox size cap.
+- **P2b-05b Q3, `hide_email_in_use` without email verification → A.** The server refuses that
+  combination at startup, so the privacy promise stays true. Revisit if: self-hosters without mail
+  need hidden sign-up.
+- **P5-18, ciphertext limit → A.** 65536 may be lowered, never raised; tests use valid padded lengths.
+- **P5-21 Q1, deletion with a payload → fixed in `packages/crypto`** (P1b-37), as crypto-spec already says,
+  instead of a replay hook.
+- **P5-21 Q2, fresh `all` joiner → A.** Admission is checked like a `from-join` one, then the full replay
+  must agree before any key or state is published.
+- **P5-31, unknown refusal reason → A.** A stored stub is never sent again, whatever its reason.
+
+### P4-03 — 2026-12-22 — small, decided by the orchestrator alone
+
+- **P4-03, atomic vault writes → A.** Both existing stores gain guarded vault operations that check the
+  generation, the pickle revision and the wrapped key in one transaction, instead of a second,
+  vault-only store contract. No stored format changes.
+
 ### P3-24 and P3-31 — 2026-12-22 — small, decided by the orchestrator alone
 
 - **P3-24, ownership check → B.** Enforced for every controller in role-based bootstrap, which

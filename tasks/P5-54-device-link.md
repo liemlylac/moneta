@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-08, P5-46, P5-52, P2b-12]
+depends_on: [P5-08, P5-46, P5-52, P2b-12, P1b-38]
 allowed_paths:
   - packages/sync-core/src/client/device-link.ts
   - packages/sync-core/test/device-link.test.ts

@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-01, P5-08, P5-10, P5-12, P2b-06, P1b-36]
+depends_on: [P5-01, P5-08, P5-10, P5-12, P2b-06, P1b-36, P1b-37]
 allowed_paths:
   - packages/sync-core/src/sync/replay.ts
   - packages/sync-core/test/replay.test.ts
