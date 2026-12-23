@@ -2,7 +2,7 @@
 id: P5-21
 title: Replay signed transitions and joiner admissions
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -19,7 +19,7 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 950
 roadmap: []
-claimed_by: codex
+claimed_by: Claude Sonnet 5.6
 branch: task/P5-21-replay
 attempts: 0
 ---
@@ -63,7 +63,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [x] A checkpoint floor that passes an active member's stub on top is ignored and the transition stays pending.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-21-replay.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-21-replay.md` passes.
 
 ## Out of scope
 
@@ -154,3 +154,20 @@ Small. All of 1–6, 10 and 11 are fixed in this ticket; `max_diff_lines` 950 fo
   schema, so all of them stop at the same point. Aligning the bounds in `packages/crypto` is EC-273.
 
 Revisit if: a held space turns out to be reachable without a modified client.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor (fix round 1)
+
+Fixed findings 1–6, 10 and 11. Of 6, the early return is gone: with finding 2 it was equivalent. 20 line
+mutations of the new and listed code are killed. `RecordInner` and crypto's inner check accept the same
+input today, so only a schema spy reaches that branch.
+
+Readings, all changeable later:
+
+- "A pinned head never takes the joiner path" is met by the pin check: a from-join member needs that path on
+  every run, and its result is dropped unless it holds every applied head.
+- A broken pin is W16 (another head) or W5 (epoch not reached, after a full resync only).
+- A missing own chain is judged in `replay.ts`, as `replayKeyring` does not report it. It opens own records
+  with the keys of the joiner chain and `knownKeys` only; `openBundle` is not exported.
+- `held` marks each refused record `invalid:bad_payload` under one W10.
+- W4 writes a member as `userId:serverName` (the projection drops `@` and spaces), a bad hint as
+  `invalid:<index>`.

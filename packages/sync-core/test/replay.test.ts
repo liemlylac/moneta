@@ -1,5 +1,6 @@
 import * as C from '@moneta/crypto';
-import { expect, it } from 'vitest';
+import * as S from '@moneta/schema';
+import { expect, it, vi } from 'vitest';
 import { replaySpace, type SpaceReplay, type SpaceReplayInput } from '../src/sync/replay.js';
 
 const id = (n: number) => `01890a5d-ac96-774b-bcce-b3021${String(n).padStart(7, '0')}`;
@@ -115,8 +116,8 @@ it('replays genesis and linked transitions, pinning heads, with W4 from the hint
   const r = run(alice, chain(g, t1, adm), { serverMembers: [alice.user, carol.user, zed] });
   expect([r.status, epochs(r), r.pins.size, codes(r)]).toEqual(['published', '0,1,2', 3, 'W4']);
   expect(r.warnings[0]).toMatchObject({
-    unsignedUserIds: ['u_zed'],
-    unlistedUserIds: ['u_bob'],
+    unsignedUserIds: ['u_zed:a.example'],
+    unlistedUserIds: ['u_bob:a.example'],
   });
   const same = [...adm.state.members.values()].map(({ userId, serverName }) => ({
     userId,
@@ -273,18 +274,160 @@ it('applies over purged dev_seqs only with an openable floor that passes no acti
 it('holds everything when a strict schema rejects an applied keyring record', async () => {
   const long = await C.buildTransition(alice.w, view(t1), add(longName, 'member'));
   const r = run(alice, chain(g, t1, long));
-  expect([r.status, r.history.size, r.records.size, r.warnings.length, r.pins.size]).toEqual([
-    ...['held', 0, 0, 0, 0],
+  expect([r.status, r.history.size, r.pins.size, said(r, long)]).toEqual([
+    ...['held', 0, 0, 'invalid:bad_payload'],
   ]);
+  expect(r.warnings).toMatchObject([{ code: 'W10', deviceIds: [alice.w.deviceId] }]);
+  expect(r.warnings[0]).toHaveProperty('recordIds', expect.arrayContaining([last(long).recordId]));
 });
 
 it('refuses a malformed input and an unauthenticated record', () => {
   const entries = chain(g, t1);
   expect(() => run(alice, entries, { spaceId: 'x' })).toThrow();
-  expect(() =>
-    run(alice, entries, { serverMembers: [{ userId: 'x', serverName: 'a' }] }),
-  ).toThrow();
   const [first, ...rest] = entries as C.HeldRow[];
   const forged = { ...first!, record: { ...first!.record, signature: new Uint8Array(64) } };
   expect(() => run(alice, [forged as C.HeldRow, ...rest])).toThrow(C.RecordError);
+});
+
+const headOf = (b: B) => C.keyringHeadOf(C.chainLinkOf(last(b)));
+const pinned = (b: B) => ({ applied: new Map([[2, headOf(b)]]) });
+const nothing = (r: SpaceReplay) => [r.status, r.history.size, r.records.size, r.pins.size];
+
+it('never replaces or drops an applied head (W16, W5)', async () => {
+  for (const [p, mine] of [
+    [alice, adm],
+    [carol, fj],
+  ] as const) {
+    const history = p === carol ? 'from-join' : 'all';
+    const adds = add(carol, 'member', history);
+    const rival = await C.buildTransition(alice.w, view(t1), adds);
+    const served = chain(g, t1, mine, rival).filter((r) => !mine.records.includes(r.record));
+    const forked = run(p, served, pinned(mine));
+    expect([...nothing(forked), codes(forked)]).toEqual(['pending', 0, 0, 1, 'W16']);
+    expect(forked.pins.get(2)).toEqual(headOf(mine));
+    const gone = run(p, chain(g, t1), pinned(mine));
+    expect([...nothing(gone), codes(gone)]).toEqual(['pending', 0, 0, 1, 'W5']);
+    expect(codes(run(p, chain(g, t1), { ...pinned(mine), fullResync: false }))).toBe('');
+  }
+});
+
+it('keeps a from-join view until an applied state clears historyFrom', async () => {
+  const held = new Map([g, t1, fj].map((b, e) => [e, { ek: b.ek, hk: b.hk }]));
+  const up = await C.buildUpgrade(alice.w, view(fj), carol.user, held);
+  const rival = await C.buildTransition(alice.w, view(fj), {});
+  const late = await C.buildUpgrade(alice.w, view(fj, after(rival)), carol.user, held);
+  const beaten = chain(g, t1, fj, rival, late.share, late.transition);
+  for (const entries of [chain(g, t1, fj, up.share), beaten]) {
+    const r = run(carol, entries);
+    expect(r.history.get(2)?.bundle).toEqual({ ek: fj.ek });
+    expect([...r.history.keys()].filter((e) => e < 2)).toEqual([]);
+  }
+});
+
+it('never runs the joiner path over own epoch 0 data or a missing own chain', async () => {
+  const unread = await rec(carol, g, START, {}, { key: C.generateSpaceKey() });
+  for (const entries of [rows([unread, carol]), rows([unread, carol]).map(stub)])
+    expect(nothing(run(carol, [...chain(g, t1, fj), ...entries]))).toContain('pending');
+  const own = { ownDevices: new Set([alice.w.deviceId]) };
+  expect(run(carol, chain(g, t1, fj), own).history.size).toBe(0);
+  const later = await rec(carol, fj, START, { n: 1 });
+  expect(epochs(run(carol, [...chain(g, t1, fj), ...rows([later, carol])]))).toBe('2');
+  const rival = await C.buildTransition(alice.w, view(t1, adm.counters), {});
+  const lost = await rec(carol, fj, START, { n: 1 }, { head: rival });
+  expect(epochs(run(carol, [...chain(g, t1, fj), ...rows([lost, carol])]))).toBe('');
+  const hollow = [...chain(g).map(stub), ...chain(t1, fj), ...rows([later, carol])];
+  expect(epochs(run(carol, hollow))).toBe('');
+  const unlisted = { ownDevices: new Set<string>() };
+  expect(epochs(run(carol, [...chain(g, t1, fj), ...rows([unread, carol])], unlisted))).toBe('');
+});
+
+it('flags malformed member hints without throwing', () => {
+  const serverMembers = [alice.user, bob.user, { userId: 'x', serverName: 'a' }, null, zed];
+  const r = run(alice, chain(g, t1), { serverMembers });
+  expect(r.warnings).toMatchObject([
+    { unsignedUserIds: ['u_zed:a.example', 'invalid:2', 'invalid:3'], unlistedUserIds: [] },
+  ]);
+});
+
+const bundle = (b: C.BuiltTransition) => ({ ek: b.ek, hk: b.hk });
+const floorAt = (b: C.BuiltTransition, c: C.Counters, n: number) =>
+  rec(alice, b, c, { kind: 'checkpoint', floors: { [bob.w.deviceId]: n } });
+// bob's dev_seqs 1..n are purged: each transition's `seen` needs a floor to be applied.
+const needing = (b: C.BuiltTransition, cp: B, n: number, change: C.KeyringChange) =>
+  C.buildTransition(alice.w, { ...view(b, after(cp)), seen: { [bob.w.deviceId]: n } }, change);
+
+it('takes floors from applied keys only, repeating replay while they grow', async () => {
+  const cpA = await floorAt(g, g.counters, 1);
+  const s1 = await needing(g, cpA, 1, add(bob, 'member'));
+  const cpB = await floorAt(s1, s1.counters, 2);
+  const s2 = await needing(s1, cpB, 2, add(carol, 'member'));
+  expect(epochs(run(alice, chain(g, cpA, s1, cpB, s2)))).toBe('0,1,2');
+  const seen = { [bob.w.deviceId]: 1 };
+  const bare = await C.buildTransition(alice.w, { ...view(g), seen }, add(bob, 'member'));
+  const entries = chain(g, bare, await floorAt(bare, bare.counters, 1));
+  const knownKeys = new Map([[1, bundle(bare)]]);
+  expect(epochs(run(alice, entries, { knownKeys }))).toBe('0');
+  const applied = new Map([[1, headOf(bare)]]);
+  expect(epochs(run(alice, entries, { knownKeys, applied }))).toBe('0,1');
+});
+
+it('keeps the genesis result and the caller keys ahead of shared ones', async () => {
+  const known = new Map([g, t1].map((b, e) => [e, bundle(b)]));
+  const full = run(carol, chain(g, t1, adm, await badShare()), { knownKeys: known });
+  expect([epochs(full), codes(full)]).toEqual(['0,1,2', '']);
+  const wrong = { ek: C.generateSpaceKey(), hk: C.generateSpaceKey() };
+  const members = new Map(adm.state.members);
+  members.set(C.memberKey(carol.user), { ...carol.user, role: 'member', historyFrom: 0 });
+  const at = view(adm, adm.counters, { epoch: 2, members });
+  const lying = await C.buildUpgrade(alice.w, at, carol.user, new Map(keys).set(1, wrong));
+  const knownKeys = new Map([[1, bundle(t1)]]);
+  expect(epochs(run(carol, chain(g, t1, adm, lying.share), { knownKeys }))).toBe('0,1,2');
+});
+
+// The same record written again under another header or payload.
+async function rewrite(record: C.RecordEnvelope, extra: object, payload?: unknown) {
+  const read = C.verifyRecord(record, { ...alice.ctx, canWrite: () => true, keys: [adm.ek] });
+  if (read.status !== 'verified') throw new Error('format');
+  const { format: _f, nonce: _n, ciphertext: _c, signature: _s, ...header } = record;
+  const inner = payload === undefined ? read.inner : { ...read.inner, payload };
+  return C.encryptRecord({ ...header, ...extra }, inner, adm.ek, alice.w.store);
+}
+
+it('loads only version 1 shares', async () => {
+  const v2 = { records: [await rewrite(last(shared), { version: 2 })] };
+  expect(epochs(run(carol, chain(g, t1, adm, v2)))).toBe('');
+});
+
+it('rejects a full replay whose members differ from the admitted ones', async () => {
+  // Two member lists at one dev_seq: the joiner reads one, replay by `seq` the other.
+  const members = [...adm.state.members.values()].map((m) =>
+    m.userId === bob.user.userId ? { ...m, historyFrom: 1 } : m,
+  );
+  const list = await rewrite(last(adm, -2), {}, { kind: 'member_list', members });
+  const lied = chain({ records: [list] })[0] as C.HeldRow;
+  const entries = [...chain(g, t1, adm, shared), { ...lied, seq: 0 }];
+  expect(epochs(run(carol, entries))).toBe('');
+});
+
+it('holds on a strict-schema refusal of a skipped role change or of the inner record', async () => {
+  const role = { kind: 'membership', action: 'role', ...longName.user, role: 'admin' };
+  const change = await rec(alice, adm, adm.counters, role);
+  const seen = { [alice.w.deviceId]: after(change).devSeq };
+  const next = await C.buildTransition(alice.w, { ...view(adm, after(change)), seen }, {});
+  const r = run(alice, chain(g, t1, adm, change, next));
+  expect([r.status, said(r, change)]).toEqual(['held', 'invalid:bad_payload']);
+  const spy = vi.spyOn(S.RecordInner, 'safeParse').mockReturnValue({ success: false } as never);
+  expect(run(alice, chain(g, t1)).status).toBe('held');
+  spy.mockRestore();
+});
+
+it('keeps W20 blocking when no state is published', async () => {
+  const forged = await lie((m) => (m.userId === bob.user.userId ? { ...m, historyFrom: 1 } : m));
+  const honest = await C.buildTransition(alice.w, view(t1, adm.counters), add(carol, 'member'));
+  const other = await share(alice, adm, after(honest));
+  const onLoser = await rec(bob, honest, START, { n: 1 }, { head: forged });
+  const served = [...chain(g, t1, forged, honest, other), ...rows([onLoser, bob])];
+  const r = run(carol, served);
+  expect([r.status, r.history.size]).toEqual(['pending', 0]);
+  expect(r.warnings.find((w) => w.code === 'W20')).toMatchObject({ badgeOnly: false });
 });
