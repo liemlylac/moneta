@@ -96,3 +96,6 @@ P5-34 now decides: no purge hint for deletions while a from-join member exists; 
 pre-join (`HK`), so the origin epoch passed to `editKeyClass` must be able to say "unknown"; a readable copy of a listed
 id never counts; the sealed balances are padded to 256 bytes. Test each. EC-99 lies on the same path: close it here.
 Fix the three `ROADMAP.md` lines that still name balance adjustments, if this ticket may edit that file.
+
+Wording left open by the last P5-34 review, to follow in code and correct in the next spec ticket: a readable copy of a
+listed id never replaces _or adds_ a config entry; the version-1 rule does not apply to `checkpoint` (always `EK`).

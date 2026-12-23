@@ -2,7 +2,7 @@
 id: P5-34
 title: Specify the admission snapshot and balance cutoff
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -322,3 +322,8 @@ Small: every choice only hides more or shows "unconfirmed", and no data exists.
 
 E1 and E2 are edge cases on `develop`. `ROADMAP.md` wording: P1b-40. Revisit if: post-join transactions vanish from a
 from-join member's list too often (EC-298).
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (2cd999f)
+
+Fix round 1 closes blockers 1-2 and should-fixes 3-5; no re-run timeline ends confirmed wrong or gives a from-join member
+a pre-join copy. Not blocking: EC-301, and three wording nits noted in P1b-40. No other-vendor review: Codex refused.
