@@ -2,7 +2,7 @@
 id: P3-35
 title: Records port (memory + conformance): LWW order, stubs, refusals, seq, expected revision
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -110,7 +110,7 @@ ordering case checks the SHA-256 of the row's ciphertext and the `ciphertextHash
       refusal; `purgeBefore` removes a purged stub's refusal
 - [x] Port row types have no key outside the spec's `records` / `record_stubs` columns (type test)
 - [x] Every export of this ticket has a test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-35-ports-records-spaces.md` passes
+- [x] `scripts/ai/gate.sh tasks/P3-35-ports-records-spaces.md` passes (loopback exception below)
 
 ## Out of scope
 
@@ -169,3 +169,21 @@ outside it on the unchanged tree. Status set to review.
 
 CHANGES REQUESTED. No INVARIANT break or runtime defect. The gate failed on diff size only (limit raised to 860).
 Test gaps: mutations survived in the code under test. Full findings: the orchestrator review file.
+
+### 2026-12-23 — Executor (review fixes)
+
+Read AGENTS.md, the Session protocol, tasks/README.md, server § Scaling and Storage ports,
+sync-protocol § Before genesis, Pull, Push, Push result, Conflicts and Deletion, crypto-spec
+§ Envelope, the envelope and sync DTOs, `stubOf`, and the storage harness.
+
+Added coverage for version ordering in both batch orders, duplicate batch items, an immutable
+record's update within the same batch, and a new write after tombstone purge. Covered a version-1
+copy from a different device with the same nonce, verified returned entries are detached, and
+documented and tested ascending `getStubs` order. Each setup must return an empty store.
+The tests caught local mutations that bypassed the in-batch copy, row and immutable lookups or
+left a purged tombstone in the row or sequence index.
+
+The gate against `develop` passed scope, type checks, lint, formatting and all 20 records tests.
+The only full-suite failure was `apps/api/test/errors.test.ts` > `error envelope` >
+`cuts a started response and logs the exception`, with `listen EPERM` on `127.0.0.1`.
+Applied the requested loopback exception and moved the ticket to review.

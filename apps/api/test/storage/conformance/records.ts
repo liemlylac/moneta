@@ -70,6 +70,7 @@ export function recordsSuite(
   describe('records port', () => {
     let records: Records;
     let reopen: () => Records | Promise<Records>;
+    // Every setup() call must return an empty store.
     beforeEach(async () => {
       ({ records, reopen } = await setup());
     });
@@ -114,6 +115,63 @@ export function recordsSuite(
       expect(entries).toHaveLength(2);
       expectCopy(entries, higher, higherFirst ? 1 : 2, hashes[2], true);
       expectCopy(entries, lower, higherFirst ? 2 : 1, hashes[1], false);
+    });
+
+    it.each([true, false])('orders copies in one batch, higher first = %s', async (higherFirst) => {
+      await genesis();
+      const lower = item(11, 2, 1, 1, 1);
+      const higher = item(11, 3, 2, 1, 2);
+      const winner = { recordId: uuid(11), outcome: 'row', seq: higherFirst ? 2 : 3 };
+      const loser = { recordId: uuid(11), outcome: 'stub', seq: higherFirst ? 3 : 2 };
+      expect(await commit(higherFirst ? [higher, lower] : [lower, higher])).toEqual({
+        status: 'committed',
+        results: higherFirst ? [winner, loser] : [loser, winner],
+      });
+      const entries = await records.readRange(space, 1, 10, 'asc');
+      expect(entries.map(({ seq }) => seq)).toEqual([2, 3]);
+      expectCopy(entries, higher, winner.seq, hashes[2], true);
+      expectCopy(entries, lower, loser.seq, hashes[1], false);
+    });
+
+    it('stores identical copies in one batch just once', async () => {
+      await genesis();
+      const copy = item(11, 2);
+      const result = { recordId: uuid(11), outcome: 'row', seq: 2 };
+      expect(await commit([copy, copy])).toEqual({
+        status: 'committed',
+        results: [result, result],
+      });
+      const entries = await records.readRange(space, 1, 10, 'asc');
+      expect(entries).toHaveLength(1);
+      expectCopy(entries, copy, 2, hashes[1], true);
+    });
+
+    it('refuses an update to a record marked immutable earlier in the same batch', async () => {
+      await genesis();
+      const start = { ...item(11, 2), immutable: true };
+      expect(await commit([start, item(11, 3, 2)])).toEqual({
+        status: 'committed',
+        results: [
+          { recordId: uuid(11), outcome: 'row', seq: 2 },
+          { recordId: uuid(11), outcome: 'refused', reason: 'conflict' },
+        ],
+      });
+      const entries = await records.readRange(space, 1, 10, 'asc');
+      expect(entries).toHaveLength(1);
+      expectCopy(entries, start, 2, hashes[1], true);
+    });
+
+    it('returns detached entries and lists stubs in ascending sequence order', async () => {
+      await genesis([item(10, 1), item(11, 2)]);
+      await commit([item(11, 3, 2), item(10, 4, 2)]);
+      const ids = [uuid(11), uuid(10)];
+      const stubs = await records.getStubs(space, ids);
+      expect(stubs.map(({ seq }) => seq)).toEqual([1, 2]);
+      stubs[0]!.ciphertextHash = hashes[2];
+      expect((await records.getStubs(space, ids))[0]?.ciphertextHash).toBe(hashes[1]);
+      const entries = await records.readRange(space, 2, 10, 'asc');
+      entries[0]!.nonce = bytes(24);
+      expect((await records.readRange(space, 2, 10, 'asc'))[0]?.nonce).toBe(bytes(24, 3));
     });
 
     it('returns current row or stub outcomes on retries and stores concurrent batches once', async () => {
@@ -161,6 +219,7 @@ export function recordsSuite(
       const rejected = [
         item(10, 5),
         item(10, 5, 1, 2),
+        item(10, 1, 1, 2),
         item(10, 5, 2),
         item(11, 5, 2),
         item(13, 3),
@@ -281,6 +340,11 @@ export function recordsSuite(
       expect(await read()).toEqual([rows[0]]);
       expect(await commit([normal])).toMatchObject({ results: [{ outcome: 'row', seq: 4 }] });
       expect(await commit([normal])).toMatchObject({ results: [{ outcome: 'row', seq: 4 }] });
+      const replacement = item(11, 5, 1, 1, 2);
+      expect(await commit([replacement])).toMatchObject({ results: [{ outcome: 'row', seq: 5 }] });
+      const afterPurge = await read();
+      expect(afterPurge.map(({ seq }) => seq)).toEqual([1, 4, 5]);
+      expectCopy(afterPurge, replacement, 5, hashes[2], true);
     });
 
     it('rejects malformed storage inputs without publishing partial writes', async () => {

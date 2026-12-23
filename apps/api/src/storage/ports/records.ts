@@ -30,6 +30,7 @@ export interface Records {
     limit: number,
     direction: 'asc' | 'desc',
   ): Promise<RecordEntry[]>;
+  // Returns stubs in ascending seq order.
   getStubs(spaceId: SpaceId, ids: readonly string[]): Promise<RecordStub[]>;
   // Exclusive Unix timestamp in milliseconds. Returns the number of rows and stubs removed.
   purgeBefore(spaceId: SpaceId, horizon: number): Promise<number>;
