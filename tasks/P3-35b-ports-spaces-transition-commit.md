@@ -2,7 +2,7 @@
 id: P3-35b
 title: Spaces port and the atomic transition step of the space commit (memory + conformance)
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -27,7 +27,7 @@ max_diff_lines: 500
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P3-35b-ports-spaces-transition-commit
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -65,19 +65,19 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Two competing transitions into the same next epoch from one revision: one commits, one is
+- [x] Two competing transitions into the same next epoch from one revision: one commits, one is
       `stale`; re-submitted against the new revision it is stored and changes neither epoch nor
       members; both submission orders are tested and both run concurrently
-- [ ] A stale decision: an ordinary push decided before a member removal gets `stale` and stores
+- [x] A stale decision: an ordinary push decided before a member removal gets `stale` and stores
       nothing
-- [ ] A transition with a refused item writes nothing (records, epoch, members, outbox)
-- [ ] Failure injected at each step: no row, stub, refusal, `seq`, revision, member or outbox change,
+- [x] A transition with a refused item writes nothing (records, epoch, members, outbox)
+- [x] Failure injected at each step: no row, stub, refusal, `seq`, revision, member or outbox change,
       and the same commit succeeds afterwards
-- [ ] The exact retry of a genesis batch, and of a transition after a later epoch was applied, returns
+- [x] The exact retry of a genesis batch, and of a transition after a later epoch was applied, returns
       the first outcomes and writes nothing (`docs/sync-protocol.md` § Before genesis)
-- [ ] One outbox entry per changed member, none for unchanged members or competitors
-- [ ] Every export of this ticket has a test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-35b-ports-spaces-transition-commit.md` passes
+- [x] One outbox entry per changed member, none for unchanged members or competitors
+- [x] Every export of this ticket has a test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-35b-ports-spaces-transition-commit.md` passes
 
 ## Out of scope
 
@@ -96,3 +96,9 @@ Split out of P3-35 for review finding 3 (atomic tip check, batch, transition and
 ### 2026-12-22 — Claude Opus 5.6 — Planner (review round 3)
 
 Edge case E1 of round 3: exact retries are answered before the epoch and revision rules.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor
+
+No await precedes publication. Outbox: space partition, `space_member`, `role: null` = removed. No
+library comparison. Readings: a `refused_stub` item refuses a transition; a second genesis is
+refused; `create` alone stays allowed; exact retries precede the revision check; bad input throws.

@@ -2,6 +2,7 @@ import type { PushOutcome, PushRecord } from '@moneta/protocol';
 import type { Envelope, RecordStub } from '@moneta/schema';
 import type { z } from 'zod';
 import type { SpaceId } from '../keys.js';
+import type { SpaceKind, SpaceTransition } from './spaces.js';
 
 export type RecordEntry = Envelope | RecordStub;
 
@@ -12,9 +13,11 @@ export type RecordCommitItem = {
 
 export type RecordCommit = {
   expectedRevision: number;
-  create?: { kind: 'ledger' | 'personal' | 'chat'; parentSpaceId?: SpaceId };
+  create?: { kind: SpaceKind; parentSpaceId?: SpaceId };
   items: readonly RecordCommitItem[];
   requireAll?: boolean;
+  // Applied atomically with the items; implies requireAll.
+  transition?: SpaceTransition;
 };
 
 export type RecordCommitResult =

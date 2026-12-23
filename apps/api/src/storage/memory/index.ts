@@ -1,10 +1,12 @@
 import { AlreadyExistsError, ConflictError } from '../errors.js';
-import type { ServerName, UserId } from '../keys.js';
+import type { ServerName, SpaceId, UserId } from '../keys.js';
 import type { Lookups } from '../ports/lookups.js';
 import type { Outbox, OutboxEntry, OutboxPartition, OutboxWriter } from '../ports/outbox.js';
 import type { ServerMeta } from '../ports/server-meta.js';
+import type { CommitStep, Space } from '../ports/spaces.js';
 import type { StorageHandle } from '../storage.js';
 import { createMemoryRecords } from './records.js';
+import { createMemorySpaces } from './spaces.js';
 
 function assertInteger(name: string, value: number, min: number): void {
   if (!Number.isSafeInteger(value) || value < min) {
@@ -129,14 +131,18 @@ function createOutbox() {
   return { outbox, outboxWriter };
 }
 
-export function createMemoryStorage(): StorageHandle & { outboxWriter: OutboxWriter } {
+export function createMemoryStorage(testHooks?: {
+  onStep: (step: CommitStep) => void;
+}): StorageHandle & { outboxWriter: OutboxWriter } {
   const { outbox, outboxWriter } = createOutbox();
+  const states = new Map<SpaceId, Space>();
   return {
     storage: {
       serverMeta: createServerMeta(),
       lookups: createLookups(),
       outbox,
-      records: createMemoryRecords()(),
+      records: createMemoryRecords({ states, outboxWriter, onStep: testHooks?.onStep })(),
+      spaces: createMemorySpaces(states),
     },
     outboxWriter,
     async close() {},
