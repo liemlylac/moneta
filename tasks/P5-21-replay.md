@@ -2,7 +2,7 @@
 id: P5-21
 title: Replay signed transitions and joiner admissions
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -19,9 +19,9 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by: codex
+claimed_by: claude-sonnet-5-6
 branch: task/P5-21-replay
-attempts: 0
+attempts: 2
 ---
 
 ## Goal
@@ -57,12 +57,12 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Acceptance criteria
 
-- [ ] Exercise genesis, linked admission, superseded and skipped changes, pending batch, false member list, non-admin share, late rival and fake genesis.
-- [ ] Verify W4, W10, W14–W17, W21 and W22 without applying rejected keys.
-- [ ] A space whose old `dev_seq`s are purged but covered by an openable checkpoint floor applies all transitions with no W5; without the floor it stays pending.
-- [ ] A checkpoint floor that passes an active member's stub on top is ignored and the transition stays pending.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] Exercise genesis, linked admission, superseded and skipped changes, pending batch, false member list, non-admin share, late rival and fake genesis.
+- [x] Verify W4, W10, W14–W17, W21 and W22 without applying rejected keys.
+- [x] A space whose old `dev_seq`s are purged but covered by an openable checkpoint floor applies all transitions with no W5; without the floor it stays pending.
+- [x] A checkpoint floor that passes an active member's stub on top is ignored and the transition stays pending.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-21-replay.md` passes.
 
 ## Out of scope
@@ -72,7 +72,14 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-_None._
+**Q3, the diff does not fit `max_diff_lines: 400`.** The gate passes every check but the size: about
+600 lines (source ~210, unit tests ~300, e2e ~60, this file). Cutting 200 means dropping failure-path
+tests that the acceptance criteria ask for.
+
+- **(A)** `max_diff_lines: 640`, as P5-22 has; no code change (recommended).
+- **(B)** Split: this ticket keeps `replayKeyring` / `admitJoiner`, floors and warnings; a new ticket
+  takes the `all` joiner and upgrade share loading with its tests. The first part would still be near
+  500 lines, so it needs a raised limit too.
 
 ## Decisions
 
@@ -121,3 +128,27 @@ Open questions answered, small. Q1: checked `records.ts` `validInner` (accepts a
 added a hook and B left it open. Q2: `admitJoiner` does not look at `historyFrom`, so it also judges an
 `all` admission; the full replay then checks strictly more than a `from-join` joiner can. B leaves
 every fresh `all` joiner pending for ever. Revisit if: P1b-37 shows an existing vector depends on it.
+
+### 2026-12-23 — Claude — Executor
+
+Implemented `replaySpace` in `sync/replay.ts` (not exported from `src/index.ts`) with unit and e2e
+tests. Gate run twice: first failed on a test type error (fixed), second only on diff size (Q3), so
+no third run was spent. All other gate checks were ok; after it one assertion was added to the unit
+test and the two new test files, tsc and lint were re-run.
+
+Spec readings made here, all changeable later:
+
+- Genesis replay runs first. The joiner path runs only when it applies nothing and the user wrote no
+  `epoch = 0` record. A creator removed and re-added later stays on the genesis result (not
+  published past the removal): no rule names this case.
+- Shares are loaded from any epoch of the admitted chain, from an admin of the state at that epoch
+  (covers the `all` joiner and a later upgrade). A `from-join` member whose replay from genesis does
+  not reach the same admission keeps the `from-join` view.
+- A share that does not open is skipped with W10.
+- Floors only grow between replay passes. Floor entries are not filtered by current membership
+  (old transitions need the floors of users removed since); checkpoint authors and protected stubs
+  are. A joiner whose admission itself needs a floor stays pending: no key is applied yet (P5-85).
+- W17 is raised beside W10 for every `member_list_mismatch`. W20 is `badgeOnly` when the skipped
+  `epoch` record seals to every applied member; the clearing rules stay with the write check (P5-23).
+- A strict-schema difference returns `held` with no history, verdicts, warnings or new pins.
+- Mutation check: 20 line mutations of `replay.ts`, all killed by the tests.
