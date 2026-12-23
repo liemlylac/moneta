@@ -2,7 +2,7 @@
 id: P5-34
 title: Specify the admission snapshot and balance cutoff
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -49,10 +49,10 @@ No additional runtime npm dependencies. Tooling uses `prettier`. Use the existin
 
 ## Acceptance criteria
 
-- [ ] Examples show both views before and after same-epoch activity, competing snapshots, edits and deletion.
-- [ ] An out-of-order replay yields the same balance or a visible unconfirmed state.
-- [ ] Spec only. No exports or executable flow changes. Record the worked examples and approval in the Log.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-34-snapshot-rules.md` passes.
+- [x] Examples show both views before and after same-epoch activity, competing snapshots, edits and deletion.
+- [x] An out-of-order replay yields the same balance or a visible unconfirmed state.
+- [x] Spec only. No exports or executable flow changes. Record the worked examples and approval in the Log.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-34-snapshot-rules.md` passes.
 
 ## Out of scope
 
@@ -273,3 +273,22 @@ Q3, small. (A) makes every ordinary edit of a visible transaction turn the balan
 is online. (B) as written lists the whole history and outgrows a record. The amendment keeps (B)'s precision
 with a short list: `editKeyClass` puts every edit of a pre-join record under `HK` while the member is
 `from-join`, so only later records can come back. Revisit if: the list often outgrows a record.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor
+
+Wrote `docs/spaces.md` § Snapshot selection and cutoff (rules and worked examples, checked against the
+final text) and `docs/crypto-spec.md` § Sealed opening balances. Approval: the planner decisions above.
+Readings for the reviewer to check:
+
+- A stub under a winning copy the member opens does not count in the cut check. Counting it would let
+  two members' snapshot rewrites keep each other unconfirmed for ever.
+- "Opens" means at an epoch >= `historyFrom`; keys kept from an earlier membership do not count.
+- The author's role is judged at the version's epoch. A W5 badge also counts as W5.
+- `cut` skips `pending_key` and `newer_format` copies. A from-join inviter writes version 1 only while
+  its own view is confirmed (P1b-40 "from-join admin is refused" must mean later versions).
+- New wire names: `admissionHash`, `sealedBalances`, `configStale`; `walletMeta.recordId`. An
+  incomplete `coveredIds` is empty. `opening_snapshot` is never under `HK`.
+  Follow-ups, separate review: `docs/client-verification.md` needs a warning id for the full-history
+  mismatch and the unconfirmed view (nothing there or in `sync-protocol.md` contradicts these rules).
+  No vector covers the new label (`vectors-v2.json` is untouched). Undecided residual risk: a readable
+  deletion of a listed id purged before any repair leaves a fresh device with the old amount.
