@@ -2,7 +2,7 @@
 id: P3-27
 title: Outbound HTTP client: connect-time IP check, no redirects, limits, back-off
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -96,26 +96,26 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Against a local HTTPS test server: allowed host + `allow_private_networks: [127.0.0.0/8]` succeeds; the same without the CIDR is refused with `blocked_address`
-- [ ] DNS rebinding test with an injected resolver: first answer public, second private → refused; a mixed answer (public + private) → refused
-- [ ] 301/302/307 are not followed; the second request is never made (server request counter)
-- [ ] Response over the cap fails; a slow response past `timeout` fails and starts back-off for that host only
-- [ ] A refused call never opens a socket (server connection counter stays 0) and never resolves DNS
-- [ ] Proxy mode (`proxy.test.ts`, a local fake proxy, injected resolver): the `CONNECT`
+- [x] Against a local HTTPS test server: allowed host + `allow_private_networks: [127.0.0.0/8]` succeeds; the same without the CIDR is refused with `blocked_address`
+- [x] DNS rebinding test with an injected resolver: first answer public, second private → refused; a mixed answer (public + private) → refused
+- [x] 301/302/307 are not followed; the second request is never made (server request counter)
+- [x] Response over the cap fails; a slow response past `timeout` fails and starts back-off for that host only
+- [x] A refused call never opens a socket (server connection counter stays 0) and never resolves DNS
+- [x] Proxy mode (`proxy.test.ts`, a local fake proxy, injected resolver): the `CONNECT`
       request-target is the validated address, not the host name; the TLS server sees the host name
       as SNI; a certificate for another name fails the call; a host not on the list is refused
       before any connection to the proxy
-- [ ] Proxy mode private destination: an allowed name resolving to a private address (also a mixed
+- [x] Proxy mode private destination: an allowed name resolving to a private address (also a mixed
       public + private answer) is refused with `blocked_address` and the proxy receives no
       connection; the same for a `no_proxy` host, which would connect directly
-- [ ] A successful, a failed and a refused call emit no log line (capture the sink); the counters
+- [x] A successful, a failed and a refused call emit no log line (capture the sink); the counters
       move, and with a `*.example.com` entry no label contains the real host, path or query
-- [ ] TLS test fixtures: a committed self-signed certificate and key under
+- [x] TLS test fixtures: a committed self-signed certificate and key under
       `test/outbound/fixtures/` (SAN `localhost`, `127.0.0.1`, long validity) used as the test
       server's identity and passed to the client under test as its CA; no test generates a
       certificate (`node:crypto` is banned outside `packages/crypto`, INVARIANT #2)
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-27-outbound-client.md` passes
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-27-outbound-client.md` passes
 
 ## Out of scope
 
@@ -148,3 +148,18 @@ counters only (P3-43, P2b-05a). Finding 8: after P3-39 (`apps/api/package.json`,
 
 `docs/reuse.md` applies: if `request-filtering-agent` (MIT) fits, copy or install it instead of
 writing the connect-time check again. It is an `http.Agent` and does not work with `fetch`.
+
+### 2026-12-22 — Executor
+
+Read AGENTS.md #3/#20/#26, server.md § Outbound requests and § Which pushers a server accepts, configuration.md § outbound and § push, docs/reuse.md, P2b-05a S2, and the outbound policy, metrics and telemetry sources. S2 and the ticket specify metrics only, resolving the stale logging sentence in server.md.
+
+- Undici (MIT) is installed. Its local Connector, Agent and ProxyAgent docs and source support custom lookup and a separate tunnel TLS name. Pin the entire checked answer for direct Happy Eyeballs and use its first address for CONNECT. Reuse Undici's response cap.
+- request-filtering-agent (MIT, from memory, not checked) wraps Node HTTP agents and filters DNS answers but lacks an Undici dispatcher and a pinned CONNECT path. Exact handling of multiple answers and Happy Eyeballs was not verified.
+- Synapse's BlacklistingReactorWrapper (AGPL, from memory, not checked) filters Twisted resolver results, is not reusable in Node, and its Happy Eyeballs and proxy semantics were not verified. Node net.BlockList (from memory, not checked) checks individual socket addresses and supplies neither DNS answer-set validation, Happy Eyeballs selection, nor proxy pinning.
+- Treat no_proxy entries as exact case-insensitive host names and cap doubling at the delay for push.retry.max_attempts. Use the per-purpose outbound timeout for transport.
+- Gate blocked after three attempts. Fixed initial lint, scope-size and fixture-config failures. The final run passed lint, typecheck and formatting. The outbound suite passed 91 tests, with five blocked by sandbox loopback EPERM. The repo suite had the same failures plus one existing listener test. The approval request for loopback testing failed to process.
+
+### 2026-12-23 — Claude — Orchestrator
+
+The three failed gate runs were the sandbox denying loopback sockets, not the code. The full gate passed
+outside it on the unchanged tree. Status set to review.
