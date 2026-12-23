@@ -2,7 +2,7 @@
 id: P5-20
 title: Assess withholding and checkpoint floors
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -98,3 +98,9 @@ Fixed the five review findings; the gate passes (`GATE_BASE=develop`).
   checkpoint `spaceId` check. That mutant is equivalent: `record_hash` covers `space_id`, so a
   foreign checkpoint link never matches an opened inner. The check is kept as defence in depth;
   the reviewer may ask to remove it.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer (round 2, 3c2dc2e)
+
+APPROVE. All round 1 findings are closed; verify commands and the full gate pass, 37 mutations run. The
+checkpoint `spaceId` mutant is equivalent (`record_hash` covers `space_id`). One nit (no test with a local
+and a supplied conflict on one device) and edge cases EC-246 to EC-250.
