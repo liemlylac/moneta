@@ -2,7 +2,7 @@
 id: P5-24
 title: Commit verified winners without replacing good data on failure
 phase: 5
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -17,9 +17,9 @@ verify:
   - test -s packages/sync-core/test/apply-records.test.ts && test -s packages/sync-core/test/e2e/apply-records.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/apply-records.test.ts test/e2e/apply-records.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 500
+max_diff_lines: 1700
 roadmap: []
-claimed_by: executor
+claimed_by: claude-sonnet-5-6
 branch: task/P5-24-apply-records
 attempts: 1
 ---
@@ -72,7 +72,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [x] After a resync that kept `record_versions`, the same copy arriving again becomes the winner.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-24-apply-records.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-24-apply-records.md` passes.
 
 ## Out of scope
 
@@ -81,12 +81,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-Diff size only: 1512 changed lines against `max_diff_lines: 500` (source about 590, the rest tests).
-Every other gate check passes. No spec question is open.
-
-- **(A)** "`max_diff_lines: 1600`." The verifier and its failure-path tests are reviewed together.
-- **(B)** "Split: authentication, merge and judging in one ticket; winner choice, retention and
-  warnings in a second." Needs new `allowed_paths` and exported internals between the two halves.
+_None._
 
 ## Log
 
@@ -148,3 +143,12 @@ For the reviewer:
 - `replay.ts` (`refusedBySchema`) and `write-permission.ts` also read verdicts by (record, version);
   a rival copy under a keyring record's id could reach them. Not changed here.
 - Every call authenticates and decrypts the whole mirror again. Correct, but slow for long histories.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+- **Size → (A):** `max_diff_lines` 1700, no code change. Judging and choosing the winner share one transaction, so a split
+  would leave a half that cannot be tested alone.
+- **Requirement 12 against the planner note of 2026-12-23 → the executor's reading.** An `equal` copy with none held is
+  applied, because a resync must not lose a record; a deletion is the exception, because it may have been purged on purpose.
+
+Revisit if: P5-28 finds a resync in which a dropped deletion makes a record visible again.
