@@ -34,9 +34,10 @@ export function toSchema(schema: z.ZodType, mode: 'body' | 'query' = 'body'): Js
           throw new Error(`cannot represent the flags of ${String(pattern)}`);
         if (kind !== 'custom') continue;
         const message = typeof error === 'function' ? (error as () => unknown)() : undefined;
-        rules.push(typeof message === 'string' ? message : 'further rules in docs/client-api.md');
+        rules.push(typeof message === 'string' ? message : 'see the normative documents');
       }
-      if (rules.length > 0) jsonSchema.description = `Also required: ${rules.join('; ')}`;
+      if (rules.length > 0)
+        jsonSchema.description = `Further checks, by their error: ${rules.join('; ')}`;
       if (def.protocol) jsonSchema.pattern = schemePattern(def.protocol);
     },
   });
@@ -77,9 +78,11 @@ function parameters(endpoint: Endpoint): Json {
     list.push({ name, in: 'query', required, schema });
   }
   const oneOf = variants.map((v) => Object.keys(v.properties).sort());
+  const choice = json.anyOf && 'Send exactly one parameter set of x-moneta-query-variants.';
+  const description = [json.description, choice].filter(Boolean).join(' ');
   return {
     parameters: list,
-    ...(json.description ? { description: json.description } : {}),
+    ...(description ? { description } : {}),
     ...(json.anyOf ? { 'x-moneta-query-variants': oneOf } : {}),
   };
 }

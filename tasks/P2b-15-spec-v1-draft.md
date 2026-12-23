@@ -23,12 +23,12 @@ verify:
   - test -f spec/README.md
   - test -f spec/client-api.v1.openapi.json
   - test -f spec/push-gateway.v1.openapi.json
-max_diff_lines: 7550
+max_diff_lines: 7600
 roadmap:
   - spec/ v1 draft — client–server API (OpenAPI generated from packages/protocol), crypto, sync, push gateway API (D19)
 claimed_by: claude-sonnet-5-6
 branch: task/P2b-15-spec-v1-draft
-attempts: 1
+attempts: 0
 ---
 
 ## Goal
@@ -157,3 +157,15 @@ Process only: `max_diff_lines` raised from 400 to 7550 because of the two genera
 
 Gate: run 1 failed in `pnpm test` only (two 5 s timeouts in `@moneta/sync-core`, untouched here,
 machine load about 23); run 2 passed unchanged.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: CHANGES REQUESTED (0e098ec)
+
+(1) `spec/README.md` pinned `b44803e`, the tip of `main`, where two of the four documents do not exist. (2) "Also required:"
+in front of refinement error texts inverted rules ("records of more than one space"). Backlog: `BackupBlob` rules and
+username rules are only a pointer, `.default()` would be `required` in a query, some tests rely on the committed files.
+
+### 2026-12-23 — Claude Opus 5.6 — Fix round 1
+
+1 and 2 fixed: pinned at `064d26f`, where all four documents exist and equal `develop` (checked with `git cat-file` and
+`git diff`); descriptions now read "Further checks, by their error: …". `messages.pull` says that exactly one parameter
+set is sent. `max_diff_lines` 7600 (process only).

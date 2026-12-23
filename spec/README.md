@@ -13,9 +13,10 @@ them and `spec:check` to compare them with the code (`pnpm -F @moneta/protocol <
 ## Normative documents
 
 An implementation must also follow these documents: the schemas cannot express signatures, encryption,
-ordering or client checks, and where a description says `Also required`, the schema alone accepts too much.
+ordering or client checks. Where a description says `Further checks, by their error`, the schema alone
+accepts too much: the text after it is the error given when the check fails, not the rule itself.
 
-Taken at commit `b44803e`; `git show b44803e:docs/<file>` shows that version.
+Taken at commit `064d26f`; `git show 064d26f:docs/<file>` shows that version.
 
 - [`docs/crypto-spec.md`](../docs/crypto-spec.md): encryption, signatures, record kinds, JSON forms
 - [`docs/sync-protocol.md`](../docs/sync-protocol.md): sync, ordering, errors

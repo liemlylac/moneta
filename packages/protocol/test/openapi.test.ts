@@ -89,6 +89,8 @@ describe('documents', () => {
     expect(response('sync.pull')).toContain('ciphertextHash');
     expect(response('keys.inboxList')).toContain('fromDeviceId');
     expect(byId('messages.pull')['x-moneta-query-variants']).toHaveLength(2);
+    expect(byId('messages.pull').description).toContain('exactly one');
+    expect(JSON.stringify(byId('sync.push'))).toContain('by their error: records of more than one');
     expect(byId('sync.pull').parameters).toContainEqual({
       ...{ name: 'limit', in: 'query', required: true },
       schema: { type: 'integer', minimum: 1, maximum: 500 },
@@ -112,7 +114,7 @@ describe('failures', () => {
   });
 
   it('marks a refinement without a message', () => {
-    expect(toSchema(z.string().refine(Boolean)).description).toContain('docs/client-api.md');
+    expect(toSchema(z.string().refine(Boolean)).description).toContain('normative documents');
   });
 
   it('refuses params that differ from the path, and a duplicated route', () => {
