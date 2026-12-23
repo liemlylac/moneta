@@ -2,7 +2,7 @@
 id: P5-22
 title: Classify encrypted content and validate inner payloads
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -19,7 +19,7 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 640
 roadmap: []
-claimed_by: codex
+claimed_by: claude
 branch: task/P5-22-payload
 attempts: 0
 ---
@@ -62,7 +62,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [x] A table test lists literally every kind x (EK, HK, K_pub) x (ledger, chat, personal) combination with its expected outcome and signs a real record for each; only the combinations of the spec table verify. It fails if a kind is missing from the table.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-22-payload.md` passes under the loopback exception below.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-22-payload.md` passes under the loopback exception below.
 
 ## Out of scope
 
@@ -122,3 +122,18 @@ visibility. Applied decision A. All checks passed except `apps/web/test/web-shel
 CHANGES REQUESTED: nested signatures are checked only against the current UMK; a `umk_rotation` is not bound to
 the user's UMK; ten guards have no killing test. Decided (small): `ReadOptions` gains `trustedUmks` and
 `firstReadableEpoch`, so records from before a from-join admission are `hidden`, not `pending_key`.
+
+### 2026-12-23 — Executor (fix round 1)
+
+Findings applied. `ReadOptions` now takes `trustedUmks` (required) and `firstReadableEpoch`. Nested
+`cross_sign` and `device_revocation` signatures verify against any trusted UMK; a `umk_rotation` also
+needs its old or new UMK in that list. A deletion of a known keyring kind is `verified` only with the
+`applied` / `withdrawal` verdict (`skipped` / `W22` stays `skipped`). Reading: both need `EK`, as the
+record table and the W22 guard do, although replay also opens a withdrawal with `HK`.
+
+The merge of `develop` (P1b-37) had left tests failing: the crypto validator now refuses a null
+payload without `deleted`, and the reverse. The future-format test uses a live record, and the two
+malformed-deletion cases now assert that the writer refuses them, as `verifyRecord` shares the check.
+
+Each guard named in the review was removed in turn and a test failed. The gate passes against
+`develop`, the loopback test included.

@@ -49,7 +49,7 @@ it('reads a replayed epoch from peer rows', async () => {
   const verdict = replay.records.get(row.entry.recordId + '/1');
   expect(verdict?.state).toBe('applied');
   const result = readPayload(row, {
-    ...{ spaceKind: 'ledger', keys: epoch.bundle, verdict },
+    ...{ spaceKind: 'ledger', keys: epoch.bundle, verdict, trustedUmks: [umk.publicKey] },
     canWrite: (user, at) =>
       at === epoch.state.epoch && epoch.state.members.has(crypto.memberKey(user)),
   });

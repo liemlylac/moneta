@@ -77,7 +77,9 @@ const matrix = {
   epoch: [{ epoch: 1, sealed: [{ ...member, enc: encoded(32), ct: encoded(81) }] }, '---', '---', 'VVV'],
 } satisfies Record<RecordPayload['kind'], [object, string, string, string]>;
 
-const access = { spaceKind: 'ledger', canWrite: () => true, verdict: undefined } as const;
+const trustedUmks = [umk.publicKey];
+const canWrite = () => true;
+const access = { spaceKind: 'ledger', canWrite, verdict: undefined, trustedUmks } as const;
 const invalid = (reason: string) => ({ status: 'invalid', reason });
 const rejected = invalid('bad_payload');
 const candidate = (entry: crypto.RecordEnvelope): AuthenticatedEntry => {
@@ -107,7 +109,7 @@ it('enforces every kind × key class × space combination', async () => {
 });
 
 it('checks rights and signatures before future format', async () => {
-  const row = await signed(null);
+  const row = await signed({ kind: 'category', ...matrix.category[0] });
   const format = 2;
   const input = crypto.recordSigningInput(format, crypto.recordAad(row), row.nonce, row.ciphertext);
   const future = candidate({ ...row, format, signature: await store.sign(input) });
@@ -146,11 +148,17 @@ it('checks kindless and known-target deletions', async () => {
 const category = { kind: 'category', ...matrix.category[0] };
 it.each([
   [{ ...category, typo: true }, false, 1],
-  [category, true, 1],
-  [null, false, 1],
   [category, false, 2],
 ])('rejects invalid inner payload (%j, %s, %d)', async (payload, deleted, version) => {
   expect(read(candidate(await signed(payload, keys.ek, deleted, version)))).toEqual(rejected);
+});
+
+// verifyRecord shares this validator, so neither form reaches readPayload.
+it.each([
+  [category, true],
+  [null, false],
+])('cannot sign a malformed deletion (%j, %s)', async (payload, deleted) => {
+  await expect(signed(payload, keys.ek, deleted)).rejects.toThrow('bad_payload');
 });
 
 it.each([
@@ -160,4 +168,116 @@ it.each([
   { kind: 'umk_rotation', object: rotated, signatures: { ...signatures, new: encoded(64) } },
 ])('rejects an invalid nested $kind signature', async (payload) => {
   expect(read(candidate(await signed(payload)), { spaceKind: 'personal' })).toEqual(rejected);
+});
+
+const later = crypto.generateUserKeys();
+const last = crypto.generateUserKeys();
+const personal = { spaceKind: 'personal' } as const;
+const rotationPayload = (from: typeof later, to: typeof later, owner = user) => {
+  const object = {
+    ...owner,
+    oldUmkPub: from.umk.publicKey,
+    newUmkPub: to.umk.publicKey,
+    newUekPub: to.uek.publicKey,
+  };
+  return {
+    kind: 'umk_rotation',
+    object: {
+      ...owner,
+      oldUmkPub: toBase64url(object.oldUmkPub),
+      newUmkPub: toBase64url(object.newUmkPub),
+      newUekPub: toBase64url(object.newUekPub),
+    },
+    signatures: {
+      old: sign(crypto.umkRotationCodec, object, from.umk.secretKey),
+      new: sign(crypto.umkRotationCodec, object, to.umk.secretKey),
+    },
+  };
+};
+
+it.each([
+  { kind: 'cross_sign', ...crossPayload },
+  { kind: 'device_revocation', ...revokePayload },
+])('accepts a $kind signed by an earlier trusted UMK only', async (payload) => {
+  const row = candidate(await signed(payload));
+  const history = [umk.publicKey, later.umk.publicKey];
+  expect(read(row, { ...personal, trustedUmks: history }).status).toBe('verified');
+  expect(read(row, { ...personal, trustedUmks: [later.umk.publicKey] })).toEqual(rejected);
+});
+
+it('binds a UMK rotation to the trusted history', async () => {
+  const trustedUmks = [umk.publicKey, next.umk.publicKey, last.umk.publicKey];
+  const first = candidate(await signed({ kind: 'umk_rotation', object: rotated, signatures }));
+  expect(read(first, { ...personal, trustedUmks }).status).toBe('verified');
+  for (const known of [umk, next.umk])
+    expect(read(first, { ...personal, trustedUmks: [known.publicKey] }).status).toBe('verified');
+  const unrelated = candidate(await signed(rotationPayload(later, last)));
+  expect(read(unrelated, personal)).toEqual(rejected);
+});
+
+it.each([{ userId: 'u_other' }, { serverName: 'other.example' }])(
+  'rejects a validly signed revocation or rotation for %j',
+  async (patch) => {
+    const object = { ...revocation, ...patch };
+    const signature = sign(crypto.deviceRevocationCodec, object);
+    for (const payload of [
+      { kind: 'device_revocation', object, signature },
+      rotationPayload({ ...later, umk }, next, { ...user, ...patch }),
+    ])
+      expect(read(candidate(await signed(payload)), personal)).toEqual(rejected);
+  },
+);
+
+it('keeps authorship errors and invalid verdicts whatever keys are held', async () => {
+  const envelope = await signed(category);
+  const forged = candidate({ ...envelope, signature: new Uint8Array(64) });
+  const corrupt = candidate(await signed(category, crypto.generateSpaceKey()));
+  const state = { verdict: { state: 'invalid' } } as const;
+  for (const held of [{}, { keys: { ek: keys.ek } }]) {
+    const options = { ...access, ...held };
+    expect(readPayload(forged, options)).toEqual(invalid('bad_signature'));
+    expect(readPayload(corrupt, { ...options, ...state })).toEqual(invalid('bad_ciphertext'));
+  }
+  expect(read(candidate(envelope), state)).toEqual(rejected);
+});
+
+it('hides rows from before the from-join admission', async () => {
+  const row = candidate(await signed(category));
+  const unkeyed = (firstReadableEpoch: number) =>
+    readPayload(row, { ...access, firstReadableEpoch }).status;
+  expect(unkeyed(header.epoch + 1)).toBe('hidden');
+  expect(unkeyed(header.epoch)).toBe('pending_key');
+});
+
+it('limits the pending exception to role changes', async () => {
+  const verdict = { state: 'pending', reason: 'awaiting_transition' } as const;
+  for (const payload of [category, { kind: 'membership', ...member, action: 'add' }])
+    expect(read(candidate(await signed(payload)), { verdict }).status).toBe('pending_key');
+});
+
+it('rejects HK at version 1, a foreign epoch and schema version 0', async () => {
+  const inner = { payload: category, deleted: false, seen: {}, keyringHead: null };
+  const first = { ...header, schemaVersion: 1, version: 1 };
+  const hk = await crypto.encryptRecord(first, inner, keys.hk, store);
+  expect(read(candidate(hk))).toEqual(rejected);
+  const epoch = { kind: 'epoch', ...matrix.epoch[0], epoch: header.epoch + 1 };
+  expect(read(candidate(await signed(epoch, trials.k_pub)))).toEqual(rejected);
+  expect(read(candidate(await signed(null, keys.ek, true, 0)))).toEqual(rejected);
+});
+
+it('follows the target kind and replay verdict of a deletion', async () => {
+  const ek = candidate(await signed(null, keys.ek, true));
+  const hk = candidate(await signed(null, keys.hk, true));
+  const targetKind = 'membership';
+  const w22 = { state: 'skipped', reason: 'W22' } as const;
+  const withdrawal = { state: 'applied', reason: 'withdrawal' } as const;
+  expect(read(ek, { targetKind: 'category' }).status).toBe('verified');
+  expect(read(ek, { targetKind })).toEqual(rejected);
+  expect(read(ek, { targetKind, verdict: { state: 'applied' } })).toEqual(rejected);
+  expect(read(ek, { targetKind, verdict: { state: 'skipped' } })).toEqual(rejected);
+  expect(read(ek, { targetKind, verdict: w22 }).status).toBe('skipped');
+  expect(read(hk, { targetKind, verdict: w22 })).toEqual(rejected);
+  expect(read(ek, { targetKind, verdict: withdrawal }).status).toBe('verified');
+  expect(read(ek, { targetKind: 'epoch', verdict: withdrawal }).status).toBe('verified');
+  expect(read(hk, { targetKind, verdict: withdrawal })).toEqual(rejected);
 });
