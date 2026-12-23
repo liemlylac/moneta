@@ -2,7 +2,7 @@
 id: P5-15
 title: Create the encrypted mirror and rollback tables
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -16,7 +16,7 @@ verify:
   - test -s packages/sync-core/src/local/mirror-ddl.test.ts
   - pnpm -F @moneta/sync-core exec vitest run --root src local/mirror-ddl.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 480
+max_diff_lines: 540
 roadmap: []
 claimed_by: codex
 branch: task/P5-15-mirror-ddl
@@ -58,7 +58,7 @@ No additional runtime npm dependencies. Tooling uses `typescript`, `vitest`, `@t
 - [x] Running the per-space resync clear leaves every trust table row; the schema metadata shows no plaintext contact or payload column.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] No cross-module flow changes. Verify the isolated contract in the focused suite.
-- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-15-mirror-ddl.md` passes.
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-15-mirror-ddl.md` passes.
 
 ## Out of scope
 
@@ -100,3 +100,8 @@ outside it on the unchanged tree. Status set to review.
 ### 2026-12-23 — Claude — Orchestrator
 
 `max_diff_lines` raised to 480: the Log and review rounds count towards it.
+
+### 2026-12-23 — Claude — Reviewer (round 1, df252d0)
+
+CHANGES REQUESTED: the CHECK bounds refuse server hints the port accepts and so stall sync; most primary
+keys have no test. Nit: reuse `assertSpaceId`.
