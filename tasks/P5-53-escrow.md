@@ -2,12 +2,12 @@
 id: P5-53
 title: Complete registration and restore through a software escrow fixture
 phase: 5′
-status: blocked
+status: todo
 size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-50, P5-52, P2b-12]
+depends_on: [P5-50, P5-52, P2b-12, P1b-42]
 allowed_paths:
   - packages/sync-core/src/client/escrow.ts
   - packages/sync-core/test/escrow.test.ts
@@ -68,10 +68,14 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Open questions
 
-P5-53 needs the P2b-05a Q2 sealed-pepper crypto follow-up and approved vector handling under invariant 8. Add its actual ID to depends_on before release. Never substitute plaintext transport or modify frozen vectors here.
+_None._
 
 ## Log
 
 ### 2026-12-22 — Moneta — Planner
 
 Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-23 — Claude — Planner
+
+The crypto follow-up this ticket waited for is P1b-42, now in `depends_on`. No open question remains.
