@@ -90,3 +90,8 @@ Edge case: `record_versions` across resync. Finding 3: personal records feed the
 ### 2026-12-22 — Claude — Planner (review round 2)
 
 Edge case: revocation cutoff through the composed pipeline.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner
+
+From the P5-25 executor: `maintainSpace` takes `pinnedRecordIds`, the records that replay evidence still needs.
+Nothing computes them yet; the caller that runs maintenance does.
