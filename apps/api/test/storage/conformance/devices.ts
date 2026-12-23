@@ -7,11 +7,13 @@ import { account, alice, bob, bytes, plain } from './users.js';
 const uuid = (n: number) => deviceId(`00000000-0000-7000-8000-${n.toString(16).padStart(12, '0')}`);
 const phone = uuid(1);
 const laptop = uuid(2);
-const device = (id = phone, key = 1): NewDevice => ({
+const device = (id = phone, key = 1, cert = key + 100): NewDevice => ({
   deviceId: id,
   publicKey: bytes(key, 65),
-  certificate: bytes(key + 100, 200),
+  certificate: bytes(cert, 200),
 });
+const flipped = (token: Uint8Array, index: number) =>
+  token.map((byte, i) => (i === index ? byte ^ 1 : byte));
 const revokedEvent = (user: UserId) => ({
   kind: 'device_revoked',
   payload: { deviceId: phone },
@@ -32,7 +34,7 @@ export function devicesSuite(
       handle = await factory({ onAppend: () => onAppend() });
       devices = handle.storage.devices;
       await handle.storage.users.create(account(alice));
-      await handle.storage.users.create(account(bob));
+      await handle.storage.users.create(account(bob, 2));
     });
     afterEach(() => handle.close());
 
@@ -45,10 +47,10 @@ export function devicesSuite(
           certificate: plain(row.certificate),
         }))
         .sort((a, b) => a.deviceId.localeCompare(b.deviceId));
-    const row = (id = phone, key = 1) => ({
+    const row = (id = phone, key = 1, cert = key + 100) => ({
       deviceId: id,
       publicKey: plain(bytes(key, 65)),
-      certificate: plain(bytes(key + 100, 200)),
+      certificate: plain(bytes(cert, 200)),
     });
     const family = async (id = phone, user = alice, token = 1) =>
       devices.createFamily(user, id, bytes(token));
@@ -72,18 +74,61 @@ export function devicesSuite(
       expect(await stored(bob)).toEqual([row()]);
     });
 
+    it('keeps users with the same device ID apart', async () => {
+      await devices.register(alice, device(phone, 1));
+      await devices.register(bob, device(phone, 2));
+      const [own, others] = [await family(), await family(phone, bob)];
+      const check = async (
+        user: UserId,
+        expected: ReturnType<typeof row> & { revokedAt?: number },
+      ) => {
+        const found = await devices.get(user, phone);
+        expect(
+          found && {
+            ...found,
+            publicKey: plain(found.publicKey),
+            certificate: plain(found.certificate),
+          },
+        ).toStrictEqual(expected);
+        expect(await stored(user)).toStrictEqual([expected]);
+        expect(await devices.isRevoked(user, phone)).toBe('revokedAt' in expected);
+      };
+      await check(alice, row(phone, 1));
+      await check(bob, row(phone, 2));
+      await devices.revoke(alice, phone, 5);
+      await check(alice, { ...row(phone, 1), revokedAt: 5 });
+      await check(bob, row(phone, 2));
+      expect(await rotate(own, 1, 2)).toBe('revoked');
+      expect(await rotate(others, 1, 2, bob)).toBe('rotated');
+      expect(await events()).toEqual([revokedEvent(alice)]);
+      expect(await events(bob)).toEqual([]);
+      await devices.revoke(bob, phone, 6);
+      await check(alice, { ...row(phone, 1), revokedAt: 5 });
+      await check(bob, { ...row(phone, 2), revokedAt: 6 });
+      expect(await rotate(others, 2, 3, bob)).toBe('revoked');
+      expect(await events(bob)).toEqual([revokedEvent(bob)]);
+    });
+
     it.each([
       ['device ID', device(phone, 1), device(phone, 2)],
-      ['public key', device(phone, 1), device(laptop, 1)],
+      ['public key', device(phone, 1), device(laptop, 1, 102)],
     ])('lets one of two concurrent registrations of one %s win', async (_, first, second) => {
+      const inputs = [first, second];
       const results = await Promise.allSettled(
-        [first, second].map((input) => devices.register(alice, input)),
+        inputs.map((input) => devices.register(alice, input)),
       );
       expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
       expect(results.find(({ status }) => status === 'rejected')).toMatchObject({
         reason: { kind: 'already_exists' },
       });
-      expect(await devices.list(alice)).toHaveLength(1);
+      const winner = inputs[results.findIndex(({ status }) => status === 'fulfilled')];
+      expect(await stored()).toStrictEqual([
+        winner && {
+          deviceId: winner.deviceId,
+          publicKey: plain(winner.publicKey),
+          certificate: plain(winner.certificate),
+        },
+      ]);
     });
 
     it('revokes a device with its families and one outbox entry, however often', async () => {
@@ -180,6 +225,27 @@ export function devicesSuite(
       for (const token of [1, 2, 3]) expect(await rotate(id, token, 4)).toBe('revoked');
     });
 
+    it('lets one of many concurrent calls with one token rotate', async () => {
+      await devices.register(alice, device());
+      const id = await family();
+      const next = [2, 3, 4, 5, 6];
+      const results = await Promise.all(next.map((to) => rotate(id, 1, to)));
+      expect(results.filter((result) => result === 'rotated')).toHaveLength(1);
+      for (const token of [1, ...next]) expect(await rotate(id, token, 7)).toBe('revoked');
+    });
+
+    it.each([0, 15, 31])('tells apart token hashes that differ only in byte %i', async (index) => {
+      await devices.register(alice, device());
+      const current = bytes(1);
+      const other = flipped(current, index);
+      const [unknown, stale] = [await family(), await family()];
+      expect(await devices.rotate(alice, unknown, other, bytes(2))).toBe('reuse_detected');
+      expect(await rotate(unknown, 1, 2)).toBe('revoked');
+      expect(await devices.rotate(alice, stale, current, other)).toBe('rotated');
+      expect(await devices.rotate(alice, stale, current, bytes(2))).toBe('reuse_detected');
+      expect(await devices.rotate(alice, stale, other, bytes(3))).toBe('revoked');
+    });
+
     it('revokes only the reused family when a stale token returns', async () => {
       await devices.register(alice, device());
       const [id, other] = [await family(), await family()];
@@ -222,7 +288,8 @@ export function devicesSuite(
       });
       await expect(family()).rejects.toMatchObject({ kind: 'not_found' });
       expect(await rotate(id, 1, 2)).toBe('revoked');
-      expect(await stored()).toEqual([row()]);
+      await devices.touch(alice, id, 4);
+      expect(await stored()).toStrictEqual([row()]);
       await devices.revoke(alice, phone, 5);
       expect(await devices.isRevoked(alice, phone)).toBe(true);
     });

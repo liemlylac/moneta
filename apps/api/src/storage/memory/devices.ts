@@ -85,7 +85,8 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
         const family = partition?.families.get(familyId);
         const device = family && partition?.devices.get(family.deviceId);
         if (!device) throw new NotFoundError();
-        if (!family.revoked) device.lastActiveAt = Math.max(device.lastActiveAt ?? 0, at);
+        if (family.revoked || partition?.user.deletedAt !== undefined) return;
+        device.lastActiveAt = Math.max(device.lastActiveAt ?? 0, at);
       });
     },
   };

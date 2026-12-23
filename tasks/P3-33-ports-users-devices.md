@@ -2,7 +2,7 @@
 id: P3-33
 title: Users and Devices ports: accounts, devices, refresh-token families, revocation (memory + conformance)
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -130,3 +130,11 @@ Small, all changeable later. `max_diff_lines` 900: the fixes are tests.
 - **Identical registration repeat:** P3-33b requirement 5, not here.
 
 Revisit if: 3c needs to tell a lost response from a stolen token.
+
+### 2026-12-23 — claude-sonnet-5-6 — Executor (fix round 1)
+
+Fixed findings 1-5 and the OPAQUE fixtures (9, all 192 bytes) and applied the planner entry: port comments, `touch`
+ignored on a deleted account (the one behaviour change), N-way rotation test. Each mutation named in the findings
+failed the tests, or typecheck for the two plaintext `password` ones.
+Readings: the N-way test checks one `rotated` and that no token works afterwards, not how the losers split between
+`reuse_detected` and `revoked`; a future expected version is a `conflict`, like a stale one.
