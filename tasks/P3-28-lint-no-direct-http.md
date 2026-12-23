@@ -2,7 +2,7 @@
 id: P3-28
 title: ESLint: forbid direct HTTP calls in apps/api outside the outbound client
 phase: 3
-status: review
+status: done
 size: S
 risk: low
 tier: B
@@ -91,3 +91,7 @@ Finding 9: `--fail-if-no-match` on verify.
 ### 2026-12-23 — claude-sonnet-5-6 — Executor
 
 Allow-lists (`allowImportNames` + `allowTypeImports`), not ban-lists: `boot.ts` keeps `createServer` (it listens), while default, namespace and any client name of http/https fail closed; net allows only `isIP*`, tls and http2 (added) nothing. `ignores` for `outbound/**` replaces the second override block (same effect, outbound keeps the root values). Test uses `disableTypeChecked` (`projectService: false`). Gate run 1 failed: `global.fetch` needs `global` declared. Not caught: `import()` of a variable or template literal, `require` via `createRequire`, `process.getBuiltinModule`, destructuring from a re-export, other HTTP libraries, the `WebSocket` / `EventSource` globals (outside the ticket's list).
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (f4310cf)
+
+No rule got weaker; 20 config mutations are all caught. Edge cases EC-266 and EC-267.
