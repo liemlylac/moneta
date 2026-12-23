@@ -2,7 +2,7 @@
 id: P5-19
 title: Retain trusted directory evidence and block unsafe sealing
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -74,7 +74,22 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-_None._
+**How does a held revocation stay enforceable after an explicit repin without a rotation?**
+
+Pin A, admit a revocation signed by A with cutoff 5, then explicitly verify and repin to B while
+no A → B rotation exists. After restart, `TrustStore.getPin` returns B and `TrustStore.signed()`
+returns the revocation signature but no signer key. A first-use pin to A need not have any
+`cross_sign` evidence. `buildRevocationIndex` rejects the held revocation when given B alone.
+Dropping it would suppress W2 on omission and remove the cutoff for that device.
+
+- (A) Rule: “Persist the admitting UMK alongside each admitted revocation. On restart rebuild
+  cutoffs from revocations verified under their recorded admitting UMK. Use those historical
+  keys only to verify already-admitted evidence. Apply the current-UMK rule to every new
+  revocation.” This needs a `TrustStore` contract change outside this ticket's allowed paths.
+- (B) Rule: “Treat entries read from `TrustStore.signed().revocations` as evidence verified at
+  admission. Rebuild their cutoff and W2 baseline directly, preserving the strictest reason and
+  per-space cutoffs. Verify every newly supplied revocation with the current UMK before admitting
+  it.” This keeps the store shape and makes its prior admission check authoritative on restart.
 
 ## Decisions
 
@@ -170,3 +185,17 @@ the contact again; B ends that, like the revocation decision above. Deriving the
 `cross_sign` answers the executor's point that a signature cannot be dated: an explicit check of B stays valid
 whenever a rotation from the older key turns up. Rejected: A. Revisit if: a verified key can be proven stolen
 without a rotation.
+
+### 2026-12-23 — Executor
+
+Both Decisions were applied when tracing the trust flow. The unlinked SAS/QR repin exposes a
+separate restart ambiguity about the durable source of revocation authority. Recorded options
+under Open questions. No implementation or full gate attempt while that rule is unresolved.
+
+Readings: `AGENTS.md`, `docs/ai-workflow.md` Session protocol, `tasks/README.md`, `ROADMAP.md`
+Phase 5, and the P5-01, P5-08, P5-12 and P5-86 contracts and Logs. Checked both package entry
+points, `TrustStore.repin` and `signed()`, and `buildRevocationIndex`. `crypto-spec.md` Device
+certificate, Device revocation, Cross-signing and Handle claims and pinning, `identity-and-auth.md`
+Identity, Contacts and Devices, `client-api.md` Directory and backup, and `client-verification.md`
+Record pipeline and Warning catalogue establish the cutoff and W2 requirements and the explicit
+verification path. The port replaces the pin and keeps the revocation, but stores no signer key.
