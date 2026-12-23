@@ -2,7 +2,7 @@
 id: P5-34
 title: Specify the admission snapshot and balance cutoff
 phase: 5
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -61,37 +61,7 @@ No additional runtime npm dependencies. Tooling uses `prettier`. Use the existin
 
 ## Open questions
 
-### Q3. What happens when a hidden contribution becomes readable again?
-
-User J joins at epoch 1 and reads transaction T version 1 for 100 under `EK`. User K joins at
-epoch 2. An edit writes T version 2 for 130 under `HK`, because T predates K. J cannot open
-version 2. A room admin repairs J's snapshot, which now includes 130 in its cut. After K is
-removed at epoch 3, T no longer predates any current from-join member. Under the existing
-key-selection rule, a new edit writes version 3 for 150 under `EK`, which J can open.
-
-J can hold all cut evidence with no W5 or W23. The unreadable version 2 is within the cut and
-the readable version 3 does not trigger repair under decision 6. Decision 3 then gives J a
-confirmed 280 while a full-history reader gets 150. The same change in key class can leave
-obsolete config in the snapshot. The signed envelope and the old version's stub do not
-identify the old key class or prove whether it contributed to the cut.
-
-- **(A) Check for edits beyond the cut in both directions.** “A from-join view is unconfirmed
-  while it holds any readable winning ledger transaction or config version above version 1
-  whose signed author and `dev_seq` place it beyond the snapshot's cut. A full-history room
-  admin repairs the snapshot on that condition, using the same preconditions as for unreadable
-  evidence beyond the cut. The new cut includes that winner. The writer recomputes the hidden
-  contribution at the new cut and the reader counts the readable winner only once. Apply this
-  rule also to readable winning deletions of ledger data. When an opened deletion has no
-  verified prior kind, treat it as a potential transaction or config deletion.” This may
-  require a repair after ordinary visible edits or deletions.
-- **(B) Carry the hidden contribution ids.** “Each snapshot includes a signed list of the
-  record ids represented in its balances or config, retaining the config ids when the config
-  is marked stale. A from-join view is unconfirmed
-  whenever a readable winning copy of any listed id, deletion included, lies beyond the cut.
-  A full-history room admin repairs the snapshot using its ordinary preconditions and replaces
-  the list with that of the new cut. A snapshot whose contribution list cannot fit the record
-  limit cannot confirm a view.” This requires a payload and size review, including whether the
-  list must be sealed per recipient and what ledger information it discloses.
+_None._
 
 ## Decisions
 
@@ -130,6 +100,22 @@ record instead and say so in the spec.
 `info`, exactly as option (B) wrote it; the plaintext is `UTF8(JSON(balances))`; one entry per distinct
 recipient, sealed only to UEKs that pass INVARIANT #13. An unknown marker or invalid JSON leaves the view
 unconfirmed. Copy the wire form from this ticket's git history (the blocked commit) into the spec.
+
+**Q3, a hidden copy that becomes readable again → B, amended: list only the ids that can come back.**
+
+- Only a record created at or after the member's `historyFrom` can turn readable again: an older one stays
+  hidden while that member is `from-join`. So each version carries `coveredIds`: the ids of ledger records
+  whose first version has `epoch >= historyFrom` and whose winning copy at `cut` the member cannot open. The
+  list sits in the signed payload; the ids are already visible in the envelopes.
+- The view is unconfirmed while a readable winning copy, deletion included, of a listed id lies beyond
+  `cut`. That is also a reason for a room admin's client to write the next version, under rule 6's
+  preconditions. The new version drops the id, since the member opens its winner. Until then the reader
+  leaves that copy out of the sum.
+- Each config entry of the snapshot carries its record id. A readable winning copy of that id, deletion
+  included, replaces the entry, so config needs no list.
+- If `coveredIds` does not fit the record limit, the writer sets `coveredIdsComplete: false` and the view
+  stays unconfirmed.
+- Add the worked replay of Q3 (280 versus 150) to the spec as the example.
 
 ## Log
 
@@ -280,3 +266,10 @@ The latter's `editKeyClass` uses the current members' `historyFrom` values.
 
 The specs, executable code and vectors are untouched. No gate attempt was used in this round
 because the required subsection awaits the Q3 decision.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Q3, small. (A) makes every ordinary edit of a visible transaction turn the balance unconfirmed until an admin
+is online. (B) as written lists the whole history and outgrows a record. The amendment keeps (B)'s precision
+with a short list: `editKeyClass` puts every edit of a pre-join record under `HK` while the member is
+`from-join`, so only later records can come back. Revisit if: the list often outgrows a record.
