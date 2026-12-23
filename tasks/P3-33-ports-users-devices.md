@@ -2,7 +2,7 @@
 id: P3-33
 title: Users and Devices ports: accounts, devices, refresh-token families, revocation (memory + conformance)
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -26,8 +26,8 @@ verify:
   - pnpm lint
 max_diff_lines: 650
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P3-33-ports-users-devices
 attempts: 0
 ---
 
