@@ -2,7 +2,7 @@
 id: P5-18
 title: Decode untrusted pages and encode push batches
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
