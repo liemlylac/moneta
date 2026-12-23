@@ -2,7 +2,7 @@
 id: P5-19
 title: Retain trusted directory evidence and block unsafe sealing
 phase: 5
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -20,7 +20,7 @@ verify:
   - test -s packages/sync-core/test/directory.test.ts && test -s packages/sync-core/test/e2e/directory.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/directory.test.ts test/e2e/directory.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 600
+max_diff_lines: 1600
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P5-19-directory
@@ -77,13 +77,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-Only the diff size fails the gate (1506 > 600); every other check passes. Code and the trust
-store change alone, with the earlier Log entries, already exceed 600, so dropping tests is no way out.
-
-- (A) Raise the limit. Rule text: `max_diff_lines: 1550`. No code change. Recommended: the flow is one
-  trust decision and is reviewed together.
-- (B) Split. Rule text: "P5-19 covers the `TrustStore` change and `mergeDirectory`; a new ticket covers
-  `ingestPersonal`." Both parts stay far above 600, so their limits must be raised too.
+_None._
 
 ## Decisions
 
@@ -236,3 +230,9 @@ Readings, all changeable:
 
 Reviewer / follow-up: a second device learns a `cross_sign` through `ingestPersonal` but nothing repins
 it there, so W1b stays until the caller repins.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small, process only → A: `max_diff_lines` 1600. A split leaves two parts above the limit and `ingestPersonal`
+shares the trust rules of `mergeDirectory`, so one review sees them together. Revisit if: the reviewer cannot
+cover the diff in one pass; then review `ingestPersonal` and `mergeDirectory` separately.
