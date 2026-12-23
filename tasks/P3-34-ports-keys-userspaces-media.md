@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P3-33, P2b-05a, P2b-05b, P2b-05c, P2b-12]
+depends_on: [P3-33, P3-33b, P2b-05a, P2b-05b, P2b-05c, P2b-12]
 allowed_paths:
   - apps/api/src/storage/ports/keys.ts
   - apps/api/src/storage/ports/user-spaces.ts

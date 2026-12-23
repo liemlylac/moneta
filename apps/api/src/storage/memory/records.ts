@@ -2,9 +2,12 @@ import { stubOf } from '@moneta/crypto';
 import { ErrorCode, PushRecord, type PushOutcome } from '@moneta/protocol';
 import type { Envelope, RecordStub } from '@moneta/schema';
 import { z } from 'zod';
-import { NotFoundError } from '../errors.js';
+import { NotFoundError, UnavailableError } from '../errors.js';
 import type { SpaceId } from '../keys.js';
-import type { RecordCommit, RecordCommitItem, RecordEntry, Records } from '../ports/records.js';
+import type { OutboxEvent } from '../ports/outbox.js';
+import type { RecordCommitItem, RecordEntry, Records } from '../ports/records.js';
+import type { CommitStep, Space } from '../ports/spaces.js';
+import { acceptsEpoch, memberEvents, transitionSchema } from './spaces.js';
 
 type CopyId = Pick<Envelope, 'recordId' | 'version' | 'authorDeviceId'>;
 
@@ -15,8 +18,6 @@ type Refusal = CopyId &
   };
 
 type Partition = {
-  revision: number;
-  metadata: NonNullable<RecordCommit['create']>;
   head: number;
   entries: Map<number, RecordEntry>;
   ordered: number[];
@@ -51,10 +52,8 @@ const refusalKey = ({ recordId, version, authorDeviceId }: CopyId) =>
 const deviceKey = ({ authorDeviceId, devSeq }: Pick<Envelope, 'authorDeviceId' | 'devSeq'>) =>
   `${authorDeviceId}:${String(devSeq)}`;
 
-function newPartition(metadata: Partition['metadata']): Partition {
+function newPartition(): Partition {
   return {
-    revision: 1,
-    metadata: { ...metadata },
     head: 0,
     entries: new Map(),
     ordered: [],
@@ -90,21 +89,37 @@ function wins(row: Envelope, current: Envelope): boolean {
   );
 }
 
-function plan(partition: Partition, items: readonly RecordCommitItem[], now: string) {
+function plan(
+  partition: Partition,
+  items: readonly RecordCommitItem[],
+  now: string,
+  transition: boolean,
+  onStep?: (step: CommitStep) => void,
+) {
   let head = partition.head;
+  let retries = 0;
   const entries = new Map<number, RecordEntry>();
   const copies = new Map<string, number>();
   const devices = new Set<string>();
   const rows = new Map<string, Envelope>();
   const refusals = new Map<string, Refusal>();
   const immutable = new Set<string>();
-  const choices = items.map(({ envelope, deleted, ...policy }) => {
-    const { spaceId, recordId, version, authorDeviceId } = envelope;
+  const allocated = new Map<number, RecordCommitItem>();
+  const choices = items.map((item) => {
+    const { envelope } = item;
+    const { recordId, version, authorDeviceId } = envelope;
     const key = copyKey(envelope);
     const seq = copies.get(key) ?? partition.copies.get(key);
-    const stored = seq === undefined ? undefined : (entries.get(seq) ?? partition.entries.get(seq));
-    if (stored?.authorDeviceId === authorDeviceId && stored.nonce === envelope.nonce) {
-      return { recordId, seq: stored.seq };
+    const stored =
+      seq === undefined ? undefined : (allocated.get(seq)?.envelope ?? partition.entries.get(seq));
+    if (
+      seq !== undefined &&
+      stored?.authorDeviceId === authorDeviceId &&
+      stored.nonce === envelope.nonce
+    ) {
+      if (partition.entries.has(seq)) retries += 1;
+      if (transition) immutable.add(recordId);
+      return { recordId, seq };
     }
     const device = deviceKey(envelope);
     if (
@@ -116,15 +131,22 @@ function plan(partition: Partition, items: readonly RecordCommitItem[], now: str
       return { recordId };
     }
 
+    head = counter.parse(head + 1);
+    copies.set(key, head);
+    devices.add(device);
+    allocated.set(head, item);
+    if (item.store === 'normal' && (transition || item.immutable)) immutable.add(recordId);
+    return { recordId, seq: head };
+  });
+  if (allocated.size) onStep?.('seq_allocated');
+  allocated.forEach(({ envelope, deleted, ...policy }, seq) => {
+    const { spaceId, recordId, version, authorDeviceId } = envelope;
     const row: Envelope = {
       ...envelope,
-      seq: counter.parse(head + 1),
+      seq,
       updatedAt: now,
       deletedAt: deleted ? now : null,
     };
-    head = row.seq;
-    copies.set(key, head);
-    devices.add(device);
     const current = rows.get(recordId) ?? partition.rows.get(recordId);
     if (policy.store === 'stub_only') {
       refusals.set(refusalKey(envelope), {
@@ -135,18 +157,16 @@ function plan(partition: Partition, items: readonly RecordCommitItem[], now: str
         reason: policy.reason,
         createdAt: now,
       });
-      entries.set(head, makeStub(row, now));
+      entries.set(seq, makeStub(row, now));
     } else {
-      if (policy.immutable) immutable.add(recordId);
       if (!current || wins(row, current)) {
         if (current) entries.set(current.seq, makeStub(current, now));
         rows.set(recordId, row);
-        entries.set(head, row);
+        entries.set(seq, row);
       } else {
-        entries.set(head, makeStub(row, now));
+        entries.set(seq, makeStub(row, now));
       }
     }
-    return { recordId, seq: head };
   });
   const conflicts = choices.some(({ seq }) => seq === undefined);
   const results = (publish: boolean) =>
@@ -162,7 +182,7 @@ function plan(partition: Partition, items: readonly RecordCommitItem[], now: str
         return { recordId, seq: entry.seq, outcome: 'refused_stub', reason: refusal.reason };
       return { recordId, seq: entry.seq, outcome: 'ciphertextHash' in entry ? 'stub' : 'row' };
     });
-  return { head, entries, copies, devices, rows, refusals, immutable, results, conflicts };
+  return { head, entries, copies, devices, rows, refusals, immutable, results, conflicts, retries };
 }
 
 function apply(partition: Partition, batch: ReturnType<typeof plan>): void {
@@ -194,28 +214,89 @@ function lowerBound(ordered: readonly number[], cursor: number): number {
   return low;
 }
 
-export function createMemoryRecords(): () => Records {
+type Options = {
+  states?: Map<SpaceId, Space>;
+  stageOutbox?: (spaceId: SpaceId, events: readonly OutboxEvent[]) => Promise<() => void>;
+  onStep?: ((step: CommitStep) => void) | undefined;
+};
+
+export function createMemoryRecords({
+  states = new Map(),
+  stageOutbox,
+  onStep,
+}: Options = {}): () => Records {
   const partitions = new Map<SpaceId, Partition>();
+  const pendingWrites = new Map<SpaceId, Promise<void>>();
   return () => ({
     async commit(spaceId, batch) {
+      while (pendingWrites.has(spaceId)) await pendingWrites.get(spaceId);
       counter.parse(batch.expectedRevision);
-      const existing = partitions.get(spaceId);
-      const revision = existing?.revision ?? 0;
-      if (revision !== batch.expectedRevision) return { status: 'stale', revision };
-      const partition = existing ?? (batch.create && newPartition(batch.create));
-      if (!partition) throw new NotFoundError();
       const items = itemSchema
         .array()
         .refine((items) => items.every(({ envelope }) => envelope.spaceId === spaceId))
         .parse(batch.items);
-      const pending = plan(partition, items, new Date().toISOString());
-      if ((batch.requireAll && pending.conflicts) || (!existing && pending.rows.size === 0)) {
+      const existing = states.get(spaceId);
+      const partition = partitions.get(spaceId) ?? newPartition();
+      const revision = existing?.revision ?? 0;
+      const pending = plan(
+        partition,
+        items,
+        new Date().toISOString(),
+        batch.transition !== undefined,
+        revision === batch.expectedRevision ? onStep : undefined,
+      );
+      if (items.length > 0 && pending.retries === items.length) {
+        return { status: 'committed', results: pending.results(false) };
+      }
+      if (revision !== batch.expectedRevision) return { status: 'stale', revision };
+      const current: Space | undefined =
+        existing ?? (batch.create && { revision: 1, ...batch.create, members: [] });
+      if (!current) throw new NotFoundError();
+      const transition = batch.transition && transitionSchema.parse(batch.transition);
+      if (transition) {
+        z.int().min(1).parse(items.length);
+        z.array(z.literal(transition.epoch)).parse(items.map(({ envelope }) => envelope.epoch));
+      }
+      const results = pending.results(true);
+      const refused = results.some(
+        ({ outcome }) => outcome === 'refused' || outcome === 'refused_stub',
+      );
+      if (
+        (transition && (refused || !acceptsEpoch(existing, transition.epoch))) ||
+        (batch.requireAll && pending.conflicts) ||
+        (!existing && pending.rows.size === 0)
+      ) {
         return { status: 'rejected', results: pending.results(false) };
       }
-      // Publishing synchronously keeps the plan and its sequence range invisible until commit.
-      const results = pending.results(true);
-      apply(partition, pending);
-      if (!existing) partitions.set(spaceId, partition);
+      onStep?.('items_stored');
+      const applied = transition && transition.epoch !== existing?.epoch ? transition : undefined;
+      const next: Space = applied ? { ...current, ...applied, revision: revision + 1 } : current;
+      onStep?.('transition_applied');
+      const events = applied ? memberEvents(current.members, applied.members) : [];
+      onStep?.('before_outbox');
+      const publish = () => {
+        apply(partition, pending);
+        partitions.set(spaceId, partition);
+        states.set(spaceId, next);
+      };
+      if (events.length) {
+        if (!stageOutbox) throw new UnavailableError('outbox writer missing');
+        let release!: () => void;
+        pendingWrites.set(
+          spaceId,
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+        );
+        try {
+          const publishOutbox = await stageOutbox(spaceId, events);
+          publish();
+          publishOutbox();
+        } finally {
+          pendingWrites.delete(spaceId);
+          release();
+        }
+      } else publish();
       return { status: 'committed', results };
     },
     async readRange(spaceId, afterSeq, limit, direction) {
@@ -248,6 +329,7 @@ export function createMemoryRecords(): () => Records {
       return entries.sort((a, b) => a.seq - b.seq);
     },
     async purgeBefore(spaceId, horizon) {
+      while (pendingWrites.has(spaceId)) await pendingWrites.get(spaceId);
       z.int().parse(horizon);
       const space = partitions.get(spaceId);
       if (!space) return 0;

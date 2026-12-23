@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P3-33, P3-34, P3-35, P3-35b, P2b-09, P2b-05a, P3-27]
+depends_on: [P3-33, P3-33b, P3-34, P3-35, P3-35b, P2b-09, P2b-05a, P3-27]
 allowed_paths:
   - apps/api/package.json
   - apps/api/vitest.pg.config.ts
