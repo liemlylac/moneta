@@ -2,7 +2,7 @@
 id: P3-29
 title: Discovery endpoint /.well-known/moneta/server on the generic role
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: medium
 tier: B
@@ -19,8 +19,8 @@ verify:
   - pnpm lint
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-29-discovery-endpoint
 attempts: 0
 ---
 
