@@ -2,7 +2,7 @@
 id: P3-45
 title: Config: device, member and inbox limits as corrected by P2b-05b
 phase: 3
-status: review
+status: done
 size: S
 risk: low
 tier: B
@@ -98,3 +98,9 @@ Reading: "email registration" is `registration.enabled` and `password.enabled` (
 `false` = no email + password sign-up), so an SSO-only server may keep the pair. The refused key is
 `registration.hide_email_in_use`; the reason names the other one. The member cap is `MAX_MEMBERS` of `@moneta/crypto`.
 The inbox keys have no protocol cap in the documents, only a lower bound of 1.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (c141faa)
+
+API tests (871), typecheck and scope checks pass; all 25 mutations of the changed lines are caught; defaults and bounds
+match `docs/configuration.md`. One documented key still has no schema: `outbound.object_storage` (EC-293), added with the
+S3 driver in 3g. Box 3a is ticked with that exception. Merged by the orchestrator.
