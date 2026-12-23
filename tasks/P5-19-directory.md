@@ -2,7 +2,7 @@
 id: P5-19
 title: Retain trusted directory evidence and block unsafe sealing
 phase: 5
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -77,30 +77,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-**A later contact copy naming an unverified key removes the protection of the newest-contact-record rule.**
-
-Steps: A is verified and pinned on device 2. Device 1 verifies B (Bob's new identity, no rotation): contact v2 = B and
-`cross_sign` B. Bob then rotates B -> C, and device 1 writes contact v3 = C, `verified: false` (W1: the contact drops to
-_pinned_). Device 2 holds both `cross_sign` records and v3. v3 is the LWW winner and names an unverified key, so "it
-changes nothing": the server serves A and device 2 seals to A with no warning. A device 2 that was blocked on A after
-v2 is unblocked by v3. A probe on d70ddf9 rules (verified A and B, contact naming C) returned a recipient for A and
-no warning; the written rule adds nothing to that case. A -> B may also be a stolen or lost key, so this is a silent leak.
-
-- **(A) Every contact winner counts (recommended).** Replace "A winner naming an unverified key changes nothing" with:
-  when some key of the user is verified, a winner naming X, verified or not, requires the presented key to be X or to
-  be reached from X by the held rotations; otherwise `unverified_key`. With no verified key nothing changes. It also
-  covers a device that only ever received v3. Cost: an unverified record naming an unrelated key blocks sealing until
-  the user verifies the presented key.
-- **(B) An unverified copy never masks a verified one.** For each record id the winner is chosen by `compareCopies`
-  among the openable copies that name a verified key; the other copies are skipped. It never blocks because of an
-  unverified record. It does not cover a device that never received v2: there the leak stays.
-
-To settle with either option, for P5-55:
-
-- "Each winner counts" with two record ids for one user (one naming A, one updated to B) blocks both keys. It ends only
-  if the device that verifies writes every contact record of that user, not one.
-- A stale device that writes the same record at the same or a higher version, naming the verified old key A, wins
-  LWW and lets A be sealed again. Neither option covers it.
+_None._
 
 ## Decisions
 
@@ -308,3 +285,20 @@ The device that verifies must write both records: the `contact` with the new key
 The newest-contact-record rule leaves a silent leak, see Open questions. No code or test changed, no full gate run.
 Seen on d70ddf9 with a throwaway test (removed): verified A and B, contact naming unverified C, served A gives a
 recipient and no warning.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+The executor's case is real: contact v2 = B (verified), then v3 = C (unverified, after a rotation B to C), would let A be
+sealed again. Small, only tightens → (A), replacing two bullets of the entry before:
+
+- When some key of the contact is verified, **every** contact winner counts, whether the key X it names is verified or
+  not: the presented key must be X or be reached from X by held rotations as `evaluateUmkRotations` allows. Otherwise the
+  answer is blocked as `unverified_key`. With no verified key, contact records change nothing here.
+- The block is visible (W1b) and ends when the user verifies the presented key, because the verifying device writes a new
+  version of every `contact` record of that user together with the `cross_sign` (P5-55).
+- Known rest, an edge case: a stale own device that writes the same record at the same or a higher version with the old
+  verified key wins LWW and lets that key be sealed again.
+
+Rejected: (B), because a device that never received v2 still leaks. Tests: the A, B, C case above, with v2 received and
+with only v3 received; an unverified record naming an unrelated key blocks until the presented key is verified and written.
+Revisit if: contacts get one fixed record id per user.
