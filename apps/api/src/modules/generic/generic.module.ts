@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
-import { DiscoveryModule } from '../../discovery/discovery.module.js';
+import { DiscoveryController } from '../../discovery/discovery.controller.js';
+import { RootController } from '../../discovery/root.controller.js';
 import { HealthController } from '../../health/health.controller.js';
 
-@Module({ imports: [DiscoveryModule], controllers: [HealthController] })
+@Module({ controllers: [HealthController, RootController], providers: [DiscoveryController] })
 export class GenericModule {}

@@ -11,8 +11,8 @@ import { boot } from '../src/boot.js';
 import { ConfigError, ConfigModule, monetaConfigSchema } from '../src/config/index.js';
 import { buildDiscoveryDocument } from '../src/discovery/discovery-document.js';
 import { DiscoveryController } from '../src/discovery/discovery.controller.js';
-import { DiscoveryModule } from '../src/discovery/discovery.module.js';
 import { RootController } from '../src/discovery/root.controller.js';
+import { GenericModule } from '../src/modules/generic/generic.module.js';
 import { RequestContextModule } from '../src/request-context/request-context.module.js';
 import { buildRoleModules } from '../src/roles/build-role-modules.js';
 import { DISCOVERY_PATH } from '../src/roles/unversioned.js';
@@ -165,6 +165,7 @@ it('serves a public, cacheable, CORS-readable document, also while disabled', as
   });
   expect(response.headers['access-control-allow-credentials']).toBeUndefined();
   expect((await server.inject({ url: '/' })).statusCode).toBe(503);
+  expect(response.headers['x-request-id']).toBeTruthy();
 });
 
 it.each([
@@ -196,11 +197,9 @@ it('answers 404 JSON at the root without a web client', async () => {
   expect(response.headers['content-type']).toContain('application/json');
 });
 
-it('mounts both controllers and stays silent without config or key', async () => {
-  expect(Reflect.getMetadata('controllers', DiscoveryModule)).toEqual([
-    DiscoveryController,
-    RootController,
-  ]);
+it('mounts in the generic module and stays silent without config or key', async () => {
+  expect(Reflect.getMetadata('providers', GenericModule)).toContain(DiscoveryController);
+  expect(Reflect.getMetadata('controllers', GenericModule)).toContain(RootController);
   for (const modules of [[], [ConfigModule.forRoot(config())]]) {
     const server = await createApp({ modules });
     onTestFinished(() => server.close());
