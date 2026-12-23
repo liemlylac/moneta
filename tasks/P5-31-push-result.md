@@ -2,7 +2,7 @@
 id: P5-31
 title: Correlate push results and preserve refused work
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -55,11 +55,11 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Acceptance criteria
 
-- [ ] Mixed outcomes, mismatched IDs, short arrays, concurrent newer dirty version, fabricated seq and retryable unknown_format are covered.
-- [ ] A stored refused stub cannot be resent as the original.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-31-push-result.md` passes.
+- [x] Mixed outcomes, mismatched IDs, short arrays, concurrent newer dirty version, fabricated seq and retryable unknown_format are covered.
+- [x] A stored refused stub cannot be resent as the original.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-31-push-result.md` passes.
 
 ## Out of scope
 
@@ -98,3 +98,13 @@ Open question answered: A, small. Rule 8 of crypto-spec § Integrity never resen
 stub; B needs an exception to it. The outcome decides retransmission, the reason only the message. A
 false claim by the server is no worse than with a known reason: the receipt is no evidence.
 Revisit if: a server needs a retryable stub reason.
+
+### 2026-12-23 — Executor
+
+Read ROADMAP Phase 5, sync-protocol Push, Push result, Errors and The offline queue, crypto-spec
+Integrity rules 1–8, and client-verification W12. Read the crypto and sync-core entry points and
+the P5-12, P5-17 and P5-14 contracts and Logs. Missing seq raises W12 for a correlated pending copy
+and leaves the whole attempt unchanged. Receipt seq stays off the winner and out of reader evidence.
+Gate checks pass under the sandbox exception for `apps/web/test/web-shell.test.ts` → vite shell →
+serves from a loopback origin with no proxy (`listen EPERM` on 127.0.0.1). The CLI suite passed
+separately after Turbo stopped early.
