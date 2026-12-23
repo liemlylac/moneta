@@ -2,7 +2,7 @@
 id: P3-32
 title: Boot storage and server_name lock: create Storage at boot, refuse a different server_name
 phase: 3
-status: review
+status: done
 size: M
 risk: medium
 tier: B
@@ -126,3 +126,8 @@ Small → (A): `boot.test.ts` and `discovery.test.ts` each get the one line `sto
 overlay. Boot now needs a storage adapter, and no assertion changes. Rejected: (B), because a server without an adapter
 would start without the `server_name` lock (INVARIANT #25). `max_diff_lines` 450. Revisit if: P3-37 boots these tests on
 Postgres.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (4c5fb74)
+
+Gate passes; the two edited tests changed only their storage driver; 19 of 21 mutations caught; no INVARIANT broken.
+EC-311 to EC-313; adapter duties went to P3-37.
