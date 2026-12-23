@@ -19,7 +19,7 @@ Open the URL Vite prints (default http://localhost:5173). For a static build:
 2. **Create wallet** — a space with one random 32-byte epoch key that stays on Alice's client.
    **Add transaction** — VND, USD, EUR or JPY
    as an integer in the currency's smallest unit (one balance per currency, no conversion), UUIDv7 record id, padded and encrypted with
-   XChaCha20-Poly1305 under the full AAD, signed by the device key. **Edit** writes the next version;
+   XChaCha20-Poly1305 under the full AAD, signed by the device key. **Edit** turns the row into inputs and **Save** writes the next version;
    **Delete** writes a next version that is a signed, encrypted deletion, so the server keeps the record.
 3. **Generate Bob's keys + device.**
 4. **Share with Bob** — Alice checks Bob's UEK is signed by the UMK she pinned, then seals the
