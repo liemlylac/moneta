@@ -7,6 +7,7 @@ import {
   type PublicKeyJwk,
 } from '@moneta/crypto';
 import { GENERATION, type KeyValueStore } from './idb-store';
+
 const WRAP_KEY = 'hwk';
 const PUBLIC_KEY = 'dsk-public';
 const PRIVATE_KEY = 'dsk-private';

@@ -3,6 +3,8 @@ export type JsonValue =
 export type StoredValue = Uint8Array | CryptoKey | JsonValue;
 
 export type Guard = readonly [key: string, expected: string];
+
+// A random id per store lifetime: wipe() removes it and no later open() can bring it back.
 export const GENERATION = 'generation';
 
 export interface KeyValueStore {

@@ -66,7 +66,8 @@ export class PickleVault {
     let wrapped = await this.store.get(WRAPPED_KEY);
     let blob: Uint8Array;
     try {
-      if (wrapped === undefined && expectedRevision === null) {
+      if (wrapped === undefined) {
+        if (expectedRevision !== null) throw new VaultStaleError('Wrapped pickle key was removed');
         const candidate = this.randomKey();
         try {
           if (candidate.length !== KEY_LENGTH) throw new VaultError('Invalid pickle key length');

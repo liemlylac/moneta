@@ -1,5 +1,11 @@
 import { generateSpaceKey, type PickledKeys } from '@moneta/crypto';
-import { PickleVault, VaultError, VaultStaleError, WebKeyStore } from '@moneta/keystore-web';
+import {
+  type KeyValueStore,
+  PickleVault,
+  VaultError,
+  VaultStaleError,
+  WebKeyStore,
+} from '@moneta/keystore-web';
 import { createMemoryStore } from '@moneta/keystore-web/testing';
 import { expect, it, vi } from 'vitest';
 
@@ -10,8 +16,7 @@ const keys = (): PickledKeys => ({
   spaceKeys: [],
 });
 
-async function setup() {
-  const store = createMemoryStore();
+async function setup(store = createMemoryStore()) {
   const keyStore = await WebKeyStore.open({ store });
   const raw = generateSpaceKey();
   const randomKey = vi.fn(() => raw.slice());
@@ -20,19 +25,37 @@ async function setup() {
 }
 
 it('round-trips, persists only protected bytes and clears raw key copies', async () => {
-  const { store, keyStore, randomKey, raw, vault } = await setup();
-  const writes = vi.spyOn(store, 'updateIf');
+  const memory = createMemoryStore();
+  type Value = Parameters<KeyValueStore['put']>[1];
+  const writes: Value[] = [];
+  const record = (...values: Value[]) => writes.push(...structuredClone(values));
+  const { store, keyStore, randomKey, raw, vault } = await setup({
+    ...memory,
+    put: (...args) => {
+      record(args[1]);
+      return memory.put(...args);
+    },
+    putIfAbsent: (...args) => {
+      record(args[1]);
+      return memory.putIfAbsent(...args);
+    },
+    replace: (...args) => {
+      record(args[1]);
+      return memory.replace(...args);
+    },
+    putAllIfAbsent: (...args) => {
+      record(...Object.values(args[1]));
+      return memory.putAllIfAbsent(...args);
+    },
+    updateIf: (...args) => {
+      record(...Object.values(args[2]));
+      return memory.updateIf(...args);
+    },
+  });
   const unwrap = vi.spyOn(keyStore, 'unwrap');
   const first = keys();
   const revision = await vault.save(first, owner, null);
   expect(await vault.load(owner)).toEqual({ keys: first, revision });
-  for (const [, , records] of writes.mock.calls) {
-    for (const value of Object.values(records)) {
-      for (const secret of [raw, first.umkSecret, first.uekSecret]) {
-        expect(Buffer.from(value as Uint8Array).includes(Buffer.from(secret))).toBe(false);
-      }
-    }
-  }
   expect(randomKey.mock.results[0]?.value).toEqual(new Uint8Array(32));
   for (const result of unwrap.mock.results) expect(await result.value).toEqual(new Uint8Array(32));
 
@@ -40,10 +63,39 @@ it('round-trips, persists only protected bytes and clears raw key copies', async
   expect(await vault.load(owner)).toBeUndefined();
   await expect(vault.save(first, owner, revision)).rejects.toBeInstanceOf(VaultStaleError);
   expect(await store.get('pickle-key')).toBeUndefined();
-  randomKey.mockImplementation(() => generateSpaceKey().slice());
+  const nextRaw = generateSpaceKey();
+  randomKey.mockImplementation(() => nextRaw.slice());
   expect(await vault.save(first, owner, null)).not.toBe(revision);
   const newWrap = await store.get<Uint8Array>('pickle-key');
   expect(await keyStore.unwrap(newWrap!)).not.toEqual(raw);
+  for (const value of writes) {
+    if (value instanceof CryptoKey) continue;
+    const json = JSON.stringify(value, (_, item: unknown) =>
+      item instanceof Uint8Array ? Array.from(item) : item,
+    );
+    const bytes = Buffer.from(value instanceof Uint8Array ? value : json);
+    for (const secret of [raw, nextRaw, first.umkSecret, first.uekSecret]) {
+      const key = Buffer.from(secret);
+      expect(bytes.includes(key)).toBe(false);
+      expect(json.includes(key.join(','))).toBe(false);
+      expect(json.includes(key.toString('hex'))).toBe(false);
+      expect(json.includes(key.toString('base64url'))).toBe(false);
+      expect(json.includes(key.toString('base64').replace(/=+$/, ''))).toBe(false);
+    }
+  }
+});
+
+it('rejects a save when the revision matches but the wrapped key is gone', async () => {
+  const { store, randomKey, vault } = await setup();
+  const first = keys();
+  const revision = await vault.save(first, owner, null);
+  const pickle = await store.get('pickle');
+  await store.delete('pickle-key');
+  randomKey.mockClear();
+  await expect(vault.save(keys(), owner, revision)).rejects.toBeInstanceOf(VaultStaleError);
+  expect(randomKey).not.toHaveBeenCalled();
+  expect(await store.get('pickle-key')).toBeUndefined();
+  expect(await store.get('pickle')).toEqual(pickle);
 });
 
 it('rejects changed owners, damaged pickle bytes and a foreign or missing wrap', async () => {

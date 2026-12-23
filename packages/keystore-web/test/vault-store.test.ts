@@ -8,6 +8,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('removes both vault records from IndexedDB after a wipe and reopen', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  const dbName = 'vault-wipe';
+  const store = await openIdbStore({ dbName });
+  const keyStore = await WebKeyStore.open({ store });
+  const vault = await PickleVault.create({ store, keyStore, randomKey: generateSpaceKey });
+  const owner = { userId: 'u_alice', serverName: 'example.org', deviceId: 'a' };
+  const keys = { umkSecret: generateSpaceKey(), uekSecret: generateSpaceKey(), spaceKeys: [] };
+  try {
+    await vault.save(keys, owner, null);
+    expect(await store.get('pickle')).toBeInstanceOf(Uint8Array);
+    expect(await store.get('pickle-key')).toBeInstanceOf(Uint8Array);
+    await vault.wipe();
+  } finally {
+    store.close();
+  }
+  const reopened = await openIdbStore({ dbName });
+  try {
+    expect(await reopened.get('pickle')).toBeUndefined();
+    expect(await reopened.get('pickle-key')).toBeUndefined();
+  } finally {
+    reopened.close();
+  }
+});
+
 it.each(['vault wipe', 'logout'])(
   'rejects a suspended first save after %s on another connection',
   async (race) => {
