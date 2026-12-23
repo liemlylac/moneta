@@ -2,7 +2,7 @@
 id: P3-28
 title: ESLint: forbid direct HTTP calls in apps/api outside the outbound client
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: low
 tier: B
@@ -18,8 +18,8 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/lint --passWithNoTests=false
 max_diff_lines: 150
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-28-lint-no-direct-http
 attempts: 0
 ---
 
