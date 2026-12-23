@@ -45,6 +45,12 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **P5-21 Q2, fresh `all` joiner → A.** Admission is checked like a `from-join` one, then the full replay
   must agree before any key or state is published.
 - **P5-31, unknown refusal reason → A.** A stored stub is never sent again, whatever its reason.
+- **P5-22, deletion of an unknown kind → A.** It hides the record by id and changes nothing else; waiting
+  for the kind would never end after a purge.
+- **P2b-05b Q4, browser SSO → A.** The start call carries the DPoP thumbprint (as `dpop_jkt` in RFC 9449);
+  possession is proven at the exchange.
+- **P2b-05b Q5, password change → A.** Needs the current password again and signs out every other session.
+  Revisit if: signing out the other devices annoys users.
 
 ### P4-03 — 2026-12-22 — small, decided by the orchestrator alone
 
