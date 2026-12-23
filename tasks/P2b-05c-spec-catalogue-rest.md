@@ -2,7 +2,7 @@
 id: P2b-05c
 title: Spec the client API catalogue for users, contacts, spaces, media, pushers, realtime and push
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -31,8 +31,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 420
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P2b-05c-spec-catalogue-rest
 attempts: 0
 ---
 
