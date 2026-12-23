@@ -2,7 +2,7 @@
 id: P2b-11
 title: Protocol DTOs for auth, SSO and devices
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -22,8 +22,8 @@ verify:
   - pnpm -F @moneta/protocol --fail-if-no-match typecheck
 max_diff_lines: 420
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P2b-11-protocol-auth-devices-dtos
 attempts: 0
 ---
 
