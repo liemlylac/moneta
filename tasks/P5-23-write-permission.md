@@ -2,7 +2,7 @@
 id: P5-23
 title: Enforce writer blocks and future format holds
 phase: 5
-status: todo
+status: review
 size: M
 risk: high
 tier: A
@@ -17,10 +17,10 @@ verify:
   - test -s packages/sync-core/test/write-permission.test.ts && test -s packages/sync-core/test/e2e/write-permission.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/write-permission.test.ts test/e2e/write-permission.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 950
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P5-23-write-permission
 attempts: 0
 ---
 
@@ -56,12 +56,12 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Acceptance criteria
 
-- [ ] Exercise stale epoch, pending parent, non-admin removal exception, room admin carve-outs, revocation alone, re-addition and W16/W19/W20/W21/W23.
-- [ ] Assert a blocked callback cannot sign.
-- [ ] A purged, floor-covered `dev_seq` in an applied transition causes no write block.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-23-write-permission.md` passes.
+- [x] Exercise stale epoch, pending parent, non-admin removal exception, room admin carve-outs, revocation alone, re-addition and W16/W19/W20/W21/W23.
+- [x] Assert a blocked callback cannot sign.
+- [x] A purged, floor-covered `dev_seq` in an applied transition causes no write block.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-23-write-permission.md` passes.
 
 ## Out of scope
 
@@ -86,3 +86,30 @@ Finding 7: write rules take floors (P1b-36, through P5-21).
 
 W5b and W20 need `causeRecordId` (the held record or stub; the skipped `epoch` record): one warning per
 cause, so that a later badge never lifts another cause's write block.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor
+
+Added `sync/write-permission.ts` (not exported from `src/index.ts`): `replayWithFormatHold`,
+`decideWrite`, `writeIfAllowed`, with unit and e2e tests. 57 line mutations are killed (those that
+survived the first run got a test). `max_diff_lines` raised 400 to 950 for the tests (orchestrator
+allowed up to 1000). No ROADMAP checkbox is listed.
+
+For callers: P5-24 takes its replay from `replayWithFormatHold` and commits pins and history from
+that result. P5-29 passes `writeIfAllowed` the applied epoch the write builds on (`e` for a
+transition into `e+1`) and, for a new version, `recordId`.
+
+Readings made here, all conservative and changeable later:
+
+- The W23 space block counts every held newer-format record or stub above the applied epoch, not
+  only LWW winners: a later version by another device must not lift it. The record block (`recordId`)
+  follows the LWW winner over all held rows and stubs.
+- The hold applies above the highest epoch an earlier run applied, by rerunning replay on the entries
+  below the held epoch; rows from it on read `pending:format_hold`.
+- The W5b exits lift the hold too: author not a member before the transition, or a member (not room
+  admin) it removes. Genesis and a joiner's admission have no earlier state, so no exit.
+- Removal exits count only when the writer is a room admin; otherwise `removingUsers` is refused.
+- Refusals beyond the warning codes: `replay_held`, `no_applied_state`, `future_epoch`,
+  `no_epoch_key`, `not_member`, `not_room_admin`, `device_revoked`. W12 alone does not block.
+
+Surprising: a removed member cannot open the removal epoch, so its own replay stays at the old epoch
+and is blocked by W5b (pending transition), not `not_member`.
