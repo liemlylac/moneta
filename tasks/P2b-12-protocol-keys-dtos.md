@@ -2,7 +2,7 @@
 id: P2b-12
 title: Protocol DTOs for the keys role (directory, backup, to-device inbox, escrow)
 phase: 2b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -103,3 +103,7 @@ Readings, all changeable:
 
 Small, process only: diff size → A, `max_diff_lines` 560. The excess is tests the acceptance criteria ask for.
 Revisit if: the reviewer finds the diff too large.
+
+### 2026-12-23 — Codex — Reviewer: APPROVE (d0db0b8)
+
+All 17 Keys endpoints match the catalogue; one-by-one inbox parsing is supported by client-api.md. Edge cases EC-268 and EC-269.
