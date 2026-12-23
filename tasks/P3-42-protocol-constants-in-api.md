@@ -2,7 +2,7 @@
 id: P3-42
 title: Replace provisional Role/ROLE_PREFIXES, discovery path and protocol ceilings with @moneta/protocol
 phase: 3
-status: todo
+status: review
 size: S
 risk: medium
 tier: B
@@ -21,9 +21,9 @@ verify:
   - pnpm lint
 max_diff_lines: 200
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-42-protocol-constants-in-api
+attempts: 1
 ---
 
 ## Goal
@@ -60,10 +60,10 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] No literal copy of the client-API prefix table, `/.well-known/moneta/server` or `500` ceilings remains in `apps/api/src`
-- [ ] The drift test passes and fails when a client-API role is removed from either table (shown by a temporary edit noted in the Log)
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-42-protocol-constants-in-api.md` passes
+- [x] No literal copy of the client-API prefix table, `/.well-known/moneta/server` or `500` ceilings remains in `apps/api/src`
+- [x] The drift test passes and fails when a client-API role is removed from either table (shown by a temporary edit noted in the Log)
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-42-protocol-constants-in-api.md` passes
 
 ## Out of scope
 
@@ -83,3 +83,34 @@ Created: P3-24 and P3-19 copy values that Phase 2b defines in `@moneta/protocol`
 
 Finding 10: compares only client-API HTTP roles with the protocol's table; worker roles without
 routes stay local. Depends on P2b-14 so the endpoint registry is complete.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor
+
+`roles.ts` derives the client-API prefixes and `EXACT_ROUTES` from `@moneta/protocol`;
+`unversioned.ts` and `ceilings.ts` take their values from it. No new exports. The gate passed on its
+first run. One later run failed only on the formatting of this Log (`attempts` 1).
+
+The two tables do differ (requirement 3). `API_PREFIX`, path and ceiling values are equal.
+
+- `/admin`: in the P3-24 table, not in the protocol's. `server.md` § Worker roles gives the admin API
+  to `generic`, and P3-24's decision lists `admin` as provisional. The spec supports keeping it, so it
+  stays a local addition in `roles.ts`, pinned by the drift test.
+- `/realtime/ticket`: the protocol lists it as a `generic` prefix, so it would also claim
+  `/realtime/ticket/x`. `server.md` says the exact route belongs to `generic`, which supports the API's
+  exact match. It is derived as "a protocol prefix nested inside another protocol prefix".
+- Unclaimed paths: the protocol's `defineEndpoint` gives them to `generic`; the API gives them no
+  owner (P3-24 decision: "anything unclaimed" is a proxy routing default). Unchanged.
+
+Readings made (changeable later):
+
+- `federation_reader` stays `/_moneta/federation/v1` without the trailing slash of requirement 1:
+  matching adds the slash, and an existing test pins this form.
+- "`500` ceilings" means the ceilings. The config defaults `count(500)` in `config/sections/limits.ts`
+  are not ceilings and are outside `allowed_paths`.
+
+Temporary edits, each restored; `protocol-drift.test.ts` failed for every one:
+
+- Protocol: `media` role removed (suite fails to load), `/contacts` removed, `/extra` added,
+  discovery path changed, `MAX_PULL_LIMIT` changed, `MAX_PUSH_RECORDS` changed.
+- API: `media` removed, `/admin` removed, `/extra` added, exact ticket route lost, discovery path
+  changed, `MAX_PULL_LIMIT` changed.
