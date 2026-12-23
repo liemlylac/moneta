@@ -108,3 +108,8 @@ The repo is on Zod 4 after P2b-16, so requirement 1 starts from `@asteasolutions
   default: map it to `application/octet-stream`. The discovery route is outside `ENDPOINTS`, so add it on its own.
 - The generated contract must show the full responses of `users.previewInvite`, `users.getPresenceSettings` and
   `media.presignDownload`, and every value of the captcha provider and pusher kind enums. The unit tests of P2b-13 do not pin these.
+
+### 2026-12-23 — Orchestrator (from the P2b-14 review)
+
+The catalogue test compares a hand-written list of ids only. Compare the method and path of each endpoint too, so a
+later change in client-api.md or `ENDPOINTS` alone fails.
