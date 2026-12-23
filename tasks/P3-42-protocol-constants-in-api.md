@@ -2,7 +2,7 @@
 id: P3-42
 title: Replace provisional Role/ROLE_PREFIXES, discovery path and protocol ceilings with @moneta/protocol
 phase: 3
-status: review
+status: done
 size: S
 risk: medium
 tier: B
@@ -114,3 +114,8 @@ Temporary edits, each restored; `protocol-drift.test.ts` failed for every one:
   discovery path changed, `MAX_PULL_LIMIT` changed, `MAX_PUSH_RECORDS` changed.
 - API: `media` removed, `/admin` removed, `/extra` added, exact ticket route lost, discovery path
   changed, `MAX_PULL_LIMIT` changed.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (7e6c24a)
+
+Gate passes. No ownership difference over 653 paths, all 69 endpoints included; 15 mutations on both sides each failed
+the drift test. A second nested protocol prefix would be read as one exact route; the pinned test fails first.
