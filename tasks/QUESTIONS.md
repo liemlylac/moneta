@@ -37,6 +37,13 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
   unconfirmed. The listed options needed a close protocol or new signed forms. Revisit if: repairs are
   frequent.
 
+### P5-34 — 2026-12-23 — weighed, two analysts and a judge
+
+- **P5-34, balance of a member who joined later → versioned snapshots.** An admin's app rewrites the opening
+  balance whenever older, hidden transactions change; until then the member sees the balance marked
+  unconfirmed. Replaces separate balance adjustments, which cannot be repaired once an old value is gone.
+  Only room admins may write it. Revisit if: wallets often have no admin online for days.
+
 ### P5-19 — 2026-12-23 — weighed, two analysts and a judge
 
 - **P5-19, revocations first seen after a key rotation → B, amended.** Only the current master key may
