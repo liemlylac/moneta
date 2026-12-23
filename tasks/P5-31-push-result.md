@@ -70,8 +70,31 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 _None._
 
+## Decisions
+
+**Unknown reason on a `refused_stub` → A.** An unknown reason is a generic W12 refusal. A valid
+`refused_stub` still records its `seq` as a receipt and stops retransmission of that exact copy.
+The receipt never counts as served evidence.
+
 ## Log
 
 ### 2026-12-22 — Moneta — Planner
 
 Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-22 — Executor — Blocked
+
+Read Phase 5 in `ROADMAP.md`, Push, Push result, Errors and The offline queue in
+`docs/sync-protocol.md`, Integrity rules 2, 3 and 8 in `docs/crypto-spec.md`, and W12 in
+`docs/client-verification.md`. Reviewed the crypto and sync-core entry points, the P5-12,
+P5-17 and P5-14 contracts and Logs, and the shared protocol schemas. The store already
+separates receipts from served evidence, and the warning catalogue covers rejection or
+missing seq. The open question changes retransmission of the original signed chain link,
+so it needs a spec decision before implementation. Gate attempts remain at zero.
+
+### 2026-12-23 — Claude — Planner (autonomous decision)
+
+Open question answered: A, small. Rule 8 of crypto-spec § Integrity never resends a copy stored as a
+stub; B needs an exception to it. The outcome decides retransmission, the reason only the message. A
+false claim by the server is no worse than with a known reason: the receipt is no evidence.
+Revisit if: a server needs a retryable stub reason.
