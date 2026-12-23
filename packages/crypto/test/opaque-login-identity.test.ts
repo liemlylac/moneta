@@ -108,6 +108,38 @@ describe('OPAQUE login identity', () => {
     await expect(client.clientFinishLogin(current.params)).resolves.toHaveProperty('sessionKey');
   });
 
+  it.each([
+    ['login', userId],
+    ['escrow', `escrow:${userId}`],
+  ] as const)('derives the %s OPRF key from the credential identifier %s', async (purpose, id) => {
+    const { message: request } = await client.clientStartRegistration(password);
+    const { registrationResponse } = lib.server.createRegistrationResponse({
+      ...{ serverSetup: setup, userIdentifier: id, registrationRequest: request },
+    });
+    const reply = server.serverRegistrationResponse({ setup, userId, purpose, request });
+    await expect(reply).resolves.toBe(registrationResponse);
+  });
+
+  it('interoperates with the specified escrow identity and refuses an empty userId', async () => {
+    const { serverName } = identity;
+    const escrow = { purpose: 'escrow', userId, serverName } as const;
+    const start = await client.clientStartRegistration(password);
+    const request = start.message;
+    const { registrationRecord } = lib.client.finishRegistration({
+      ...{ password, clientRegistrationState: start.state },
+      registrationResponse: await server.serverRegistrationResponse({ setup, ...escrow, request }),
+      identifiers: { client: `escrow:${userId}`, server: serverName },
+      keyStretching: server.OPAQUE_KEY_STRETCHING,
+    });
+    const login = await client.clientStartLogin(password);
+    const begin = { setup, record: registrationRecord, request: login.message };
+    const { message: response } = await server.serverStartLogin({ ...begin, identity: escrow });
+    const params = { password, state: login.state, response, identity: escrow };
+    await expect(client.clientFinishLogin(params)).resolves.toHaveProperty('sessionKey');
+    const nobody = { ...escrow, userId: '' };
+    await expect(server.serverStartLogin({ ...begin, identity: nobody })).rejects.toThrow('userId');
+  });
+
   it('reports server setup failure with its cause', async () => {
     const cause = new Error('setup failure');
     vi.mocked(lib.server.createSetup).mockImplementationOnce(() => {
