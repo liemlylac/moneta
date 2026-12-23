@@ -2,7 +2,7 @@
 id: P5-22
 title: Classify encrypted content and validate inner payloads
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -137,3 +137,9 @@ malformed-deletion cases now assert that the writer refuses them, as `verifyReco
 
 Each guard named in the review was removed in turn and a test failed. The gate passes against
 `develop`, the loopback test included.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer (round 2, 99e0895)
+
+APPROVE. All round 1 findings are closed; verify commands and the full gate pass; 37 of 39 mutants are
+killed. Nits: no test for a `skipped` verdict on a row no held key opens, nor for the `applied` half of the
+withdrawal check. Edge cases EC-251 to EC-253.
