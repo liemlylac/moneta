@@ -2,7 +2,7 @@
 id: P1b-42
 title: Seal the escrow pepper in the OPAQUE session and take it from the server
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -32,8 +32,8 @@ verify:
   - test "$(git diff develop -- packages/crypto/test/vectors-v2.json | grep -c '^-[^-]')" -le 1
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P1b-42-sealed-pepper
 attempts: 0
 ---
 
