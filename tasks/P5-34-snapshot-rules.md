@@ -2,7 +2,7 @@
 id: P5-34
 title: Specify the admission snapshot and balance cutoff
 phase: 5
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -74,57 +74,29 @@ A avoids counting same-epoch writes twice without reconstructing purged values. 
 
 </details>
 
-### Admission cut with an in-flight old-epoch write
+The two follow-up gaps (an old-epoch write in flight at the admission; adjustments of a losing hidden
+edit) were decided on 2026-12-23: see **Decisions**. The options are in this file's git history.
 
-Option A fixes the snapshot's reference point. The transition's signed `seen` records what the
-inviter held. It does not close the old epoch to writes before the transition is accepted. An
-honest server can accept an old-epoch transaction or config write after the inviter fixes
-`seen` and before it accepts the transition. The accepted write stays in the full-history view.
-The joiner has neither the old key nor a rule that brings the write's effect across the cut.
+## Decisions
 
-- **(A) Close the predecessor epoch before signing the admission.** “Before signing an admission,
-  the inviter must obtain a signed final chain head from every device still authorized to write
-  in the predecessor epoch. Each device must finish submitting its old-epoch writes before
-  acknowledging and may resume only under an applied successor or a signed cancellation of the
-  close. Newly authorized devices must wait for the close to resolve. The inviter must verify
-  the acknowledged ranges and compute both balance and config from that state. Without those
-  acknowledgements, the admission waits.”
-- **(B) Keep the admission cut and carry late effects forward.** “Keep the original snapshot cut.
-  A full-history inviter must reconcile accepted predecessor-epoch writes outside the cut and
-  publish a signed correction under the new EK. The correction must bind to the admission and
-  identify the signed coverage it closes, contain only net balance changes and the resulting
-  join-visible config, and be applied once. A joiner keeps the view unconfirmed until it holds
-  the required closure evidence.”
+One rule closes both gaps, with the existing signed forms only. Write it in **Snapshot selection and
+cutoff**:
 
-(A) needs a signed close protocol in `crypto-spec.md` and coordination rules in
-`sync-protocol.md`. (B) needs a separately specified completeness rule and a signed correction
-form. A server timestamp or `seq` cannot close this gap.
-
-### Adjustment evidence when hidden writes compete
-
-The signed envelope orders versions of one record. A visible adjustment has its own record ID,
-and its payload has only `currency`, `delta` and `at`. Chain order and `seen` can expose a missing
-link. They do not identify the adjustment set's target and predecessor, or say whether the set
-is complete. The ordinary LWW rule resolves the hidden copies but can retain every fresh
-adjustment ID. The push contract assigns a batch's `seq` range atomically. It does not provide
-readers signed evidence about which balance effects belong to the same edit.
-
-- **(A) Bind every adjustment set to its hidden edit.** “An EK-readable signed form must identify
-  the hidden predecessor and replacement by their signed record hashes and authenticate the
-  complete set of currency deltas. The reader uses the existing LWW rule for the target record
-  and applies only the delta chain from the cut to the winning copy. A missing needed hash,
-  incomplete set or disconnected chain leaves the affected view unconfirmed until repaired.
-  The form never carries the hidden transaction's payload or original date.”
-- **(B) Have the inviter attest the aggregate at a later cut.** “For a restricted view, the
-  inviter signs a replacement balance and config at a named verified frontier after resolving
-  hidden edits and deletions by the normal LWW rule. The reader uses that aggregate in place of
-  every effect it covers. The reader displays an unconfirmed balance while its evidence extends
-  beyond the latest attested frontier and a hidden effect remains unresolved. The signed
-  aggregate carries no per-transaction links.”
-
-(A) needs a payload and privacy review for the new visible linkage. (B) changes the restricted
-balance rule and requires a signed aggregate and coverage contract. Both need a separately scoped
-spec review.
+1. **What a snapshot holds.** Per currency, the sum of the winning copies of every transaction the
+   from-join member cannot read, plus the config. It never includes a transaction readable under an `EK`
+   of the admission epoch or later. Version 1 is written by the admitting inviter under `EK_{e+1}` from
+   the state just before the admitting transition (option A above).
+2. **Balance.** Winning version of that snapshot record + current rows of the visible transactions +
+   `balance_adjustment` records beyond the snapshot's signed `seen` (by author device and `dev_seq`).
+   An adjustment within `seen` is already in the snapshot and is not added.
+3. **Unconfirmed.** The joiner's view is marked unconfirmed while it holds, beyond the snapshot's `seen`,
+   (i) a copy (row or stub) from an epoch at or before `e`, or (ii) two different copies of the same
+   unreadable record at the same `version`, one of them beyond `seen`. Both show in the signed envelopes.
+4. **Repair.** A full-history admin client that sees (i) or (ii) writes the next `version` of the same
+   snapshot record under the current `EK`, with recomputed balances and config. The inviter does it
+   while still an admin, else any admin in the applied state. Concurrent repairs resolve by the normal
+   LWW order; each one's own `seen` is its cut. A version by a non-admin is rejected.
+5. **Full history.** A reader who holds the full history ignores snapshots and adjustments.
 
 ## Log
 
@@ -179,3 +151,16 @@ Worked examples (minor units):
 
 The spec and vectors are untouched. The gate was not run because the required subsection depends
 on these decisions. No executable exports or tests changed.
+
+### 2026-12-23 — Claude — Planner (autonomous decision)
+
+Small, no analysts: the listed options cost far more than the rule above, and it can change freely before
+the first release. Q1 (A) lets one offline device block every invite. Q1 (B) and Q2 (A) and (B) each need
+a new signed form. A new version of the snapshot record needs none: it keeps the record id, so it stays
+bound to the admission, and `seen` already is a signed cut. Premises checked: `crypto-spec.md`
+§ Integrity rule 2 (each losing copy leaves a stub with version, author and epoch) and rule 4 (`seen` in
+every `inner`); `sync-protocol.md` § Conflicts (LWW order); `spaces.md` § History visibility (hidden
+version + adjustment). Existing code to change later, not here: `acceptOpeningSnapshot` in
+`packages/crypto/src/history.ts` accepts a snapshot only at the admitting epoch, and `balanceOf` has no
+cut. Revisit if: repairs are frequent, or a fresh device cannot bind a repaired snapshot after the
+version-1 stub is purged (logged in `tasks/EDGE-CASES.md`).
