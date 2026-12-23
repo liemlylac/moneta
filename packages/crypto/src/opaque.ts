@@ -1,4 +1,3 @@
-import * as opaque from '@serenity-kit/opaque';
 import { fromBase64url } from './dpop.js';
 
 // crypto-spec § Primitives: OPAQUE KSF is Argon2id m = 19456 KiB, t = 2, p = 1.
@@ -10,9 +9,12 @@ export class OpaqueError extends Error {
   override readonly name = 'OpaqueError';
 }
 
-// Bound into the registration record: a record only verifies for this user, purpose and server.
 export type OpaquePurpose = 'login' | 'escrow';
-export type OpaqueIdentity = { userId: string; serverName: string; purpose?: OpaquePurpose };
+type LoginIdentity = { purpose?: 'login'; email: string; serverName: string };
+type EscrowIdentity = { purpose: 'escrow'; userId: string; serverName: string };
+type TranscriptIdentity = LoginIdentity | EscrowIdentity;
+export type OpaqueIdentity = (LoginIdentity & { userId?: never }) | EscrowIdentity;
+type ServerIdentity = (LoginIdentity & { userId: string }) | EscrowIdentity;
 export type OpaqueStep = { state: string; message: string };
 export interface ClientFinish {
   password: string;
@@ -23,14 +25,24 @@ export interface ClientFinish {
 
 // crypto-spec § Escrow: escrow uses its own credential identifier, so its own OPRF key.
 function credentialId(userId: string, purpose: OpaquePurpose = 'login'): string {
-  if (!userId) throw new OpaqueError('userId and serverName are required');
+  if (!userId) throw new OpaqueError('userId is required');
   if (userId.includes(':')) throw new OpaqueError('userId must not contain ":"');
   return purpose === 'login' ? userId : `escrow:${userId}`;
 }
 
-function identifiers(id: OpaqueIdentity): { client: string; server: string } {
-  if (!id.serverName) throw new OpaqueError('userId and serverName are required');
-  return { client: credentialId(id.userId, id.purpose), server: id.serverName };
+export function canonicalEmail(email: string): string {
+  const canonical = email.normalize('NFKC').trim().toLowerCase();
+  if (!canonical) throw new OpaqueError('email is empty');
+  return canonical;
+}
+
+function identifiers(id: TranscriptIdentity): { client: string; server: string } {
+  if (!id.serverName) throw new OpaqueError('serverName is required');
+  const client =
+    id.purpose === 'escrow'
+      ? credentialId(id.userId, id.purpose)
+      : `login:${canonicalEmail(id.email)}`;
+  return { client, server: id.serverName };
 }
 
 // The same password typed on two platforms may differ in Unicode composition.
@@ -45,10 +57,15 @@ function keyBytes(sessionKey: string): Uint8Array {
   return bytes;
 }
 
-async function run<T>(step: string, fn: () => T): Promise<T> {
+async function run<T>(
+  step: string,
+  fn: (opaque: typeof import('@serenity-kit/opaque')) => T,
+): Promise<T> {
+  // The library compiles its WASM on import.
+  const opaque = await import('@serenity-kit/opaque');
   await opaque.ready;
   try {
-    return fn();
+    return fn(opaque);
   } catch (cause) {
     if (cause instanceof OpaqueError) throw cause;
     throw new OpaqueError(`${step} failed`, { cause });
@@ -56,11 +73,11 @@ async function run<T>(step: string, fn: () => T): Promise<T> {
 }
 
 export function createServerSetup(): Promise<string> {
-  return run('server setup', () => opaque.server.createSetup());
+  return run('server setup', (opaque) => opaque.server.createSetup());
 }
 
 export function clientStartRegistration(password: string): Promise<OpaqueStep> {
-  return run('client registration start', () => {
+  return run('client registration start', (opaque) => {
     const r = opaque.client.startRegistration({ password: normalise(password) });
     return { state: r.clientRegistrationState, message: r.registrationRequest };
   });
@@ -72,7 +89,7 @@ export function serverRegistrationResponse(p: {
   purpose?: OpaquePurpose;
   request: string;
 }): Promise<string> {
-  return run('server registration response', () => {
+  return run('server registration response', (opaque) => {
     const r = opaque.server.createRegistrationResponse({
       serverSetup: p.setup,
       userIdentifier: credentialId(p.userId, p.purpose),
@@ -84,7 +101,7 @@ export function serverRegistrationResponse(p: {
 
 // Returns the registration record. INVARIANT #11: export_key is dropped, never returned.
 export function clientFinishRegistration(p: ClientFinish): Promise<string> {
-  return run('client registration finish', () => {
+  return run('client registration finish', (opaque) => {
     const r = opaque.client.finishRegistration({
       password: normalise(p.password),
       clientRegistrationState: p.state,
@@ -97,7 +114,7 @@ export function clientFinishRegistration(p: ClientFinish): Promise<string> {
 }
 
 export function clientStartLogin(password: string): Promise<OpaqueStep> {
-  return run('client login start', () => {
+  return run('client login start', (opaque) => {
     const r = opaque.client.startLogin({ password: normalise(password) });
     return { state: r.clientLoginState, message: r.startLoginRequest };
   });
@@ -108,9 +125,9 @@ export function serverStartLogin(p: {
   setup: string;
   record: string | null;
   request: string;
-  identity: OpaqueIdentity;
+  identity: ServerIdentity;
 }): Promise<OpaqueStep> {
-  return run('server login start', () => {
+  return run('server login start', (opaque) => {
     const r = opaque.server.startLogin({
       serverSetup: p.setup,
       registrationRecord: p.record,
@@ -126,7 +143,7 @@ export function serverStartLogin(p: {
 export function clientFinishLogin(
   p: ClientFinish,
 ): Promise<{ finishRequest: string; sessionKey: Uint8Array }> {
-  return run('client login finish', () => {
+  return run('client login finish', (opaque) => {
     const r = opaque.client.finishLogin({
       password: normalise(p.password),
       clientLoginState: p.state,
@@ -142,9 +159,9 @@ export function clientFinishLogin(
 export function serverFinishLogin(p: {
   state: string;
   finishRequest: string;
-  identity: OpaqueIdentity;
+  identity: TranscriptIdentity;
 }): Promise<Uint8Array> {
-  return run('server login finish', () => {
+  return run('server login finish', (opaque) => {
     const r = opaque.server.finishLogin({
       serverLoginState: p.state,
       finishLoginRequest: p.finishRequest,

@@ -100,3 +100,8 @@ Requirement 12 added: treating `equal` as a no-op would silently lose a record a
 ### 2026-12-22 — Claude Opus 5.6 — Planner (from the P5-11 review)
 
 Requirement 13 added.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner
+
+From the P5-25 executor: an exact replay of a purged deletion compares as `equal`. Create a winner only on
+`wins`, also when none is held.

@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-81, P5-84, P5-29, P5-86]
+depends_on: [P5-81, P5-84, P5-29, P5-86, P5-87]
 allowed_paths:
   - packages/sync-core/src/client/wallet-chat.ts
   - packages/sync-core/test/wallet-chat.test.ts
@@ -81,3 +81,8 @@ Intents get an id per wallet change, and a retry never acts on a wallet change t
 ### 2026-12-22 — Claude Opus 5.6 — Planner (plan review round 4)
 
 Edge case from the approving review written into the requirement.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner
+
+Waits for P5-87: removals use the held link after a non-admin change, and this ticket writes its `linkRepair`.
+W24 names a user as `userId:serverName`, as P5-81 does.
