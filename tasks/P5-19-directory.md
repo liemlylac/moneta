@@ -2,7 +2,7 @@
 id: P5-19
 title: Retain trusted directory evidence and block unsafe sealing
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -307,3 +307,8 @@ Revisit if: contacts get one fixed record id per user.
 
 Readings: "reached from X" is one rotation (two behind blocks); tied copies all count; a record's winner is chosen
 before matching the user. P5-55: rewrite every contact record with the `cross_sign`, also after a W1 repin.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (cb3d653)
+
+The verified-pin leak is closed; gate passes; 14 of 16 mutations caught, 2 equivalent. EC-304 to EC-306; duties of the
+callers went to P5-28, P5-36 and P5-55. No other-vendor review: Codex refused (content filter).
