@@ -17,7 +17,7 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
 max_diff_lines: 400
 roadmap: []
-claimed_by: codex
+claimed_by: claude-sonnet-5-6
 branch: task/P5-34-snapshot-rules
 attempts: 0
 ---
