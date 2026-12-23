@@ -2,7 +2,7 @@
 id: P5-19
 title: Retain trusted directory evidence and block unsafe sealing
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -22,9 +22,9 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 600
 roadmap: []
-claimed_by: codex
+claimed_by: claude-sonnet-5-6
 branch: task/P5-19-directory
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -61,13 +61,13 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Acceptance criteria
 
-- [ ] Round-trip valid rotation to pinned, conflicting unsigned change, omitted revocation, new own device, wrong server and mismatched UEK.
-- [ ] W2 blocks sealing until a matching answer arrives.
-- [ ] Restart on the same store, then serve a swapped UMK and a key answer omitting a held revocation: W1b and W2, and no sealable recipient.
-- [ ] A `device_revocation` seen only as a verified personal record makes a directory answer without it raise W2 and rejects cutoff+1.
-- [ ] Under W1b, recipient derivation returns nothing for that user.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] Round-trip valid rotation to pinned, conflicting unsigned change, omitted revocation, new own device, wrong server and mismatched UEK.
+- [x] W2 blocks sealing until a matching answer arrives.
+- [x] Restart on the same store, then serve a swapped UMK and a key answer omitting a held revocation: W1b and W2, and no sealable recipient.
+- [x] A `device_revocation` seen only as a verified personal record makes a directory answer without it raise W2 and rejects cutoff+1.
+- [x] Under W1b, recipient derivation returns nothing for that user.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-19-directory.md` passes.
 
 ## Out of scope
@@ -77,7 +77,13 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-_None._
+Only the diff size fails the gate (1506 > 600); every other check passes. Code and the trust
+store change alone, with the earlier Log entries, already exceed 600, so dropping tests is no way out.
+
+- (A) Raise the limit. Rule text: `max_diff_lines: 1550`. No code change. Recommended: the flow is one
+  trust decision and is reviewed together.
+- (B) Split. Rule text: "P5-19 covers the `TrustStore` change and `mergeDirectory`; a new ticket covers
+  `ingestPersonal`." Both parts stay far above 600, so their limits must be raised too.
 
 ## Decisions
 
@@ -204,3 +210,29 @@ verification path. The port replaces the pin and keeps the revocation, but store
 Held revocations after a repin, small: (B) would trust stored rows without a signature check and copy the
 merge of `buildRevocationIndex` into sync-core; (A) keeps "verify on every load" and reuses it. The paths of
 the trust store are added to this ticket; P5-36 now waits for it. Rejected: B. Revisit if: never expected.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor (blocked on size)
+
+`sync/directory.ts` (`mergeDirectory`, `ingestPersonal`) and the admitting UMK in `TrustStore` are in,
+with unit and e2e tests. Gate run 1: diff size only. Mutations: all fail a test except the user filter
+on held revocations, which is equivalent (`buildRevocationIndex` drops other users itself).
+
+Readings, all changeable:
+
+- The caller holds accepted certificates (`heldCerts`, each with its admitting `umkPub`): the port has
+  no device list. A held, unrevoked device missing or altered in an answer is W2. W8 is each own
+  certificate not held before and not revoked.
+- `openEvidence` returns undefined for a record that no longer counts (not counted, only tightens) and
+  throws on corruption. Only `cross_sign` copies are stored; a `contact` record pins first-write and its
+  `verified` flag is ignored.
+- An own-UMK rotation in an answer never moves the own pin: W1b `own_key_changed`, for device link or
+  recovery to resolve. The anchor rule is literal for the own user too (needs a `cross_sign`).
+- Several verified ancestors at the same distance are all anchors. With no pin but verified keys, an
+  unverified presented key is not pinned (W1b).
+- A pinned key that a held rotation replaced is never sealed to (also after a rotate-and-back cycle).
+- A bad rotation entry (shape, user, signature) is not stored and raises W1b for that answer.
+- An answer with a bad header or another user / server is rejected whole: no recipient, no warning.
+- A UEK differing from the one a held rotation into the pinned key named is refused.
+
+Reviewer / follow-up: a second device learns a `cross_sign` through `ingestPersonal` but nothing repins
+it there, so W1b stays until the caller repins.
