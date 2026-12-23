@@ -2,7 +2,7 @@
 id: P5-39
 title: Provision SQLite WASM and browser store testing
 phase: 5
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -23,8 +23,8 @@ verify:
   - pnpm -F @moneta/web typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-39-browser-deps
 attempts: 0
 ---
 
@@ -73,7 +73,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`, `@moneta/key
 
 ## Open questions
 
-P5-39 needs an offline cache of the browser SQLite WASM and test dependencies listed below, plus upstream comparison notes. Release once a compatible set is available. Do not fetch from an executor.
+_None._
 
 ## Log
 
@@ -84,3 +84,20 @@ Serialize lockfile updates with other workspace setup tickets, including P2b, P3
 ### 2026-12-23 — Claude — Orchestrator
 
 Dependencies are done. The remaining block is only the package download: the orchestrator has network, so it compares and installs the packages in the ticket worktree, then sets the ticket to `todo`. No human answer is needed.
+
+### 2026-12-23 — Orchestrator (packages staged)
+
+`@sqlite.org/sqlite-wasm` 3.55.0-build1, `fake-indexeddb` 6.2.9 (dev) and `@moneta/keystore-web` are
+installed and locked. The first is pinned exactly: its build number is part of the version.
+From npm and GitHub metadata on 2026-12-23, with the package's own `package.json` and `dist`:
+
+| Package                   | Licence    | Unpacked | Notes                                                                                                                      |
+| ------------------------- | ---------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `@sqlite.org/sqlite-wasm` | Apache-2.0 | 2.5 MB   | Upstream SQLite build, no dependencies, no install script, own types, Node entry; exports `./sqlite3.wasm`; needs Node 22+ |
+| `wa-sqlite` (rhashimoto)  | MIT        | 2.2 MB   | npm copy is 1.0.0 from January 2024, while the repository is active                                                        |
+| `@journeyapps/wa-sqlite`  | MIT        | 17.8 MB  | PowerSync's maintained fork of `wa-sqlite`                                                                                 |
+| `sql.js`                  | MIT        | 31.7 MB  | Older Emscripten build, no OPFS (from memory, not checked)                                                                 |
+
+Choice: the package the ticket names. It is the smallest maintained one and the view only needs an
+in-memory database. The source of the alternatives was not staged; add it to this Log only if a
+decision depends on it.

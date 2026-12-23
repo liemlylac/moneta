@@ -164,12 +164,18 @@ importers:
       '@moneta/crypto':
         specifier: workspace:*
         version: link:../../packages/crypto
+      '@moneta/keystore-web':
+        specifier: workspace:*
+        version: link:../../packages/keystore-web
       '@moneta/schema':
         specifier: workspace:*
         version: link:../../packages/schema
       '@moneta/sync-core':
         specifier: workspace:*
         version: link:../../packages/sync-core
+      '@sqlite.org/sqlite-wasm':
+        specifier: 3.55.0-build1
+        version: 3.55.0-build1
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -177,6 +183,9 @@ importers:
       '@types/node':
         specifier: ^22.7.0
         version: 22.20.1
+      fake-indexeddb:
+        specifier: ^6.2.9
+        version: 6.2.9
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
@@ -962,6 +971,10 @@ packages:
   '@serenity-kit/opaque@1.1.0':
     resolution: {integrity: sha512-Y6v/+hRMn0MdMEk5+/ArM0vPIiFfFEbdTZc7oAx+cWyvGODGezAQ/sMjXBVogf7NsS9z9EV0Ve5paZCVULuedw==}
     hasBin: true
+
+  '@sqlite.org/sqlite-wasm@3.55.0-build1':
+    resolution: {integrity: sha512-2ajHNbyUy2uYQRSRJzHOV/AofeV2Cf0EuXg/3oCvlvJa7QXurx2BEn5YiDsCpnUcilXbtc178Tf5um1ZpYZ5BA==}
+    engines: {node: '>=22'}
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -2532,6 +2545,8 @@ snapshots:
       '@noble/hashes': 2.5.0
 
   '@serenity-kit/opaque@1.1.0': {}
+
+  '@sqlite.org/sqlite-wasm@3.55.0-build1': {}
 
   '@standard-schema/spec@1.1.0': {}
 
