@@ -20,7 +20,7 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 450
 roadmap: []
-claimed_by: codex
+claimed_by: claude-sonnet-5-6
 branch: task/P5-36-sqlite-mirror
 attempts: 0
 ---
