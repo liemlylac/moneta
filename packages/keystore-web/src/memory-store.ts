@@ -39,5 +39,18 @@ export function createMemoryStore(): KeyValueStore {
       values.clear();
       return true;
     },
+    async updateIf([key, expected], checks, records, remove = []) {
+      const next = snapshotRecords(records);
+      if (
+        values.get(key) !== expected ||
+        !Object.entries(checks).every(
+          ([name, match]) => match(structuredClone(values.get(name))) === true,
+        )
+      )
+        return false;
+      for (const name of remove) values.delete(name);
+      for (const [name, value] of next) values.set(name, value);
+      return true;
+    },
   };
 }

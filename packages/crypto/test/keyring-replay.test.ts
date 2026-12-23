@@ -445,15 +445,15 @@ describe('replayKeyring: every check has a failure path', () => {
     }
   });
 
-  it('skips a deleted epoch record, a deleted batch record and a batch record of another kind', async () => {
-    const deleted = await reseal(ra, alice, kPub, { deleted: true });
+  it('rejects a deleted epoch record and skips transitions with an invalid batch record', async () => {
+    const deleted = await reseal(ra, alice, kPub, { payload: null, deleted: true });
     expect(rejected(replay(held([deleted, alice])), ra)).toEqual([
-      { state: 'skipped', reason: 'not_in_transition' },
+      { state: 'invalid', reason: 'bad_payload' },
       'W10',
     ]);
     const ek = bobRemovesCarol.ek;
     const changes: [Partial<R.RecordInner>, string][] = [
-      [{ deleted: true }, 'not_in_transition'],
+      [{ payload: null, deleted: true }, 'not_in_transition'],
       [{ payload: { n: 1 } }, 'bad_payload'],
       [
         { payload: { kind: 'key_share', ...carol.user, enc: 'A'.repeat(43), ct: 'A'.repeat(140) } },
@@ -531,7 +531,7 @@ describe('replayKeyring: every check has a failure path', () => {
       [alice, role.counters, at(3, true)],
     ];
     for (const [p, c, over] of cases) {
-      const b = await write(p, c, 1, t1.ek, headOf(t1), null, over);
+      const b = await write(p, c, 1, t1.ek, headOf(t1), over.deleted ? null : { n: 2 }, over);
       const v = over.header?.version;
       const res = replay(held([role, alice], [b, p]));
       expect(rejected(res, b, -1, v)).toEqual([{ state: 'invalid', reason: 'W10' }, 'W10']);
