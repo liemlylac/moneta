@@ -2,7 +2,7 @@
 id: P1b-40
 title: Replace balance adjustments by versioned opening snapshots in schema and history
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -34,8 +34,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
 max_diff_lines: 700
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P1b-40-versioned-opening-snapshot
 attempts: 0
 ---
 
