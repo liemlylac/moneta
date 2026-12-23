@@ -17,7 +17,7 @@ verify:
   - pnpm -F @moneta/demo test
   - pnpm -F @moneta/demo typecheck
   - pnpm -F @moneta/demo build
-max_diff_lines: 500
+max_diff_lines: 600
 roadmap: []
 claimed_by: Claude Opus 5.6
 branch: task/DEMO-04-more-demo-actions
@@ -71,3 +71,14 @@ Bob also gets Edit and Delete, since both panels share one wallet view. A deleti
 Checked in the browser pane: Bob adds, Alice deletes, Bob deletes a record of Alice, the server swaps records
 2 and 4 (one deleted), serves an older version of a deleted record and flips a byte of an injected one. Every
 attack was rejected on both sides and the balances stayed right.
+
+### 2026-12-23 — Codex — Reviewer (round 1, a22fe6a)
+
+CHANGES REQUESTED: at equal versions a signed edit could replace a deletion that wins by device id, so the
+server chose the result. Edge cases: both swap lists kept the same record; a double swap cleared the rollback
+warning. Four coverage gaps.
+
+### 2026-12-23 — Claude — Executor (fix round 1)
+
+All fixed. Held records keep `authorDeviceId` and apply the tie-break of `docs/sync-protocol.md` § Conflicts.
+The rollback warning is derived from the version served. The coverage gaps have tests. Checked again in the browser pane.

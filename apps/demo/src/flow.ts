@@ -109,7 +109,6 @@ export class DemoServer {
   readonly #overrides = new Map<string, string>();
   readonly #injected: StoredRow[] = [];
   readonly #malformed: StoredRow[] = [];
-  readonly #rolledBack = new Set<string>();
   readonly #keyShares: KeyShare[] = [];
   #seq = 0;
 
@@ -132,7 +131,6 @@ export class DemoServer {
   push(envelope: v2.RecordEnvelope, deleted = false): number {
     this.#history.push(this.#store(envelope, deleted));
     this.#overrides.delete(envelope.recordId);
-    this.#rolledBack.delete(envelope.recordId);
     return this.#seq;
   }
 
@@ -217,11 +215,13 @@ export class DemoServer {
     if (latest === undefined) throw new DemoError(`no record ${recordId}`);
     if (older === undefined) throw new DemoError('this record has only one version: edit it first');
     this.#overrides.set(recordId, JSON.stringify({ ...entryOf(older.json), seq: latest.seq }));
-    this.#rolledBack.add(recordId);
   }
 
   servesOlderVersion(): boolean {
-    return this.#rolledBack.size > 0;
+    return [...this.#overrides].some(([recordId, json]) => {
+      const latest = this.#versions(recordId).at(-1);
+      return latest !== undefined && entryOf(json).version < entryOf(latest.json).version;
+    });
   }
 
   inject(envelope: v2.RecordEnvelope, device: DeviceEntry): void {
@@ -231,7 +231,6 @@ export class DemoServer {
 
   restore(): void {
     this.#overrides.clear();
-    this.#rolledBack.clear();
     this.#injected.length = 0;
     this.#malformed.length = 0;
   }
@@ -263,7 +262,6 @@ export class DemoServer {
 
   #override(recordId: string, entry: Envelope): void {
     this.#overrides.set(recordId, JSON.stringify(entry));
-    this.#rolledBack.delete(recordId);
   }
 
   #versions(recordId: string): StoredRow[] {
@@ -287,6 +285,7 @@ interface Pinned {
 interface HeldTransaction {
   recordId: string;
   version: number;
+  authorDeviceId: string;
   authorUserId: string;
   tx: Transaction;
 }
@@ -294,6 +293,7 @@ interface HeldTransaction {
 interface HeldDeletion {
   recordId: string;
   version: number;
+  authorDeviceId: string;
   authorUserId: string;
   tx: null;
 }
@@ -396,7 +396,8 @@ async function writeRecord(
   server.push(envelope, deleted);
   state.devSeq = devSeq;
   state.lastLink = v2.chainLinkOf(envelope);
-  const written = { recordId, version, authorUserId: client.userId };
+  const { userId: authorUserId, deviceId: authorDeviceId } = client.cert;
+  const written = { recordId, version, authorDeviceId, authorUserId };
   state.held.set(recordId, deleted ? { ...written, tx: null } : { ...written, tx });
 }
 
@@ -612,15 +613,20 @@ function verifyRow(
   if (reading.status === 'newer_format') return reading;
   const inner = RecordInner.safeParse(reading.inner);
   if (!inner.success) throw new RejectedRow('bad_payload');
-  const { recordId, version } = envelope;
+  const { recordId, version, authorDeviceId } = envelope;
   if (inner.data.deleted) {
     // Version 1 has nothing to delete.
     if (version === 1) throw new RejectedRow('bad_payload');
-    return { recordId, version, authorUserId, tx: null };
+    return { recordId, version, authorDeviceId, authorUserId, tx: null };
   }
   const tx = DemoTransaction.safeParse(inner.data.payload);
   if (!tx.success) throw new RejectedRow('bad_payload');
-  return { recordId, version, authorUserId, tx: tx.data };
+  return { recordId, version, authorDeviceId, authorUserId, tx: tx.data };
+}
+
+// docs/sync-protocol.md § Conflicts: at equal versions the smaller device id wins.
+function losesTieBreak(candidate: HeldRecord, held: HeldRecord | undefined): boolean {
+  return held?.version === candidate.version && held.authorDeviceId < candidate.authorDeviceId;
 }
 
 class RejectedRow extends Error {
@@ -651,7 +657,8 @@ export function readWallet(client: DemoClient, server: DemoServer, spaceId: stri
         unreadable.push({ seq, recordId: envelope.recordId, format: verified.format });
         continue;
       }
-      state.held.set(verified.recordId, verified);
+      if (!losesTieBreak(verified, state.held.get(verified.recordId)))
+        state.held.set(verified.recordId, verified);
     } catch (e) {
       const code = e instanceof RejectedRow || e instanceof v2.RecordError ? e.code : undefined;
       if (code === undefined) throw e;

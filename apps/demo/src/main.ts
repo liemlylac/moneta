@@ -170,13 +170,15 @@ function addButton(client: DemoClient, space: string, form: TransactionForm): HT
 }
 
 function fillSwapSelects(recordIds: string[]): void {
-  swapSelects.forEach((select, index) => {
+  let other = '';
+  swapSelects.forEach((select) => {
     const chosen = inputValue(select);
     select.replaceChildren(
       ...recordIds.map((id, i) => el('option', { value: id }, recordLabel(id, i))),
     );
-    const kept = recordIds.includes(chosen) ? chosen : (recordIds[index] ?? recordIds[0]);
-    (select as HTMLSelectElement).value = kept ?? '';
+    const free = recordIds.filter((id) => id !== other);
+    other = free.includes(chosen) ? chosen : (free[0] ?? '');
+    (select as HTMLSelectElement).value = other;
   });
 }
 

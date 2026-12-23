@@ -102,7 +102,62 @@ describe('deletion', () => {
   });
 });
 
+describe('deletion against an edit of the same version', () => {
+  it('the smaller device id wins, in whichever order the copies arrive', async () => {
+    expect(alice.cert.deviceId < bob.cert.deviceId).toBe(true);
+    await deleteTransaction(alice, server, spaceId, rent);
+    server.serveOlderVersion(rent);
+    await editTransaction(bob, server, spaceId, rent, -1, 'VND', 'cheap rent');
+    expect(idsOf(alice)).toEqual([salary, coffee]);
+    expect(idsOf(bob)).toEqual([salary, coffee, rent]);
+    server.serveOlderVersion(rent);
+    expect(idsOf(bob)).toEqual([salary, coffee]);
+    expect(idsOf(alice)).toEqual([salary, coffee]);
+  });
+
+  it('a deletion by the larger device id loses to the edit', async () => {
+    await deleteTransaction(bob, server, spaceId, rent);
+    await editTransaction(alice, server, spaceId, rent, -1, 'VND', 'cheap rent');
+    for (const client of [alice, bob]) expect(read(client).balances).toEqual({ VND: 954n });
+  });
+});
+
+describe('deletion state', () => {
+  it('follows the version it replaces and is kept by its writer and by a fresh reader', async () => {
+    await editTransaction(alice, server, spaceId, rent, -600, 'VND', 'rent raised');
+    await deleteTransaction(alice, server, spaceId, rent);
+    expect(server.serverView(spaceId).find((r) => r.recordId === rent)?.version).toBe(3);
+    const carol = await createClient('u_carol', server);
+    shareWallet(alice, server, spaceId, carol.userId);
+    acceptShare(carol, server, spaceId);
+    read(carol);
+    server.serveOlderVersion(rent);
+    for (const client of [alice, carol]) {
+      expect(read(client).rejections).toMatchObject([{ recordId: rent, code: 'rollback' }]);
+      expect(idsOf(client)).toEqual([salary, coffee]);
+    }
+  });
+
+  it('ignores the deletedAt hint of the server', () => {
+    const { envelope } = server.rows(spaceId).find((r) => r.envelope.recordId === rent)!;
+    server.push(envelope, true);
+    expect(server.pull(spaceId)).toMatch(/"deletedAt":"/);
+    expect(idsOf(bob)).toContain(rent);
+  });
+});
+
 describe('the server attacks any record', () => {
+  it('keeps the rollback warning while an older version is served, also after two swaps', async () => {
+    await editTransaction(alice, server, spaceId, rent, -600, 'VND', 'rent raised');
+    server.serveOlderVersion(rent);
+    server.swapCiphertexts(rent, coffee);
+    server.swapCiphertexts(rent, coffee);
+    expect(server.servesOlderVersion()).toBe(true);
+    server.restore();
+    server.flipCiphertextByte(rent);
+    expect(server.servesOlderVersion()).toBe(false);
+  });
+
   it('swaps the last record with a deleted one', async () => {
     const last = await addTransaction(bob, server, spaceId, -120, 'VND', 'groceries');
     await deleteTransaction(alice, server, spaceId, coffee);
