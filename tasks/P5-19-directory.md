@@ -2,7 +2,7 @@
 id: P5-19
 title: Retain trusted directory evidence and block unsafe sealing
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -74,7 +74,22 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-_None._
+How does explicit verification clear W1b for a conflict already held in the add-only store?
+For example, after accepting A → B, a reader pins B and later sees a valid competing A → C.
+If SAS/QR re-verifies B, its pin remains B and both rotations remain held. Re-running
+`evaluateUmkRotations` on the same evidence still raises W1b. A signed `cross_sign` names B,
+but by itself cannot distinguish verification before the conflict from verification that resolved it.
+
+- (A) Rule text: “On explicit SAS/QR resolution of W1b, persist the verified UMK and the exact
+  signed rotations covered by that resolution. Ignore only those conflicting rotations for future
+  W1b judgments at that pin. Keep them as history. New conflicting rotations raise W1b again.”
+- (B) Rule text: “On explicit SAS/QR resolution of W1b, persist the verified UMK as a new trust
+  anchor. Retain all old evidence for history and revocation checks. Judge future changes from
+  that anchor. Previously unseen rotations rooted exclusively in superseded UMKs do not reopen
+  W1b for an answer matching the anchor; a presented UMK that differs still needs valid proof.”
+
+Both options require a durable resolution contract. `TrustStore.repin` currently compares and writes
+the UMK only, and `addEvidence` retains encrypted records without a conflict-resolution binding.
 
 ## Decisions
 
@@ -132,3 +147,18 @@ are re-signed (same, step 2; `rotateCompromised`).
 Dissent: analyst B showed that B alone drops genuine late revocations and can launder forged ones when the
 rotating client re-signs blindly. The rejected-list rule covers the first; P1b-39 the second.
 Revisit if: P1b-39 finds that a reader needs an old-key revocation.
+
+### 2026-12-23 — Executor
+
+The Decisions section settles admission under the replaced UMK. Blocked on the separate W1b recovery
+rule above. Requirement 10 and the W1b catalogue require key sharing to stay blocked pending verification
+or blocking the contact. Clearing a known conflict based on any matching `cross_sign` could reuse
+verification from before the conflict; passing all held rotations to the evaluator would keep blocking
+after explicit verification. No implementation or full gate run while this trust rule is unresolved.
+
+Readings: `ROADMAP.md` Phase 5, P5-01/P5-08/P5-12/P5-86 contracts and Logs, and both package entry points.
+`crypto-spec.md` Device certificate, Device revocation, Cross-signing, personal-space signed objects
+and Handle claims and pinning define the signers and evidence. `identity-and-auth.md` Identity, Contacts
+and Devices define composite identities and certificate retention. `client-verification.md` Warning
+catalogue defines W1b recovery and W2's matching-answer recovery. Checked `client-api.md` Directory
+and backup, `TrustStore` and `evaluateUmkRotations` for a recovery rule or persisted marker.
