@@ -30,6 +30,13 @@ that feature starts: the largest allowed difference, and whether the app refuses
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P5-34, late and competing hidden writes — 2026-12-23 — small, decided by the orchestrator alone
+
+- **P5-34 → a repaired snapshot, no new signed form.** An admin client writes a new version of the same
+  opening snapshot; its signed `seen` is the cut. Until then the new member's balance is marked
+  unconfirmed. The listed options needed a close protocol or new signed forms. Revisit if: repairs are
+  frequent.
+
 ### P2b-05b, P5-18, P5-21 and P5-31 — 2026-12-23 — small, decided by the orchestrator alone
 
 - **P2b-05b Q1, first device-link message → B.** Addressed by the QR's public key within one account; the
