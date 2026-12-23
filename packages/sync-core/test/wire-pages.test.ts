@@ -31,7 +31,8 @@ const row = { ...signed, seq: 1, updatedAt: '2026-08-11T09:12:00.000Z', deletedA
 const page = (...records: unknown[]) => ({ records, nextSeq: records.length, hasMore: true });
 
 it('keeps ordered entries and the cursor when individual entries are malformed or foreign', () => {
-  const broken = { seq: 2, recordId: 'bad' };
+  const broken = { seq: 2, recordId: 'bad', authorDeviceId: 'bad' };
+  const { recordId, authorDeviceId } = record;
   const foreign = { ...row, spaceId: otherSpaceId, seq: 3 };
   const following = { ...row, seq: 5 };
   const raw = { ...page(row, broken, foreign, null, following), futureField: 'ignored' };
@@ -41,8 +42,12 @@ it('keeps ordered entries and the cursor when individual entries are malformed o
     hasMore: true,
     entries: [
       { kind: 'row', record, hints: { seq: 1 } },
-      { kind: 'rejected', reason: 'malformed', hints: { seq: 2, recordId: null } },
-      { kind: 'rejected', reason: 'malformed', hints: { seq: 3 } },
+      {
+        kind: 'rejected',
+        reason: 'malformed',
+        hints: { seq: 2, recordId: null, authorDeviceId: null },
+      },
+      { kind: 'rejected', reason: 'malformed', hints: { seq: 3, recordId, authorDeviceId } },
       { kind: 'rejected', reason: 'malformed', hints: { seq: null, recordId: null } },
       { kind: 'row', record, hints: { seq: 5 } },
     ],
@@ -109,6 +114,7 @@ it('enforces protocol and configured push limits', () => {
       spaceId,
     ),
   ).toThrow(RangeError);
+  expect(encodeBatch([copy, copy], spaceId, { maxRecordsPerPush: 2 }).records).toHaveLength(2);
   expect(() => encodeBatch([copy, copy], spaceId, { maxRecordsPerPush: 1 })).toThrow(RangeError);
   expect(() => encodeBatch([copy], spaceId, { maxRecordsPerPush: MAX_PUSH_RECORDS + 1 })).toThrow();
   expect(() => encodeBatch([copy], spaceId, { maxRecordSize: 271 })).toThrow(RangeError);
