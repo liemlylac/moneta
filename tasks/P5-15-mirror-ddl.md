@@ -2,7 +2,7 @@
 id: P5-15
 title: Create the encrypted mirror and rollback tables
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -53,12 +53,12 @@ No additional runtime npm dependencies. Tooling uses `typescript`, `vitest`, `@t
 
 ## Acceptance criteria
 
-- [ ] Check schema columns, constraints and indexes via SQLite metadata.
-- [ ] Reject duplicate accepted heads, retain two distinct stubs, store malformed rejection without raw input, and reopen without losing guards.
-- [ ] Running the per-space resync clear leaves every trust table row; the schema metadata shows no plaintext contact or payload column.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] No cross-module flow changes. Verify the isolated contract in the focused suite.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-15-mirror-ddl.md` passes.
+- [x] Check schema columns, constraints and indexes via SQLite metadata.
+- [x] Reject duplicate accepted heads, retain two distinct stubs, store malformed rejection without raw input, and reopen without losing guards.
+- [x] Running the per-space resync clear leaves every trust table row; the schema metadata shows no plaintext contact or payload column.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] No cross-module flow changes. Verify the isolated contract in the focused suite.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-15-mirror-ddl.md` passes.
 
 ## Out of scope
 
@@ -82,3 +82,17 @@ Finding 3 and edge case: depends on P5-14 and on the trust port.
 ### 2026-12-22 — Claude — Planner (review round 2)
 
 Findings 3 and 4: columns follow the port.
+
+### 2026-12-22 — Executor
+
+Read Phase 5, INVARIANTS, Client storage, Integrity against a withholding server, Record pipeline,
+the crypto exports and record types, the sync-core test configuration, and the LocalStore and
+TrustStore contracts. The v1 SQLite migration keeps signed copies, local receipt times and durable
+trust. Resync resets the cursor and timestamp and advances revision, preserving rows and guards.
+On Node 24, all four focused tests passed. Gate run 1 also found lint errors, fixed for runs 2 and 3.
+All three runs hit loopback `listen EPERM` in the web suite. The escalation requests failed.
+
+### 2026-12-23 — Claude — Orchestrator
+
+The three failed gate runs were the sandbox denying loopback sockets, not the code. The full gate passed
+outside it on the unchanged tree. Status set to review.
