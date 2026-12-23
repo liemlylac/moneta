@@ -2,7 +2,7 @@
 id: P2b-11
 title: Protocol DTOs for auth, SSO and devices
 phase: 2b
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -24,7 +24,7 @@ max_diff_lines: 420
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P2b-11-protocol-auth-devices-dtos
-attempts: 0
+attempts: 3
 ---
 
 ## Goal
@@ -62,12 +62,12 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] One `ENDPOINTS` entry per endpoint of the three client-api.md sections (a test lists the
+- [x] One `ENDPOINTS` entry per endpoint of the three client-api.md sections (a test lists the
       expected ids, copied from client-api.md)
-- [ ] No DTO carries a password, a key secret or a recovery phrase in clear (test: no schema key
+- [x] No DTO carries a password, a key secret or a recovery phrase in clear (test: no schema key
       matches `/password|secret|mnemonic|recovery_?key/i` except OPAQUE message fields named in
       client-api.md); INVARIANT #11
-- [ ] Unit tests with failure paths for every DTO
+- [x] Unit tests with failure paths for every DTO
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-11-protocol-auth-devices-dtos.md` passes
 
 ## Out of scope
@@ -77,7 +77,13 @@ Read before starting:
 
 ## Open questions
 
-_None._
+Process only, no spec question. The work is complete and every check passes except the diff size:
+about 530 lines against `max_diff_lines: 420`.
+
+- (A) Raise `max_diff_lines` to 560 and review the branch as it is (recommended: no code change).
+- (B) Split: this ticket keeps § Auth and § SSO, a new P2b-11b takes § Devices (`devices.ts`,
+  its test and its `ENDPOINTS` lines); the password-field test then stops reading
+  `DEVICES_ENDPOINTS`.
 
 ## Log
 
@@ -85,3 +91,21 @@ _None._
 
 Created from ROADMAP Phase 2b. `risk: high` because these DTOs are the input validation of the
 auth endpoints. Review round 1 (F12): § Keys split out into P2b-12.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor
+
+`auth.ts`, `devices.ts`, registry, exports and tests written; typecheck, lint, format, tests and
+`verify` pass, and line mutations are caught. Blocked on the diff size alone (see Open questions).
+The ticket is tier A; run on Sonnet as dispatched.
+
+Readings, all changeable:
+
+- Registry `auth` is `dpop` for proof-only, session and provisional calls; `Endpoint` cannot tell
+  them apart, so Phase 3 handlers must enforce the difference.
+- `email`: nonempty and already canonical (NFKC, trimmed, lowercased); no format or length rule.
+- JWT: three nonempty base64url parts. `redirect_uri`: absolute, no fragment (RFC 3986).
+- 302 endpoints have `response: z.undefined()`. `sso.callbackForm` is a `body`; the registry does
+  not record its form encoding.
+- `DeviceLimitError` is exported because `ErrorBody` strips `details`; its devices must be
+  `active`, with no length bound.
+- `devices.revoke` does not compare the path id with `revocation.object.deviceId`: the handler does.
