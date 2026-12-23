@@ -107,7 +107,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 - [x] Envelope v2 matching the server table 1-to-1
 - [x] `packages/protocol`: Zod DTOs for every client↔server endpoint + discovery document +
       `capabilities`, shared by `apps/api` and clients, versioned `v1`
-- [ ] `spec/` v1 draft: client–server API (OpenAPI generated from `packages/protocol`), crypto,
+- [x] `spec/` v1 draft: client–server API (OpenAPI generated from `packages/protocol`), crypto,
       sync, push gateway API (D19)
 
 ### Phase 3 — Server `apps/api`, self-hostable (slice scope)
