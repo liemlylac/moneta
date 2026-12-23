@@ -2,7 +2,7 @@
 id: P5-15
 title: Create the encrypted mirror and rollback tables
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
