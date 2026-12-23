@@ -313,8 +313,8 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
 - **`inner` JSON** ([§ JSON forms](#json-forms)) is a closed object with exactly four keys:
   - `payload`: the payload of the record's kind ([below](#record-kinds)), or `null` exactly when
     `deleted` is `true`. A deletion carries no content, so it re-encrypts nothing of the old content
-    under newer keys. `packages/crypto` `validInner` accepts any JSON value today; the payload
-    schemas (P2b-06) enforce this rule. A breach is `invalid` (`bad_payload`, W3).
+    under newer keys. `packages/crypto` enforces this rule when writing and reading records, as
+    does the `RecordInner` schema. A breach is `invalid` (`bad_payload`, W3).
   - `deleted`: boolean.
   - `seen`: an object keyed by canonical `device_id`, each value a `dev_seq` ≥ 1. Readers set no
     count cap beyond what fits in `limits.max_record_size` once padded; a writer lists only devices
@@ -708,8 +708,11 @@ its surviving change, a demotion that would leave no admin being **skipped**; th
 - `member_list` equality is set equality keyed by `(userId, serverName)`: `role` compared exactly,
   an absent `historyFrom` meaning full history; a duplicate key makes the list invalid.
 - The joiner of an `add` receives `EK_{e+1}` from the `epoch` record. An `all` joiner receives older
-  keys through a `key_share` under `EK_{e+1}`, valid only from a device of an admin in the state at
-  its epoch (W10).
+  keys through `key_share` records under `EK_{e+1}`. A fresh **`all` joiner** first verifies its
+  admission by the from-join rule below. It then opens those records from devices of admins in the
+  admitted state (W10 for a non-admin author) and replays from genesis with the shared keys. It
+  publishes keys and state only if replay applies the same admitting `epoch` record with the same
+  members. Otherwise the admission stays pending (W5 after a full resync).
 - A **from-join joiner** cannot replay earlier epochs. It takes the state at `e+1` from the
   `member_list` of the transition that admits it, trusting its author (the inviter) once that author
   is `admin` in the parent `epoch` record's `sealed` (readable under `K_pub`) and in the
