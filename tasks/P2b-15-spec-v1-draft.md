@@ -2,7 +2,7 @@
 id: P2b-15
 title: spec/ v1 draft with OpenAPI generated from packages/protocol
 phase: 2b
-status: todo
+status: in-progress
 size: M
 risk: low
 tier: B
@@ -26,8 +26,8 @@ verify:
 max_diff_lines: 400
 roadmap:
   - spec/ v1 draft — client–server API (OpenAPI generated from packages/protocol), crypto, sync, push gateway API (D19)
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P2b-15-spec-v1-draft
 attempts: 0
 ---
 
