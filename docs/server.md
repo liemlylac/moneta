@@ -51,7 +51,8 @@ container, SSO client IDs, push credentials.
 ## Worker roles
 
 D21. Every endpoint belongs to exactly one role and its path prefix; a reverse proxy (Caddy, nginx,
-Traefik) routes by prefix. Roles never call each other over HTTP.
+Traefik) routes by prefix. Roles never call each other over HTTP. See the
+[client API catalogue](client-api.md) for each route, its owner and its wire contract.
 
 | Role                | Owns (prefix under `/_moneta/client/v1/`)                                                                                                                            | Scales with                       |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
@@ -242,6 +243,10 @@ already addressed by a partition key, which is the NoSQL data model.
 | `Keys`            | `user_id`                     | UMK/UEK public keys, cross-signatures, to-device inbox, escrow active pair, up to 3 pending, attempt counter CAS   |
 | `Media`           | `user_id`                     | object metadata, quota counter                                                                                     |
 | `Outbox`/`Jobs`   | partition of the source write | append with the source write, claim, ack                                                                           |
+
+Initial key upload and device enrollment use one user-partition port operation for the public keys,
+backup blob and certificate. Signed device revocation updates device access and the directory in
+one user-partition operation. See [the catalogue](client-api.md#directory-and-backup).
 
 **Conformance suite**: one test suite per port, run against every adapter (`in-memory`, `postgres`,
 Citus, any later NoSQL adapter). An adapter is accepted only when it passes, including concurrency

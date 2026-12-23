@@ -103,7 +103,7 @@ describe('admitJoiner', () => {
       forge(-2, list(members.map((m) => ({ ...m, role: 'admin' })))),
       forge(-2, list(members.filter((m) => m.userId !== bob.user.userId))),
       forge(0, list(members)),
-      forge(-2, (inner) => ({ ...inner, deleted: true })),
+      forge(-2, (inner) => ({ ...inner, payload: null, deleted: true })),
       forge(-2, (inner) => ({ ...inner, payload: { n: 1 } })),
       forge(-1, (i) => ({ ...i, payload: { ...(i.payload as object), epoch: 3 } }), kPub),
     ]);

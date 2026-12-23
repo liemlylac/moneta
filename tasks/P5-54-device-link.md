@@ -43,7 +43,7 @@ Link two software devices over the encrypted inbox.
 1. Use createLinkOffer, QR encode and decode, acceptLinkQr, completeLinkOffer and the directional LinkChannel through the approved to-device inbox.
 2. Simulate scanning in memory.
 3. Check the peer identity, transcript and user confirmation, enforce device cap and bind the new certificate to its DPoP key.
-4. Acknowledge only verified delivery.
+4. Acknowledge every listed message once processed or rejected (client-api § To-device inbox); only a verified one advances the link.
 5. Use the published @moneta/protocol registry, Zod schemas and codecs for every wire boundary in scope. Do not define parallel DTOs or new endpoints.
 6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.

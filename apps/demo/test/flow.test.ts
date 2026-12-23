@@ -239,7 +239,7 @@ describe('a member device writing an invalid payload', () => {
   it('a deleted record is rejected as bad_payload', async () => {
     const id = await pushRaw(bob, {
       ...base,
-      payload: { amount: -1, currency: 'VND', note: 'x' },
+      payload: null,
       deleted: true,
     });
     const view = readWallet(alice, server, spaceId);
