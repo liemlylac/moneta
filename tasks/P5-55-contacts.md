@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-19, P5-46, P2b-13]
+depends_on: [P5-19, P5-46, P2b-13, P1b-38]
 allowed_paths:
   - packages/sync-core/src/client/contacts.ts
   - packages/sync-core/test/contacts.test.ts
