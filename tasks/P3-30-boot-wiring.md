@@ -2,7 +2,7 @@
 id: P3-30
 title: Boot sequence: config, telemetry, server key, roles, listen
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: medium
 tier: B
@@ -21,8 +21,8 @@ verify:
   - pnpm lint
 max_diff_lines: 300
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-30-boot-wiring
 attempts: 0
 ---
 
