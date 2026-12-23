@@ -3,33 +3,63 @@ import type { DeviceId, UserId } from '../keys.js';
 export type NewDevice = { deviceId: DeviceId; publicKey: Uint8Array; certificate: Uint8Array };
 
 // Times are Unix timestamps in milliseconds.
-export type Device = NewDevice & { revokedAt?: number; lastActiveAt?: number };
+export type Device = NewDevice & {
+  revokedAt?: number;
+  revocation?: Uint8Array;
+  deactivatedAt?: number;
+  lastActiveAt?: number;
+};
 
+// Unique within one user only.
 export type FamilyId = string;
+
+// jkt is the thumbprint of the DPoP key. A family without a device is provisional and ends at endsAt.
+export type NewFamily = { jkt: Uint8Array } & (
+  { deviceId: DeviceId; endsAt?: never } | { deviceId?: never; endsAt: number }
+);
+
+export type RotateAttempt = {
+  jkt: Uint8Array;
+  presentedHash: Uint8Array;
+  newHash: Uint8Array;
+  at: number;
+};
+
+export type RegisterResult =
+  { status: 'registered' } | { status: 'device_limit_reached'; devices: Device[] };
 
 export type RotateResult = 'rotated' | 'reuse_detected' | 'revoked';
 
 // A deleted account takes no new device or family. Its families are disabled, not revoked,
 // while deletedAt is set, because the deletion can be cancelled.
 export interface Devices {
-  // A device ID or public key is never registered twice for one user, even after revocation.
-  register(userId: UserId, device: NewDevice): Promise<void>;
+  // A device ID or public key is never registered twice for one user, even after revocation or
+  // deactivation. Repeating an active device identically succeeds. cap bounds the active devices.
+  // `from` turns a provisional family into the device's; it must be live and not another device's.
+  register(
+    userId: UserId,
+    device: NewDevice,
+    cap: number,
+    from?: { familyId: FamilyId; at: number },
+  ): Promise<RegisterResult>;
   list(userId: UserId): Promise<Device[]>;
   get(userId: UserId, deviceId: DeviceId): Promise<Device | undefined>;
   // Also revokes the device's families and appends one device_revoked outbox entry, all or nothing.
-  revoke(userId: UserId, deviceId: DeviceId, at: number): Promise<void>;
-  // False for an unregistered device, so it is not by itself proof of access.
+  // Repeating the same revocation is a no-op; different bytes are a conflict.
+  revoke(userId: UserId, deviceId: DeviceId, revocation: Uint8Array, at: number): Promise<void>;
+  // Like revoke, with a device_deactivated entry. No-op on a device that is no longer active.
+  deactivate(userId: UserId, deviceId: DeviceId, at: number): Promise<void>;
+  // False for an unregistered or only deactivated device, so it is not by itself proof of access.
   isRevoked(userId: UserId, deviceId: DeviceId): Promise<boolean>;
-  createFamily(userId: UserId, deviceId: DeviceId, tokenHash: Uint8Array): Promise<FamilyId>;
-  // Any hash but the current one revokes the family, so validate the DPoP key before calling.
+  createFamily(userId: UserId, family: NewFamily, tokenHash: Uint8Array): Promise<FamilyId>;
+  revokeFamily(userId: UserId, familyId: FamilyId): Promise<void>;
+  // Revokes every family of the user but `except`.
+  revokeFamilies(userId: UserId, except?: FamilyId): Promise<void>;
+  // Another jkt is not_found and changes nothing. A provisional family is revoked from endsAt on.
+  // With the right jkt, any hash but the current one revokes the family.
   // No old hashes are kept: draw every token from at least 32 random bytes.
-  rotate(
-    userId: UserId,
-    familyId: FamilyId,
-    presentedHash: Uint8Array,
-    newHash: Uint8Array,
-  ): Promise<RotateResult>;
+  rotate(userId: UserId, familyId: FamilyId, attempt: RotateAttempt): Promise<RotateResult>;
   // Sets the device's lastActiveAt, which never moves back.
-  // Ignored once the family is revoked or the account is deleted.
+  // Ignored once the family is revoked, while it is provisional or the account is deleted.
   touch(userId: UserId, familyId: FamilyId, at: number): Promise<void>;
 }

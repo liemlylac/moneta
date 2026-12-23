@@ -1,7 +1,8 @@
 import type { EmailHash, UserId } from '../keys.js';
 
 // The length of opaqueRecord is checked at the HTTP boundary, not here.
-export type NewUser = { userId: UserId; emailHash: EmailHash; opaqueRecord: Uint8Array };
+// An SSO account has no opaqueRecord.
+export type NewUser = { userId: UserId; emailHash: EmailHash; opaqueRecord?: Uint8Array };
 
 // deletedAt is a Unix timestamp in milliseconds. A deleted account keeps its userId taken.
 export type User = NewUser & { version: number; deletedAt?: number };

@@ -2,7 +2,7 @@
 id: P3-33b
 title: Sessions, device cap and accounts without a password in the Users and Devices ports
 phase: 3
-status: todo
+status: blocked
 size: M
 risk: high
 tier: A
@@ -25,9 +25,9 @@ verify:
   - pnpm lint
 max_diff_lines: 600
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: claude-sonnet-5-6
+branch: task/P3-33b-ports-sessions-device-cap
+attempts: 1
 ---
 
 ## Goal
@@ -62,9 +62,9 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Each requirement has a conformance case that checks the stored state, refusals and failed appends included
-- [ ] Concurrent: two registrations for the last slot; `rotate` against logout; `deactivate` against `register`
-- [ ] The suites name no winner and no outbox order, and use no memory-adapter internals
+- [x] Each requirement has a conformance case that checks the stored state, refusals and failed appends included
+- [x] Concurrent: two registrations for the last slot; `rotate` against logout; `deactivate` against `register`
+- [x] The suites name no winner and no outbox order, and use no memory-adapter internals
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-33b-ports-sessions-device-cap.md` passes
 
 ## Out of scope
@@ -73,7 +73,12 @@ Read before starting:
 
 ## Open questions
 
-_None._
+The work is complete; only the gate's diff size fails (682 code lines, limit 600; this entry adds to it).
+About 150 of them are existing calls that the new `register`, `revoke`, `createFamily` and `rotate` signatures change.
+
+- (A) "`max_diff_lines: 800`: most of the diff is conformance cases and changed calls." No code change.
+- (B) "Split: P3-33b keeps requirements 1-4 and 8, a new P3-33c takes 5-7 and 9 for devices." Two diffs, and the
+  suite's `register` and `revoke` calls are rewritten in the second.
 
 ## Log
 
@@ -93,3 +98,28 @@ Tighten these conformance fixtures here, since this ticket edits the same suites
 - Family IDs: unique within a `userId` only (INVARIANT 22: the port is addressed by partition). The suite must not
   require different IDs across users, nor reuse one token hash for several families.
 - `memory/users.ts` keeps a settled tail for ever: drop it when it is still the latest one.
+
+### 2026-12-23 — claude-sonnet-5-6 — Executor (blocked on diff size)
+
+All nine requirements, the adapter and both suites are written. Every other gate check passes; 47 mutations of
+the adapter each fail the memory suite. Not retried: fitting 600 would mean dropping cases.
+The P3-33 fixture notes are applied; the memory adapter now numbers families per user.
+
+Conservative readings, all changeable:
+
+- A provisional family is over from `endsAt` on (`at >= endsAt`); `rotate` and `register` take the time.
+- Another `jkt` wins over every other answer: `not_found` also on a revoked or ended family.
+- `register` with `from`: an unknown, revoked, ended or other device's family is `not_found` and nothing is stored.
+  An identical repeat also promotes a provisional family. A repeat of a withdrawn device is `already_exists`.
+- Different revocation bytes for a revoked device are a `conflict`.
+- `deactivate` appends `device_deactivated` (requirement 9); on a revoked device it is a no-op; a deleted account
+  still allows it. `isRevoked` stays false for a deactivated device.
+- `revokeFamilies` with an unknown `except` revokes all. SSO accounts still need an `emailHash`.
+
+For the Planner, before 3c (no port method or rule for these):
+
+1. After `rotate` the caller cannot read the family's `deviceId` or whether it is provisional.
+2. A second provisional family with the same key stays live after that device is revoked or deactivated.
+3. `setOpaqueRecord` and `revokeFamilies` are two steps; a login with the old password can fall between them.
+
+Reviewer: `register` in `memory/devices.ts` and the order of its checks.

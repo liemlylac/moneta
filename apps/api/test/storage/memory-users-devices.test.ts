@@ -33,6 +33,21 @@ it('serialises writes per partition and carries on after a failed one', async ()
   expect(order).toEqual(['other', 'first', 'second']);
 });
 
+it('forgets a settled write chain but not a queued one', async () => {
+  const partitions = createUserPartitions();
+  const first = partitions.write(alice, () => 1);
+  const second = partitions.write(alice, () => new Promise((resolve) => setImmediate(resolve)));
+  await first;
+  await Promise.resolve();
+  expect(partitions.tails.size).toBe(1);
+  await second;
+  await expect(
+    partitions.write(bob, () => Promise.reject(new Error('write failed'))),
+  ).rejects.toThrow('write failed');
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(partitions.tails.size).toBe(0);
+});
+
 it('finds only existing, undeleted partitions', async () => {
   const partitions = createUserPartitions();
   const missing = userId('u_' + 'c'.repeat(25) + 'i');
