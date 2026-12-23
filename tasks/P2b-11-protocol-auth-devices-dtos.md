@@ -2,7 +2,7 @@
 id: P2b-11
 title: Protocol DTOs for auth, SSO and devices
 phase: 2b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -68,7 +68,7 @@ Read before starting:
       matches `/password|secret|mnemonic|recovery_?key/i` except OPAQUE message fields named in
       client-api.md); INVARIANT #11
 - [x] Unit tests with failure paths for every DTO
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-11-protocol-auth-devices-dtos.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-11-protocol-auth-devices-dtos.md` passes
 
 ## Out of scope
 
@@ -108,3 +108,8 @@ Readings, all changeable:
 
 Small, process only. The diff size question → A: `max_diff_lines` 580. The excess is tests, and a split would
 leave the password-field test without the device endpoints. Revisit if: the reviewer finds the diff too large.
+
+### 2026-12-23 — Codex — Reviewer: APPROVE (1a9ebe6)
+
+All 22 endpoints match the catalogue; gate passes. Edge cases EC-262 and EC-263. Phase 3 must enforce the
+closed provisional scope itself: the registry says only `dpop`.

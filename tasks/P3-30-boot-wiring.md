@@ -2,7 +2,7 @@
 id: P3-30
 title: Boot sequence: config, telemetry, server key, roles, listen
 phase: 3
-status: review
+status: done
 size: S
 risk: medium
 tier: B
@@ -103,3 +103,8 @@ The `ConfigError` key paths still go to stderr as a command-line diagnostic (rec
 ### 2026-12-23 — Claude Sonnet 5.6 — Executor
 
 Done in `boot.ts`/`main.ts`. Readings: port 0 is outside the config schema, so tests use a free port; key and role errors become `ConfigError` with value-free reasons; extra `bind` entries forward `request` only (not `upgrade`: the realtime ticket must add it); the env grep allows the loader's `delete process.env.*`; `pnpm dev` now needs `--config` (package.json not in scope). The `unhandledRejection` handler has no test that isolates it: Node also routes it to `uncaughtException`.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (dc33dc6)
+
+Boot order, error redaction and module composition match the ticket. Edge cases EC-257 to EC-261. The
+realtime ticket must forward `upgrade` on the extra `bind` servers.
