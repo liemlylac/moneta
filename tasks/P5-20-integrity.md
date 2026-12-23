@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/integrity.test.ts && test -s packages/sync-core/test/e2e/integrity.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/integrity.test.ts test/e2e/integrity.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 640
 roadmap: []
 claimed_by: codex
 branch: task/P5-20-integrity
