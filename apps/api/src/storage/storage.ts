@@ -1,11 +1,13 @@
 import type { StorageConfig } from '../config/sections/storage.js';
 import { AlreadyExistsError, UnavailableError } from './errors.js';
 import { createMemoryStorage } from './memory/index.js';
+import type { Devices } from './ports/devices.js';
 import type { Lookups } from './ports/lookups.js';
 import type { Outbox } from './ports/outbox.js';
 import type { Records } from './ports/records.js';
 import type { ServerMeta } from './ports/server-meta.js';
 import type { Spaces } from './ports/spaces.js';
+import type { Users } from './ports/users.js';
 
 export type Storage = {
   serverMeta: ServerMeta;
@@ -13,6 +15,8 @@ export type Storage = {
   outbox: Outbox;
   records: Records;
   spaces: Spaces;
+  users: Users;
+  devices: Devices;
 };
 export type StorageOptions = { roles: string[]; mayMigrate: boolean };
 export type StorageHandle = { storage: Storage; close(): Promise<void> };
