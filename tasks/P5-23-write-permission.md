@@ -2,7 +2,7 @@
 id: P5-23
 title: Enforce writer blocks and future format holds
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -113,3 +113,8 @@ Readings made here, all conservative and changeable later:
 
 Surprising: a removed member cannot open the removal epoch, so its own replay stays at the old epoch
 and is blocked by W5b (pending transition), not `not_member`.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (fa70d0f)
+
+Gate passes, 39 of 44 mutants killed, no INVARIANT break. Duties for the caller went to P5-29; EC-302 and EC-303. No
+other-vendor review: Codex refused. Orchestrator re-ran the gate and read the code before the merge.

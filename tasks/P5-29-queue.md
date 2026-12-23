@@ -85,3 +85,10 @@ Software scope only. Dependencies refer to the working v2 plan.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Edge case: member-only `seen`. Keyring batches are needed by P5-84.
+
+### 2026-12-23 — Orchestrator (from the P5-23 review)
+
+- `decideWrite` trusts that `entries` are the ones the replay was built from: with other entries it can allow a write
+  under an old epoch, with no warning. Build both in one step here, and test that a removal added after the replay blocks.
+- The decision is a snapshot. Hold a per-space lock around replay, `writeIfAllowed` and the enqueue, and sign only with
+  the epoch and key of the approved state.
