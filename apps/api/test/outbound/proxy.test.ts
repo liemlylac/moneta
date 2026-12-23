@@ -13,17 +13,13 @@ import {
   localNetworks,
 } from './fixtures/local.js';
 
-it('pins CONNECT to a checked address, keeps TLS on the original name and checks DNS again on a new call', async ({
-  onTestFinished,
-}) => {
-  const target = await httpsServer(onTestFinished);
-  const targetPort = String(target.port);
+async function tunnelTo(targetPort: number, onTestFinished: TestContext['onTestFinished']) {
   const tunnels: (string | undefined)[] = [];
   let connections = 0;
   const proxy = createServer().on('connection', () => connections++);
   proxy.on('connect', (req, socket, head) => {
     tunnels.push(req.url);
-    const upstream = connect(target.port, localAddress.address, () => {
+    const upstream = connect(targetPort, localAddress.address, () => {
       socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       upstream.write(head);
       socket.pipe(upstream).pipe(socket);
@@ -33,6 +29,15 @@ it('pins CONNECT to a checked address, keeps TLS on the original name and checks
     upstream.once('close', () => socket.destroy());
   });
   const port = await listen(proxy, onTestFinished);
+  return { port, tunnels, connections: () => connections };
+}
+
+it('pins CONNECT to a checked address, keeps TLS on the original name and checks DNS again on a new call', async ({
+  onTestFinished,
+}) => {
+  const target = await httpsServer(onTestFinished);
+  const targetPort = String(target.port);
+  const { port, tunnels, connections } = await tunnelTo(target.port, onTestFinished);
   const resolver = vi
     .fn()
     .mockResolvedValueOnce([{ address: '2606:4700::1111', family: 6 }])
@@ -53,7 +58,7 @@ it('pins CONNECT to a checked address, keeps TLS on the original name and checks
   await expect(
     client.request({ ...input, url: input.url.replace('localhost', 'unlisted.example') }),
   ).rejects.toMatchObject({ reason: 'host_not_allowed' });
-  expect(connections).toBe(0);
+  expect(connections()).toBe(0);
   expect(resolver).not.toHaveBeenCalled();
   await expect(
     client.request({ ...input, headers: { Host: 'wrong.example' } }),
@@ -62,7 +67,7 @@ it('pins CONNECT to a checked address, keeps TLS on the original name and checks
   expect(target.names).toEqual(['localhost']);
   expect(target.hosts).toEqual([`localhost:${targetPort}`]);
   await expect(client.request(input)).rejects.toMatchObject({ reason: 'blocked_address' });
-  expect(connections).toBe(1);
+  expect(connections()).toBe(1);
   await expect(
     client.request({ ...input, url: input.url.replace('localhost', 'wrong.example') }),
   ).rejects.toMatchObject({
@@ -99,23 +104,6 @@ it('rejects private destinations on both routes and rejects a blocked proxy itse
   }
   expect(connections).toBe(0);
 });
-
-async function tunnelTo(targetPort: number, onTestFinished: TestContext['onTestFinished']) {
-  let connections = 0;
-  const proxy = createServer().on('connection', () => connections++);
-  proxy.on('connect', (_req, socket, head) => {
-    const upstream = connect(targetPort, localAddress.address, () => {
-      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-      upstream.write(head);
-      socket.pipe(upstream).pipe(socket);
-    });
-    socket.once('close', () => upstream.destroy());
-    upstream.once('error', () => socket.destroy());
-    upstream.once('close', () => socket.destroy());
-  });
-  const port = await listen(proxy, onTestFinished);
-  return { port, connections: () => connections };
-}
 
 it('bypasses the proxy for no_proxy and pins the proxy hostname with injected DNS', async ({
   onTestFinished,

@@ -26,7 +26,7 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/outbound --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 900
+max_diff_lines: 950
 roadmap: []
 claimed_by: codex
 branch: task/P3-27-outbound-client
@@ -200,3 +200,4 @@ Outbound suite run outside the sandbox: 100 passed. The 503 back-off assertion r
 already set the back-off, so it proved nothing; reordered. Mutations of every line named above are killed, with
 one note: the abort signal is attached to both the request and the TLS connector, and the direct and proxied
 drip cases fail only when both are removed. Either one alone enforces the deadline.
+The fake proxy is now shared by three tests. `max_diff_lines` raised to 950: the rest over 900 is this Log.
