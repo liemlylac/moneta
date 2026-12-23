@@ -2,7 +2,7 @@
 id: P2b-13
 title: Protocol DTOs for discovery, users, contacts, spaces, media and pushers
 phase: 2b
-status: review
+status: done
 size: M
 risk: medium
 tier: B
@@ -113,3 +113,8 @@ For the reviewer: the last reading, and the `terms` URL scheme.
 
 Small, process only: `max_diff_lines` 750, no code change. Six endpoint families with failure tests do not fit 450,
 and P2b-14 waits for all of them. Rejected: the split. Revisit if: never expected.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (3faf21d)
+
+Gate passes. Endpoint rows match client-api.md and discovery matches identity-and-auth; no INVARIANT issue. Edge cases
+EC-296 and EC-297; test gaps and the JSON Schema note went to P2b-15.
