@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-19, P5-29, P5-46, P2b-12, P5-82, P5-84, P2b-05a]
+depends_on: [P5-19, P5-29, P5-46, P2b-12, P5-82, P5-84, P2b-05a, P1b-39]
 allowed_paths:
   - packages/sync-core/src/client/revoke.ts
   - packages/sync-core/test/revoke.test.ts

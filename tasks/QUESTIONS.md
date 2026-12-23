@@ -37,6 +37,13 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
   unconfirmed. The listed options needed a close protocol or new signed forms. Revisit if: repairs are
   frequent.
 
+### P5-19 — 2026-12-23 — weighed, two analysts and a judge
+
+- **P5-19, revocations first seen after a key rotation → B, amended.** Only the current master key may
+  revoke or certify once it has replaced a possibly stolen one; revocations accepted earlier stay. With A
+  a thief could void a good device's whole history for ever. What the rotating client re-signs is P1b-39.
+  Revisit if: P1b-39 finds a reader that needs an old-key revocation.
+
 ### P2b-05b, P5-18, P5-21 and P5-31 — 2026-12-23 — small, decided by the orchestrator alone
 
 - **P2b-05b Q1, first device-link message → B.** Addressed by the QR's public key within one account; the
