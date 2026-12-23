@@ -2,7 +2,7 @@
 id: P5-22
 title: Classify encrypted content and validate inner payloads
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -62,7 +62,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [x] A table test lists literally every kind x (EK, HK, K_pub) x (ledger, chat, personal) combination with its expected outcome and signs a real record for each; only the combinations of the spec table verify. It fails if a kind is missing from the table.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-22-payload.md` passes under the loopback exception below.
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-22-payload.md` passes under the loopback exception below.
 
 ## Out of scope
 
@@ -116,3 +116,9 @@ Read ROADMAP § Phase 5, client-verification § Record pipeline, crypto-spec §�
 Record format, Keyring and epochs and Signed objects, and spaces §§ Wallet payloads and History
 visibility. Applied decision A. All checks passed except `apps/web/test/web-shell.test.ts` →
 “serves from a loopback origin with no proxy” (`listen EPERM` on `127.0.0.1`).
+
+### 2026-12-23 — Claude — Reviewer (round 1, ce62f32)
+
+CHANGES REQUESTED: nested signatures are checked only against the current UMK; a `umk_rotation` is not bound to
+the user's UMK; ten guards have no killing test. Decided (small): `ReadOptions` gains `trustedUmks` and
+`firstReadableEpoch`, so records from before a from-join admission are `hidden`, not `pending_key`.
