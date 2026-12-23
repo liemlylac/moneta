@@ -112,7 +112,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 
 ### Phase 3 — Server `apps/api`, self-hostable (slice scope)
 
-- [ ] 3a Scaffold (NestJS/Fastify), `moneta.yaml` config + Zod validation of every key in
+- [x] 3a Scaffold (NestJS/Fastify), `moneta.yaml` config + Zod validation of every key in
       `docs/configuration.md`, `_path` secrets, `server_name` lock, health, scrubbed telemetry,
       discovery endpoint, server key; stateless (D20); role-based bootstrap with one NestJS module
       group per role (D21), run and tested in `all` mode only; outbound HTTP client with per-purpose

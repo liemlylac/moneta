@@ -145,6 +145,7 @@ describe('sessions', () => {
       access_token_lifetime: 600_000,
       refresh_token_idle_lifetime: 90 * DAY,
       session_lifetime: Infinity,
+      max_devices_per_user: 5,
       delete_stale_devices_after: null,
       dpop: { nonce_lifetime: 300_000, max_clock_skew: 60_000 },
       websocket_ticket_lifetime: 30_000,
