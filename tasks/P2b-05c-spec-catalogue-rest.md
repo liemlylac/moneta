@@ -2,7 +2,7 @@
 id: P2b-05c
 title: Spec the client API catalogue for users, contacts, spaces, media, pushers, realtime and push
 phase: 2b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -290,3 +290,7 @@ draft or running push that can still publish the file. Only the uploading device
 write queue. Rejected: never deleting automatically, because an abandoned upload would hold quota for ever.
 Edge cases and the crypto-spec nit are EC-291 to EC-294 on `develop`. Nit 6: identity-and-auth § Lookup now links `users.lookup` instead of repeating its shape. Revisit if: media gets a server-side
 reference count.
+
+### 2026-12-23 — Codex gpt-6.3-astra — Reviewer: APPROVE (46d1c44)
+
+The fix round closes the findings of the previous review; no new one. Orchestrator gate pass before the merge.

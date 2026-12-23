@@ -2,7 +2,7 @@
 id: P1b-42
 title: Seal the escrow pepper in the OPAQUE session and take it from the server
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -112,3 +112,7 @@ checks could be removed with every test green: `sealed_pepper` (1) and the sessi
 
 Tests only. Both cases now use blobs that are authentic under the key given, so only the length check can refuse
 them. Removing either check in `escrow.ts` fails `sealed-pepper.test.ts`.
+
+### 2026-12-23 — Codex gpt-6.3-astra — Reviewer: APPROVE (9b2f73c)
+
+The fix round closes the findings of the previous review; no new one. Orchestrator gate pass before the merge.
