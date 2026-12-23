@@ -330,7 +330,7 @@ with `Retry-After`.
 | `quota_per_user`                                                                                 | `1G`          | `null` = no quota. _published_                                                          |
 | `upload_limits[]`                                                                                | `[]`          | Extra caps over time: `{ period: 1d, max_size: 500M }`.                                 |
 | `max_pending_uploads`                                                                            | `5`           | Presigned but not completed, per user.                                                  |
-| `unused_upload_expiry`                                                                           | `24h`         | Objects never referenced by a record are purged after this (`media_purge` task).        |
+| `unused_upload_expiry`                                                                           | `24h`         | Uploads not completed within this are purged (`media_purge` task).                      |
 | `download_rate`                                                                                  | `null`        | `{ per_second: 87K, burst: 500M }` per user for the `local` driver.                     |
 
 ## `presence` and ephemeral events
@@ -358,7 +358,8 @@ Payloads never include content (INVARIANT #20); there is no option to include it
 
 ## `outbound`
 
-One entry per purpose: `pusher`, `federation`, `sso`, `captcha`. Each:
+One entry per purpose: `pusher`, `federation`, `sso`, `captcha`, `object_storage`
+([purposes](server.md#outbound-requests)). Each:
 
 | Key                      | Default         | Notes                                                         |
 | ------------------------ | --------------- | ------------------------------------------------------------- |

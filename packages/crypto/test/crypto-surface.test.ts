@@ -55,7 +55,10 @@ const SURFACE: [object, string][] = [
   ],
   [dpop, 'createDpopProof jwkThumbprint'],
   [sso, 'SsoNonceError ssoNonceString'],
-  [escrow, 'EscrowError checkEscrowPassword createEscrow escrowRecordKey restoreEscrow'],
+  [
+    escrow,
+    'EscrowError checkEscrowPassword createEscrow escrowRecordKey openSealedPepper restoreEscrow',
+  ],
   [aead, ''],
   [encoding, ''],
   [kdf, ''],
@@ -235,7 +238,8 @@ describe('flows through root imports', () => {
 
   it('escrows the recovery entropy under its own password', { timeout: 60_000 }, async () => {
     const entropy = root.recoveryEntropy(root.generateRecoveryKey());
-    const { pepper, record } = await root.createEscrow('escrow password', entropy, USER);
+    const drawn = crypto.getRandomValues(new Uint8Array(32));
+    const { pepper, record } = await root.createEscrow('escrow password', entropy, USER, drawn);
     expect(await root.restoreEscrow('escrow password', pepper, record, USER)).toEqual(entropy);
     await expect(root.restoreEscrow('wrong password', pepper, record, USER)).rejects.toThrow(
       root.EscrowError,

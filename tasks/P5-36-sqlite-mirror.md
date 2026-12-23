@@ -75,24 +75,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-Decided 2026-12-23: option (A), with a limit of 1250 lines. Run only after P5-19 is merged into `develop`.
-
-**Q1. P5-19 is not merged, and its contract does not fit the current DDL.** `depends_on` names it,
-it is in `review` on `task/P5-19-directory`, and the gate fails on it. It changes `addRevocation` to
-`addRevocation(signed, umkPub)` and returns `umkPub` from `signed()`; "same bytes under a second UMK
-add an entry, never replace one". `trust_revocations` in `mirror-ddl.ts` (outside `allowed_paths`)
-has no such column and its key `(user_id, server_name, signature)` refuses the second entry.
-After P5-19 is merged into `develop` and this branch:
-
-- **(A)** Add `packages/sync-core/src/local/mirror-ddl.ts` to `allowed_paths` and
-  `mirror-ddl.test.ts` to `allow_protected`. Rule: "`trust_revocations` has `umk_pub` (32 bytes) and
-  `umk_pub` is part of its primary key", edited in `MIRROR_DDL_V1` in place (no released data).
-- **(B)** Keep `allowed_paths`. Rule: "the SQLite adapter's own migration recreates
-  `trust_revocations` with `umk_pub`, keyed by every column". Recommended: no existing test changes;
-  the cost is a stale table definition in `MIRROR_DDL_V1`.
-
-`max_diff_lines: 450` also fails (about 1040 lines, 605 of them the adapter for two ports and nine
-mirror tables). Proposed: 1200.
+None. Q1 is decided, see the Log entry of 2026-12-23 (Planner, autonomous decision).
 
 ## Log
 
@@ -143,3 +126,8 @@ only what `umk_pub` needs in the DDL test. Revisit if: P5-19 merges with another
 
 Also check in the next round: `INSERT OR REPLACE` gives an updated obligation a new rowid, so
 `obligations()` may change order against the memory store, and `addEvidence` must never replace a held copy.
+
+### 2026-12-23 — Orchestrator (from the P5-19 reviews)
+
+P5-19 is merged: a stored revocation now has the UMK it was admitted under, and contact record copies are evidence too.
+The stored trust rows carry a version marker.

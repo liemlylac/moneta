@@ -99,7 +99,7 @@ describe('escrow blob', () => {
 });
 
 describe('create, restore and change password', async () => {
-  const escrow = await e.createEscrow(PASSWORD, ENTROPY, OWNER);
+  const escrow = await e.createEscrow(PASSWORD, ENTROPY, OWNER, e.generatePepper());
   const { pepper, record } = escrow;
 
   it('stores { v: 2, salt_e, escrow_blob } under "<user_id>:<server_name>"', () => {
@@ -116,7 +116,9 @@ describe('create, restore and change password', async () => {
     await rejects(e.restoreEscrow(PASSWORD, e.generatePepper(), record, OWNER));
     await rejects(e.restoreEscrow(PASSWORD, pepper, record, { ...OWNER, userId: 'u_xyz' }));
     await rejects(e.restoreEscrow(PASSWORD, pepper, { ...record, v: 1 }, OWNER));
-    for (const bad of ['short', '12345678']) await rejects(e.createEscrow(bad, ENTROPY, OWNER));
+    for (const bad of ['short', '12345678'])
+      await rejects(e.createEscrow(bad, ENTROPY, OWNER, pepper));
+    await rejects(e.createEscrow(PASSWORD, ENTROPY, OWNER, new Uint8Array(31)));
   });
 
   it('pins the AAD layout and escrow_key derivation, checked with independent primitives', async () => {
@@ -142,20 +144,21 @@ describe('create, restore and change password', async () => {
     for (const k of [stretched, e.deriveEscrowKey(stretched, new Uint8Array(32))])
       expect(() => e.openEscrow(k, record.escrowBlob, OWNER)).toThrow(e.EscrowError);
     // Server pepper and password, without the blob: any other blob fails.
-    const other = (await e.createEscrow(PASSWORD, ENTROPY, OWNER)).record;
+    const other = (await e.createEscrow(PASSWORD, ENTROPY, OWNER, e.generatePepper())).record;
     await rejects(e.restoreEscrow(PASSWORD, pepper, other, OWNER));
   });
 
-  it('changing the password rotates pepper and salt_e and rewrites the blob', async () => {
-    const next = await e.changeEscrowPassword(PASSWORD, NEW_PASSWORD, escrow, OWNER);
-    expect(next.pepper).not.toEqual(pepper);
+  it('changing the password takes the new pepper, rotates salt_e and rewrites the blob', async () => {
+    const fresh = e.generatePepper();
+    const next = await e.changeEscrowPassword(PASSWORD, NEW_PASSWORD, escrow, OWNER, fresh);
+    expect(next.pepper).toEqual(fresh);
     expect(next.record.saltE).not.toEqual(record.saltE);
     expect(next.record.escrowBlob).not.toEqual(record.escrowBlob);
     expect(await e.restoreEscrow(NEW_PASSWORD, next.pepper, next.record, OWNER)).toEqual(ENTROPY);
     await rejects(e.restoreEscrow(PASSWORD, next.pepper, next.record, OWNER));
     await rejects(e.restoreEscrow(NEW_PASSWORD, pepper, next.record, OWNER));
     const change = (pw: string, current: e.Escrow) =>
-      rejects(e.changeEscrowPassword(pw, NEW_PASSWORD, current, OWNER));
+      rejects(e.changeEscrowPassword(pw, NEW_PASSWORD, current, OWNER, e.generatePepper()));
     await change('wrong horse', escrow);
     await change(PASSWORD, { pepper: e.generatePepper(), record });
   });

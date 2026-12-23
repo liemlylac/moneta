@@ -82,3 +82,20 @@ _None._
 ### 2026-12-23 — Claude — Planner
 
 From the P5-34 decision round.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner
+
+From P5-34: a from-join admin is refused for later versions only, because a from-join inviter still signs version 1.
+Cover EC-288 with a test (a purged deletion of a listed id must not end confirmed with the old amount); block with
+options if the spec text lets it. The new HPKE label `moneta:opening-balance:v2` has no known-answer vector; it
+needs its own ticket after this one and before the Phase 1b freeze.
+
+### 2026-12-23 — Orchestrator (from the P5-34 review)
+
+P5-34 now decides: no purge hint for deletions while a from-join member exists; a record whose version 1 is not held is
+pre-join (`HK`), so the origin epoch passed to `editKeyClass` must be able to say "unknown"; a readable copy of a listed
+id never counts; the sealed balances are padded to 256 bytes. Test each. EC-99 lies on the same path: close it here.
+Fix the three `ROADMAP.md` lines that still name balance adjustments, if this ticket may edit that file.
+
+Wording left open by the last P5-34 review, to follow in code and correct in the next spec ticket: a readable copy of a
+listed id never replaces _or adds_ a config entry; the version-1 rule does not apply to `checkpoint` (always `EK`).

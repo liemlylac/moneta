@@ -28,7 +28,8 @@ describe('TrustStore input validation', () => {
     ['flag on a pin', (s) => s.pin('own', bad({ ...user, umkPub: key, verified: true }))],
     ['bad repin', (s) => s.repin('own', key, { ...user, umkPub: sig })],
     ['payload as evidence', (s) => s.addEvidence(bad({ payload: {} }))],
-    ['bad revocation', (s) => s.addRevocation(bad({ revocation, signature: key }))],
+    ['bad revocation', (s) => s.addRevocation(bad({ revocation, signature: key }), key)],
+    ['bad admitting key', (s) => s.addRevocation(bad({ revocation, signature: sig }), sig)],
     [
       'rotation to the same key',
       (s) => s.addRotation({ rotation: { ...rotation, newUmkPub: key }, oldSig: sig, newSig: sig }),
@@ -46,11 +47,13 @@ describe('TrustStore input validation', () => {
       (s) =>
         s.addRevocation(
           bad({ revocation: { ...revocation, cutoffs: [cut, cut] }, signature: sig }),
+          key,
         ),
     ],
     [
       'revocation with a bad device id',
-      (s) => s.addRevocation(bad({ revocation: { ...revocation, deviceId: 'd' }, signature: sig })),
+      (s) =>
+        s.addRevocation(bad({ revocation: { ...revocation, deviceId: 'd' }, signature: sig }), key),
     ],
     [
       'obligation with a bad subject user',
@@ -72,7 +75,7 @@ describe('TrustStore input validation', () => {
   it('accepts the valid forms the cases above break', async () => {
     const store = new MemoryTrustStore();
     const signed = { revocation: { ...revocation, cutoffs: [cut] }, signature: sig };
-    await store.addRevocation(bad(signed));
+    await store.addRevocation(bad(signed), key);
     await store.addRotation({ rotation, oldSig: sig, newSig: sig });
     await expect(store.addObligation(obligation)).resolves.toBe(true);
   });

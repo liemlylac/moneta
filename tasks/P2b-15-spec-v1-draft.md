@@ -101,3 +101,10 @@ instead of copying them.
 The repo is on Zod 4 after P2b-16, so requirement 1 starts from `@asteasolutions/zod-to-openapi` 9
 (`docs/reuse.md`); `zod-to-openapi` 7 was the last line for Zod 3. Compare it with Zod 4's own
 `z.toJSONSchema` and check the output of `Seen`, which is a pipe.
+
+### 2026-12-23 — Orchestrator (from the P2b-13 review)
+
+- `media.localPut` and `media.localGet` use `z.instanceof(Uint8Array)`, which the JSON Schema export cannot represent by
+  default: map it to `application/octet-stream`. The discovery route is outside `ENDPOINTS`, so add it on its own.
+- The generated contract must show the full responses of `users.previewInvite`, `users.getPresenceSettings` and
+  `media.presignDownload`, and every value of the captcha provider and pusher kind enums. The unit tests of P2b-13 do not pin these.
