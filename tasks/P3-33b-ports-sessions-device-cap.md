@@ -2,7 +2,7 @@
 id: P3-33b
 title: Sessions, device cap and accounts without a password in the Users and Devices ports
 phase: 3
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -23,7 +23,7 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/memory-users-devices.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 600
+max_diff_lines: 800
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P3-33b-ports-sessions-device-cap
@@ -65,7 +65,7 @@ Read before starting:
 - [x] Each requirement has a conformance case that checks the stored state, refusals and failed appends included
 - [x] Concurrent: two registrations for the last slot; `rotate` against logout; `deactivate` against `register`
 - [x] The suites name no winner and no outbox order, and use no memory-adapter internals
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-33b-ports-sessions-device-cap.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-33b-ports-sessions-device-cap.md` passes
 
 ## Out of scope
 
@@ -73,12 +73,7 @@ Read before starting:
 
 ## Open questions
 
-The work is complete; only the gate's diff size fails (682 code lines, limit 600; this entry adds to it).
-About 150 of them are existing calls that the new `register`, `revoke`, `createFamily` and `rotate` signatures change.
-
-- (A) "`max_diff_lines: 800`: most of the diff is conformance cases and changed calls." No code change.
-- (B) "Split: P3-33b keeps requirements 1-4 and 8, a new P3-33c takes 5-7 and 9 for devices." Two diffs, and the
-  suite's `register` and `revoke` calls are rewritten in the second.
+_None._
 
 ## Log
 
@@ -123,3 +118,8 @@ For the Planner, before 3c (no port method or rule for these):
 3. `setOpaqueRecord` and `revokeFamilies` are two steps; a login with the old password can fall between them.
 
 Reviewer: `register` in `memory/devices.ts` and the order of its checks.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small, process only: `max_diff_lines` 800, no code change. The diff is mostly conformance cases, and a split would
+rewrite the `register` and `revoke` calls twice. Rejected: the split into P3-33c. Revisit if: never expected.
