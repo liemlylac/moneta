@@ -2,7 +2,7 @@
 id: P2b-15
 title: spec/ v1 draft with OpenAPI generated from packages/protocol
 phase: 2b
-status: review
+status: done
 size: M
 risk: low
 tier: B
@@ -169,3 +169,8 @@ username rules are only a pointer, `.default()` would be `required` in a query, 
 1 and 2 fixed: pinned at `064d26f`, where all four documents exist and equal `develop` (checked with `git cat-file` and
 `git diff`); descriptions now read "Further checks, by their error: …". `messages.pull` says that exactly one parameter
 set is sent. `max_diff_lines` 7600 (process only).
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (b6694d5)
+
+Findings 1, 2 and 4 closed; the JSON is unchanged apart from descriptions; mutations of the changed lines are caught.
+Findings 3, 5 and 7 are in `tasks/EDGE-CASES.md`. Merged by the orchestrator.
