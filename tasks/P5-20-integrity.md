@@ -2,7 +2,7 @@
 id: P5-20
 title: Assess withholding and checkpoint floors
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/integrity.test.ts && test -s packages/sync-core/test/e2e/integrity.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/integrity.test.ts test/e2e/integrity.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 640
+max_diff_lines: 760
 roadmap: []
 claimed_by: codex
 branch: task/P5-20-integrity
@@ -56,7 +56,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [x] Test inflated version, invalid floor, active top stub, inactive author, re-addition and a revoked device whose user is still a member.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-20-integrity.md` passes.
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-20-integrity.md` passes.
 
 ## Out of scope
 
@@ -77,3 +77,8 @@ Software scope only. Dependencies refer to the working v2 plan.
 
 Read crypto-spec rules 3–7 and client-verification’s pipeline and W5/W9. A known gap makes balances unconfirmed during re-pull. W5 banners wait for full resync. Closing checkpoint gaps badge the removed device. Revocation clears the top-stub banner and preserves rule-4 evidence.
 The first gate failed template-expression lint, now fixed. All checks pass under the sandbox exception for `apps/web/test/web-shell.test.ts` → `vite shell > serves from a loopback origin with no proxy` (`listen EPERM` on 127.0.0.1). The continued workspace test run found no other failures.
+
+### 2026-12-23 — Claude — Reviewer (round 1, 64a4542)
+
+CHANGES REQUESTED: an inflated version of a removed user stays a permanent banner (rule 7 says badge); a signed
+record with an invalid inner makes a false gap; the floor, removal and W9 paths have no killing test.
