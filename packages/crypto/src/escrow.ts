@@ -1,6 +1,6 @@
 import { argon2idAsync } from '@noble/hashes/argon2.js';
 import { concatBytes, randomBytes } from '@noble/hashes/utils.js';
-import { AeadError, NONCE_LENGTH, open, seal } from './aead.js';
+import { AeadError, NONCE_LENGTH, open, seal, TAG_LENGTH } from './aead.js';
 import { lp, text } from './encoding.js';
 import type { UserRef } from './identity.js';
 import { hkdf, label } from './kdf.js';
@@ -8,6 +8,9 @@ import { hkdf, label } from './kdf.js';
 export const ESCROW_BLOB_VERSION = 0x02;
 export const ESCROW_RECORD_VERSION = 2;
 export const PEPPER_LENGTH = 32;
+export const SEALED_PEPPER_VERSION = 0x02;
+export const SEALED_PEPPER_LENGTH = 1 + NONCE_LENGTH + PEPPER_LENGTH + TAG_LENGTH;
+export const OPAQUE_SESSION_KEY_LENGTH = 64;
 // crypto-spec leaves salt_e's length open; 16 bytes is the RFC 9106 recommendation.
 export const ESCROW_SALT_LENGTH = 16;
 export const ESCROW_PASSWORD_MIN_LENGTH = 8;
@@ -49,6 +52,42 @@ export function checkEscrowPassword(password: string, loginPassword: string): vo
 
 export function generatePepper(): Uint8Array {
   return randomBytes(PEPPER_LENGTH);
+}
+
+function pepperKey(sessionKey: Uint8Array): Uint8Array {
+  checkLength(sessionKey, OPAQUE_SESSION_KEY_LENGTH, 'session key');
+  return hkdf(sessionKey, 'moneta:escrow-pepper:v2');
+}
+
+function pepperAad({ userId, serverName }: UserRef): Uint8Array {
+  return lp(label('moneta:escrow-pepper:v2'), text(userId), text(serverName));
+}
+
+export function sealPepper(sessionKey: Uint8Array, pepper: Uint8Array, owner: UserRef): Uint8Array {
+  checkLength(pepper, PEPPER_LENGTH, 'pepper');
+  const { nonce, ciphertext } = seal(pepperKey(sessionKey), pepper, pepperAad(owner));
+  return concatBytes(Uint8Array.of(SEALED_PEPPER_VERSION), nonce, ciphertext);
+}
+
+export function openSealedPepper(
+  sessionKey: Uint8Array,
+  sealed: Uint8Array,
+  owner: UserRef,
+): Uint8Array {
+  checkLength(sealed, SEALED_PEPPER_LENGTH, 'sealed_pepper');
+  if (sealed[0] !== SEALED_PEPPER_VERSION) throw new EscrowError('unknown sealed_pepper version');
+  const key = pepperKey(sessionKey);
+  try {
+    return open(
+      key,
+      sealed.subarray(1, 1 + NONCE_LENGTH),
+      sealed.subarray(1 + NONCE_LENGTH),
+      pepperAad(owner),
+    );
+  } catch (error) {
+    if (error instanceof AeadError) throw new EscrowError('sealed_pepper does not open');
+    throw error;
+  }
 }
 
 export function generateEscrowSalt(): Uint8Array {
@@ -102,14 +141,15 @@ export function escrowRecordKey({ userId, serverName }: UserRef): string {
   return `${userId}:${serverName}`;
 }
 
-// Also the password change: a fresh pepper and salt_e every time (crypto-spec § Escrow).
+// Also the password change: the server draws a new pepper for every pair (crypto-spec § Escrow).
 export async function createEscrow(
   password: string,
   entropy: Uint8Array,
   owner: UserRef,
+  pepper: Uint8Array,
 ): Promise<Escrow> {
   checkEscrowPasswordShape(password);
-  const pepper = generatePepper();
+  checkLength(pepper, PEPPER_LENGTH, 'pepper');
   const saltE = generateEscrowSalt();
   const escrowKey = deriveEscrowKey(await stretchEscrowPassword(password, saltE), pepper);
   const escrowBlob = sealEscrow(escrowKey, entropy, owner);
@@ -132,7 +172,8 @@ export async function changeEscrowPassword(
   newPassword: string,
   current: Escrow,
   owner: UserRef,
+  newPepper: Uint8Array,
 ): Promise<Escrow> {
   const entropy = await restoreEscrow(oldPassword, current.pepper, current.record, owner);
-  return createEscrow(newPassword, entropy, owner);
+  return createEscrow(newPassword, entropy, owner, newPepper);
 }

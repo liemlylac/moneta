@@ -2,7 +2,7 @@
 id: P1b-42
 title: Seal the escrow pepper in the OPAQUE session and take it from the server
 phase: 1b
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -34,7 +34,7 @@ max_diff_lines: 450
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P1b-42-sealed-pepper
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -64,12 +64,12 @@ attempts: 0
 
 ## Acceptance criteria
 
-- [ ] E2E: setup check → open the pepper → build the escrow → restore on a fresh device → password change
-- [ ] Each failure of requirement 2 has a test, and so does a truncated and a bit-flipped blob
-- [ ] The vector test recomputes the new entry and checks its version byte
-- [ ] A test compares every earlier entry of the vector file with its value on `develop`; note the result in the Log
-- [ ] Existing tests change only for the new pepper parameter, the export list and the vector entry
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-42-sealed-pepper.md` passes
+- [x] E2E: setup check → open the pepper → build the escrow → restore on a fresh device → password change
+- [x] Each failure of requirement 2 has a test, and so does a truncated and a bit-flipped blob
+- [x] The vector test recomputes the new entry and checks its version byte
+- [x] A test compares every earlier entry of the vector file with its value on `develop`; note the result in the Log
+- [x] Existing tests change only for the new pepper parameter, the export list and the vector entry
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-42-sealed-pepper.md` passes
 
 ## Out of scope
 
@@ -85,3 +85,20 @@ _None._
 
 The `packages/crypto` follow-up of P2b-05a Q2, which had no ticket. P5-53 waits for it.
 Do not run beside P1b-38: both change `packages/crypto/src/index.ts`.
+
+### 2026-12-23 — claude-sonnet-5-6 — Executor
+
+`sealPepper` and `openSealedPepper` are in `escrow.ts`, the label is in `kdf.ts`, and the root exports
+`openSealedPepper` only. `createEscrow` and `changeEscrowPassword` take the new pepper as their last
+parameter. The e2e flow is in `test/e2e/opaque-escrow.test.ts`; `recovery-and-link.test.ts` needed no change.
+
+- Vector: one new top-level entry `sealedPepper`, sealing the frozen escrow `pepper` for alice; its nonce is
+  the last 24-byte draw. Compared with `develop`: every earlier entry is equal, 0 lines removed.
+- The "compare with develop" test pins a SHA-256 of each earlier entry as it is on `develop`, because a test
+  that runs `git show develop:` needs that ref in CI and compares nothing after the merge.
+- Readings: the session key is 64 bytes (what `@serenity-kit/opaque` returns), checked on both sides; a
+  wrong-length key or pepper is an `EscrowError` too. The client does not compare the new pepper with the
+  old one (the spec leaves the draw to the server).
+- No open-source comparison: the spec fixes the construction, and it reuses the package's AEAD, HKDF and `lp`.
+- Gate: run 1 failed on one timeout in `apps/api/test/outbound/client.test.ts` (untouched here); run 2
+  passed with no code change.
