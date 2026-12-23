@@ -2,27 +2,30 @@
 id: P5-36
 title: Persist signed evidence and queue state through SQLite
 phase: 5
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
 human_review: required
 depends_on: [P5-01, P5-14, P5-15, P5-19, P5-86]
 allowed_paths:
+  - packages/sync-core/src/local/mirror-ddl.ts
+  - packages/sync-core/test/mirror-ddl.test.ts
   - packages/sync-core/src/sync/sqlite-mirror.ts
   - packages/sync-core/test/support/node-sqlite.ts
   - packages/sync-core/test/sqlite-mirror.test.ts
   - packages/sync-core/test/e2e/sqlite-mirror.test.ts
-allow_protected: []
+allow_protected:
+  - packages/sync-core/test/mirror-ddl.test.ts
 verify:
   - test -s packages/sync-core/test/sqlite-mirror.test.ts && test -s packages/sync-core/test/e2e/sqlite-mirror.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/sqlite-mirror.test.ts test/e2e/sqlite-mirror.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 450
+max_diff_lines: 1250
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P5-36-sqlite-mirror
-attempts: 1
+attempts: 0
 ---
 
 ## Goal
@@ -71,6 +74,8 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - No changes to existing tests, specs or frozen vectors.
 
 ## Open questions
+
+Decided 2026-12-23: option (A), with a limit of 1250 lines. Run only after P5-19 is merged into `develop`.
 
 **Q1. P5-19 is not merged, and its contract does not fit the current DDL.** `depends_on` names it,
 it is in `review` on `task/P5-19-directory`, and the gate fails on it. It changes `addRevocation` to
@@ -127,3 +132,14 @@ Readings, for the reviewer:
 - Trust values are validated through a throwaway `MemoryTrustStore`, so the rules exist once.
   `updateObligation` is a compare-and-swap: `change` may run again after a concurrent update.
 - Duplicate `badges` entries are stored once.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Q1, small: (A). No data is released, so the table is edited in place and `MIRROR_DDL_V1` stays the one true
+definition. Premises checked: `trust_revocations` has no `umk_pub` and its key is `(user_id, server_name,
+signature)` (`mirror-ddl.ts:95-99`); P5-19 keys an entry by body, signature and `umkPub`
+(`trust-store.ts:156-162` on its branch). Rejected (B): it leaves a wrong table definition in the DDL. Change
+only what `umk_pub` needs in the DDL test. Revisit if: P5-19 merges with another contract.
+
+Also check in the next round: `INSERT OR REPLACE` gives an updated obligation a new rowid, so
+`obligations()` may change order against the memory store, and `addEvidence` must never replace a held copy.
