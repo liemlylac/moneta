@@ -2,7 +2,7 @@
 id: P5-24
 title: Commit verified winners without replacing good data on failure
 phase: 5
-status: todo
+status: blocked
 size: M
 risk: high
 tier: A
@@ -19,9 +19,9 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 500
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: executor
+branch: task/P5-24-apply-records
+attempts: 1
 ---
 
 ## Goal
@@ -64,14 +64,14 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Acceptance criteria
 
-- [ ] Bad signatures, ciphertext or payload cannot replace a valid row or poison its guard.
-- [ ] Lower replay is silent.
-- [ ] Test mixed pages, row after stub, future format re-run, joiner, rejected record diagnostics, equivocation and a failed commit.
-- [ ] A correctly signed and encrypted record from a removed member or a never-added user at that epoch does not reach winners and leaves the previous winner and `record_versions` unchanged.
-- [ ] A lone version 2^31-1 of a held record changes neither winner nor `record_versions`; the genuine version 2 is still applied afterwards. A version below the floor with no predecessor is accepted.
-- [ ] After a resync that kept `record_versions`, the same copy arriving again becomes the winner.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] Bad signatures, ciphertext or payload cannot replace a valid row or poison its guard.
+- [x] Lower replay is silent.
+- [x] Test mixed pages, row after stub, future format re-run, joiner, rejected record diagnostics, equivocation and a failed commit.
+- [x] A correctly signed and encrypted record from a removed member or a never-added user at that epoch does not reach winners and leaves the previous winner and `record_versions` unchanged.
+- [x] A lone version 2^31-1 of a held record changes neither winner nor `record_versions`; the genuine version 2 is still applied afterwards. A version below the floor with no predecessor is accepted.
+- [x] After a resync that kept `record_versions`, the same copy arriving again becomes the winner.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-24-apply-records.md` passes.
 
 ## Out of scope
@@ -81,7 +81,12 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-_None._
+Diff size only: 1512 changed lines against `max_diff_lines: 500` (source about 590, the rest tests).
+Every other gate check passes. No spec question is open.
+
+- **(A)** "`max_diff_lines: 1600`." The verifier and its failure-path tests are reviewed together.
+- **(B)** "Split: authentication, merge and judging in one ticket; winner choice, retention and
+  warnings in a second." Needs new `allowed_paths` and exported internals between the two halves.
 
 ## Log
 
@@ -105,3 +110,41 @@ Requirement 13 added.
 
 From the P5-25 executor: an exact replay of a purged deletion compares as `equal`. Create a winner only on
 `wins`, also when none is held.
+
+### 2026-12-23 — Executor
+
+Added `sync/apply-records.ts` (`applyEntries`, not exported from `src/index.ts`) with unit and e2e
+tests. One gate run; only the diff size fails, so the status is `blocked` (see Open questions).
+The mutations of the guards and branches that first survived each got a test or the code was removed.
+
+Flow: read the mirror, authenticate held and new copies, merge by `record_hash`, `indexLinks`,
+`replayWithFormatHold`, judge each row, choose one winner per record, `assessHeldSpace`, one
+`transact` with `expectedRevision`. Lookup errors and `revision_conflict` propagate: nothing is
+written and the caller retries. An empty `entries` re-evaluates the mirror (P5-27).
+
+Spec readings, all conservative and changeable later:
+
+- Requirement 12 against the last planner note: `equal` with no copy held is applied, except a
+  deletion, which is never brought back.
+- A record at an epoch with no applied state is `deferred`, not stored as `hidden`, because
+  membership cannot be checked (this includes a from-join reader's pre-join records). The exception
+  is a newer format above the applied epoch: it takes the slot but does not advance the guard.
+- `pending_key`, `hidden`, `superseded` and `skipped` copies never replace a complete one and never
+  advance the guard. A verified row whose key is missing stays verified.
+- A held copy that can no longer be authenticated stays where it is. Only `revoked_device` removes it.
+- A keyring-kind copy needs an author who is room admin at its epoch or the one before (or is
+  leaving). Replay verdicts are per (record, version), so for keyring copies that collide on that
+  pair only this check decides.
+- A signed but rejected row stays in `evidence` (sequence accounting) and is judged again silently;
+  W3 counts the entries of `rejected`.
+- `cursor` is stored as given; `syncedAt` and `badges` are left to their owners.
+
+Floors and P5-88: the version chain uses `replay.floors` from the current `replaySpace`, so P5-88
+changes it with no edit here. `assess` still gives `assessHeldSpace` every accepted checkpoint, and
+that function derives its own floors: P5-88 (or a follow-up) should align it with the P5-85 rule.
+
+For the reviewer:
+
+- `replay.ts` (`refusedBySchema`) and `write-permission.ts` also read verdicts by (record, version);
+  a rival copy under a keyring record's id could reach them. Not changed here.
+- Every call authenticates and decrypts the whole mirror again. Correct, but slow for long histories.
