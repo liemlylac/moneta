@@ -115,7 +115,7 @@ Read before starting:
       server's identity and passed to the client under test as its CA; no test generates a
       certificate (`node:crypto` is banned outside `packages/crypto`, INVARIANT #2)
 - [x] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-27-outbound-client.md` passes
+- [x] `scripts/ai/gate.sh tasks/P3-27-outbound-client.md` passes
 
 ## Out of scope
 

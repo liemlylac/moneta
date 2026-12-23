@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
-import { expect, it, vi } from 'vitest';
+import { expect, it, vi, type TestContext } from 'vitest';
 import { createMetricsRegistry } from '../../src/metrics/counters.js';
 import { OutboundClient } from '../../src/outbound/index.js';
 import {
@@ -100,14 +100,11 @@ it('rejects private destinations on both routes and rejects a blocked proxy itse
   expect(connections).toBe(0);
 });
 
-it('bypasses the proxy for no_proxy and pins the proxy hostname with injected DNS', async ({
-  onTestFinished,
-}) => {
-  const target = await httpsServer(onTestFinished);
-  let proxyConnections = 0;
-  const proxy = createServer().on('connection', () => proxyConnections++);
-  proxy.on('connect', (req, socket, head) => {
-    const upstream = connect(target.port, localAddress.address, () => {
+async function tunnelTo(targetPort: number, onTestFinished: TestContext['onTestFinished']) {
+  let connections = 0;
+  const proxy = createServer().on('connection', () => connections++);
+  proxy.on('connect', (_req, socket, head) => {
+    const upstream = connect(targetPort, localAddress.address, () => {
       socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       upstream.write(head);
       socket.pipe(upstream).pipe(socket);
@@ -117,6 +114,14 @@ it('bypasses the proxy for no_proxy and pins the proxy hostname with injected DN
     upstream.once('close', () => socket.destroy());
   });
   const port = await listen(proxy, onTestFinished);
+  return { port, connections: () => connections };
+}
+
+it('bypasses the proxy for no_proxy and pins the proxy hostname with injected DNS', async ({
+  onTestFinished,
+}) => {
+  const target = await httpsServer(onTestFinished);
+  const { port, connections } = await tunnelTo(target.port, onTestFinished);
   const resolver = vi.fn(async (host: string) => {
     if (host === 'proxy.invalid') return [localAddress];
     if (host === 'localhost') return [localAddress];
@@ -133,7 +138,7 @@ it('bypasses the proxy for no_proxy and pins the proxy hostname with injected DN
   await expect(
     noProxyClient.request(get(`https://localhost:${String(target.port)}/notify`)),
   ).resolves.toMatchObject({ status: 200 });
-  expect(proxyConnections).toBe(0);
+  expect(connections()).toBe(0);
 
   const proxied = new OutboundClient(
     config(
@@ -146,7 +151,7 @@ it('bypasses the proxy for no_proxy and pins the proxy hostname with injected DN
   await expect(
     proxied.request(get(`https://localhost:${String(target.port)}/notify`)),
   ).resolves.toMatchObject({ status: 200 });
-  expect(proxyConnections).toBe(1);
+  expect(connections()).toBe(1);
   expect(resolver).toHaveBeenCalledWith('proxy.invalid');
 });
 
@@ -154,19 +159,7 @@ it('aborts a response that drips bytes beyond the deadline through direct and pr
   onTestFinished,
 }) => {
   const target = await httpsServer(onTestFinished);
-  let proxyConnections = 0;
-  const proxy = createServer().on('connection', () => proxyConnections++);
-  proxy.on('connect', (_req, socket, head) => {
-    const upstream = connect(target.port, localAddress.address, () => {
-      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-      upstream.write(head);
-      socket.pipe(upstream).pipe(socket);
-    });
-    socket.once('close', () => upstream.destroy());
-    upstream.once('error', () => socket.destroy());
-    upstream.once('close', () => socket.destroy());
-  });
-  const port = await listen(proxy, onTestFinished);
+  const { port, connections } = await tunnelTo(target.port, onTestFinished);
   const url = `https://localhost:${String(target.port)}/drip`;
   const direct = new OutboundClient(
     config({
@@ -193,5 +186,5 @@ it('aborts a response that drips bytes beyond the deadline through direct and pr
     await expect(client.request(get(url, '/drip'))).rejects.toMatchObject({ name: 'TimeoutError' });
     expect(client.isBackingOff('localhost')).toBe(true);
   }
-  expect(proxyConnections).toBe(1);
+  expect(connections()).toBe(1);
 });
