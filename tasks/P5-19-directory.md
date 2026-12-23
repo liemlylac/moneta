@@ -2,7 +2,7 @@
 id: P5-19
 title: Retain trusted directory evidence and block unsafe sealing
 phase: 5
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -12,12 +12,15 @@ allowed_paths:
   - packages/sync-core/src/sync/directory.ts
   - packages/sync-core/test/directory.test.ts
   - packages/sync-core/test/e2e/directory.test.ts
-allow_protected: []
+  - packages/sync-core/src/local/trust-store.ts
+  - packages/sync-core/src/local/trust-conformance.ts
+  - packages/sync-core/test/trust-store.test.ts
+allow_protected: [packages/sync-core/test/trust-store.test.ts]
 verify:
   - test -s packages/sync-core/test/directory.test.ts && test -s packages/sync-core/test/e2e/directory.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/directory.test.ts test/e2e/directory.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 450
+max_diff_lines: 600
 roadmap: []
 claimed_by: codex
 branch: task/P5-19-directory
@@ -74,22 +77,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-**How does a held revocation stay enforceable after an explicit repin without a rotation?**
-
-Pin A, admit a revocation signed by A with cutoff 5, then explicitly verify and repin to B while
-no A → B rotation exists. After restart, `TrustStore.getPin` returns B and `TrustStore.signed()`
-returns the revocation signature but no signer key. A first-use pin to A need not have any
-`cross_sign` evidence. `buildRevocationIndex` rejects the held revocation when given B alone.
-Dropping it would suppress W2 on omission and remove the cutoff for that device.
-
-- (A) Rule: “Persist the admitting UMK alongside each admitted revocation. On restart rebuild
-  cutoffs from revocations verified under their recorded admitting UMK. Use those historical
-  keys only to verify already-admitted evidence. Apply the current-UMK rule to every new
-  revocation.” This needs a `TrustStore` contract change outside this ticket's allowed paths.
-- (B) Rule: “Treat entries read from `TrustStore.signed().revocations` as evidence verified at
-  admission. Rebuild their cutoff and W2 baseline directly, preserving the strictest reason and
-  per-space cutoffs. Verify every newly supplied revocation with the current UMK before admitting
-  it.” This keeps the store shape and makes its prior admission check authoritative on restart.
+_None._
 
 ## Decisions
 
@@ -122,6 +110,17 @@ history, is P1b-39. Not in this ticket.
 - A `cross_sign` missing after a rotation of the own UMK only brings W1b back (P1b-39 re-signs them).
 - Tests: A verified, A → B and A → C held: W1b; verifying B clears it, also after a restart; a later A → D
   does not raise it again; B → E and B → F do; a `cross_sign` by another key changes nothing.
+
+**Enforcing a held revocation after a repin → A: the store keeps the key it was admitted under.**
+
+- `TrustStore.addRevocation(signed, umkPub)` stores the admitting UMK beside each revocation and
+  `signed().revocations` returns both. Same bytes under a second UMK add an entry, never replace one. The
+  memory store, the conformance suite and its test change with it; every other rule of the port stays.
+- On load, rebuild the index with `buildRevocationIndex`, each stored revocation under its own recorded UMK
+  only. A stored entry that no longer verifies throws: the store is corrupt.
+- A recorded UMK is used for nothing else. A newly learned revocation still needs the current pinned UMK.
+- Test: pin A, admit a revocation with cutoff 5, repin to B with no rotation, restart: cutoff 5 still holds
+  and an answer that omits the revocation still raises W2.
 
 ## Log
 
@@ -199,3 +198,9 @@ certificate, Device revocation, Cross-signing and Handle claims and pinning, `id
 Identity, Contacts and Devices, `client-api.md` Directory and backup, and `client-verification.md`
 Record pipeline and Warning catalogue establish the cutoff and W2 requirements and the explicit
 verification path. The port replaces the pin and keeps the revocation, but stores no signer key.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Held revocations after a repin, small: (B) would trust stored rows without a signature check and copy the
+merge of `buildRevocationIndex` into sync-core; (A) keeps "verify on every load" and reuses it. The paths of
+the trust store are added to this ticket; P5-36 now waits for it. Rejected: B. Revisit if: never expected.
