@@ -2,7 +2,7 @@
 id: P1b-41
 title: Bind the login OPAQUE identity to the canonical email
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -111,3 +111,7 @@ key shared by login and escrow passed. Edge cases: lone-surrogate emails collide
 
 Both purposes are now pinned against the raw library, and an empty `userId` is tested. Tests only; the
 production code is unchanged. `max_diff_lines` 420 for them.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Reviewer: APPROVE (d2b5f54)
+
+Every earlier surviving mutation is caught. Edge cases EC-264 and EC-265.
