@@ -2,7 +2,7 @@
 id: P5-85
 title: Choose the checkpoints whose floors feed replay
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -18,8 +18,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P5-85-replay-floor-source
 attempts: 0
 ---
 
