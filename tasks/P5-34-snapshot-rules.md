@@ -2,7 +2,7 @@
 id: P5-34
 title: Specify the admission snapshot and balance cutoff
 phase: 5
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -19,7 +19,7 @@ max_diff_lines: 400
 roadmap: []
 claimed_by: codex
 branch: task/P5-34-snapshot-rules
-attempts: 1
+attempts: 0
 ---
 
 ## Goal
@@ -61,45 +61,7 @@ No additional runtime npm dependencies. Tooling uses `prettier`. Use the existin
 
 ## Open questions
 
-### Q1. What binds a later snapshot version to the admission on a fresh device?
-
-The record signature binds the record id and version. A superseded version-1 stub authenticates
-the envelope but cannot show the recipient or the record kind. `historyFrom` names an epoch, and
-the existing transition rule allows competing transitions into that epoch. The decision to keep
-the record id does not specify what the reader must verify when it has never opened version 1.
-
-- **(A) Bind the id at admission.** The signed admitting `member_list` commits to the snapshot
-  record id for each from-join add covered by that transition. A reader accepts a snapshot version
-  only if its id matches that commitment in the applied admission and its author is eligible for
-  that version. To retain the approved duplicate cleanup rule, the commitment carries the eligible
-  ids if more than one was created in that admission. Any change to the transition payload or its
-  replay checks goes through a scoped spec review.
-- **(B) Bind each version to the admission.** Every snapshot version carries the `record_hash` of
-  the admitting `epoch` record, the member's `(userId, serverName)` and `historyFrom`. A client
-  requires these values to match its verified applied admission. An eligible full-history room
-  admin's later version attests that the record id belongs to that admission, even if the client
-  cannot open version 1. Two live eligible ids still leave the view unconfirmed until the approved
-  cleanup completes.
-
-### Q2. What exact bytes and recipients define a sealed balance?
-
-Decision 7 gives the recipient policy, and P1b-40 requires a new HPKE label and version marker.
-Neither ticket defines their wire values or how the marker is encoded. The existing space-key and
-key-share forms have their own domains and plaintext types.
-
-- **(A) Put the marker in the sealed plaintext.** The encrypted snapshot payload carries one
-  `{userId, serverName, enc, ct}` entry per distinct recipient. HPKE uses empty AAD and
-  `info = lp("moneta:opening-balance:v2", space_id, record_id, version, user_id, server_name)` with
-  the existing field encodings. The plaintext is `0x02 || UTF8(JSON(balances))`. The reader rejects
-  an unknown marker or invalid balance JSON. A writer seals only to the target member and the
-  full-history members in the verified state for the snapshot's write epoch, using verified UEKs.
-- **(B) Put the marker in the signed payload.** The encrypted snapshot payload carries
-  `balanceSealVersion: 2` and one `{userId, serverName, enc, ct}` entry per distinct recipient.
-  HPKE uses empty AAD and
-  `info = lp("moneta:opening-balance:v2", space_id, record_id, version, balanceSealVersion, user_id, server_name)`
-  with counters encoded as `uint`. The plaintext is `UTF8(JSON(balances))`. The reader rejects an
-  unknown marker or invalid balance JSON. The writer uses the same verified recipient set and UEKs
-  as in (A).
+_None._
 
 ## Decisions
 
@@ -127,6 +89,17 @@ they differ. The spec subsection states these rules:
 9. If the config no longer fits the record limit, the writer keeps the last config, marks it stale and still
    writes the balances.
 10. `balance_adjustment` is retired.
+
+**Q1, binding a version to the admission → B.** Every snapshot version carries the member's
+`(userId, serverName)`, `historyFrom` and the `record_hash` of the admitting `epoch` record. A client requires
+all three to match its verified, applied admission. The signed transition does not change. If the write order
+of the admission batch makes that hash unavailable to version 1, bind the `record_id` and epoch of the `epoch`
+record instead and say so in the spec.
+
+**Q2, sealed balance → B.** The marker `balanceSealVersion: 2` sits in the signed payload and in the HPKE
+`info`, exactly as option (B) wrote it; the plaintext is `UTF8(JSON(balances))`; one entry per distinct
+recipient, sealed only to UEKs that pass INVARIANT #13. An unknown marker or invalid JSON leaves the view
+unconfirmed. Copy the wire form from this ticket's git history (the blocked commit) into the spec.
 
 ## Log
 
@@ -247,3 +220,10 @@ Worked balance examples under the approved arithmetic (minor units):
 One gate attempt ran against `develop`. Scope, dependency, typecheck, lint, formatting, tests and
 the immutable-vector comparison passed. Only the required subsection check failed. The spec
 and executable code remain untouched pending the protocol decision.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Q1 and Q2, small: both can change before the first release. Q1 (A) would extend the signed transition and its
+replay checks for no extra safety, since an eligible room admin is already trusted for later versions. Q2 (B)
+lets a reader reject an unknown version before opening. Rejected: Q1 (A), Q2 (A). Revisit if: a room admin's
+false binding could go unseen.
