@@ -11,7 +11,6 @@ import {
   type DeviceCert,
   type RecordInner as CryptoInner,
 } from '@moneta/crypto';
-import { z } from 'zod';
 import { CheckpointPayload, KeyringPayload, RecordInner, toBase64url } from '../../src/index.js';
 
 const SPACE = '01890a5d-ac96-774b-bcce-b30200000000';
@@ -72,10 +71,10 @@ it('reads membership, member_list (with a keyringHead) and checkpoint records', 
   expect(CheckpointPayload.parse(read.payload)).toEqual(checkpoint);
 });
 
-it('rejects an inner that crypto accepts (a deletion with a payload); z.unknown() would not', async () => {
+it('round-trips a deletion with a null payload and rejects a deletion carrying a payload', async () => {
   const deletion = await write({ payload: null, deleted: true }, 2);
   expect(RecordInner.parse(deletion)).toMatchObject({ payload: null, deleted: true });
-  const accepted = await write({ payload: { kind: 'membership' }, deleted: true });
-  expect(RecordInner.safeParse(accepted).success).toBe(false);
-  expect(z.unknown().safeParse(accepted).success).toBe(true);
+  await expect(write({ payload: { kind: 'membership' }, deleted: true })).rejects.toMatchObject({
+    code: 'bad_payload',
+  });
 });

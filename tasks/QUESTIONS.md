@@ -30,6 +30,20 @@ that feature starts: the largest allowed difference, and whether the app refuses
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P5-34, late and competing hidden writes — 2026-12-23 — small, decided by the orchestrator alone
+
+- **P5-34 → a repaired snapshot, no new signed form.** An admin client writes a new version of the same
+  opening snapshot; its signed `seen` is the cut. Until then the new member's balance is marked
+  unconfirmed. The listed options needed a close protocol or new signed forms. Revisit if: repairs are
+  frequent.
+
+### P5-19 — 2026-12-23 — weighed, two analysts and a judge
+
+- **P5-19, revocations first seen after a key rotation → B, amended.** Only the current master key may
+  revoke or certify once it has replaced a possibly stolen one; revocations accepted earlier stay. With A
+  a thief could void a good device's whole history for ever. What the rotating client re-signs is P1b-39.
+  Revisit if: P1b-39 finds a reader that needs an old-key revocation.
+
 ### P2b-05b, P5-18, P5-21 and P5-31 — 2026-12-23 — small, decided by the orchestrator alone
 
 - **P2b-05b Q1, first device-link message → B.** Addressed by the QR's public key within one account; the
@@ -45,6 +59,12 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **P5-21 Q2, fresh `all` joiner → A.** Admission is checked like a `from-join` one, then the full replay
   must agree before any key or state is published.
 - **P5-31, unknown refusal reason → A.** A stored stub is never sent again, whatever its reason.
+- **P5-22, deletion of an unknown kind → A.** It hides the record by id and changes nothing else; waiting
+  for the kind would never end after a purge.
+- **P2b-05b Q4, browser SSO → A.** The start call carries the DPoP thumbprint (as `dpop_jkt` in RFC 9449);
+  possession is proven at the exchange.
+- **P2b-05b Q5, password change → A.** Needs the current password again and signs out every other session.
+  Revisit if: signing out the other devices annoys users.
 
 ### P4-03 — 2026-12-22 — small, decided by the orchestrator alone
 

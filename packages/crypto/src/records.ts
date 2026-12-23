@@ -157,6 +157,7 @@ function validInner(v: unknown): v is RecordInner {
     payload !== undefined &&
     validJson(payload) &&
     typeof deleted === 'boolean' &&
+    (payload === null) === deleted &&
     validSeen &&
     validHead
   );

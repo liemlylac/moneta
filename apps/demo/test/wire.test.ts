@@ -148,11 +148,15 @@ describe('payload validation', () => {
     ['no kind', { ...good, kind: undefined }, false],
     ['no occurredAt', { ...good, occurredAt: undefined }, false],
     ['an unsupported currency', { ...good, currency: 'GBP' }, false],
-    ['a payload on a deleted record', good, true],
+    ['a deletion', null, true],
   ])('%s is bad_payload', async (_name, payload, deleted) => {
     await pushRaw(JSON.parse(JSON.stringify(payload)), deleted);
     const view = readWallet(alice, server, spaceId);
     expect(view.rejections).toMatchObject([{ code: 'bad_payload' }]);
     expect(view.balances).toEqual(BALANCE);
+  });
+
+  it('a payload on a deleted record cannot be written', async () => {
+    await expect(pushRaw(good, true)).rejects.toMatchObject({ code: 'bad_payload' });
   });
 });
