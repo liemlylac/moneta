@@ -2,7 +2,7 @@
 id: P5-79
 title: Provide PKCE and recovery confirmation helpers in the crypto package
 phase: 5′
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -21,8 +21,8 @@ verify:
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P5-79-auth-randomness
 attempts: 0
 ---
 
