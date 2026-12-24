@@ -1,7 +1,7 @@
+import { DISCOVERY_PATH } from '@moneta/protocol';
 import { HEALTH_PATH } from '../health/health.controller.js';
 
-export { HEALTH_PATH };
-export const DISCOVERY_PATH = '/.well-known/moneta/server';
+export { DISCOVERY_PATH, HEALTH_PATH };
 export const ROOT_PATH = '/';
 
 export const UNVERSIONED_ROUTES: readonly string[] = Object.freeze([

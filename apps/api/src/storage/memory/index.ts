@@ -11,8 +11,13 @@ import type {
 import type { ServerMeta } from '../ports/server-meta.js';
 import type { CommitStep, Space } from '../ports/spaces.js';
 import type { StorageHandle } from '../storage.js';
+import { createMemoryDevices } from './devices.js';
+import { createMemoryInbox } from './inbox.js';
+import { createMemoryKeys } from './keys.js';
 import { createMemoryRecords } from './records.js';
 import { createMemorySpaces } from './spaces.js';
+import { createMemoryUserSpaces } from './user-spaces.js';
+import { createMemoryUsers, createUserPartitions } from './users.js';
 
 function assertInteger(name: string, value: number, min: number): void {
   if (!Number.isSafeInteger(value) || value < min) {
@@ -94,8 +99,7 @@ function createOutbox(onAppend?: () => Promise<void>) {
       return publish(partition, structuredClone(event));
     },
   };
-  async function stageOutbox(spaceId: SpaceId, events: readonly OutboxEvent[]) {
-    const partition = { kind: 'space', key: spaceId } as const;
+  async function stage(partition: OutboxPartition, events: readonly OutboxEvent[]) {
     const staged: OutboxEvent[] = [];
     for (const event of events) {
       await onAppend?.();
@@ -147,14 +151,17 @@ function createOutbox(onAppend?: () => Promise<void>) {
       return removed;
     },
   };
-  return { outbox, outboxWriter, stageOutbox };
+  return { outbox, outboxWriter, stage };
 }
 
 export function createMemoryStorage(testHooks?: {
   onStep?: (step: CommitStep) => void;
   onAppend?: () => Promise<void>;
 }): StorageHandle & { outboxWriter: OutboxWriter } {
-  const { outbox, outboxWriter, stageOutbox } = createOutbox(testHooks?.onAppend);
+  const { outbox, outboxWriter, stage } = createOutbox(testHooks?.onAppend);
+  const stageOutbox = (spaceId: SpaceId, events: readonly OutboxEvent[]) =>
+    stage({ kind: 'space', key: spaceId }, events);
+  const users = createUserPartitions();
   const states = new Map<SpaceId, Space>();
   return {
     storage: {
@@ -163,6 +170,11 @@ export function createMemoryStorage(testHooks?: {
       outbox,
       records: createMemoryRecords({ states, stageOutbox, onStep: testHooks?.onStep })(),
       spaces: createMemorySpaces(states),
+      users: createMemoryUsers(users),
+      devices: createMemoryDevices(users, stage),
+      keys: createMemoryKeys(),
+      userSpaces: createMemoryUserSpaces(),
+      inbox: createMemoryInbox(),
     },
     outboxWriter,
     async close() {},

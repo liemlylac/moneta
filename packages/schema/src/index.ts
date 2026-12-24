@@ -21,7 +21,6 @@ export const RecordPayload = z.union([
   P.WalletMetaPayload,
   P.BudgetPayload,
   P.OpeningSnapshotPayload,
-  P.BalanceAdjustmentPayload,
   P.LinkedChatPayload,
   P.MessagePayload,
   P.ContactPayload,
@@ -35,7 +34,7 @@ export type RecordPayload = z.infer<typeof RecordPayload>;
 
 export const RECORD_KINDS = [
   ...(['transaction', 'category', 'wallet_meta', 'budget'] as const),
-  ...(['opening_snapshot', 'balance_adjustment', 'linked_chat', 'message', 'contact'] as const),
+  ...(['opening_snapshot', 'linked_chat', 'message', 'contact'] as const),
   ...(['cross_sign', 'device_revocation', 'umk_rotation', 'checkpoint'] as const),
   ...(['membership', 'key_share', 'member_list', 'epoch'] as const),
 ] satisfies RecordPayload['kind'][];

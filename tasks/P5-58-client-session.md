@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-49, P5-50, P5-51, P5-53, P5-54, P5-56, P5-57, P5-78, P5-82, P5-84, P5-81]
+depends_on: [P5-49, P5-50, P5-51, P5-53, P5-54, P5-56, P5-57, P5-78, P5-82, P5-84, P5-81, P5-88]
 allowed_paths:
   - packages/sync-core/src/index.ts
   - packages/sync-core/src/client/client-session.ts

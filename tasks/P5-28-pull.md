@@ -90,3 +90,21 @@ Edge case: `record_versions` across resync. Finding 3: personal records feed the
 ### 2026-12-22 — Claude — Planner (review round 2)
 
 Edge case: revocation cutoff through the composed pipeline.
+
+### 2026-12-23 — Claude Opus 5.6 — Planner
+
+From the P5-25 executor: `maintainSpace` takes `pinnedRecordIds`, the records that replay evidence still needs.
+Nothing computes them yet; the caller that runs maintenance does.
+
+### 2026-12-23 — Orchestrator (from the P5-19 reviews)
+
+- `mergeDirectory` needs `heldCerts` from its caller and `TrustStore` has no certificate list. Decide here where accepted
+  certificates persist: without them W2 for a changed device and the certificates of past authors are lost on restart.
+- Apply contacts and rotations of the whole pull before its revocations, not page by page. A revocation refused with
+  `no_pin` is not marked as ingested. Merges for one user run one at a time.
+- Show what `rejected` reports. Keep W1b until the user acts (EC-290).
+
+### 2026-12-24 — Claude Opus 5.6 — Planner (from the P5-25 review)
+
+`pinnedRecordIds` of `maintainSpace` holds the records replay still needs and every record id in the `config` of a live
+opening snapshot (EC-328). Test both.

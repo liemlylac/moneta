@@ -1,18 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BalanceAdjustmentPayload,
   BudgetPayload,
   OpeningSnapshotPayload,
   RecordPayload,
+  toBase64url,
   TransactionPayload,
 } from '../src/index.js';
 
 const id = '01890a5d-ac96-774b-bcce-b302099a8057';
 const budget = { kind: 'budget', amount: 1, currency: 'VND', period: 'monthly' };
 const tx = { kind: 'transaction', amount: -5, currency: 'VND', occurredAt: 1, attachments: [] };
+const b64 = (n: number) => toBase64url(new Uint8Array(n));
+const who = { userId: 'u_abc234', serverName: 'example.com' };
 const snapshot = (amount: number) => ({
   kind: 'opening_snapshot',
-  balances: [{ currency: 'VND', amount: -9 }],
+  ...who,
+  historyFrom: 1,
+  admissionHash: b64(32),
+  balanceSealVersion: 2,
+  sealedBalances: [{ ...who, enc: b64(32), ct: b64(272) }],
+  configStale: false,
+  cut: {},
+  coveredIds: [],
+  coveredIdsComplete: true,
   config: {
     categories: [],
     budgets: [{ recordId: id, amount, currency: 'VND', period: 'weekly' }],
@@ -44,12 +54,5 @@ describe('fxRateMicro', () => {
   it.each([-1, 0, 0.5, 2 ** 53])('rejects %s', (fxRateMicro) => {
     expect(TransactionPayload.safeParse({ ...tx, fxRateMicro }).success).toBe(false);
     expect(RecordPayload.safeParse({ ...tx, fxRateMicro }).success).toBe(false);
-  });
-});
-
-describe('signed amounts', () => {
-  it('keeps the sign of an adjustment', () => {
-    const adjustment = { kind: 'balance_adjustment', currency: 'VND', delta: -1, at: 1 };
-    expect(BalanceAdjustmentPayload.parse(adjustment).delta).toBe(-1);
   });
 });
