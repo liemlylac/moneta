@@ -2,7 +2,7 @@
 id: P5-81
 title: Resolve the wallet chat link and its trust from verified records
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -103,3 +103,7 @@ Not covered, for the Planner:
 - A from-join wallet member sees only removals in the states it holds.
 
 Reviewer: look at the unknown-state W24 and at where `kinds` comes from.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (dc59b9a)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Matches docs/spaces.md § The wallet's chat, rules 1, 2, 5 and 8: the server's hint never makes a link, both admin roles and the kinds of the chat are checked, a non-admin's version names nothing and is reported. W24 on an unknown chat state is accepted, as it warns too much rather than too little. Held links (rule 8) are P5-87.
