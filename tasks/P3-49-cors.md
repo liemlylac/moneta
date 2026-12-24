@@ -2,7 +2,7 @@
 id: P3-49
 title: Apply cors.allowed_origins to the client API
 phase: 3
-status: review
+status: done
 size: S
 risk: medium
 tier: B
@@ -98,3 +98,7 @@ Found while P2b-15b described the unversioned routes: `corsSchema` has no reader
 - Discovery keeps one `*` because its handler overwrites the plugin's header; it also carries `Vary` and,
   for a listed origin, `Expose-Headers`. Bad URLs (`frameworkErrors`) skip all hooks, so they have no CORS header.
 - EC-192 is closed; `tasks/EDGE-CASES.md` is outside `allowed_paths`, so its row still says open.
+
+### 2026-12-24 — Claude Opus 5.6 — Reviewer: APPROVE (219d71b)
+
+Not the executor. Gate passes; three own mutations fail the tests. The seven readings are accepted. EC-319, EC-320 noted.
