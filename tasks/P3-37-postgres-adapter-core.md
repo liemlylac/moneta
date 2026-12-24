@@ -2,7 +2,7 @@
 id: P3-37
 title: Postgres adapter core: pool, error mapping, migrate-on-start, ServerMeta, Lookups, Outbox
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -153,3 +153,7 @@ Follow-ups outside `allowed_paths`:
 ### 2026-12-24 — Claude Opus 5.6 — Planner (autonomous decision)
 
 Small, process only → A: `max_diff_lines` 780. Splitting off the tests would merge exports without tests.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (8b4434a)
+
+Stand-in for Codex, same vendor, allowed by the human for now. The three suites of the memory adapter pass unchanged on a real Postgres. Conditional statements and row locks decide every race, errors keep only the SQLSTATE, an abandoned database cannot hang the boot. Every reading is accepted. Follow-ups: EC-344, EC-345.
