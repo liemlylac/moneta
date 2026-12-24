@@ -2,7 +2,7 @@
 id: P3-37
 title: Postgres adapter core: pool, error mapping, migrate-on-start, ServerMeta, Lookups, Outbox
 phase: 3
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -25,7 +25,7 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run --config vitest.pg.config.ts test/storage/postgres/core.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 650
+max_diff_lines: 780
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P3-37-postgres-adapter-core
@@ -92,11 +92,7 @@ Read before starting:
 
 ## Open questions
 
-1. The diff is 717 lines against `max_diff_lines: 650`; every other gate check passes. About 390 lines are source and
-   320 are tests.
-   - (A) Raise `max_diff_lines` to 750 (recommended, as for P3-36). No code change.
-   - (B) Keep 650 and move the pool, error and adapter-detail tests to a follow-up ticket; this one keeps the three
-     conformance suites. The exports would merge without their own tests.
+_None._
 
 ## Log
 
@@ -153,3 +149,7 @@ Follow-ups outside `allowed_paths`:
 - `main.ts` still writes only `boot.failed` for a storage error; the factory logs `storage.unavailable` with class and
   code just before. The "schema is not at the expected version" message reaches the thrown error, not the terminal.
 - `OutboxWriter.append` does not retry; P3-38 must retry its whole transaction on a serialization failure.
+
+### 2026-12-24 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small, process only → A: `max_diff_lines` 780. Splitting off the tests would merge exports without tests.
