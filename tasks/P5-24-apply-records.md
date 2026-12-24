@@ -2,7 +2,7 @@
 id: P5-24
 title: Commit verified winners without replacing good data on failure
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
