@@ -103,3 +103,8 @@ Nothing computes them yet; the caller that runs maintenance does.
 - Apply contacts and rotations of the whole pull before its revocations, not page by page. A revocation refused with
   `no_pin` is not marked as ingested. Merges for one user run one at a time.
 - Show what `rejected` reports. Keep W1b until the user acts (EC-290).
+
+### 2026-12-24 — Claude Opus 5.6 — Planner (from the P5-25 review)
+
+`pinnedRecordIds` of `maintainSpace` holds the records replay still needs and every record id in the `config` of a live
+opening snapshot (EC-328). Test both.
