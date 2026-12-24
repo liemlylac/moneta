@@ -2,7 +2,7 @@
 id: P3-36
 title: Postgres schema (Drizzle) and migrations following the D20 shard rules; CI Postgres service
 phase: 3
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -34,7 +34,7 @@ verify:
   - pnpm format:check
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 800
+max_diff_lines: 1300
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P3-36-postgres-schema-migrations
@@ -124,13 +124,7 @@ Read before starting:
 
 ## Open questions
 
-**Diff limit (2026-12-24).** The work is complete and every gate check passes except the size: 1144 lines against
-`max_diff_lines: 800` (about 1200 with this ticket's own entry, which the gate counts). Of these, 227 are the generated `drizzle/0000_init.sql` (only `drizzle/meta` is excluded),
-about 510 hand-written code and config, and 350 tests. Cutting 340 lines would mean dropping tests. Options:
-
-- (A, recommended) Raise `max_diff_lines` to 1300. One cohesive unit, nothing to redo.
-- (B) Split: P3-36a = schema, lint, its test, generated SQL, dependencies (about 750 lines); P3-36b = `migrate.ts`,
-  the `test:pg` project and tests, compose, CI (about 400 lines). The column tests move to 36b, which has the runner.
+_None._
 
 ## Log
 
@@ -186,3 +180,8 @@ Readings to check in review:
 
 Hazard for later schema tickets: Drizzle applies only migrations newer (journal `when`) than the last applied one,
 so one generated on an older branch and merged later is skipped silently. Regenerate it after merging `develop`.
+
+### 2026-12-24 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small, process only → A: `max_diff_lines` 1300. 227 lines are generated SQL and about 350 are tests. A split would only
+separate the schema from the tests that check it.
