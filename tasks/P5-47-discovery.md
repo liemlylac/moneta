@@ -2,7 +2,7 @@
 id: P5-47
 title: Discover and pin the selected server
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -95,3 +95,7 @@ Readings, for the reviewer:
 - Without `v1`, or with any invalid field, discovery fails and the pin stays.
 - `confirm` pins the document that was shown, and fails if the pin changed since.
 - The platform `DiscoveryFetcher` must send no credentials, set a timeout and stop at `maxBytes`.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (46ab53a)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Every executor reading agrees with the spec; W7 covers the server key and the discovery data; a changed server exposes no apiBase before confirm. Six further mutations (redirect, name check, stale confirm, key and apiBase in the pin, userinfo) all fail the tests.
