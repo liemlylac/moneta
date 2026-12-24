@@ -23,7 +23,7 @@ max_diff_lines: 400
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-79-auth-randomness
-attempts: 1
+attempts: 2
 ---
 
 ## Goal
