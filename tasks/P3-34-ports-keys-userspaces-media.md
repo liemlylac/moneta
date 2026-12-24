@@ -2,7 +2,7 @@
 id: P3-34
 title: UserSpaces and escrow ports (memory + conformance): user index, escrow pairs, attempt counter
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -27,7 +27,7 @@ max_diff_lines: 650
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P3-34-ports-keys-userspaces-media
-attempts: 0
+attempts: 1
 ---
 
 ## Goal
@@ -66,18 +66,18 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Charge race: with `max = 3` and 10 parallel starts, exactly 3 are charged, every `pepper` is deleted once
-- [ ] Lowering `max` later never revives attempts; an abandoned check stays charged
-- [ ] A refund after a reset, a second refund and a refund of an unknown id change nothing
-- [ ] A new pair leaves the active pair and the counter unchanged; the 4th pending pair drops the oldest one that is
+- [x] Charge race: with `max = 3` and 10 parallel starts, exactly 3 are charged, every `pepper` is deleted once
+- [x] Lowering `max` later never revives attempts; an abandoned check stays charged
+- [x] A refund after a reset, a second refund and a refund of an unknown id change nothing
+- [x] A new pair leaves the active pair and the counter unchanged; the 4th pending pair drops the oldest one that is
       not `keepPairId`
-- [ ] `confirmPendingEscrow` promotes, deletes older pairs and resets as one unit; parallel confirms and a confirm
+- [x] `confirmPendingEscrow` promotes, deletes older pairs and resets as one unit; parallel confirms and a confirm
       racing a newer setup are safe; later pending pairs stay
-- [ ] After a lockout a new pending pair can be stored, checked and confirmed, as the spec describes
-- [ ] The escrow OPAQUE record is stored as opaque bytes, separate from the login record of `Users`
-- [ ] `UserSpaces.add` twice and `remove` of a missing entry are no-ops; `list` is stable under concurrent adds
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-34-ports-keys-userspaces-media.md` passes
+- [x] After a lockout a new pending pair can be stored, checked and confirmed, as the spec describes
+- [x] The escrow OPAQUE record is stored as opaque bytes, separate from the login record of `Users`
+- [x] `UserSpaces.add` twice and `remove` of a missing entry are no-ops; `list` is stable under concurrent adds
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `scripts/ai/gate.sh tasks/P3-34-ports-keys-userspaces-media.md` passes
 
 ## Out of scope
 
@@ -132,3 +132,23 @@ All six are small: the newer spec already answers them, and the ports can change
 
 Rejected: Q2 (A) for the extra attempt; the other (B) options need a spec change or lose atomicity.
 Revisit if: a load test shows the per-user write of a reservation is a bottleneck.
+
+### 2026-12-24 — Claude Sonnet 5.6 — Executor
+
+Implemented `Keys` (escrow) and `UserSpaces` ports, memory adapters and conformance suites. The five
+race paths (charge, put, confirm, refund, add) were each made non-atomic by hand; a test failed every time.
+
+- No `lockEscrow`: `chargeAttempt` is the equivalent. The spec deletes every `pepper` "at the latest at the
+  next check start" and an abandoned exchange cannot be reported. Caller: charge before answering a check
+  start; `locked` -> `escrow_locked`, `no_pair` -> `not_found`; at finish read the pair again (it may be gone),
+  then `refundAttempt` (pending pair) or `resetAttempts` (active pair). An eager delete on a wrong finish
+  would race a confirm or reset.
+- Reading: a start with no pair held is not a check, so it is not charged (`no_pair`). Without this, the
+  spec's `max - 1` would charge the 5th of 10 parallel starts again (6 charges, not 3). The cap is checked
+  first. The caller still checks that the named pair is held.
+- Reading: a lockout clears outstanding charges, like a reset. `deleteEscrow` keeps counter and charges
+  (only a finished check of the active pair or a confirm resets).
+- `pairId` and charge ids are `uuidv7()` from `@moneta/schema` (no crypto call in `apps/api`).
+- `UserSpaces` holds space IDs only, paged by ID; `homeServer` of a remote space is left to federation.
+  An entry added behind the cursor shows up on the next full listing.
+- Review: the lockout path in `memory/keys.ts` and the `no_pair` reading.
