@@ -2,7 +2,7 @@
 id: P5-85
 title: Choose the checkpoints whose floors feed replay
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -94,3 +94,7 @@ Spec readings, all changeable later:
 
 Reviewer: check the restart rule, and the barred-supplier case where an honest removed member was the only
 one to name a floor (stays pending with W5).
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (8a5f204)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Matches option (A) and rule 7. The restart rule terminates: the barred and pinned sets only grow. The one surviving mutation is equivalent, since purgeFloors filters suppliers itself. A floor named only by a removed member stays pending with W5, as rule 7 says. Wiring into replaySpace is P5-88.
