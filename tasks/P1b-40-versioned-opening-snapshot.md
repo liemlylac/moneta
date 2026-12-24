@@ -2,7 +2,7 @@
 id: P1b-40
 title: Replace balance adjustments by versioned opening snapshots in schema and history
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -159,3 +159,7 @@ and change no other assertion. `max_diff_lines` 2100: over half is `snapshot-ver
 spaces.md says there is no `balance_adjustment` record. For the reviewer: `scenario.test.ts` now checks the
 from-join member's balance before an admin's next version; the balance after it is checked in `snapshot-versions.test.ts`.
 Revisit if: never expected.
+
+### 2026-12-24 — Claude Sonnet 5.6, confirmed by the orchestrator — Reviewer: APPROVE (5fb2c77)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Reviewed at 5a0ca66, then merged with develop. HPKE info and padding match the spec, vectors unchanged, 41 of 42 mutations killed. No path with one winning copy per record ends confirmed with a wrong amount. Follow-ups: EC-323 to EC-327; EC-323 is decided before P5-35.
