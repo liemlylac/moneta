@@ -2,7 +2,7 @@
 id: P1b-44
 title: Give every signed copy its own replay verdict, keyed by record_hash
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -82,3 +82,7 @@ Added `verdicts`; write rules, joiner `W16`, schema check and `W17` read it (rev
 `records`: filled and passed on (callers, `ReplayResult` type), no lookup.
 Readings: `W10` names no hash, so `W17` takes the v1 rows of its record and device; `W20` `badgeOnly` also picked a copy
 by `record_id`, now asks every lost copy by a named device. Unchanged: `brokenPin`, `W19`/`W16` match by `record_id`.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (c874066)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Every place that fills or changes records does the same in verdicts for the exact copies it means; no lookup reads records any more. The stricter W20 cause check is accepted: a rival copy could turn a block into a badge. Vectors unchanged.
