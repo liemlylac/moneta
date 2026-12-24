@@ -12,6 +12,7 @@ import type { ServerMeta } from '../ports/server-meta.js';
 import type { CommitStep, Space } from '../ports/spaces.js';
 import type { StorageHandle } from '../storage.js';
 import { createMemoryDevices } from './devices.js';
+import { createMemoryInbox } from './inbox.js';
 import { createMemoryKeys } from './keys.js';
 import { createMemoryRecords } from './records.js';
 import { createMemorySpaces } from './spaces.js';
@@ -173,6 +174,7 @@ export function createMemoryStorage(testHooks?: {
       devices: createMemoryDevices(users, stage),
       keys: createMemoryKeys(),
       userSpaces: createMemoryUserSpaces(),
+      inbox: createMemoryInbox(),
     },
     outboxWriter,
     async close() {},

@@ -2,6 +2,7 @@ import type { StorageConfig } from '../config/sections/storage.js';
 import { AlreadyExistsError, UnavailableError } from './errors.js';
 import { createMemoryStorage } from './memory/index.js';
 import type { Devices } from './ports/devices.js';
+import type { Inbox } from './ports/inbox.js';
 import type { Keys } from './ports/keys.js';
 import type { Lookups } from './ports/lookups.js';
 import type { Outbox } from './ports/outbox.js';
@@ -21,6 +22,7 @@ export type Storage = {
   devices: Devices;
   keys: Keys;
   userSpaces: UserSpaces;
+  inbox: Inbox;
 };
 export type StorageOptions = { roles: string[]; mayMigrate: boolean };
 export type StorageHandle = { storage: Storage; close(): Promise<void> };

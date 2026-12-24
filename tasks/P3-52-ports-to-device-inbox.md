@@ -2,7 +2,7 @@
 id: P3-52
 title: Inbox port: mailboxes per device and link offer (memory + conformance)
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -48,14 +48,14 @@ The storage of the to-device inbox and of link offers, with the cap and the offe
 
 ## Acceptance criteria
 
-- [ ] Two sessions racing to claim an offer: one wins, the other gets `not_found`
-- [ ] Parallel sends never exceed the cap; acknowledged and expired messages free it
-- [ ] A message sent between a list and an ack survives the ack
-- [ ] A session or a device cannot read or acknowledge the mailbox of another one
-- [ ] Refused calls change nothing; copies in and out; every race runs in both call orders
-- [ ] The conformance suite uses public ports only and fails for mutations of the adapter
-- [ ] Every export has a unit test, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-52-ports-to-device-inbox.md` passes
+- [x] Two sessions racing to claim an offer: one wins, the other gets `not_found`
+- [x] Parallel sends never exceed the cap; acknowledged and expired messages free it
+- [x] A message sent between a list and an ack survives the ack
+- [x] A session or a device cannot read or acknowledge the mailbox of another one
+- [x] Refused calls change nothing; copies in and out; every race runs in both call orders
+- [x] The conformance suite uses public ports only and fails for mutations of the adapter
+- [x] Every export has a unit test, failure paths included
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-52-ports-to-device-inbox.md` passes
 
 ## Out of scope
 
@@ -70,3 +70,24 @@ _None._
 ### 2026-12-24 — Claude Opus 5.6 — Planner
 
 From P3-34 Q3.
+
+### 2026-12-24 — claude-sonnet-5-6 — Executor
+
+Added the `Inbox` port, memory adapter and conformance suite (`Storage.inbox`). Gate passes. 13 hand mutations of
+the adapter (six non-atomic variants: cap, claim, ack, offer creation, end beside send, purge; seven logic ones)
+all failed the suite.
+
+Readings of the spec, for the reviewer:
+
+- `sendToInbox`, `ackInbox` also take `now` (cap and expiry need a clock). A full mailbox returns `inbox_full`; an
+  expired or ended offer is `not_found`. `expiresAt <= now` is a `RangeError`.
+- A certified session listing an existing unclaimed offer gets `not_found`; a missing offer lists as `[]` for anyone.
+  Acking a missing or unclaimed offer is `not_found`.
+- The claimer is the family: it keeps access after its device is certified, until `endOffers`.
+- An ended offer stays as a tombstone until its expiry, so its `ephPubNew` cannot be sent to or claimed again. After
+  the purge it is missing again.
+- `purgeInbox` is per user (one partition per call); how the task finds users is left to the task.
+
+Not covered here, for the endpoint ticket: the recipient device check and the `forbidden` rules. The port has no query
+for "does this provisional session hold a claimed offer", which the send rule of a provisional sender
+(`docs/client-api.md` § To-device inbox) will need.
