@@ -2,7 +2,7 @@
 id: P5-79
 title: Provide PKCE and recovery confirmation helpers in the crypto package
 phase: 5′
-status: todo
+status: review
 size: M
 risk: high
 tier: A
@@ -21,9 +21,9 @@ verify:
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P5-79-auth-randomness
+attempts: 2
 ---
 
 ## Goal
@@ -54,11 +54,11 @@ Use `@noble/hashes`. Tooling uses `typescript`, `vitest`, `@types/node`. Use the
 
 ## Acceptance criteria
 
-- [ ] Test S256 against the published RFC 7636 Appendix B example, uniqueness and range, invalid counts, verifier syntax and length and fresh outputs.
-- [ ] Existing immutable suite stays green.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Extend the SSO and recovery flow in the new e2e file using software keys and genuine challenges.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-79-auth-randomness.md` passes.
+- [x] Test S256 against the published RFC 7636 Appendix B example, uniqueness and range, invalid counts, verifier syntax and length and fresh outputs.
+- [x] Existing immutable suite stays green.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Extend the SSO and recovery flow in the new e2e file using software keys and genuine challenges.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-79-auth-randomness.md` passes.
 
 ## Out of scope
 
@@ -78,3 +78,18 @@ Serialize the crypto root edit with P3-21 and P4-03. Preserve their exports whic
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Edge case: P4-03 also edits `packages/crypto/src/index.ts`, so this runs after it.
+
+### 2026-12-24 — Claude Sonnet 5.6 — Executor
+
+Added `auth-randomness.ts` with `createPkcePair`, `pkceChallenge`, `generateSsoRandom`,
+`recoveryConfirmationIndexes` and `AuthRandomnessError`, exported flat at the root.
+Own readings, for the reviewer:
+
+- A valid word count is an integer 2..24 (24 = longest BIP39 mnemonic); recovery keys have 12.
+- Indexes are zero-based and returned in ascending order; drawn by one-byte rejection sampling.
+- The verifier is base64url of 32 random bytes; `pkceChallenge` enforces the RFC 7636 § 4.1 syntax.
+
+Mutating each rule makes a test fail (`text(verifier.trim())` is equivalent, so it survives).
+Gate run 1: three 5 s timeouts in `escrow` and `write-rules` tests at load ~200 (both files pass
+alone). Run 2: lint, format and scope failed only on `apps/api/.boot-*` and `.dev-script-*` temp
+directories left by the stopped run 1; removed. Run 3 passed.
