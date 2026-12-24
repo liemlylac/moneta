@@ -5,7 +5,9 @@ import type { StorageHandle } from '../../../src/storage/storage.js';
 
 export const alice = userId('u_' + 'a'.repeat(26));
 export const bob = userId('u_' + 'b'.repeat(25) + 'e');
-export const bytes = (fill: number, length = 32) => new Uint8Array(length).fill(fill);
+// Every position is above 0x7f and differs between seeds below 128.
+export const bytes = (seed: number, length = 32) =>
+  Uint8Array.from({ length }, (_, i) => 0x80 | ((seed * 37 + i) & 0x7f));
 // Adapters may return any Uint8Array subclass.
 export const plain = (value: Uint8Array | undefined) => value && Array.from(value);
 export const account = (userId = alice, fill = 1): NewUser => ({
@@ -32,11 +34,11 @@ export function usersSuite(factory: () => StorageHandle | Promise<StorageHandle>
     it('accepts password material only as opaque bytes', () => {
       // toEqualTypeOf tells an intersection from the same object written flat.
       type Flat<T> = T extends object ? { [K in keyof T]: T[K] } : T;
-      type Input = { userId: UserId; emailHash: EmailHash; opaqueRecord: Uint8Array };
+      type Input = { userId: UserId; emailHash: EmailHash; opaqueRecord?: Uint8Array };
       type Output = {
         userId: UserId;
         emailHash: EmailHash;
-        opaqueRecord: Uint8Array;
+        opaqueRecord?: Uint8Array;
         version: number;
         deletedAt?: number;
       };
@@ -67,8 +69,8 @@ export function usersSuite(factory: () => StorageHandle | Promise<StorageHandle>
     it('copies what it stores and returns, and stores no other field', async () => {
       const user = { ...account(), password: 'never stored' };
       await users.create(user);
-      user.opaqueRecord.fill(9);
-      (await users.get(alice))?.opaqueRecord.fill(8);
+      user.opaqueRecord?.fill(9);
+      (await users.get(alice))?.opaqueRecord?.fill(8);
       expect(await stored()).toStrictEqual(initial);
     });
 
@@ -114,6 +116,17 @@ export function usersSuite(factory: () => StorageHandle | Promise<StorageHandle>
       next.fill(9);
       expect(await stored()).toEqual({ ...after, opaqueRecord: plain(bytes(5, 192)), version: 3 });
       expect(await users.get(bob)).toBeUndefined();
+    });
+
+    it('creates an account without an OPAQUE record and adds the first one', async () => {
+      const { userId, emailHash } = account();
+      await users.create({ userId, emailHash });
+      expect(await users.get(alice)).toStrictEqual({ userId, emailHash, version: 1 });
+      await expect(users.setOpaqueRecord(alice, 2, bytes(1, 192))).rejects.toMatchObject({
+        kind: 'conflict',
+      });
+      await users.setOpaqueRecord(alice, 1, bytes(1, 192));
+      expect(await stored()).toStrictEqual({ ...initial, version: 2 });
     });
 
     it('marks an account deleted once and freezes it', async () => {

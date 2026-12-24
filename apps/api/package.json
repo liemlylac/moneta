@@ -9,6 +9,7 @@
     "dev": "node --import @swc-node/register/esm-register src/main.ts"
   },
   "dependencies": {
+    "@fastify/cors": "11.4.3",
     "@moneta/crypto": "workspace:*",
     "@moneta/observability": "workspace:*",
     "@moneta/protocol": "workspace:*",
