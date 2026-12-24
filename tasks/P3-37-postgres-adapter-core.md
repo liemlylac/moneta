@@ -110,3 +110,10 @@ was renamed from `P3-37-postgres-adapter-accounts.md` to `P3-37-postgres-adapter
 
 Finding 11: takes `roles` and `mayMigrate`; registers in the default registry without touching the
 P3-31 tests. Finding 6: constant log message, error kind as a counter.
+
+### 2026-12-23 — Orchestrator (from the P3-32 review)
+
+- Boot now creates the storage first. Give every connect, lock and close call a timeout, so a hanging database cannot
+  hang the boot or hide the first error. `close()` is idempotent.
+- Until this adapter is registered, a server with the default `postgres` driver does not start (`driver: memory` does). The
+  operator sees only `boot.failed Error unknown`: print a clear message for a storage error, without connection details.

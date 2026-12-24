@@ -42,9 +42,14 @@ export type { RedoHistory, RewriteRecord, RewriteTarget } from './write-rules.js
 export type { WriteBadge, WriteBlock, WriteBlockCode, WriteInput } from './write-rules.js';
 
 export { acceptOpeningSnapshot, balanceOf, buildEdit, buildOpeningSnapshot } from './history.js';
+export { buildSnapshotUpdate, openBalances, purgeHint, walletView } from './history.js';
+export { snapshotContents, snapshotCut, snapshotOutdated } from './history.js';
 export { buildUpgrade, editKeyClass, HistoryError, openKeyShare } from './history.js';
-export type { AdjustmentPayload, Edit, HistoryErrorCode, HistoryView } from './history.js';
-export type { Money, OpeningSnapshotPayload, ShareRecord, SnapshotRecord } from './history.js';
+export type { Admission, Budget, Category, Edit, HeldSeq, HistoryErrorCode } from './history.js';
+export type { HistoryView, LiveSnapshot, Money, OpeningSnapshotPayload } from './history.js';
+export type { ShareRecord, SnapshotConfig, SnapshotInput, SnapshotRecord } from './history.js';
+export type { VerifiedAdmission, ViewInput, ViewIssue, WalletMeta } from './history.js';
+export type { WalletView, Winner } from './history.js';
 
 export { buildRevocationIndex, deviceRevocationCodec, evaluateUmkRotations } from './revocation.js';
 export { isRevoked, RevocationError, rotateCompromised, umkRotationCodec } from './revocation.js';

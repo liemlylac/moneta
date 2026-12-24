@@ -194,22 +194,22 @@ describe('Phase 1b scenario', () => {
 
     const e1 = epochOf(s.t1);
     const hv = { spaceId: SPACE, seen: {}, state: s.t1.state, parent: R.chainLinkOf(last(s.t1)) };
+    const kv = { ...hv, counters: s.d1.c, ek: e1.ek, recipients };
     const snapshot = {
       schemaVersion: 1,
+      maxRecordSize: 65_536,
       balances: [{ currency: 'VND', amount: 50_000 }],
-      config: {},
+      config: { categories: [], budgets: [] },
+      cut: {},
+      coveredIds: [],
     };
-    const [opening] = push(
-      s.d1,
-      await H.buildOpeningSnapshot(s.d1, { ...hv, counters: s.d1.c, ek: e1.ek }, snapshot),
-    );
+    const [opening] = push(s.d1, await H.buildOpeningSnapshot(s.d1, kv, carol.ref, snapshot));
     x.tx1 = await writeTx(s.d1, e1, { currency: 'VND', amount: 20_000 });
     const edit = { recordId: x.tx0.recordId, version: 2, schemaVersion: 1, originEpoch: 0 };
-    const change = { deleted: false, at: NOW, before: [{ currency: 'VND', amount: 50_000 }] };
-    const after: Money[] = [{ currency: 'VND', amount: 45_000 }];
+    const payload = { kind: 'transaction', currency: 'VND', amount: 45_000 };
     const hview = { ...hv, counters: s.d1.c, ek: e1.ek, hk: s.t1.hk };
-    const built = await H.buildEdit(s.d1, hview, { ...edit, ...change, after, payload: after[0] });
-    [x.tx0v2, x.adjustment] = push(s.d1, built) as [R.RecordEnvelope, R.RecordEnvelope];
+    const change = { ...edit, kind: 'transaction', payload, deleted: false };
+    [x.tx0v2] = push(s.d1, await H.buildEdit(s.d1, hview, change)) as [R.RecordEnvelope];
 
     const asBob = joinAs(bob);
     const asCarol = joinAs(carol);
@@ -221,26 +221,20 @@ describe('Phase 1b scenario', () => {
       [x.tx0v2, s.d1],
     ] as const)
       expect(refused(() => open(pre, ctxOf(by), keysOf(asCarol)))).toBe('bad_ciphertext');
-    expect(open(x.tx0v2, ctxOf(s.d1), keysOf(asBob)).payload).toEqual(after[0]);
+    expect(open(x.tx0v2, ctxOf(s.d1), keysOf(asBob)).payload).toEqual(payload);
 
-    // Carol's balance from snapshot + post-join + adjustment equals Bob's from the full history.
+    // Carol's balance from snapshot + post-join is the one of the join point: the hidden edit
+    // shows only after an admin writes the next version.
     const read = (r: R.RecordEnvelope, keys: Uint8Array[]) => open(r, ctxOf(s.d1), keys).payload;
     const carolKeys = keysOf(asCarol);
-    const snap = read(opening as R.RecordEnvelope, carolKeys) as H.OpeningSnapshotPayload;
-    const state = tipOf(asCarol) as K.KeyringState;
-    const balances = H.acceptOpeningSnapshot(state, carol.ref, {
-      author: alice.ref,
-      epoch: 1,
-      payload: snap,
-    });
+    const record = opening as R.RecordEnvelope;
+    const snap = read(record, carolKeys) as H.OpeningSnapshotPayload;
+    const at = { spaceId: SPACE, recordId: record.recordId, version: 1, payload: snap };
     const carolSees = H.balanceOf({
-      snapshot: balances,
+      snapshot: H.openBalances(carol.keys.uek.secretKey, carol.ref, at)!,
       transactions: [read(x.tx1, carolKeys) as Money],
-      adjustments: [read(x.adjustment, carolKeys) as H.AdjustmentPayload],
     });
-    const full = [read(x.tx0v2, keysOf(asBob)), read(x.tx1, keysOf(asBob))] as Money[];
-    expect(carolSees).toEqual(H.balanceOf({ transactions: full }));
-    expect(carolSees.get('VND')).toBe(65_000n);
+    expect(carolSees.get('VND')).toBe(70_000n);
   });
 
   it('B verifies A by SAS, cross-signs her UMK and reads her records as verified', () => {
@@ -309,6 +303,7 @@ describe('Phase 1b scenario', () => {
     const keysHeld = keysOf(restored);
     expect(open(x.tx0, ctxOf(s.d2), keysHeld).payload).toEqual({ currency: 'VND', amount: 50_000 });
     expect(open(x.tx0v2, ctxOf(s.d1), keysHeld).payload).toEqual({
+      kind: 'transaction',
       currency: 'VND',
       amount: 45_000,
     });

@@ -10,7 +10,7 @@ import {
   verifyRecord,
   type DeviceCert,
 } from '@moneta/crypto';
-import { RecordInner, RecordPayload, SCHEMA_VERSION } from '../../src/index.js';
+import { RecordInner, RecordPayload, SCHEMA_VERSION, toBase64url } from '../../src/index.js';
 
 const id = (n: number) => `01890a5d-ac96-774b-bcce-b302${n.toString().padStart(8, '0')}`;
 const store = new MemoryKeyStore();
@@ -54,14 +54,21 @@ it('keeps the written integers through encrypt, verify and parse', async () => {
   const transaction = { kind: 'transaction', amount, currency: 'VND', occurredAt: at };
   expect(await roundTrip(transaction)).toEqual({ ...transaction, attachments: [] });
 
-  // The shapes packages/crypto history.ts writes (not exported from its index).
+  // The shape packages/crypto history.ts writes.
+  const b64 = (n: number) => toBase64url(new Uint8Array(n));
+  const member = { userId: cert.userId, serverName: cert.serverName };
   const snapshot = {
     kind: 'opening_snapshot',
-    balances: [{ currency: 'VND', amount: 250_000 }],
+    ...member,
+    historyFrom: 1,
+    admissionHash: b64(32),
+    balanceSealVersion: 2,
+    sealedBalances: [{ ...member, enc: b64(32), ct: b64(272) }],
     config: { categories: [], budgets: [] },
+    configStale: false,
+    cut: { [cert.deviceId]: 1 },
+    coveredIds: [],
+    coveredIdsComplete: true,
   };
   expect(await roundTrip(snapshot)).toEqual(snapshot);
-
-  const adjustment = { kind: 'balance_adjustment', currency: 'VND', delta: -150_000, at };
-  expect(await roundTrip(adjustment)).toEqual(adjustment);
 });

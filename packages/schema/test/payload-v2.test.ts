@@ -12,16 +12,27 @@ const budget = { kind: 'budget', amount: 9, currency: 'VND', period: 'monthly', 
 const snapCategory = { recordId: id, name: 'Food' };
 const snapBudget = { recordId: id, amount: 1, currency: 'USD', period: 'weekly' };
 const config = {
-  walletMeta: { name: 'Home', baseCurrency: 'VND' },
+  walletMeta: { recordId: id, name: 'Home', baseCurrency: 'VND' },
   categories: [snapCategory],
   budgets: [snapBudget],
 };
-const vnd = { currency: 'VND', amount: 100 };
-const balances = [vnd, { currency: 'USD', amount: -1 }];
-const snapshot = { kind: 'opening_snapshot', balances, config };
-const adjustment = { kind: 'balance_adjustment', currency: 'VND', delta: -3, at };
 const who = { userId: 'u_abc234', serverName: 'example.com' };
 const sealed = { ...who, role: 'admin', enc: b64(32), ct: b64(81) };
+const vnd = { currency: 'VND', amount: 100 };
+const opening = { ...who, enc: b64(32), ct: b64(272) };
+const snapshot = {
+  kind: 'opening_snapshot',
+  ...who,
+  historyFrom: 2,
+  admissionHash: b64(32),
+  balanceSealVersion: 2,
+  sealedBalances: [opening],
+  config,
+  configStale: false,
+  cut: { [id]: 3 },
+  coveredIds: [id],
+  coveredIdsComplete: true,
+};
 const signed = (object: object) => ({ object, signature: b64(64) });
 const revocation = { ...who, deviceId: id, reason: 'retired', revokedAt: at, cutoffs: [] };
 const [key, next] = [b64(32), 'B'.repeat(42) + 'A'];
@@ -33,7 +44,6 @@ const fixtures: Record<(typeof s.RECORD_KINDS)[number], object> = {
   wallet_meta: walletMeta,
   budget,
   opening_snapshot: snapshot,
-  balance_adjustment: adjustment,
   linked_chat: { kind: 'linked_chat', chatSpaceId: id },
   message: { kind: 'message', body: 'hi', sentAt: at, attachments: [] },
   contact: { kind: 'contact', ...who, umkPub: b64(32), verified: true, pinnedAt: at },
@@ -56,7 +66,7 @@ const code = (i: number) =>
 describe('RecordPayload', () => {
   it('lists exactly the kinds of crypto-spec § Record kinds', () => {
     const table =
-      'transaction category wallet_meta budget opening_snapshot balance_adjustment linked_chat message contact cross_sign device_revocation umk_rotation checkpoint membership key_share member_list epoch';
+      'transaction category wallet_meta budget opening_snapshot linked_chat message contact cross_sign device_revocation umk_rotation checkpoint membership key_share member_list epoch';
     expect([...s.RECORD_KINDS].sort()).toEqual(table.split(' ').sort());
   });
 
@@ -91,7 +101,6 @@ describe('Money and Currency', () => {
     ['transaction', s.TransactionPayload, tx, 'amount', 'currency'],
     ['wallet_meta', s.WalletMetaPayload, walletMeta, undefined, 'baseCurrency'],
     ['budget', s.BudgetPayload, budget, 'amount', 'currency'],
-    ['balance_adjustment', s.BalanceAdjustmentPayload, adjustment, 'delta', 'currency'],
   ])('both are applied by %s', (_kind, schema, value, money, currency) => {
     expect(ok(schema, { ...value, [currency]: 'usd' })).toBe(false);
     if (money === undefined) return;
@@ -117,9 +126,8 @@ describe('Attachment', () => {
 });
 
 describe('ledger payload limits', () => {
-  it.each([-1, 1.5, 2 ** 53])('rejects occurredAt and at = %s', (value) => {
+  it.each([-1, 1.5, 2 ** 53])('rejects occurredAt = %s', (value) => {
     expect(ok(s.TransactionPayload, { ...tx, occurredAt: value })).toBe(false);
-    expect(ok(s.BalanceAdjustmentPayload, { ...adjustment, at: value })).toBe(false);
   });
 
   it('bounds transaction text, attachments, fxRateMicro and categoryId', () => {
@@ -150,8 +158,7 @@ describe('ledger payload limits', () => {
     expect(ok(s.MessagePayload, { ...message, txRef: id.toUpperCase() })).toBe(false);
   });
 
-  it('rejects a zero delta, a non-canonical umkPub and an unsafe pinnedAt', () => {
-    expect(ok(s.BalanceAdjustmentPayload, { ...adjustment, delta: 0 })).toBe(false);
+  it('rejects a non-canonical umkPub and an unsafe pinnedAt', () => {
     const contact = fixtures.contact;
     expect(ok(s.ContactPayload, { ...contact, umkPub: `${'A'.repeat(42)}B` })).toBe(false);
     expect(ok(s.ContactPayload, { ...contact, pinnedAt: 2 ** 53 })).toBe(false);
@@ -161,22 +168,48 @@ describe('ledger payload limits', () => {
 describe('OpeningSnapshotPayload', () => {
   const withConfig = (change: object) => ({ ...snapshot, config: { ...config, ...change } });
 
+  const hundred = many(100, (i) => ({ currency: code(i), amount: i }));
+
   it('accepts empty lists without walletMeta, and lists at their caps', () => {
-    const empty = { balances: [], config: { categories: [], budgets: [] } };
-    expect(ok(s.OpeningSnapshotPayload, { ...snapshot, ...empty })).toBe(true);
+    const empty = { categories: [], budgets: [] };
+    expect(ok(s.OpeningSnapshotPayload, { ...snapshot, config: empty, coveredIds: [] })).toBe(true);
     const full = withConfig({
       categories: many(200, () => snapCategory),
       budgets: many(100, () => snapBudget),
     });
-    const hundred = many(100, (i) => ({ currency: code(i), amount: i }));
-    expect(ok(s.OpeningSnapshotPayload, { ...full, balances: hundred })).toBe(true);
+    expect(ok(s.OpeningSnapshotPayload, full)).toBe(true);
+    expect(ok(s.SnapshotBalances, hundred)).toBe(true);
+    expect(ok(s.SnapshotBalances, [vnd, { currency: 'USD', amount: -1 }])).toBe(true);
   });
 
   it('rejects a duplicate currency and more than 100 balances', () => {
-    const twice = [vnd, { ...vnd, amount: 2 }];
-    expect(ok(s.OpeningSnapshotPayload, { ...snapshot, balances: twice })).toBe(false);
+    expect(ok(s.SnapshotBalances, [vnd, { ...vnd, amount: 2 }])).toBe(false);
     const tooMany = many(101, (i) => ({ currency: code(i), amount: i }));
-    expect(ok(s.OpeningSnapshotPayload, { ...snapshot, balances: tooMany })).toBe(false);
+    expect(ok(s.SnapshotBalances, tooMany)).toBe(false);
+  });
+
+  it.each([
+    ['clear balances', { balances: [vnd] }],
+    ['another seal version', { balanceSealVersion: 3 }],
+    ['no seal version', { balanceSealVersion: undefined }],
+    ['no member', { userId: undefined }],
+    ['bad serverName', { serverName: 'UP.example' }],
+    ['negative historyFrom', { historyFrom: -1 }],
+    ['historyFrom above an epoch', { historyFrom: 2 ** 31 }],
+    ['short admissionHash', { admissionHash: b64(31) }],
+    ['no sealed entry', { sealedBalances: [] }],
+    ['two entries for one user', { sealedBalances: [opening, opening] }],
+    ['short enc', { sealedBalances: [{ ...opening, enc: b64(31) }] }],
+    ['unpadded ct', { sealedBalances: [{ ...opening, ct: b64(271) }] }],
+    ['tag-only ct', { sealedBalances: [{ ...opening, ct: b64(16) }] }],
+    ['sealed entry with role', { sealedBalances: [{ ...opening, role: 'admin' }] }],
+    ['no configStale', { configStale: undefined }],
+    ['cut of 0', { cut: { [id]: 0 } }],
+    ['cut by a non-device', { cut: { x: 1 } }],
+    ['uppercase coveredId', { coveredIds: [id.toUpperCase()] }],
+    ['no coveredIdsComplete', { coveredIdsComplete: undefined }],
+  ])('rejects %s', (_name, change) => {
+    expect(ok(s.OpeningSnapshotPayload, { ...snapshot, ...change })).toBe(false);
   });
 
   it.each([
@@ -193,14 +226,14 @@ describe('OpeningSnapshotPayload', () => {
     ['budget unknown key', { budgets: [{ ...snapBudget, extra: 1 }] }],
     ['walletMeta currency', { walletMeta: { name: 'x', baseCurrency: 'vnd' } }],
     ['walletMeta unknown key', { walletMeta: { ...config.walletMeta, extra: 1 } }],
+    ['walletMeta without recordId', { walletMeta: { name: 'x', baseCurrency: 'VND' } }],
   ])('rejects %s', (_name, change) => {
     expect(ok(s.OpeningSnapshotPayload, withConfig(change))).toBe(false);
   });
 
   it('rejects a bad balance currency or amount, and an unknown balance key', () => {
     for (const change of [{ currency: 'vnd' }, { amount: 1.5 }, { amount: 2 ** 53 }, { x: 1 }]) {
-      const bad = [{ currency: 'VND', amount: 1, ...change }];
-      expect(ok(s.OpeningSnapshotPayload, { ...snapshot, balances: bad })).toBe(false);
+      expect(ok(s.SnapshotBalances, [{ currency: 'VND', amount: 1, ...change }])).toBe(false);
     }
   });
 });
