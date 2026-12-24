@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { base64urlBytes } from './encoding.js';
-import { KeyringHead } from './record.js';
+import { base64urlBytes, base64urlBytesMatching } from './encoding.js';
+import { KeyringHead, MAX_VERSION, Seen } from './record.js';
 
 export const SCHEMA_VERSION = 1;
 
@@ -15,6 +15,15 @@ const Uint = z.number().int().nonnegative();
 // record.ts owns the canonical lowercase uuid form.
 const CanonicalUuid = KeyringHead.shape.recordId;
 const UuidV7 = CanonicalUuid.regex(/^.{14}7.{4}[89ab]/, 'expected a UUIDv7');
+
+export const UserId = z.string().regex(/^u_[a-z2-7]+$/, 'expected u_<base32>');
+export const ServerName = z
+  .string()
+  .min(1)
+  .max(255)
+  .regex(/^[a-z0-9.-]+(:[0-9]{1,5})?$/, 'expected a lowercase host, optionally with :port');
+
+export const UserRef = z.object({ userId: UserId, serverName: ServerName }).strict();
 
 export const Attachment = z.strictObject({
   id: CanonicalUuid,
@@ -61,32 +70,52 @@ export const BudgetPayload = z.strictObject({
 
 const Balance = z.strictObject({ currency: Currency, amount: Money });
 
+/** The plaintext inside each `sealedBalances` entry (crypto-spec § Sealed opening balances). */
+export const SnapshotBalances = z
+  .array(Balance)
+  .max(100)
+  .refine(
+    (items) => new Set(items.map((b) => b.currency)).size === items.length,
+    'duplicate currency',
+  );
+
 const SnapshotConfig = z.strictObject({
-  walletMeta: WalletMetaPayload.omit({ kind: true }).optional(),
+  walletMeta: WalletMetaPayload.omit({ kind: true }).extend({ recordId: CanonicalUuid }).optional(),
   categories: z
     .array(CategoryPayload.omit({ kind: true }).extend({ recordId: CanonicalUuid }))
     .max(200),
   budgets: z.array(BudgetPayload.omit({ kind: true }).extend({ recordId: CanonicalUuid })).max(100),
 });
 
-export const OpeningSnapshotPayload = z.strictObject({
-  kind: z.literal('opening_snapshot'),
-  balances: z
-    .array(Balance)
-    .max(100)
-    .refine(
-      (items) => new Set(items.map((b) => b.currency)).size === items.length,
-      'duplicate currency',
-    ),
-  config: SnapshotConfig,
+// ct = pad(JSON(balances), 256) and a 16-byte tag.
+const SealedBalances = UserRef.extend({
+  enc: base64urlBytes(32),
+  ct: base64urlBytesMatching(
+    (n) => n >= 272 && (n - 16) % 256 === 0,
+    'a padded block of 256 bytes and a tag',
+  ),
 });
 
-export const BalanceAdjustmentPayload = z.strictObject({
-  kind: z.literal('balance_adjustment'),
-  currency: Currency,
-  delta: Money.refine((delta) => delta !== 0, 'delta must not be zero'),
-  /** When the edit was made, never the edited record's occurredAt (pre-join date). */
-  at: Uint,
+export const OpeningSnapshotPayload = z.strictObject({
+  kind: z.literal('opening_snapshot'),
+  userId: UserId,
+  serverName: ServerName,
+  historyFrom: Uint.max(MAX_VERSION),
+  admissionHash: base64urlBytes(32),
+  balanceSealVersion: z.literal(2),
+  sealedBalances: z
+    .array(SealedBalances)
+    .min(1)
+    .refine(
+      (items) => new Set(items.map((e) => `${e.userId} ${e.serverName}`)).size === items.length,
+      'duplicate recipient',
+    ),
+  config: SnapshotConfig,
+  configStale: z.boolean(),
+  /** Highest covered dev_seq per device. */
+  cut: Seen,
+  coveredIds: z.array(CanonicalUuid),
+  coveredIdsComplete: z.boolean(),
 });
 
 export const LinkedChatPayload = z.strictObject({
@@ -98,16 +127,6 @@ export type LinkedChatPayload = z.infer<typeof LinkedChatPayload>;
 export type Attachment = z.infer<typeof Attachment>;
 export type TransactionPayload = z.infer<typeof TransactionPayload>;
 export type OpeningSnapshotPayload = z.infer<typeof OpeningSnapshotPayload>;
-export type BalanceAdjustmentPayload = z.infer<typeof BalanceAdjustmentPayload>;
-
-export const UserId = z.string().regex(/^u_[a-z2-7]+$/, 'expected u_<base32>');
-export const ServerName = z
-  .string()
-  .min(1)
-  .max(255)
-  .regex(/^[a-z0-9.-]+(:[0-9]{1,5})?$/, 'expected a lowercase host, optionally with :port');
-
-export const UserRef = z.object({ userId: UserId, serverName: ServerName }).strict();
 
 export const MESSAGE_BODY_MAX_LENGTH = 10_000;
 

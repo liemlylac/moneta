@@ -77,7 +77,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 - [x] Withholding detection: `dev_seq` / `version` accounting, stubs, `seen`, checkpoints (if
       accepted)
 - [x] Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
-- [x] History visibility (D18): `EK`/`HK` per epoch, opening snapshot, balance adjustments,
+- [x] History visibility (D18): `EK`/`HK` per epoch, versioned opening snapshots,
       upgrade from-join → all; test that a from-join member cannot decrypt any pre-join version
 - [x] Backup blob under recovery key; device-link channel (ephemeral X25519 + QR secret)
 - [x] Escrow: escrow password + server `pepper` wrapping of the recovery key, escrow-password OPAQUE check (D1)
@@ -103,7 +103,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 ### Phase 2b — Contracts `packages/schema` + new `packages/protocol`
 
 - [x] Inner record, membership/keyring record kinds, device cert, backup blob schemas
-- [x] `message`, `contact`, `opening_snapshot`, `balance_adjustment` payloads; username rules
+- [x] `message`, `contact`, `opening_snapshot` payloads; username rules
 - [x] Envelope v2 matching the server table 1-to-1
 - [x] `packages/protocol`: Zod DTOs for every client↔server endpoint + discovery document +
       `capabilities`, shared by `apps/api` and clients, versioned `v1`
@@ -193,7 +193,7 @@ Run first with `apps/cli` in CI, then by hand on real devices with the skeleton 
 - [ ] Design tokens shared between web, desktop and mobile
 - [ ] Onboarding: choose server (public instance by default) → register by email or SSO → recovery
       key screen, confirmed by retyping 2 random words → escrow password
-- [ ] Wallet list and balances (opening snapshot + transactions + adjustments for from-join members)
+- [ ] Wallet list and balances (opening snapshot + transactions for from-join members)
 - [ ] Fast transaction entry (the main path, fewest taps)
 - [ ] List + filter + search on the local `tx` table; category management
 - [ ] Wallet members: invite by username / contact / link with `from-join` or `all`, roles, revoke
