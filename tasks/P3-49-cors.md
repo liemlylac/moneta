@@ -2,7 +2,7 @@
 id: P3-49
 title: Apply cors.allowed_origins to the client API
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: medium
 tier: B
@@ -24,8 +24,8 @@ verify:
   - pnpm -F @moneta/api typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P3-49-cors
 attempts: 0
 ---
 
