@@ -2,7 +2,7 @@
 id: P3-37
 title: Postgres adapter core: pool, error mapping, migrate-on-start, ServerMeta, Lookups, Outbox
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -27,8 +27,8 @@ verify:
   - pnpm lint
 max_diff_lines: 650
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-37-postgres-adapter-core
 attempts: 0
 ---
 
