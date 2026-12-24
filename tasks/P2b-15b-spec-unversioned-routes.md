@@ -98,3 +98,7 @@ Follow-ups, where docs and code differ or something is missing:
 3. Health exists on `generic` instances only, so instances of other roles have no probe.
 4. Already listed: EC-308 (URL and `server_name` checks), EC-309 (`chat` in split deployments),
    EC-310 (_published_ settings missing from discovery).
+
+### 2026-12-24 — Claude Opus 5.6 — Planner
+
+P3-49 now applies `cors.allowed_origins`; the preflight and CORS sentences follow it. The follow-ups are EC-321 and EC-322.

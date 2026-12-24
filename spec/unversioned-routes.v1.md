@@ -9,7 +9,10 @@ load balancers do not depend on an API version. None takes authentication, DPoP 
 
 - `HEAD` answers as `GET` without a body. Any other method, and a path with a trailing slash, is
   404 `not_found`. A query string is ignored.
-- No CORS preflight is answered. A browser client therefore sends no header that needs one.
+- A CORS preflight is answered only for a web origin the server lists; for any other it is 404. A browser
+  client therefore sends no header that needs one, because it reads these routes before it knows the server.
+- A web origin the server lists gets the CORS headers of the client API on health, `GET /` and every error; other
+  origins get none.
 - Errors are JSON, `Content-Type: application/json; charset=utf-8`:
   `{ "error": { "code", "message", "retryable" } }`; `message` is not for matching.
 - **Maintenance**: health and discovery answer as usual. Every other request, `GET /` included, and
@@ -19,8 +22,8 @@ load balancers do not depend on an API version. None takes authentication, DPoP 
 
 ## `GET /_moneta/health`
 
-200, `Content-Type: application/json; charset=utf-8`, body `{ "status": "ok" }`. No cache or CORS
-header. It says only that the process serves HTTP, not that storage or other services work.
+200, `Content-Type: application/json; charset=utf-8`, body `{ "status": "ok" }`. No cache header.
+It says only that the process serves HTTP, not that storage or other services work.
 
 ## `GET /.well-known/moneta/server`
 
@@ -42,7 +45,7 @@ On the API host:
 - with a web client configured: 302, `Location` = its absolute `http:` or `https:` URL, empty body;
 - otherwise: 404 `not_found`.
 
-No cache or CORS header. The route never serves HTML: the API server does not serve the web client.
+No cache header. The route never serves HTML: the API server does not serve the web client.
 
 ## Reference server
 

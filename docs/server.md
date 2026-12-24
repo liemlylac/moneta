@@ -181,12 +181,13 @@ authentication. The API server has no other route outside that prefix
 | -------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------- |
 | `GET /_moneta/health`            | 200 `{"status":"ok"}`                                                        | none                                                                   | unchanged              |
 | `GET /.well-known/moneta/server` | 200 [discovery document](identity-and-auth.md#discovery-document)            | `Cache-Control: public, max-age=300`, `Access-Control-Allow-Origin: *` | unchanged              |
-| `GET /`                          | 302 to `server.web_client_url`, empty body; 404 `not_found` when it is unset | `Location` on the 302; no cache or CORS header                         | 503 `disabled`         |
+| `GET /`                          | 302 to `server.web_client_url`, empty body; 404 `not_found` when it is unset | `Location` on the 302; no cache header                                 | 503 `disabled`         |
 
+- For an origin in `cors.allowed_origins`, health, `GET /` and every error carry the CORS headers of the client API.
 - Health is liveness only: it checks neither storage nor Redis.
 - With `server.serve_discovery: false` the discovery route answers 404 `not_found`.
 - `HEAD` answers as `GET` without a body. Other methods and a trailing slash are 404 `not_found`;
-  no CORS preflight is answered.
+  a CORS preflight is answered only for an origin in `cors.allowed_origins`.
 - An instance without the `generic` role answers 404 `not_found` on all three, so a proxy sends
   them to `generic` instances.
 - Maintenance answers 503 `disabled` with `disabled_message` and `Retry-After: 300`
