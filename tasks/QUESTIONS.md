@@ -23,12 +23,27 @@ These are provisioning and scheduling dependencies. They require no change to th
 The human decided that a rate may not differ too much from the online reference. Still to ask when
 that feature starts: the largest allowed difference, and whether the app refuses or only warns.
 
+### Reviews of high-risk tickets while Codex has no quota — 2026-12-24 — decided by the human
+
+A fresh Claude agent that did not write the code may review a `risk: high` ticket written by Claude; the orchestrator still
+checks before the merge, and the review says "stand-in, same vendor". Temporary: back to a different vendor once Codex has
+quota again (2026-12-29).
+
 ## Decided without the human
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
-### P2b-05c, P3-33 and P5-26 — 2026-12-23 — small, decided by the orchestrator alone
+### P3-34 — 2026-12-24 — small, decided by the orchestrator alone
+
+The ticket was older than the spec; each choice follows the newer spec text.
+
+- **Q1, Q3, Q5, Q6 → (A).** Up to 3 pending escrow pairs; mailboxes per device or link offer; one write for the first key
+  upload and for a rotation; media found by object id through a lookup. Revisit if: reserving an upload is too slow.
+- **Q2 → (B), an attempt charge has an id,** so a late refund never gives a password guesser one more attempt.
+- **Q4 → (A), cross-signatures never reach the server,** or it would learn who verified whom.
+
+### P2b-05c, P3-33 and Phase 5 tickets — 2026-12-23 — small, decided by the orchestrator alone
 
 - **P2b-05c, who creates a contact → only the user.** The contact is saved when the user sends or accepts a
   request. The server's "accepted" is only shown as a status. Revisit if: users find a waiting contact confusing.
@@ -40,7 +55,13 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **P3-33, deleted account → sessions are disabled, not revoked,** because the deletion can be cancelled.
 - **P3-33, unknown refresh token → counts as reuse.** The device key is checked before, so only the device
   itself can end its own session this way.
-- **P5-26 → raise `max_diff_lines` to 600.** The excess is tests.
+- **P5-19, P5-25, P5-26 and P5-46 → raise `max_diff_lines`** (1600, 1000, 600, 1000). The excess is mostly tests.
+- **P5-87, a non-admin deletes the wallet's chat link → a new device warns only when the server lists a chat
+  for that wallet.** A warning at every unknown deletion would appear all the time. Revisit if: a server hides
+  the hint in practice.
+- **P5-36, where the local table of revocations gets the admitting key → in the first table definition (A).**
+  Nothing is released, so no migration is needed. The line limit goes to 1250. Revisit if: P5-19 merges with
+  another contract.
 
 ### P5-19, P5-34, P2b-05c and P3-35b — 2026-12-23 — small, decided by the orchestrator alone
 

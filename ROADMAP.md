@@ -77,7 +77,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 - [x] Withholding detection: `dev_seq` / `version` accounting, stubs, `seen`, checkpoints (if
       accepted)
 - [x] Space keyring: epoch creation, member add/remove records (D5, D15), linked-space membership
-- [x] History visibility (D18): `EK`/`HK` per epoch, opening snapshot, balance adjustments,
+- [x] History visibility (D18): `EK`/`HK` per epoch, versioned opening snapshots,
       upgrade from-join → all; test that a from-join member cannot decrypt any pre-join version
 - [x] Backup blob under recovery key; device-link channel (ephemeral X25519 + QR secret)
 - [x] Escrow: escrow password + server `pepper` wrapping of the recovery key, escrow-password OPAQUE check (D1)
@@ -103,16 +103,16 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 ### Phase 2b — Contracts `packages/schema` + new `packages/protocol`
 
 - [x] Inner record, membership/keyring record kinds, device cert, backup blob schemas
-- [x] `message`, `contact`, `opening_snapshot`, `balance_adjustment` payloads; username rules
+- [x] `message`, `contact`, `opening_snapshot` payloads; username rules
 - [x] Envelope v2 matching the server table 1-to-1
-- [ ] `packages/protocol`: Zod DTOs for every client↔server endpoint + discovery document +
+- [x] `packages/protocol`: Zod DTOs for every client↔server endpoint + discovery document +
       `capabilities`, shared by `apps/api` and clients, versioned `v1`
-- [ ] `spec/` v1 draft: client–server API (OpenAPI generated from `packages/protocol`), crypto,
+- [x] `spec/` v1 draft: client–server API (OpenAPI generated from `packages/protocol`), crypto,
       sync, push gateway API (D19)
 
 ### Phase 3 — Server `apps/api`, self-hostable (slice scope)
 
-- [ ] 3a Scaffold (NestJS/Fastify), `moneta.yaml` config + Zod validation of every key in
+- [x] 3a Scaffold (NestJS/Fastify), `moneta.yaml` config + Zod validation of every key in
       `docs/configuration.md`, `_path` secrets, `server_name` lock, health, scrubbed telemetry,
       discovery endpoint, server key; stateless (D20); role-based bootstrap with one NestJS module
       group per role (D21), run and tested in `all` mode only; outbound HTTP client with per-purpose
@@ -193,7 +193,7 @@ Run first with `apps/cli` in CI, then by hand on real devices with the skeleton 
 - [ ] Design tokens shared between web, desktop and mobile
 - [ ] Onboarding: choose server (public instance by default) → register by email or SSO → recovery
       key screen, confirmed by retyping 2 random words → escrow password
-- [ ] Wallet list and balances (opening snapshot + transactions + adjustments for from-join members)
+- [ ] Wallet list and balances (opening snapshot + transactions for from-join members)
 - [ ] Fast transaction entry (the main path, fewest taps)
 - [ ] List + filter + search on the local `tx` table; category management
 - [ ] Wallet members: invite by username / contact / link with `from-join` or `all`, roles, revoke
