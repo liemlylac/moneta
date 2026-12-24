@@ -2,7 +2,7 @@
 id: P3-52
 title: Inbox port: mailboxes per device and link offer (memory + conformance)
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -91,3 +91,7 @@ Readings of the spec, for the reviewer:
 Not covered here, for the endpoint ticket: the recipient device check and the `forbidden` rules. The port has no query
 for "does this provisional session hold a claimed offer", which the send rule of a provisional sender
 (`docs/client-api.md` § To-device inbox) will need.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (1499e8c)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Matches docs/client-api.md § To-device inbox: atomic cap, first provisional session claims, a missing offer lists as empty and claims nothing, an ended offer stays not_found, ack by id. Every reading of the Log is accepted. EC-333 is for the endpoint ticket.
