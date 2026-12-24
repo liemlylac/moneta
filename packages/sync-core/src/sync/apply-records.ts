@@ -97,10 +97,13 @@ type Outcome =
   | { status: 'deferred' }
   | { status: L.HeldState; checked: boolean; read?: Verified };
 type Judged = { row: Row; outcome: Outcome; inner?: Verified['inner'] };
+type Kind = NonNullable<Verified['inner']['payload']>['kind'];
 
 const KEYRING_KINDS = new Set(['membership', 'epoch', 'key_share', 'member_list']);
 const COMPLETE = new Set<string>(['verified', 'newer_format']);
 const isRow = (item: Item): item is Row => 'ciphertext' in item.entry;
+const isKeyringKind = (kind: Kind | undefined) => !!kind && KEYRING_KINDS.has(kind);
+const recordHashOf = (record: C.RecordEnvelope) => C.keyringHeadOf(C.chainLinkOf(record)).hash;
 const at = (recordId: string, version: number) => `${recordId}/${String(version)}`;
 const millis = (text: string | null | undefined) => {
   const ms = Date.parse(text ?? '');
@@ -217,10 +220,12 @@ function replayOf(input: ApplyInput, held: L.SpaceData, items: readonly Item[]) 
     const link = { authorDeviceId, devSeq };
     return !!ctx && !C.withinRevocationCutoff(ctx.revocation, ctx.author, input.spaceId, link);
   };
-  const entries = items.map((item): C.Held => {
-    const order = item.seq ?? Number.MAX_SAFE_INTEGER;
-    if (isRow(item)) return { seq: order, record: item.entry, ctx: item.ctx };
-    return { seq: order, stub: item.link, author: userOf(item.ctx.author) };
+  // crypto-spec § Concurrent transitions: a writer applies its own write only once it pulls it back.
+  const entries = items.flatMap((item): C.Held[] => {
+    const { seq: served } = item;
+    if (served === null) return [];
+    if (isRow(item)) return [{ seq: served, record: item.entry, ctx: item.ctx }];
+    return [{ seq: served, stub: item.link, author: userOf(item.ctx.author) }];
   });
   const { spaceId, self, ownDevices, uekSecret, fullResync, knownKeys, serverMembers } = input;
   const members = Array.isArray(serverMembers) ? (serverMembers as unknown[]) : [serverMembers];
@@ -234,12 +239,9 @@ function replayOf(input: ApplyInput, held: L.SpaceData, items: readonly Item[]) 
 }
 
 function judge(input: ApplyInput, replay: FormatHeldReplay, rows: readonly Row[]) {
-  const kinds = new Map<string, NonNullable<Verified['inner']['payload']>['kind']>();
-  const read = (row: Row, verdict: C.Verdict | undefined) => {
-    const { epoch, recordId } = row.entry;
-    const keys = replay.history.get(epoch)?.bundle;
+  const read = (row: Row, verdict: C.Verdict | undefined, targetKind?: Kind) => {
+    const keys = replay.history.get(row.entry.epoch)?.bundle;
     const author = userOf(row.ctx.author);
-    const targetKind = kinds.get(recordId);
     return readPayload(
       { status: 'authenticated', entry: row.entry, link: row.link, ctx: row.ctx },
       {
@@ -251,32 +253,31 @@ function judge(input: ApplyInput, replay: FormatHeldReplay, rows: readonly Row[]
     );
   };
   const plain = new Map(rows.map((row) => [row, read(row, undefined)]));
-  for (const [row, first] of plain)
-    if (first.status === 'verified' && first.inner.payload)
-      kinds.set(row.entry.recordId, first.inner.payload.kind);
+  const innerOf = (row: Row) => {
+    const first = plain.get(row) as Read;
+    return first.status === 'verified' ? first.inner : undefined;
+  };
+  // A target's kind comes from accepted copies, so keyring copies go first and deletions last.
+  const rank = (row: Row) => {
+    const inner = innerOf(row);
+    if (inner?.deleted) return 2;
+    return isKeyringKind(inner?.payload?.kind) ? 0 : 1;
+  };
   const tip = Math.max(-1, ...replay.history.keys());
 
-  const seen = new Set<string>();
-  const contested = new Set<string>();
-  for (const { entry } of rows) {
-    const key = at(entry.recordId, entry.version);
-    if (seen.has(key)) contested.add(key);
-    seen.add(key);
-  }
   const member = (epoch: number, user: C.UserRef) =>
     replay.history.get(epoch)?.state.members.get(C.memberKey(user));
 
-  return (row: Row): Judged => {
-    const { epoch, recordId, version } = row.entry;
-    const first = plain.get(row) as Read;
-    const inner = first.status === 'verified' ? first.inner : undefined;
+  const judgeRow = (row: Row, targetKind: Kind | undefined): Judged => {
+    const { epoch, version } = row.entry;
+    const inner = innerOf(row);
     const payload = inner?.payload;
-    const verdict = replay.records.get(at(recordId, version));
-    const keyring = !!payload && KEYRING_KINDS.has(payload.kind);
-    // Verdicts are per (record, version): a rival copy's verdict must not condemn this one.
-    let own = verdict?.state !== 'invalid' || keyring || inner?.deleted ? verdict : undefined;
-    if (contested.has(at(recordId, version)) && keyring) own = { state: 'applied' };
-    const reading = read(row, own);
+    const keyring = isKeyringKind(payload?.kind);
+    const verdict = replay.verdicts.get(row.hash);
+    // The replay refuses later versions of an id that anyone's `epoch` payload borrowed.
+    const borrowedId =
+      verdict?.reason === 'W10' && version > 1 && !keyring && !isKeyringKind(targetKind);
+    const reading = read(row, borrowedId ? undefined : verdict, targetKind);
     const done = (outcome: Outcome): Judged => ({ row, outcome, ...(inner ? { inner } : {}) });
     const refused = done({ status: 'rejected', reason: 'no_write_rights' });
     if (reading.status === 'invalid') return done({ status: 'rejected', reason: reading.reason });
@@ -308,6 +309,7 @@ function judge(input: ApplyInput, replay: FormatHeldReplay, rows: readonly Row[]
     }
     return member(epoch, row.ctx.author) ? accepted : refused;
   };
+  return { rank, judgeRow };
 }
 
 const stored = (row: Row, state: L.HeldState, held?: L.StoredRecord): L.StoredRecord => ({
@@ -337,6 +339,9 @@ function settle(
   if (choice === 'older' || choice === 'losing') return undefined;
   // A purged deletion replayed to us is not brought back.
   if (choice === 'equal' && !held && outcome.read?.inner.deleted) return undefined;
+  // An unserved copy is not judged, so it is kept here against an equal one.
+  if (choice === 'equal' && held?.seq === null && recordHashOf(held.record) !== row.hash)
+    return undefined;
   const same = row.source === 'winner' ? held : undefined;
   draft.winners.set(recordId, stored(row, outcome.status, same));
   if (complete && outcome.checked && choice === 'wins')
@@ -352,21 +357,29 @@ function decide(
   offenders: ReadonlySet<string>,
   chained: (row: Row) => boolean,
 ) {
-  const judgeRow = judge(input, replay, rows);
+  const { rank, judgeRow } = judge(input, replay, rows);
   const records = new Map<string, Judged[]>();
-  const all = rows.map((row): Judged => {
-    const judged = judgeRow(row);
+  const kinds = new Map<string, Kind>();
+  const judgeOne = (row: Row): Judged => {
+    const { recordId } = row.entry;
+    const judged = judgeRow(row, kinds.get(recordId));
     let outcome: Outcome = offenders.has(row.hash)
       ? { status: 'rejected', reason: 'equivocation' }
       : judged.outcome;
     if (outcome.status !== 'rejected' && !chained(row)) outcome = { status: 'deferred' };
-    const held = draft.winners.get(row.entry.recordId);
+    const held = draft.winners.get(recordId);
     // Missing keys never downgrade what was verified.
     const unreadable = outcome.status === 'pending_key' || outcome.status === 'hidden';
     if (row.source === 'winner' && held?.state === 'verified' && unreadable)
       outcome = { status: 'verified', checked: false };
+    const kind = judged.inner?.payload?.kind;
+    const accepted = outcome.status !== 'rejected' && outcome.status !== 'deferred';
+    if (kind && accepted && !isKeyringKind(kinds.get(recordId))) kinds.set(recordId, kind);
     return { ...judged, outcome };
-  });
+  };
+  const ranked = [...rows].sort((a, b) => rank(a) - rank(b));
+  const byRow = new Map(ranked.map((row) => [row, judgeOne(row)]));
+  const all = rows.map((row) => byRow.get(row) as Judged);
   for (const copy of all) {
     const { row, outcome } = copy;
     const { recordId } = row.entry;
@@ -389,9 +402,7 @@ function decide(
 
 // Everything that is not a winner stays as deferred (retried) or as evidence (accounting).
 function retain(draft: L.SpaceData, items: readonly Item[], deferred: ReadonlySet<string>) {
-  const winners = new Set(
-    [...draft.winners.values()].map((w) => C.keyringHeadOf(C.chainLinkOf(w.record)).hash),
-  );
+  const winners = new Set([...draft.winners.values()].map((w) => recordHashOf(w.record)));
   for (const item of items) {
     const { seq: served, receivedAt, hash } = item;
     // A queued copy the server has not served has no seq: the queue itself keeps it.
@@ -542,7 +553,7 @@ export async function applyEntries(input: ApplyInput): Promise<ApplyResult> {
   };
   for (const { entry, source } of unjudged)
     if (source === 'winner' && revoked.has(signedKey(entry))) draft.winners.delete(entry.recordId);
-  const rows = items.filter(isRow).filter((row) => row.source !== 'queue');
+  const rows = items.filter(isRow).filter((row) => row.seq !== null);
   // Without a published state nothing is judged: held copies stay, new ones wait.
   const published = replay.status === 'published';
   const { all, winners } = published

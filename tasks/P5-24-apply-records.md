@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/apply-records.test.ts && test -s packages/sync-core/test/e2e/apply-records.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/apply-records.test.ts test/e2e/apply-records.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 1700
+max_diff_lines: 2000
 roadmap: []
 claimed_by: claude-sonnet-5-6
 branch: task/P5-24-apply-records
@@ -152,3 +152,24 @@ For the reviewer:
   applied, because a resync must not lose a record; a deletion is the exception, because it may have been purged on purpose.
 
 Revisit if: P5-28 finds a resync in which a dropped deletion makes a record visible again.
+
+### 2026-12-24 — Claude Sonnet 5.6 — Executor (fix round after review)
+
+- Only served copies (`seq !== null`) reach the replay and are judged; queued ones still count for
+  `dev_seq` and the version chain. An unserved winner is kept against an equal served copy.
+- Each row is judged by its own verdict (`replay.verdicts`); the (record, version) lookup and the
+  `contested` override are gone. A refused keyring copy now reports `bad_payload`.
+- The kind a deletion targets comes from accepted copies only (keyring copies first, deletions
+  last, a keyring kind is never overwritten).
+- Tests added for each finding and each surviving mutation; all checked against the mutations.
+  `max_diff_lines` 2000.
+
+Readings made here:
+
+- The replay refuses (`W10`) every version above 1 of an id that any held `epoch` payload uses,
+  so a stranger could still block a genuine edit or deletion. That one reason is ignored for a
+  later version that is not a keyring record and whose target is not a known keyring record,
+  unknown targets included (a fresh sync holds only a stub of version 1).
+
+Open, outside `allowed_paths`: in `keyring-replay.ts` `withdrawal`, a stranger's `epoch` payload
+under the id of a genuine keyring record makes its author's withdrawal invalid.

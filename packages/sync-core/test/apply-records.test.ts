@@ -463,7 +463,7 @@ describe('applyEntries', () => {
     });
     await c.apply([copy]);
     expect((await c.read()).winners.get(genuine.recordId)?.record).toEqual(genuine);
-    expect(await reasons(c)).toEqual(['no_write_rights']);
+    expect(await reasons(c)).toEqual(['bad_payload']);
   });
 
   it('keeps the genuine keyring record when a rival copy shares its id and version', async () => {
@@ -833,5 +833,186 @@ describe('applyEntries', () => {
     for (const bad of [{ spaceId: 'x' }, { now: -1 }, { cursor: 1.5 }, { spaceKind: 'x' }])
       await expect(c.apply([], bad as Partial<ApplyInput>)).rejects.toThrow();
     expect((await c.read()).revision).toBe(0);
+  });
+
+  const queue = (c: ReturnType<typeof client>, records: C.RecordEnvelope[], winner = true) =>
+    c.store.transact(SPACE, (d) => {
+      const copy = { deleted: false, batchId: null, queuedAt: 1, attempts: 0, notBefore: 0 };
+      const local = { seq: null, state: 'verified' as const, dirty: true, receivedAt: 1 };
+      for (const record of records) {
+        const { recordId, version, authorDeviceId } = record;
+        d.queue.push({ record, ...copy, redoneAt: [], receipt: null });
+        if (!winner) continue;
+        d.winners.set(recordId, { record, ...local, updatedAt: null, deletedAt: null });
+        d.versions.set(recordId, { version, authorDeviceId });
+      }
+    });
+
+  // A certified non-member signs a readable `epoch` payload under another record's id.
+  const squat = async (target: C.RecordEnvelope) =>
+    writer(dora)(1, {
+      header: { recordId: target.recordId, version: target.version },
+      key: C.kPub(SPACE),
+      payload: epochPayload(last(gone.records), 1),
+    });
+
+  it('applies a rival transition over an own queued one that was never served', async () => {
+    const c = client();
+    await c.apply(base);
+    await queue(c, gone.records);
+    const pending = await c.apply([]);
+    expect([pending.replay.history.has(2), codes(pending)]).toEqual([false, []]);
+    const result = await c.apply(rival.records);
+    expect(codes(result)).not.toContain('W16');
+    expect(result.replay.pins.get(2)).toEqual(headOf(rival));
+    const later = await writer(carol)(2, { key: rival.ek, head: headOf(rival) });
+    await c.apply([later]);
+    expect(await c.of(later)).toEqual({ held: 1, state: 'verified', guard: 1 });
+  });
+
+  it('never judges a copy that is only queued', async () => {
+    const c = client();
+    const queued = await writer(alice, t1.counters)(1);
+    await c.apply(base);
+    await queue(c, [queued], false);
+    await c.apply([]);
+    expect((await c.of(queued)).held).toBeUndefined();
+  });
+
+  it('keeps an unserved local copy against an equal served one', async () => {
+    const c = client();
+    const local = await writer(alice, t1.counters)(1);
+    const other = await writer(alice, after(local))(1, { header: { recordId: local.recordId } });
+    await c.apply(base);
+    await queue(c, [local]);
+    await c.apply([other]);
+    expect((await c.read()).winners.get(local.recordId)?.record).toEqual(local);
+  });
+
+  it('keeps a verified record when a stranger signs an epoch payload under its id', async () => {
+    const c = client();
+    const genuine = await writer(bob)(1);
+    await c.apply([...base, genuine]);
+    const result = await c.apply([await squat(genuine)]);
+    expect(await c.of(genuine)).toEqual({ held: 1, state: 'verified', guard: 1 });
+    expect((await c.read()).winners.get(genuine.recordId)?.record).toEqual(genuine);
+    expect([result.changes, await reasons(c)]).toEqual([[], ['no_write_rights']]);
+    const header = { recordId: genuine.recordId, version: 2 };
+    await c.apply([await writer(carol)(1, { header })]);
+    expect(await c.of(genuine)).toEqual({ held: 2, state: 'verified', guard: 2 });
+  });
+
+  it('leaves the epoch record of a lost branch unverified beside a rival row', async () => {
+    const c = client();
+    const lost = last(rival.records);
+    await c.apply([...base, ...dropsBob.records, ...rival.records, await squat(lost)]);
+    const data = await c.read();
+    expect(data.winners.get(lost.recordId)).toMatchObject({ record: lost, state: 'superseded' });
+    expect(data.versions.has(lost.recordId)).toBe(false);
+  });
+
+  it('leaves a format-held epoch record unapplied beside a rival row', async () => {
+    const c = client();
+    await c.apply(base);
+    const future = await newer(bob, await writer(bob)(2));
+    const epoch = last(gone.records);
+    const result = await c.apply([future, ...gone.records, await squat(epoch)]);
+    expect(result.replay.formatHeldEpoch).toBe(2);
+    expect((await c.of(epoch)).held).toBeUndefined();
+    expect((await c.read()).versions.has(epoch.recordId)).toBe(false);
+  });
+
+  it.each(['before', 'after'])(
+    'deletes a record although a stranger borrowed its id %s the deletion',
+    async (order) => {
+      const c = client();
+      const write = writer(bob);
+      const v1 = await write(1);
+      const header = (version: number) => ({ recordId: v1.recordId, version });
+      const v2 = await write(1, { header: header(2), deleted: true });
+      const v3 = await write(1, { header: header(3), deleted: true });
+      const rivalRow = await squat(v1);
+      await c.apply([...base, v1]);
+      const pages = order === 'before' ? [[rivalRow], [v2, v3]] : [[v2, v3], [rivalRow]];
+      for (const page of pages) await c.apply(page);
+      expect((await c.read()).winners.get(v1.recordId)?.record).toEqual(v3);
+      expect(await c.of(v1)).toEqual({ held: 3, state: 'verified', guard: 3 });
+      expect(await reasons(c)).toEqual(['no_write_rights']);
+    },
+  );
+
+  it('deletes a record it only holds a stub of, although its id was borrowed', async () => {
+    const c = client();
+    const write = writer(bob);
+    const v1 = await write(1);
+    const header = { recordId: v1.recordId, version: 2 };
+    const v2 = await write(1, { header, deleted: true });
+    await c.apply([...base, stub(v1), await squat(v1), v2]);
+    expect(await c.of(v1)).toEqual({ held: 2, state: 'verified', guard: 2 });
+  });
+
+  it('keeps a superseded record of a member who is not a room admin', async () => {
+    const c = client();
+    const late = await writer(carol)(2, { key: rival.ek, head: headOf(rival) });
+    await c.apply([...base, ...dropsBob.records, ...rival.records, late]);
+    expect(await c.of(late)).toMatchObject({ held: 1, state: 'superseded' });
+    expect(await reasons(c)).toEqual([]);
+  });
+
+  it('keeps a forked stub out of the space assessment', async () => {
+    const c = client();
+    const first = await writer(bob)(1);
+    const header = { recordId: first.recordId, version: 2 };
+    const fork = await writer(bob)(1, { header });
+    await c.apply([...base, first]);
+    expect(codes(await c.apply([stub(fork)]))).toEqual(['W9']);
+  });
+
+  it('only badges a stub on top from a revoked device', async () => {
+    const c = client();
+    const a = await writer(bob)(1);
+    const cutoffs = new Map([[SPACE, 9]]);
+    const devices = new Map([[bob.w.deviceId, { reason: 'retired' as const, cutoffs }]]);
+    c.known.set(bob.w.deviceId, { ...bob.ctx, revocation: { user: bob.user, devices } });
+    const result = await c.apply([...base, stub(a)]);
+    expect(result.incomplete).toBe(false);
+    expect(result.warnings).toContainEqual(
+      expect.objectContaining({ code: 'W5', badgeOnly: true, stubOnTop: true }),
+    );
+  });
+
+  it('reports a change of state on the same copy', async () => {
+    const c = client();
+    const a = await writer(bob)(1);
+    await c.apply([...base, a]);
+    await c.store.transact(SPACE, (d) => {
+      const held = d.winners.get(a.recordId);
+      if (held) d.winners.set(a.recordId, { ...held, state: 'pending_key' });
+    });
+    const result = await c.apply([]);
+    expect(result.changes).toEqual([expect.objectContaining({ type: 'verified', record: a })]);
+  });
+
+  it('refuses an edit or a deletion over a keyring record, whatever else borrows its id', async () => {
+    const c = client();
+    const genuine = t1.records[0] as C.RecordEnvelope;
+    const write = writer(carol);
+    const header = (version: number) => ({ recordId: genuine.recordId, version });
+    await c.apply([...base, await write(1, { header: header(1) })]);
+    await c.apply([await write(1, { header: header(2) })]);
+    await c.apply([await write(1, { header: header(2), deleted: true })]);
+    expect((await c.read()).winners.get(genuine.recordId)?.record).toEqual(genuine);
+    expect(await reasons(c)).toEqual(['bad_payload', 'bad_payload']);
+  });
+
+  it('knows the target of a deletion that arrives before it', async () => {
+    const c = client();
+    const write = writer(bob);
+    const v1 = await write(1, { payload: { kind: 'checkpoint', floors: {} } });
+    const header = { recordId: v1.recordId, version: 2 };
+    const sealed = await write(1, { header, deleted: true, key: t1.hk });
+    await c.apply([...base, sealed, v1]);
+    expect(await reasons(c)).toEqual(['bad_payload']);
+    expect((await c.of(v1)).held).toBe(1);
   });
 });
