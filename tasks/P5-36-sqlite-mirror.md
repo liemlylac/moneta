@@ -91,3 +91,8 @@ Finding 4: the two wipes.
 ### 2026-12-23 — Claude Opus 5.6 — Planner
 
 Waits for P5-19, which adds the admitting UMK to `TrustStore.addRevocation`.
+
+### 2026-12-23 — Orchestrator (from the P5-19 reviews)
+
+P5-19 is merged: a stored revocation now has the UMK it was admitted under, and contact record copies are evidence too.
+The stored trust rows carry a version marker.

@@ -68,7 +68,7 @@ export type { DpopClaims } from './dpop.js';
 export { SsoNonceError, ssoNonceString } from './sso-nonce.js';
 
 export { checkEscrowPassword, createEscrow, escrowRecordKey } from './escrow.js';
-export { EscrowError, restoreEscrow } from './escrow.js';
+export { EscrowError, openSealedPepper, restoreEscrow } from './escrow.js';
 export type { Escrow, EscrowRecord } from './escrow.js';
 
 export { canonicalEmail, clientFinishLogin, clientFinishRegistration } from './opaque.js';

@@ -105,14 +105,14 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
 - [x] Inner record, membership/keyring record kinds, device cert, backup blob schemas
 - [x] `message`, `contact`, `opening_snapshot`, `balance_adjustment` payloads; username rules
 - [x] Envelope v2 matching the server table 1-to-1
-- [ ] `packages/protocol`: Zod DTOs for every client↔server endpoint + discovery document +
+- [x] `packages/protocol`: Zod DTOs for every client↔server endpoint + discovery document +
       `capabilities`, shared by `apps/api` and clients, versioned `v1`
-- [ ] `spec/` v1 draft: client–server API (OpenAPI generated from `packages/protocol`), crypto,
+- [x] `spec/` v1 draft: client–server API (OpenAPI generated from `packages/protocol`), crypto,
       sync, push gateway API (D19)
 
 ### Phase 3 — Server `apps/api`, self-hostable (slice scope)
 
-- [ ] 3a Scaffold (NestJS/Fastify), `moneta.yaml` config + Zod validation of every key in
+- [x] 3a Scaffold (NestJS/Fastify), `moneta.yaml` config + Zod validation of every key in
       `docs/configuration.md`, `_path` secrets, `server_name` lock, health, scrubbed telemetry,
       discovery endpoint, server key; stateless (D20); role-based bootstrap with one NestJS module
       group per role (D21), run and tested in `all` mode only; outbound HTTP client with per-purpose
