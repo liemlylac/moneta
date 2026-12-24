@@ -2,7 +2,7 @@
 id: P3-33b
 title: Sessions, device cap and accounts without a password in the Users and Devices ports
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -161,3 +161,8 @@ bind a family to another device unnoticed. Edge cases: provisional rollback, rep
 `touch` through the refused family, a retry under another device ID after a cap refusal, a provisional family in both
 failed-append cases, the repeated family past its old end time, and a separate family for the expiry check.
 `max_diff_lines` 1100 (planner, small): tests only.
+
+### 2026-12-24 — Codex gpt-6.3-astra — Reviewer: APPROVE (a3ff2a3)
+
+All four findings closed; their mutations now fail. 60 tests pass on the unchanged adapter. The orchestrator read the
+diff, ran the full gate on a3ff2a3 and merged.
