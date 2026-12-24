@@ -2,7 +2,7 @@
 id: P5-79
 title: Provide PKCE and recovery confirmation helpers in the crypto package
 phase: 5′
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -93,3 +93,7 @@ Mutating each rule makes a test fail (`text(verifier.trim())` is equivalent, so 
 Gate run 1: three 5 s timeouts in `escrow` and `write-rules` tests at load ~200 (both files pass
 alone). Run 2: lint, format and scope failed only on `apps/api/.boot-*` and `.dev-script-*` temp
 directories left by the stopped run 1; removed. Run 3 passed.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (7b23779)
+
+Stand-in for Codex, same vendor, allowed by the human for now. RFC 7636 appendix B vector, platform randomness only, rejection sampling without bias, no verifier in an error, vectors unchanged. All three readings are accepted; P5-52 passes the real word count.
