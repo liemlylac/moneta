@@ -170,6 +170,29 @@ Postgres role, granted only its tables):
 - `sync` / `messages` cannot read OPAQUE records or escrow `pepper`;
 - `realtime` reads only the membership index (to authorise subscriptions) and writes nothing.
 
+## Unversioned routes
+
+Three routes sit outside `/_moneta/client/v1/`, all owned by the `generic` role, none with
+authentication. The API server has no other route outside that prefix
+(`/_moneta/federation/v1/` is reserved for Phase 11). The contract for implementers is
+[`spec/unversioned-routes.v1.md`](../spec/unversioned-routes.v1.md).
+
+| Route                            | Status and body                                                              | Cache and CORS headers                                                 | With `server.disabled` |
+| -------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------- |
+| `GET /_moneta/health`            | 200 `{"status":"ok"}`                                                        | none                                                                   | unchanged              |
+| `GET /.well-known/moneta/server` | 200 [discovery document](identity-and-auth.md#discovery-document)            | `Cache-Control: public, max-age=300`, `Access-Control-Allow-Origin: *` | unchanged              |
+| `GET /`                          | 302 to `server.web_client_url`, empty body; 404 `not_found` when it is unset | `Location` on the 302; no cache or CORS header                         | 503 `disabled`         |
+
+- Health is liveness only: it checks neither storage nor Redis.
+- With `server.serve_discovery: false` the discovery route answers 404 `not_found`.
+- `HEAD` answers as `GET` without a body. Other methods and a trailing slash are 404 `not_found`;
+  no CORS preflight is answered.
+- An instance without the `generic` role answers 404 `not_found` on all three, so a proxy sends
+  them to `generic` instances.
+- Maintenance answers 503 `disabled` with `disabled_message` and `Retry-After: 300`
+  ([errors](sync-protocol.md#errors)). It also replaces every 404 above.
+- Every response carries `X-Request-Id` (`server.request_id_header`).
+
 ## Scaling
 
 D20. Every tier scales horizontally.
