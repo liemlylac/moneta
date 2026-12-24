@@ -1,4 +1,5 @@
 import type { StorageConfig } from '../config/sections/storage.js';
+import type { MetricsRegistry } from '../metrics/counters.js';
 import { AlreadyExistsError, UnavailableError } from './errors.js';
 import { createMemoryStorage } from './memory/index.js';
 import type { Devices } from './ports/devices.js';
@@ -12,6 +13,7 @@ import type { ServerMeta } from './ports/server-meta.js';
 import type { Spaces } from './ports/spaces.js';
 import type { UserSpaces } from './ports/user-spaces.js';
 import type { Users } from './ports/users.js';
+import { createPostgresStorage } from './postgres/index.js';
 
 export type Storage = {
   serverMeta: ServerMeta;
@@ -26,7 +28,7 @@ export type Storage = {
   inbox: Inbox;
   media: Media;
 };
-export type StorageOptions = { roles: string[]; mayMigrate: boolean };
+export type StorageOptions = { roles: string[]; mayMigrate: boolean; metrics?: MetricsRegistry };
 export type StorageHandle = { storage: Storage; close(): Promise<void> };
 type Factory = (
   config: StorageConfig,
@@ -50,6 +52,7 @@ export function createStorageRegistry() {
 
 const registry = createStorageRegistry();
 registry.register('memory', () => createMemoryStorage());
+registry.register('postgres', createPostgresStorage);
 
 export function createStorage(
   config: StorageConfig,
