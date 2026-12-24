@@ -28,6 +28,15 @@ that feature starts: the largest allowed difference, and whether the app refuses
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P3-34 — 2026-12-24 — small, decided by the orchestrator alone
+
+The ticket was older than the spec; each choice follows the newer spec text.
+
+- **Q1, Q3, Q5, Q6 → (A).** Up to 3 pending escrow pairs; mailboxes per device or link offer; one write for the first key
+  upload and for a rotation; media found by object id through a lookup. Revisit if: reserving an upload is too slow.
+- **Q2 → (B), an attempt charge has an id,** so a late refund never gives a password guesser one more attempt.
+- **Q4 → (A), cross-signatures never reach the server,** or it would learn who verified whom.
+
 ### P2b-05c, P3-33 and Phase 5 tickets — 2026-12-23 — small, decided by the orchestrator alone
 
 - **P2b-05c, who creates a contact → only the user.** The contact is saved when the user sends or accepts a
