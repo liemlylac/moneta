@@ -18,8 +18,20 @@ export const tasksSchema = z
 
 export const tasksConcurrencySchema = z.number().int().min(1).default(5);
 
+// Matched exactly against the `Origin` header, so only the form a browser sends can ever match.
+const origin = z
+  .string()
+  .refine(
+    (value) =>
+      /^https?:/.test(value) &&
+      !value.includes('*') &&
+      URL.canParse(value) &&
+      new URL(value).origin === value,
+    'expected an origin such as https://app.example.com',
+  );
+
 export const corsSchema = z
-  .object({ allowed_origins: z.array(z.string().min(1)).default([]) })
+  .object({ allowed_origins: z.array(origin).default([]) })
   .strict()
   .prefault({});
 

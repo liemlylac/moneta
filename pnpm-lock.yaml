@@ -41,6 +41,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@fastify/cors':
+        specifier: 11.4.3
+        version: 11.4.3
       '@moneta/crypto':
         specifier: workspace:*
         version: link:../../packages/crypto
