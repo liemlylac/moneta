@@ -333,6 +333,16 @@ function ephemeral(alice: Person, t5: W.BuiltTransition, recordId: string) {
   return { epoch: t5.epoch, fromDeviceId: ctx.fromDeviceId, aad, ek, hk, seals };
 }
 
+// The session key has the length OPAQUE returns; the nonce is the last 24-byte draw.
+function sealedPepper(owner: I.UserRef, pepper: Uint8Array) {
+  const sessionKey = fixed(0x3c, E.OPAQUE_SESSION_KEY_LENGTH);
+  const sealed = E.sealPepper(sessionKey, pepper, owner);
+  check(same(E.openSealedPepper(sessionKey, sealed, owner), pepper), 'sealed_pepper');
+  const names = [text(owner.userId), text(owner.serverName)];
+  const key = hkdf(sessionKey, 'moneta:escrow-pepper:v2');
+  return h({ sessionKey, key, aad: lp(label('moneta:escrow-pepper:v2'), ...names), sealed });
+}
+
 async function build() {
   const people = await Promise.all(['alice', 'bob', 'carol'].map((n, i) => person(n, i + 1)));
   const [alice, bob, carol] = people as [Person, Person, Person];
@@ -452,7 +462,8 @@ async function build() {
       reads: data.map((d) => d.read),
       v1: h({ ciphertextHash: v1.ciphertextHash, recordHash }),
     },
-    ephemeral: ephemeral(alice, t5, v1.recordId), // last: its nonce draws follow deviceLink's
+    ephemeral: ephemeral(alice, t5, v1.recordId), // its nonce draws follow deviceLink's
+    sealedPepper: sealedPepper(me, pepper), // last: keeps every earlier draw in place
   };
 }
 export type VectorsV2 = Awaited<ReturnType<typeof build>>;

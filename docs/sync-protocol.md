@@ -18,12 +18,16 @@ atomically per space (no global sequence). The client stores `last_seq` per spac
 GET /_moneta/client/v1/spaces            (generic role)
 ```
 
-Reads the caller's `user_spaces` index: `{ spaceId, kind, parentSpaceId?, homeServer, headSeq }`.
+Response: `{ spaces: [{ spaceId, kind, parentSpaceId?, homeServer, headSeq }] }`. Space IDs are
+UUIDv7, `kind` is `"personal"`, `"ledger"` or `"chat"`, `homeServer` is a `server_name`, and
+`headSeq` is a `uint`. The server reads the caller's `user_spaces` index.
 The index is updated through the outbox and may lag by milliseconds
 ([`server.md`](server.md#storage-ports)); access is always checked against the space's own
 membership. `parentSpaceId` is only a hint for listing: a client takes the wallet → chat link from
 the verified `linked_chat` record; the hint may also list candidate chats for the user to pick
-([spaces.md](spaces.md#the-wallets-chat-linked_chat), rule 8).
+([spaces.md](spaces.md#the-wallets-chat-linked_chat), rule 8). Clients use the entries as
+discovery and routing hints, verify the space on pull and never advance their cursors or remove
+local verified state on the strength of this list.
 
 ### Before genesis
 
@@ -276,25 +280,8 @@ inside a ciphertext or a signed object stays closed
 
 ## Realtime
 
-One WebSocket per device, served by the `realtime` role, for every space and every live signal. The
-client gets a single-use 30-second ticket from `POST /_moneta/client/v1/realtime/ticket`
-(`generic`, DPoP-authenticated), then connects with it.
-
-| Direction | Message                                                           |
-| --------- | ----------------------------------------------------------------- |
-| server →  | `seq { spaceId, seq }` — the client pulls via `sync` / `messages` |
-| server →  | `ephemeral { spaceId, fromUser, fromDevice, nonce, ciphertext }`  |
-| server →  | `presence { userId, state, lastActive }`                          |
-| server →  | `revoked {}` — this device was revoked; the socket closes         |
-| client →  | `ephemeral.send { spaceId, nonce, ciphertext }`                   |
-| client →  | `presence.set { state }` · `presence.subscribe { userIds }`       |
-| both      | `ping` / `pong` every ~30 s                                       |
-
-- **Never push record ciphertext over the socket** — it bloats the payload and creates a second path
-  to get wrong. The socket only says "something changed"; the client pulls.
-- The server authorises each space subscription against the membership index.
-- Any `realtime` instance takes any socket. On reconnect the client re-subscribes and pulls from
-  `last_seq`; nothing is lost. If `realtime` is down, clients poll pull.
+See the [Realtime catalogue](client-api.md#realtime) for the ticket, WebSocket messages and
+reconnect behavior. The socket prompts pulls and relays ephemeral events and presence.
 
 ## Client storage
 
