@@ -2,7 +2,7 @@
 id: P3-51
 title: Keys port: atomic first upload, backup and key rotation (memory + conformance)
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -24,8 +24,8 @@ verify:
   - pnpm lint
 max_diff_lines: 700
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P3-51-ports-key-upload-rotation
 attempts: 0
 ---
 
