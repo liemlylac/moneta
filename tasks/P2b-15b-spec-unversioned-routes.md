@@ -2,7 +2,7 @@
 id: P2b-15b
 title: Spec the unversioned HTTP routes (health, discovery, root redirect) in server.md and spec/
 phase: 2b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -21,8 +21,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 160
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P2b-15b-spec-unversioned-routes
 attempts: 0
 ---
 
