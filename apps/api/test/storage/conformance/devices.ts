@@ -197,7 +197,7 @@ export function devicesSuite(
 
     it('stores nothing when the outbox append fails, and loses no event on retry', async () => {
       await register(alice, device());
-      const id = await family();
+      const [id, waiting] = [await family(), await provisional()];
       onAppend = async () => {
         expect(await stored()).toEqual([row()]);
         throw new Error('append failed');
@@ -205,6 +205,7 @@ export function devicesSuite(
       await expect(revoke(alice, phone, 5)).rejects.toThrow('append failed');
       expect(await stored()).toEqual([row()]);
       expect(await rotate(id, 1, 2)).toBe('rotated');
+      expect(await rotate(waiting, 40, 41)).toBe('rotated');
       expect(await handle.storage.outbox.listPending(10)).toEqual([]);
       onAppend = async () => {};
       await revoke(alice, phone, 6);
@@ -286,6 +287,7 @@ export function devicesSuite(
       for (const cap of [5, 1]) {
         for (const input of [device(), device(laptop, 2)]) {
           await expect(register(alice, input, cap, other)).rejects.toMatchObject(notFound);
+          await devices.touch(alice, other, 9);
         }
       }
       for (const key of [2, 3]) {
@@ -459,9 +461,10 @@ export function devicesSuite(
       await devices.touch(alice, repeat, 7);
       expect(await stored()).toStrictEqual([{ ...row(), lastActiveAt: 7 }]);
       expect(await rotate(id, 40, 41, 1, alice, 1000)).toBe('rotated');
+      expect(await rotate(repeat, 45, 46, 1, alice, 1000)).toBe('rotated');
       await revoke(alice, phone, 5);
       expect(await rotate(id, 41, 42)).toBe('revoked');
-      expect(await rotate(repeat, 45, 46)).toBe('revoked');
+      expect(await rotate(repeat, 46, 47)).toBe('revoked');
     });
 
     it('registers nothing from a family that cannot be promoted', async () => {
@@ -543,6 +546,12 @@ export function devicesSuite(
       const active = before.filter(({ deviceId }) => deviceId !== phone && deviceId !== laptop);
       const fifth = device(uuid(5), 5);
       const [id, out] = [await provisional(40, 5), await provisional(45, 5)];
+      const spare = await provisional(47, 5);
+      expect(await register(alice, fifth, 2, spare)).toMatchObject({
+        status: 'device_limit_reached',
+      });
+      expect(await rotate(spare, 47, 48, 5, alice, 99)).toBe('rotated');
+      expect(await rotate(spare, 48, 49, 5, alice, 100)).toBe('revoked');
       const refusal = await register(alice, fifth, 2, id);
       const listed = refusal.status === 'device_limit_reached' ? refusal.devices : [];
       expect(plainRows(listed)).toStrictEqual(active);
@@ -550,7 +559,7 @@ export function devicesSuite(
       await devices.touch(alice, id, 9);
       await devices.revokeFamily(alice, out);
       const late = await provisional(50, 6);
-      for (const [from, at] of [[out], [id, 100], ['missing'], [late]] as const) {
+      for (const [from, at] of [[out], [spare, 100], ['missing'], [late]] as const) {
         await expect(register(alice, fifth, 2, from, at)).rejects.toMatchObject(notFound);
       }
       expect(await stored()).toStrictEqual(before);
@@ -564,9 +573,8 @@ export function devicesSuite(
       for (const cap of [0, 1.5]) {
         await expect(register(alice, fifth, cap)).rejects.toBeInstanceOf(RangeError);
       }
-      expect(await rotate(id, 40, 41, 5, alice, 99)).toBe('rotated');
-      expect(await rotate(id, 41, 42, 5, alice, 100)).toBe('revoked');
-      expect(await register(alice, fifth, 3, id)).toEqual(registered);
+      expect(await rotate(id, 40, 41, 5)).toBe('rotated');
+      expect(await register(alice, device(uuid(6), 5), 3, id)).toEqual(registered);
     });
 
     it('tells apart keys that differ only in the last byte', async () => {
@@ -640,11 +648,12 @@ export function devicesSuite(
 
     it('stores nothing when the deactivation append fails', async () => {
       await register(alice, device());
-      const id = await family();
+      const [id, waiting] = [await family(), await provisional()];
       onAppend = () => Promise.reject(new Error('append failed'));
       await expect(devices.deactivate(alice, phone, 5)).rejects.toThrow('append failed');
       expect(await stored()).toStrictEqual([row()]);
       expect(await rotate(id, 1, 2)).toBe('rotated');
+      expect(await rotate(waiting, 40, 41)).toBe('rotated');
       expect(await handle.storage.outbox.listPending(10)).toEqual([]);
       onAppend = async () => {};
       await devices.deactivate(alice, phone, 6);
