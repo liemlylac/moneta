@@ -2,7 +2,7 @@
 id: P3-34
 title: UserSpaces and escrow ports (memory + conformance): user index, escrow pairs, attempt counter
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -152,3 +152,7 @@ race paths (charge, put, confirm, refund, add) were each made non-atomic by hand
 - `UserSpaces` holds space IDs only, paged by ID; `homeServer` of a remote space is left to federation.
   An entry added behind the cursor shows up on the next full listing.
 - Review: the lockout path in `memory/keys.ts` and the `no_pair` reading.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (70a59e6)
+
+Stand-in for Codex, same vendor, allowed by the human for now. The attempt counter follows crypto-spec § Setup, password change and restore: charged at start, refunded once, every pepper gone at the cap, one attempt left for a new setup. no_pair charges nothing and is accepted: the caller maps it to not_found. uuidv7 pair ids are accepted. Eight further mutations all fail the tests.
