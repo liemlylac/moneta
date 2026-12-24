@@ -74,3 +74,9 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-24 — Claude Opus 5.6 — Planner (from the P1b-40 review)
+
+Requirements 3 and 4 still name adjustments: follow the versioned snapshots of P1b-40 instead. Before this ticket starts, a
+spec ticket settles EC-323 (which of two live snapshots an admin deletes). Close EC-317 and EC-324 here with tests.
+The full-history reader that compares a snapshot and flags a mismatch has no function yet: write it here.
