@@ -28,7 +28,7 @@ const FIXTURES: Record<(typeof DERIVED_TABLES)[number], Row> = {
   wallet_meta: { record_id: 'r1', name: 'Home', base_currency: 'VND' },
   category: { record_id: 'r1', name: 'Food' },
   budget: { record_id: 'r1', amount: 10, currency: 'VND', period: 'weekly' },
-  balance_input: { record_id: 'r1', kind: 'opening_snapshot', currency: 'VND', amount: 7 },
+  balance_input: { record_id: 'r1', currency: 'VND', amount: 7 },
 };
 
 function open() {
@@ -120,9 +120,8 @@ describe('derived tables', () => {
     ['members', { history_from: -1 }],
     ['wallet_meta', { base_currency: 'DONG' }],
     ['budget', { period: 'daily' }],
-    ['balance_input', { kind: 'transaction' }],
-    ['balance_input', { at: -1 }],
-    ['balance_input', { at: 2 ** 53 }],
+    ['balance_input', { currency: 'vnd' }],
+    ['balance_input', { kind: 'balance_adjustment' }],
     ['messages', { seq: 2 ** 53 }],
   ] as const)('refuses %s %o', (name, bad) => {
     const { insert } = open();

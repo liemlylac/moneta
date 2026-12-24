@@ -50,21 +50,18 @@ const start = { devSeq: 0, prevHash: GENESIS_PREV_HASH };
 const space = { spaceId: SPACE, counters: start, seen: {} };
 let s = step(await W.buildGenesis(alice.w, space, alice.recipient));
 const genesis = s;
-type M = H.Money[];
-const write = async (recordId: string, version: number, originEpoch: number, b: M, after: M) => {
-  const change = { originEpoch, before: b, after, deleted: after.length === 0, at: 7 };
-  const payload = after[0] === undefined ? null : { kind: 'transaction', ...after[0] };
-  const edit = { recordId, version, schemaVersion: 1, payload, ...change };
-  const built = await H.buildEdit(alice.w, s.view, edit);
+const write = async (recordId: string, version: number, originEpoch: number, m?: H.Money) => {
+  const payload = m ? { kind: 'transaction', ...m } : null;
+  const edit = { recordId, version, schemaVersion: 1, kind: 'transaction', payload, originEpoch };
+  const built = await H.buildEdit(alice.w, s.view, { ...edit, deleted: !m });
   s = { ...s, view: { ...s.view, counters: built.counters } };
   return built.records;
 };
-const preJoin = await write(X, 1, 0, [], [usd(-500)]);
+const preJoin = await write(X, 1, 0, usd(-500));
 s = step(await W.buildTransition(alice.w, s.view, { adds: [add(bob, 'all')] }));
 const e1 = s;
-preJoin.push(...(await write(Y, 1, 1, [], [usd(1000)])), ...(await write(Z, 1, 1, [], [eur(200)])));
-preJoin.push(...(await write(X, 2, 0, [usd(-500)], [usd(-700)])));
-const atJoin = H.balanceOf({ transactions: [usd(-700), usd(1000), eur(200)] });
+preJoin.push(...(await write(Y, 1, 1, usd(1000))), ...(await write(Z, 1, 1, eur(200))));
+preJoin.push(...(await write(X, 2, 0, usd(-700))));
 
 s = step(await W.buildTransition(alice.w, s.view, { adds: [add(carol, 'from-join')] }));
 const e2 = s;
@@ -74,18 +71,12 @@ const sealedTo = (t: W.BuiltTransition, p: Person, epoch: number) => {
   return K.openBundle(p.uek.secretKey, SPACE, epoch, p.user, entry);
 };
 const carol2 = sealedTo(e2.t, carol, 2);
-const balances = [...atJoin].map(([currency, a]) => ({ currency, amount: Number(a) }));
-const snapArgs = { balances, config: [], schemaVersion: 1 };
-const snapshot = await H.buildOpeningSnapshot(alice.w, s.view, snapArgs);
-s = { ...s, view: { ...s.view, counters: snapshot.counters } };
-const postJoin = await write(N, 1, 2, [], [usd(-50)]);
-const edits = [
-  await write(Y, 2, 1, [usd(1000)], [usd(1200)]),
-  await write(Z, 2, 1, [eur(200)], []), // delete
-  await write(X, 3, 0, [usd(-700)], [eur(-100)]), // currency move
+const postJoin = await write(N, 1, 2, usd(-50));
+const hidden = [
+  ...(await write(Y, 2, 1, usd(1200))),
+  ...(await write(Z, 2, 1)), // delete
+  ...(await write(X, 3, 0, eur(-100))), // currency move
 ];
-const hidden = edits.map((r) => r[0] as Rec);
-const adjustments = edits.flatMap((r) => r.slice(1));
 
 const keysOf = (b: K.Bundle) => [b.ek, ...(b.hk ? [b.hk] : []), K.kPub(SPACE)];
 const opens = (r: Rec, keys: Uint8Array[]) => {
@@ -123,22 +114,51 @@ describe('from-join invite (INVARIANT #14)', () => {
     const t3 = step(await W.buildTransition(alice.w, s.view, {}));
     const carol3 = sealedTo(t3.t, carol, 3);
     const edit = { recordId: Y, version: 3, schemaVersion: 1, originEpoch: 1, deleted: true };
-    const change = { payload: null, before: [usd(1200)], after: [usd(1)], at: 8 };
-    const built = await H.buildEdit(alice.w, t3.view, { ...edit, ...change });
-    const [version, adjustment] = built.records;
-    expect([carol3.hk, opens(version as Rec, keysOf(carol3))]).toEqual([undefined, false]);
-    const { payload, seen } = open(adjustment, keysOf(carol3));
-    expect([payload, seen[alice.w.deviceId]]).toMatchObject([
-      { delta: -1200 },
-      built.counters.devSeq - 1,
-    ]);
+    const built = await H.buildEdit(alice.w, t3.view, {
+      ...edit,
+      ...{ kind: 'transaction', payload: null },
+    });
+    expect(built.records).toHaveLength(1);
+    expect(carol3.hk).toBeUndefined();
+    expect(opens(built.records[0] as Rec, keysOf(carol3))).toBe(false);
   });
 
+  const edit = { recordId: Y, version: 9, schemaVersion: 1, originEpoch: 1, deleted: false };
+  const txn = { kind: 'transaction', payload: { kind: 'transaction', ...usd(1) } };
+
   it('refuses a hidden edit without HK instead of falling back to EK', async () => {
-    const edit = { recordId: Y, version: 9, schemaVersion: 1, originEpoch: 1, deleted: false };
-    const change = { payload: 1, before: [], after: [], at: 1 };
     const view = { ...e2.view, hk: undefined };
-    await refuses('no_hk', () => H.buildEdit(alice.w, view, { ...edit, ...change }));
+    await refuses('no_hk', () => H.buildEdit(alice.w, view, { ...edit, ...txn }));
+  });
+
+  it('refuses a payload of another kind, or a deletion that carries content', async () => {
+    for (const bad of [
+      { ...edit, ...txn, kind: 'linked_chat' },
+      { ...edit, ...txn, payload: null },
+      { ...edit, ...txn, deleted: true },
+    ])
+      await refuses('bad_payload', () => H.buildEdit(alice.w, e2.view, bad));
+  });
+
+  it.each(['opening_snapshot', 'linked_chat', 'checkpoint'])(
+    'writes %s under EK even for an unknown or pre-join origin',
+    async (kind) => {
+      for (const originEpoch of [undefined, 0]) {
+        const change = { kind, originEpoch, payload: { kind } };
+        const built = await H.buildEdit(alice.w, e2.view, { ...edit, ...change });
+        expect(open(built.records[0], [e2.t.ek]).payload).toEqual({ kind });
+      }
+    },
+  );
+
+  // EC-99 and the version-1 rule: neither may put a pre-join record under EK.
+  it.each([
+    ['version 1 is not held', { originEpoch: undefined }],
+    ['the re-write is superseded at the join epoch', { originEpoch: 2, superseded: true }],
+  ])('writes under HK when %s', async (_, change) => {
+    const built = await H.buildEdit(alice.w, e2.view, { ...edit, ...txn, ...change });
+    expect(open(built.records[0], [e2.t.hk]).payload).toEqual(txn.payload);
+    expect(opens(built.records[0] as Rec, [e2.t.ek])).toBe(false);
   });
 
   it.each([
@@ -146,46 +166,11 @@ describe('from-join invite (INVARIANT #14)', () => {
     [2, false, 'ek'],
     [2, true, 'hk'],
     [3, true, 'ek'],
-  ] as const)('editKeyClass(origin %i, superseded %s) = %s', (origin, sup, want) => {
+    [undefined, false, 'hk'],
+  ] as const)('editKeyClass(origin %s, superseded %s) = %s', (origin, sup, want) => {
     expect(H.editKeyClass(e2.t.state, origin, sup)).toBe(want); // from-join member at 2
     expect(H.editKeyClass(e1.t.state, 0, sup)).toBe('ek'); // none
-  });
-});
-
-describe('balance and opening snapshot', () => {
-  it('a from-join member sees the full-history balance after edits, a delete and a currency move', () => {
-    const full = H.balanceOf({ transactions: [eur(-100), usd(1200), usd(-50)] });
-    const read = (r: Rec | undefined) => open(r, keysOf(carol2)).payload;
-    const snap = read(snapshot.records[0]) as H.OpeningSnapshotPayload;
-    const from = { author: alice.user, epoch: 2, payload: snap };
-    const opening = H.acceptOpeningSnapshot(e2.t.state, carol.user, from);
-    const mine = adjustments.map(read) as H.AdjustmentPayload[];
-    const view = { snapshot: opening, transactions: [usd(-50)], adjustments: mine };
-    expect([H.balanceOf(view), full.get('USD'), full.get('EUR')]).toEqual([full, 1150n, -100n]);
-  });
-
-  it('adjustmentsFor nets per currency, skips zero deltas, rejects non-integer or unsafe money', () => {
-    const want = [{ kind: 'balance_adjustment', currency: 'EUR', delta: 2, at: 9 }];
-    expect(H.adjustmentsFor([usd(5), eur(1)], [usd(5), eur(3)], 9)).toEqual(want);
-    for (const m of [usd(0.5), { currency: 'usd', amount: 1 }])
-      expect(() => H.balanceOf({ transactions: [m] })).toThrow('bad_amount');
-    const big = Number.MAX_SAFE_INTEGER;
-    expect(() => H.adjustmentsFor([usd(-big)], [usd(big)], 1)).toThrow('bad_amount');
-  });
-
-  it('is written only by an admin at a from-join admission, accepted only on those terms', async () => {
-    const args = { balances: [usd(1)], config: null, schemaVersion: 1 };
-    await refuses('not_admin', () => H.buildOpeningSnapshot(bob.w, e2.view, args));
-    await refuses('not_from_join', () => H.buildOpeningSnapshot(alice.w, e1.view, args));
-    const twice = { ...args, balances: [usd(1), usd(2)] };
-    await refuses('bad_amount', () => H.buildOpeningSnapshot(alice.w, e2.view, twice));
-    const p = { kind: 'opening_snapshot' as const, balances: [usd(1)], config: null };
-    const accept = (self: Person, by: Person, epoch: number, payload = p) =>
-      H.acceptOpeningSnapshot(e2.t.state, self.user, { author: by.user, epoch, payload });
-    expect(() => accept(carol, bob, 2)).toThrow('not_admin');
-    expect(() => accept(carol, alice, 1)).toThrow('not_from_join');
-    expect(() => accept(bob, alice, 2)).toThrow('not_from_join');
-    expect(() => accept(carol, alice, 2, { ...p, balances: twice.balances })).toThrow('bad_amount');
+    expect(H.editKeyClass(e1.t.state, undefined, sup)).toBe('ek');
   });
 });
 
