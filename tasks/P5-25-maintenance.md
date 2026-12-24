@@ -2,7 +2,7 @@
 id: P5-25
 title: Age pending keys and purge eligible local evidence
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -120,3 +120,7 @@ For later tickets and the reviewer:
 
 Small, process only → A: `max_diff_lines` 1000. About 230 lines are code; the tests guard permanent deletion.
 Clock jumps recorded at sync time are EC-285. Revisit if: the reviewer finds the diff too large.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (d234051)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Deletes nothing without a signed tombstone or a covered stub below a verified floor, and nothing while a gap, a stale cursor or an equivocating device is in play; the rollback guard outlives the row. Every keep case has a test. EC-328 is for the caller (P5-28).
