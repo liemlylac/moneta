@@ -5,6 +5,7 @@ import type { Devices } from './ports/devices.js';
 import type { Inbox } from './ports/inbox.js';
 import type { Keys } from './ports/keys.js';
 import type { Lookups } from './ports/lookups.js';
+import type { Media } from './ports/media.js';
 import type { Outbox } from './ports/outbox.js';
 import type { Records } from './ports/records.js';
 import type { ServerMeta } from './ports/server-meta.js';
@@ -23,6 +24,7 @@ export type Storage = {
   keys: Keys;
   userSpaces: UserSpaces;
   inbox: Inbox;
+  media: Media;
 };
 export type StorageOptions = { roles: string[]; mayMigrate: boolean };
 export type StorageHandle = { storage: Storage; close(): Promise<void> };

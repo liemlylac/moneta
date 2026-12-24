@@ -1,6 +1,6 @@
-import type { EmailHash, UserId, Username } from '../keys.js';
+import type { EmailHash, ObjectId, UserId, Username } from '../keys.js';
 
-type LookupKey = ['username', Username] | ['email_hash', EmailHash];
+type LookupKey = ['username', Username] | ['email_hash', EmailHash] | ['object_id', ObjectId];
 
 export interface Lookups {
   insertIfAbsent(...entry: [...LookupKey, userId: UserId]): Promise<void>;

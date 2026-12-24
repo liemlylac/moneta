@@ -21,10 +21,12 @@ allowed_paths:
   - apps/api/test/storage/postgres/migrate.test.ts
   - apps/api/test/storage/postgres/test-config.ts
   - .github/workflows/ci.yml
+  - docker-compose.yml
   - .prettierignore
   - pnpm-lock.yaml
 allow_protected:
   - .github/workflows/ci.yml
+  - docker-compose.yml
 verify:
   - docker compose up -d --wait postgres
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run test/storage/schema-lint.test.ts --passWithNoTests=false
@@ -98,6 +100,11 @@ Read before starting:
    reformat, which fails `pnpm format:check`; add `apps/api/drizzle/meta/` to `.prettierignore`
    and keep the generated SQL formatted as emitted.
 
+10. The dev database listens on host port 55432, in `docker-compose.yml`, the CI service and `test-config.ts`: 5432 is often
+    another project's database, which a test must never reach. `docker-compose.yml` gets `name: moneta`, so every worktree
+    shares one container. The tests create and drop their own database, whose name starts with `moneta_test_`, and refuse
+    to drop any other.
+
 ## Acceptance criteria
 
 - [ ] Migrating an empty database creates every table; migrating twice is a no-op; two concurrent runners end with one applied set
@@ -138,3 +145,8 @@ P3-27 (`apps/api/package.json`, lockfile).
 ### 2026-12-24 — Claude Opus 5.6 — Planner
 
 P3-34 was split; this ticket now also waits for P3-51, P3-52 and P3-53 and covers their ports.
+
+### 2026-12-24 — Claude Opus 5.6 — Planner
+
+Requirement 10 added, small decision: on the development machine 5432 already serves another project. Redis keeps its
+port until a ticket needs it.
