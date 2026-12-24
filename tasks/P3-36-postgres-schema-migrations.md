@@ -2,7 +2,7 @@
 id: P3-36
 title: Postgres schema (Drizzle) and migrations following the D20 shard rules; CI Postgres service
 phase: 3
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -38,7 +38,7 @@ max_diff_lines: 800
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P3-36-postgres-schema-migrations
-attempts: 0
+attempts: 2
 ---
 
 ## Goal
@@ -107,15 +107,15 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Migrating an empty database creates every table; migrating twice is a no-op; two concurrent runners end with one applied set
-- [ ] The schema lint passes on the real schema, and a deliberately bad fixture table makes each rule fail (tests on the lint function itself)
-- [ ] `push_refusals` columns and primary key equal the spec's
-- [ ] `records` and `record_stubs` columns equal the spec's column lists (test compares names and nullability)
-- [ ] `records` and `record_stubs` each have a unique `(space_id, seq)` index (schema test)
-- [ ] `pnpm test` (default project) passes with no Postgres running; `pnpm -F @moneta/api test:pg`
+- [x] Migrating an empty database creates every table; migrating twice is a no-op; two concurrent runners end with one applied set
+- [x] The schema lint passes on the real schema, and a deliberately bad fixture table makes each rule fail (tests on the lint function itself)
+- [x] `push_refusals` columns and primary key equal the spec's
+- [x] `records` and `record_stubs` columns equal the spec's column lists (test compares names and nullability)
+- [x] `records` and `record_stubs` each have a unique `(space_id, seq)` index (schema test)
+- [x] `pnpm test` (default project) passes with no Postgres running; `pnpm -F @moneta/api test:pg`
       runs the Postgres tests and fails with a clear message when it is unreachable
-- [ ] CI has a Postgres job that runs `test:pg`; `pnpm format:check` is green with generated migrations present
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] CI has a Postgres job that runs `test:pg`; `pnpm format:check` is green with generated migrations present
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-36-postgres-schema-migrations.md` passes
 
 ## Out of scope
@@ -124,7 +124,13 @@ Read before starting:
 
 ## Open questions
 
-_None._
+**Diff limit (2026-12-24).** The work is complete and every gate check passes except the size: 1144 lines against
+`max_diff_lines: 800` (about 1200 with this ticket's own entry, which the gate counts). Of these, 227 are the generated `drizzle/0000_init.sql` (only `drizzle/meta` is excluded),
+about 510 hand-written code and config, and 350 tests. Cutting 340 lines would mean dropping tests. Options:
+
+- (A, recommended) Raise `max_diff_lines` to 1300. One cohesive unit, nothing to redo.
+- (B) Split: P3-36a = schema, lint, its test, generated SQL, dependencies (about 750 lines); P3-36b = `migrate.ts`,
+  the `test:pg` project and tests, compose, CI (about 400 lines). The column tests move to 36b, which has the runner.
 
 ## Log
 
@@ -150,3 +156,33 @@ P3-34 was split; this ticket now also waits for P3-51, P3-52 and P3-53 and cover
 
 Requirement 10 added, small decision: on the development machine 5432 already serves another project. Redis keeps its
 port until a ticket needs it.
+
+### 2026-12-24 — Claude Sonnet 5.6 — Executor
+
+Implemented all requirements; `blocked` only on the diff limit (Open questions). Last gate run: every check green,
+size 1144 > 800. The `migrate` concurrency test fails when the advisory lock is removed.
+
+Versions: `drizzle-orm` 0.45.4 (Apache-2.0), `pg` 8.23.1 (MIT), `drizzle-kit` 0.31.11 (MIT, dev), `@types/pg`
+8.23.1 (MIT, dev). New transitive packages are MIT, ISC (`pg-int8`) or Apache-2.0 (`@drizzle-team/brocli`);
+`drizzle-kit` pulls two deprecated `@esbuild-kit/*` packages (dev only). `postgres` (postgres.js) was not chosen:
+its licence is Unlicense.
+
+Migration workflow compared: Drizzle (SQL generated from the schema, forward-only runner, no lock of its own, so
+`migrate.ts` adds a session advisory lock); `node-pg-migrate` (hand-written up/down, a second description of the
+schema); Synapse (numbered delta files, forward-only, applied deltas recorded; no generator). Chosen: Drizzle.
+The last two were compared from prior knowledge, not re-read. Citus: `create_reference_table` and
+`create_distributed_table(..., colocate_with => ...)` (docs.citusdata.com v13 reference DDL) run after the
+migrations for every table not in `pg_dist_partition`; not run against Citus.
+
+Readings to check in review:
+
+- No foreign keys: the memory adapter accepts inbox, media, `user_spaces` and escrow rows for a user with no
+  `users` row, and Citus then needs no distribution order.
+- `sslmode` `allow` and `prefer` are refused by the runner: node-postgres has no fallback to plain text.
+- Tables beyond requirement 1: `object_ids` (lookup of P3-53), `user_keys` (key directory), `escrow`,
+  `escrow_pairs`, `escrow_charges`, `inbox_offers`. No push-target or contact table: no port has them.
+- Columns for port behaviour: `space_members.position` (member order), `devices.registered_at` (list order);
+  UUID family, outbox, pair and message ids (v7 gives the order), so the adapters create them.
+
+Hazard for later schema tickets: Drizzle applies only migrations newer (journal `when`) than the last applied one,
+so one generated on an older branch and merged later is skipped silently. Regenerate it after merging `develop`.
