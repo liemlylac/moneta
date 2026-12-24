@@ -12,6 +12,7 @@ export type SpaceReplay = {
   history: Map<number, C.AppliedEpoch>;
   pins: Map<number, C.KeyringHead>;
   records: Map<string, C.Verdict>;
+  verdicts: Map<string, C.Verdict>; // key: record_hash
   warnings: ClientWarning[];
   skippedRoleChanges: C.ReplayResult['skippedRoleChanges'];
   floors: C.DevSeqMap;
@@ -29,6 +30,9 @@ const linkOf = (h: C.Held) => (isRow(h) ? C.chainLinkOf(h.record) : h.stub);
 const authorOf = (h: C.Held) => (isRow(h) ? h.ctx.author : h.author);
 const authorsOf = (entries: readonly C.Held[]) =>
   new Map(entries.map((h) => [linkOf(h).authorDeviceId, authorOf(h)]));
+const hashOf = (link: C.ChainLink) => C.keyringHeadOf(link).hash;
+const rowHash = (row: C.HeldRow) => hashOf(C.chainLinkOf(row.record));
+const lost = (v?: C.Verdict) => v?.state === 'skipped' || v?.state === 'superseded';
 const keysOf = (b?: C.Bundle) => (b ? [b.ek, b.hk].filter((k) => k !== undefined) : []);
 const kindOf = (inner?: C.RecordInner) =>
   (inner?.payload as { kind?: unknown } | null | undefined)?.kind;
@@ -75,10 +79,16 @@ function floorsFrom(input: C.ReplayInput, chain: C.AppliedEpoch[], floors: C.Dev
 }
 
 // An admitting transition's wrong member_list is W17 as well as W10.
-function withW17(result: C.JoinResult): C.JoinWarning[] {
+function withW17(input: C.ReplayInput, result: C.JoinResult): C.JoinWarning[] {
   return result.warnings.flatMap((w) => {
-    const reason = result.records.get(`${String(w.recordIds[0])}/1`)?.reason;
-    const lie = w.code === 'W10' && reason === 'member_list_mismatch';
+    const named = input.entries.filter(isRow).filter(({ record }) => {
+      const { recordId, version, authorDeviceId } = record;
+      return recordId === w.recordIds[0] && version === 1 && authorDeviceId === w.deviceIds[0];
+    });
+    const listLie = named.some(
+      (row) => result.verdicts.get(rowHash(row))?.reason === 'member_list_mismatch',
+    );
+    const lie = w.code === 'W10' && listLie;
     return lie ? [w, { ...w, code: 'W17' as const }] : [w];
   });
 }
@@ -89,7 +99,7 @@ function converge(input: C.ReplayInput, replay: (i: C.ReplayInput) => C.JoinResu
     const result = replay({ ...input, floors });
     const next = Object.entries(floorsFrom(input, result.chain, floors));
     const grown = next.filter(([deviceId, n]) => n > (floors[deviceId] ?? 0));
-    if (grown.length === 0) return { ...result, warnings: withW17(result), floors };
+    if (grown.length === 0) return { ...result, warnings: withW17(input, result), floors };
     Object.assign(floors, Object.fromEntries(grown));
   }
 }
@@ -178,16 +188,17 @@ function select(input: C.ReplayInput) {
   const { recordId, version, authorDeviceId: deviceId } = admitted.record;
   const verdict: C.Verdict = { state: 'pending', reason: 'awaiting_history_keys' };
   const records = new Map([[`${recordId}/${String(version)}`, verdict]]);
+  const verdicts = new Map([[hashOf(admitted.record), verdict]]);
   const warnings = [...full.warnings, ...bad];
   if (input.fullResync) warnings.push({ code: 'W5', deviceIds: [deviceId], recordIds: [recordId] });
-  return { ...full, chain: [], skippedRoleChanges: [], records, warnings };
+  return { ...full, chain: [], skippedRoleChanges: [], records, verdicts, warnings };
 }
 
 // The applied keyring records the strict schemas refuse; any one of them holds the space.
 function refusedBySchema(input: C.ReplayInput, result: C.JoinResult) {
   return input.entries.filter(isRow).filter((row) => {
-    const { recordId, version, epoch } = row.record;
-    const verdict = result.records.get(`${recordId}/${String(version)}`);
+    const { epoch } = row.record;
+    const verdict = result.verdicts.get(rowHash(row));
     const skippedRole = verdict?.state === 'skipped' && verdict.reason === undefined;
     if (verdict?.state !== 'applied' && !skippedRole) return false;
     const bundle = result.chain.find((c) => c.state.epoch === epoch)?.bundle;
@@ -217,6 +228,7 @@ function brokenPin(input: C.ReplayInput, chain: C.AppliedEpoch[]): ClientWarning
 function attribute(
   input: C.ReplayInput,
   chain: C.AppliedEpoch[],
+  verdicts: C.JoinResult['verdicts'],
   w: C.JoinWarning,
 ): ClientWarning[] {
   const { code, deviceIds, recordIds } = w;
@@ -229,11 +241,18 @@ function attribute(
   if (code === 'W20') {
     // Blocks only while the skipped `epoch` record leaves out an applied member.
     const causeRecordId = recordIds[1] as string;
-    const cause = input.entries.filter(isRow).find((r) => r.record.recordId === causeRecordId);
-    const epoch = S.EpochPayload.safeParse(cause && open(cause, [C.kPub(input.spaceId)])?.payload);
-    const sealed = new Set(epoch.data?.sealed.map(C.memberKey));
     const members = [...(chain.at(-1)?.state.members.keys() ?? [])];
-    const badgeOnly = members.length > 0 && members.every((m) => sealed.has(m));
+    const sealsAll = (cause: C.HeldRow) => {
+      const payload = open(cause, [C.kPub(input.spaceId)])?.payload;
+      const sealed = new Set(S.EpochPayload.safeParse(payload).data?.sealed.map(C.memberKey));
+      return members.every((m) => sealed.has(m));
+    };
+    const causes = input.entries.filter(isRow).filter((row) => {
+      const { recordId, authorDeviceId } = row.record;
+      const named = recordId === causeRecordId && deviceIds.includes(authorDeviceId);
+      return named && lost(verdicts.get(rowHash(row)));
+    });
+    const badgeOnly = members.length > 0 && causes.length > 0 && causes.every(sealsAll);
     return [{ ...base, code, causeRecordId, badgeOnly }];
   }
   return [{ ...base, code }];
@@ -259,6 +278,7 @@ export function replaySpace({ serverMembers, ...input }: SpaceReplayInput): Spac
   const pins = new Map(input.applied);
   const nothing = {
     ...{ history: new Map<number, C.AppliedEpoch>(), pins, records: new Map<string, C.Verdict>() },
+    verdicts: new Map<string, C.Verdict>(),
     ...{ skippedRoleChanges: [], floors: {} },
   };
   const refused = refusedBySchema(input, result);
@@ -267,14 +287,15 @@ export function replaySpace({ serverMembers, ...input }: SpaceReplayInput): Spac
     const records = new Map(
       refused.map(({ record }) => [`${record.recordId}/${String(record.version)}`, verdict]),
     );
+    const verdicts = new Map(refused.map((row) => [rowHash(row), verdict]));
     const deviceIds = [...new Set(refused.map(({ record }) => record.authorDeviceId))];
     const recordIds = refused.map(({ record }) => record.recordId);
     const named = { code: 'W10' as const, spaceId: input.spaceId, deviceIds, recordIds };
-    return { ...nothing, status: 'held', records, warnings: [named] };
+    return { ...nothing, status: 'held', records, verdicts, warnings: [named] };
   }
   const broken = brokenPin(input, result.chain);
   const chain = broken ? [] : result.chain;
-  const warnings = result.warnings.flatMap((w) => attribute(input, chain, w));
+  const warnings = result.warnings.flatMap((w) => attribute(input, chain, result.verdicts, w));
   if (broken) {
     const raised = warnings.some((w) => w.code === broken.code);
     if (!raised && (broken.code === 'W16' || input.fullResync)) warnings.push(broken);
@@ -284,7 +305,7 @@ export function replaySpace({ serverMembers, ...input }: SpaceReplayInput): Spac
   const tip = chain.at(-1);
   if (tip && serverMembers) warnings.push(...hint(input.spaceId, tip, serverMembers));
   const history = new Map(chain.map((c) => [c.state.epoch, c]));
-  const { records, skippedRoleChanges, floors } = result;
+  const { records, verdicts, skippedRoleChanges, floors } = result;
   const status = tip ? 'published' : 'pending';
-  return { status, history, pins, records, warnings, skippedRoleChanges, floors };
+  return { status, history, pins, records, verdicts, warnings, skippedRoleChanges, floors };
 }

@@ -2,6 +2,7 @@ import type { UserRef } from './identity.js';
 import type { DevSeqMap } from './integrity.js';
 import * as K from './keyring.js';
 import type { JoinResult } from './keyring-joiner.js';
+import { recordHashOf } from './keyring-replay.js';
 import type { AppliedEpoch, Held, HeldRow, ReplayResult, Verdict } from './keyring-replay.js';
 import * as R from './records.js';
 
@@ -39,7 +40,6 @@ type Opened = Entry & { inner: R.RecordInner; epoch?: K.EpochPayload };
 type Er = Opened & { epoch: K.EpochPayload };
 
 const headKey = (h: R.KeyringHead) => `${h.recordId}:${String(h.version)}:${h.hash}`;
-const idOf = (l: R.ChainLink) => `${l.recordId}/${String(l.version)}`;
 const lost = (v?: Verdict) => v?.state === 'skipped' || v?.state === 'superseded';
 const keyList = (b?: K.Bundle) => (b === undefined ? [] : b.hk ? [b.ek, b.hk] : [b.ek]);
 const named = (...causes: Entry[]) => ({
@@ -70,7 +70,7 @@ function epochPayload(inner: R.RecordInner): K.EpochPayload | undefined {
 
 // crypto-spec § Integrity rule 5 and § Concurrent transitions (W19, W20).
 function evaluate(input: WriteInput): { blocks: WriteBlock[]; badges: WriteBadge[] } {
-  const { chain, records, warnings } = input.keyring;
+  const { chain, verdicts, warnings } = input.keyring;
   const tip = chain.at(-1);
   const floors = input.floors ?? {};
   const badFloor = !Object.values(floors).every((n) => Number.isSafeInteger(n) && n >= 1);
@@ -110,7 +110,7 @@ function evaluate(input: WriteInput): { blocks: WriteBlock[]; badges: WriteBadge
   });
   const ers = opened.filter((o): o is Er => o.epoch !== undefined);
   const byHead = new Map(ers.map((er) => [headKey(R.keyringHeadOf(er.link)), er]));
-  const verdict = (e: Entry) => records.get(idOf(e.link));
+  const verdict = (e: Entry) => verdicts.get(recordHashOf(e.link));
   const removing = new Set((input.removingUsers ?? []).map(K.memberKey));
   const isAdmin = (u: UserRef) => memberOf(u)?.role === 'admin';
 

@@ -2,7 +2,7 @@ import { HpkeError } from './hpke.js';
 import type { UserRef } from './identity.js';
 import { stubsOnTop, type StubRef } from './integrity.js';
 import * as K from './keyring.js';
-import { replayFrom } from './keyring-replay.js';
+import { recordHashOf, replayFrom } from './keyring-replay.js';
 import type { HeldRow, ReplayInput, ReplayResult, ReplayStart } from './keyring-replay.js';
 import type { RecordState, ReplayWarning, Verdict, WarningCode } from './keyring-replay.js';
 import * as R from './records.js';
@@ -179,16 +179,16 @@ export function admitJoiner(input: ReplayInput): JoinResult {
     return { kind: 'valid', start: { applied: start, keys: new Map([[x, bundle]]) } };
   };
 
-  const verdicts = new Map<Row, Verdict>();
+  const settled = new Map<Row, Verdict>();
   const warnings: JoinWarning[] = [];
   const warn = (code: JoinWarning['code'], list: Er[]) => {
     const deviceIds = [...new Set(list.map((er) => er.row.link.authorDeviceId))];
     warnings.push({ code, deviceIds, recordIds: list.map((er) => er.row.link.recordId) });
   };
   const settle = (er: Er, state: RecordState, reason?: string) => {
-    verdicts.set(er.row, reason === undefined ? { state } : { state, reason });
+    settled.set(er.row, reason === undefined ? { state } : { state, reason });
     for (const row of batchOf(er).rows)
-      verdicts.set(row, { state: state === 'pending' ? state : 'superseded' });
+      settled.set(row, { state: state === 'pending' ? state : 'superseded' });
   };
 
   const candidates = ers
@@ -198,7 +198,7 @@ export function admitJoiner(input: ReplayInput): JoinResult {
   let admitted: { win: Er; start: ReplayStart } | undefined;
   for (const a of candidates) {
     const p = byHead.get(a.parent);
-    if (p && lost(verdicts.get(p.row))) {
+    if (p && lost(settled.get(p.row))) {
       settle(a, 'superseded', 'parent_not_applied');
       continue;
     }
@@ -216,7 +216,7 @@ export function admitJoiner(input: ReplayInput): JoinResult {
   const { win, start } = admitted ?? {};
   const winParent = win && byHead.get(win.parent);
   for (const c of win ? ers : []) {
-    const v = verdicts.get(c.row);
+    const v = settled.get(c.row);
     const atX = c.row.link.epoch === win?.row.link.epoch;
     if (!win || c === win || !atX || (v && v.reason !== 'parent_not_applied')) continue;
     const rival = c.row.seq < win.row.seq && roleIn(winParent?.payload.sealed ?? [], c.row.author);
@@ -225,19 +225,27 @@ export function admitJoiner(input: ReplayInput): JoinResult {
     settle(c, 'superseded', reason);
     if (reason) warn('W16', [c, win]);
   }
-  for (const a of win ? [] : candidates) if (!verdicts.has(a.row)) settle(a, 'pending', 'awaiting');
-  const waiting = candidates.some((a) => verdicts.get(a.row)?.state === 'pending');
+  for (const a of win ? [] : candidates) if (!settled.has(a.row)) settle(a, 'pending', 'awaiting');
+  const waiting = candidates.some((a) => settled.get(a.row)?.state === 'pending');
   if (!win && fullResync && !waiting) for (const pair of beaten) warn('W21', pair);
-  const none = { chain: [], records: new Map<string, Verdict>(), skippedRoleChanges: [] };
-  const res = start ? replayFrom(start, { ...input, applied: pins }) : { ...none, warnings: [] };
-  for (const [row, v] of verdicts) res.records.set(idOf(row.link), v);
+  const none = { chain: [], skippedRoleChanges: [], warnings: [] };
+  const empty = () => ({
+    records: new Map<string, Verdict>(),
+    verdicts: new Map<string, Verdict>(),
+  });
+  const res = start ? replayFrom(start, { ...input, applied: pins }) : { ...none, ...empty() };
+  const judged = (row: Row, v: Verdict) => {
+    res.records.set(idOf(row.link), v);
+    res.verdicts.set(recordHashOf(row.link), v);
+  };
+  for (const [row, v] of settled) judged(row, v);
   // replayFrom never sees the joiner's verdicts: a transition on a parent it dropped is W16.
-  const stateOf = (er?: Er) => er && res.records.get(idOf(er.row.link));
+  const stateOf = (er?: Er) => er && res.verdicts.get(recordHashOf(er.row.link));
   for (const c of [...ers].sort((a, b) => a.row.link.epoch - b.row.link.epoch)) {
     const [p, v] = [byHead.get(c.parent), stateOf(c)];
     if (!p || !lost(stateOf(p)) || v?.state !== 'pending' || v.reason) continue;
-    res.records.set(idOf(c.row.link), { state: 'superseded', reason: 'parent_not_applied' });
-    for (const row of batchOf(c).rows) res.records.set(idOf(row.link), { state: 'superseded' });
+    judged(c.row, { state: 'superseded', reason: 'parent_not_applied' });
+    for (const row of batchOf(c).rows) judged(row, { state: 'superseded' });
     warn('W16', [c, p]);
   }
   return { ...res, warnings: [...warnings, ...res.warnings] };
