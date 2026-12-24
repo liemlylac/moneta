@@ -1,28 +1,34 @@
 ---
 id: P3-37b
-title: Postgres adapter for Users, Devices, Keys, UserSpaces and Media
+title: Postgres adapter for Users, Devices and Keys
 phase: 3
 status: todo
 size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P3-37, P3-33, P3-34, P3-51, P3-52, P3-53]
+depends_on: [P3-37, P3-33, P3-33b, P3-34, P3-51]
 allowed_paths:
   - apps/api/src/storage/postgres/index.ts
   - apps/api/src/storage/postgres/users.ts
   - apps/api/src/storage/postgres/devices.ts
   - apps/api/src/storage/postgres/keys.ts
-  - apps/api/src/storage/postgres/user-spaces.ts
-  - apps/api/src/storage/postgres/media.ts
   - apps/api/test/storage/postgres/accounts.test.ts
-allow_protected: []
+  - apps/api/test/storage/conformance/users.ts
+  - apps/api/test/storage/conformance/devices.ts
+  - apps/api/test/storage/conformance/keys.ts
+  - apps/api/test/storage/conformance/key-upload.ts
+allow_protected:
+  - apps/api/test/storage/conformance/users.ts
+  - apps/api/test/storage/conformance/devices.ts
+  - apps/api/test/storage/conformance/keys.ts
+  - apps/api/test/storage/conformance/key-upload.ts
 verify:
   - docker compose up -d --wait postgres
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run --config vitest.pg.config.ts test/storage/postgres/accounts.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 700
+max_diff_lines: 900
 roadmap: []
 claimed_by:
 branch:
@@ -31,36 +37,41 @@ attempts: 0
 
 ## Goal
 
-Postgres implementations of the user-partitioned ports, accepted only when the P3-33 and P3-34
-conformance suites pass against them unchanged, concurrency tests included.
+Postgres implementations of `Users`, `Devices` and `Keys`, accepted only when their conformance suites pass against them,
+concurrency tests included.
 
 ## Context
 
 Read before starting:
 
-- `AGENTS.md` — INVARIANTS #1, #3, #11, #16, #22
+- `AGENTS.md` — INVARIANTS #1, #3, #11, #12, #16, #22
 - `docs/server.md` § Storage ports (rules 1-5), § Scaling
-- `apps/api/src/storage/ports/*`, `apps/api/src/storage/memory/*`, `apps/api/test/storage/conformance/*` (P3-31, P3-33, P3-34)
-- `apps/api/src/storage/postgres/*` (P3-36, P3-37) — pool, error mapping, the registration in `index.ts`
+- `apps/api/src/storage/ports/{users,devices,keys}.ts`, the memory adapter of each, and
+  `apps/api/test/storage/conformance/{users,devices,keys,key-upload}.ts`
+- `apps/api/src/storage/postgres/*` (P3-36, P3-37); Logs of P3-33b, P3-34, P3-51 and P3-37
 
 ## Requirements
 
-1. Implement `Users`, `Devices` (with refresh-token families), `Keys`, `UserSpaces` and `Media` against
-   the P3-36 schema and add them to the `Storage` the postgres factory returns.
-2. Each port method is one statement or one short transaction touching one `user_id` partition;
-   refresh token `rotate`, escrow `recordWrongAttempt` and `confirmPendingEscrow` and quota `addToQuota` use conditional SQL
-   (CAS / atomic increment), never read-then-write in the app.
-3. Errors are mapped with the P3-37 `errors.ts`; no SQL or parameter text reaches logs.
-4. `accounts.test.ts` runs the P3-33 and P3-34 suites against a real Postgres (fresh schema per run).
+1. Implement `Users`, `Devices` (with the refresh-token families) and `Keys` (published keys, backup, rotation, escrow)
+   against the P3-36 schema and add them to the `Storage` the postgres factory returns.
+2. Each port method is one statement or one short transaction in one `user_id` partition. Methods that read and then write
+   lock the row they decide on, so that every race of the suites is decided by the database. A lock on a row that may not exist
+   yet needs a row that always exists, or a conditional insert.
+3. Where the port names an outbox entry, it is appended in the same transaction. A whole transaction is retried on a
+   serialization failure within the bound of P3-37 (EC-345), never one statement of it.
+4. Errors are mapped with `errors.ts`; no SQL or parameter text reaches logs.
+5. `accounts.test.ts` runs the suites above against a real Postgres with a wide pool.
+6. A race test may assume that the call started first wins, which parallel connections do not guarantee. Only such an
+   assertion may change: exactly one outcome of the allowed ones, and a stored state that matches the winner. It must still
+   fail for a non-atomic memory adapter. Nothing else in a suite may be relaxed; list each change in the Log.
 
 ## Acceptance criteria
 
-- [ ] Every suite of P3-33 and P3-34 passes unchanged against Postgres, including: refresh-token
-      reuse race, escrow attempt-counter race, quota race
-- [ ] Revoking a device twice appends the outbox entry once, in the same transaction as the revocation
-- [ ] `grep -rn "from 'pg'\|drizzle-orm" apps/api/src` matches only under `storage/postgres/`
+- [ ] Every suite named above passes against Postgres, on parallel connections
+- [ ] Revoking a device twice appends the outbox entry once, in the transaction of the revocation
+- [ ] The driver and Drizzle are imported only under `storage/postgres/`
 - [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `scripts/ai/gate.sh tasks/P3-37b-postgres-adapter-accounts-b.md` passes
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-37b-postgres-adapter-accounts-b.md` passes
 
 ## Out of scope
 
@@ -83,3 +94,7 @@ Finding 9: `--fail-if-no-match` on verify; export tests required.
 ### 2026-12-24 — Claude Opus 5.6 — Planner
 
 P3-34 was split; this ticket now also waits for P3-51, P3-52 and P3-53 and covers their ports.
+
+### 2026-12-24 — Claude Opus 5.6 — Planner
+
+Brought up to date with the ports of P3-33b, P3-34 and P3-51, and split: `UserSpaces`, `Inbox` and `Media` are P3-37c.

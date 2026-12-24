@@ -2,7 +2,7 @@
 id: P3-37
 title: Postgres adapter core: pool, error mapping, migrate-on-start, ServerMeta, Lookups, Outbox
 phase: 3
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -25,11 +25,11 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run --config vitest.pg.config.ts test/storage/postgres/core.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 650
+max_diff_lines: 780
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-37-postgres-adapter-core
+attempts: 1
 ---
 
 ## Goal
@@ -117,3 +117,43 @@ P3-31 tests. Finding 6: constant log message, error kind as a counter.
   hang the boot or hide the first error. `close()` is idempotent.
 - Until this adapter is registered, a server with the default `postgres` driver does not start (`driver: memory` does). The
   operator sees only `boot.failed Error unknown`: print a clear message for a storage error, without connection details.
+
+### 2026-12-24 — Claude Sonnet 5.6 — Executor
+
+Implemented all requirements; `blocked` only on the diff limit (Open questions). Acceptance holds in the gate run:
+42 Postgres tests, typecheck, lint, format, full test; `pg` and `drizzle-orm` are imported only under
+`storage/postgres/`. Boxes stay open until the gate passes.
+
+Research (Drizzle 0.45.4 on node-postgres, installed source): its builder has `onConflictDoNothing` / `DoUpdate` with
+`returning`, `update().where().returning()` and `for('update', { skipLocked })`, so all three patterns are possible.
+The ports use plain `pg` with bound values instead: `DrizzleQueryError` puts the statement and its parameters in the
+error message (INVARIANT #3), and the data-modifying CTEs are shorter as SQL. Drizzle still owns schema and migrations.
+
+Readings to check in review:
+
+- Ports of P3-37b and P3-38 reject with `UnavailableError`, so the factory can return a whole `Storage` now.
+- Migrations use the main user; role credentials are for the pool only.
+- "Expected version": the newest applied migration equals the newest one in the journal, so an instance that may not
+  migrate also refuses a newer schema.
+- Unknown SQLSTATEs map to `unavailable` with only the code in the message.
+- Lease, release and processed times come from the application clock, as in the memory adapter.
+- `listPending` reads both outbox tables across partitions, the sweep the port allows.
+- Timeouts (constants, not configuration): connect 10s, migration 5min, close 10s, query `statement_timeout` + 10s.
+  The migration deadline is a race around `runMigrations`, whose own connect and lock waits have no limit.
+- A UUID check keeps `ack` of an unknown id a no-op.
+
+Follow-ups outside `allowed_paths`:
+
+- `StorageOptions.metrics` is optional and `boot.ts` does not pass it, so `storage_errors_total` is not counted in a
+  running server until boot creates the registry before the storage and passes it.
+- `main.ts` still writes only `boot.failed` for a storage error; the factory logs `storage.unavailable` with class and
+  code just before. The "schema is not at the expected version" message reaches the thrown error, not the terminal.
+- `OutboxWriter.append` does not retry; P3-38 must retry its whole transaction on a serialization failure.
+
+### 2026-12-24 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Small, process only → A: `max_diff_lines` 780. Splitting off the tests would merge exports without tests.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (8b4434a)
+
+Stand-in for Codex, same vendor, allowed by the human for now. The three suites of the memory adapter pass unchanged on a real Postgres. Conditional statements and row locks decide every race, errors keep only the SQLSTATE, an abandoned database cannot hang the boot. Every reading is accepted. Follow-ups: EC-344, EC-345.
