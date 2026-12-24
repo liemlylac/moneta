@@ -2,7 +2,7 @@
 id: P3-52
 title: Inbox port: mailboxes per device and link offer (memory + conformance)
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -22,8 +22,8 @@ verify:
   - pnpm lint
 max_diff_lines: 650
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P3-52-ports-to-device-inbox
 attempts: 0
 ---
 
