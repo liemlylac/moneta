@@ -2,7 +2,7 @@
 id: P3-53
 title: Media port: reservation, quota and lookup by object id (memory + conformance)
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -25,8 +25,8 @@ verify:
   - pnpm lint
 max_diff_lines: 600
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P3-53-ports-media-reservation
 attempts: 0
 ---
 
