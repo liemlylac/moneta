@@ -2,7 +2,7 @@
 id: P3-36
 title: Postgres schema (Drizzle) and migrations following the D20 shard rules; CI Postgres service
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -36,8 +36,8 @@ verify:
   - pnpm lint
 max_diff_lines: 800
 roadmap: []
-claimed_by:
-branch:
+claimed_by: Claude Sonnet 5.6
+branch: task/P3-36-postgres-schema-migrations
 attempts: 0
 ---
 
