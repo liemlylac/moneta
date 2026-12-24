@@ -2,7 +2,7 @@
 id: P3-36
 title: Postgres schema (Drizzle) and migrations following the D20 shard rules; CI Postgres service
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -185,3 +185,7 @@ so one generated on an older branch and merged later is skipped silently. Regene
 
 Small, process only → A: `max_diff_lines` 1300. 227 lines are generated SQL and about 350 are tests. A split would only
 separate the schema from the tests that check it.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (c32a888)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Record tables equal the spec column by column, every key holds its shard key, no column has financial or message meaning, migrations are forward only under one lock. No foreign keys is accepted. Tests use their own port and databases. Follow-ups: EC-342, EC-343.
