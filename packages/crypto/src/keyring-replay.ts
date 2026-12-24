@@ -36,6 +36,7 @@ export type ReplayStart = { applied: AppliedEpoch; keys: ReadonlyMap<number, K.B
 export type ReplayResult = {
   chain: AppliedEpoch[];
   records: Map<string, Verdict>; // key: `${recordId}/${version}`, rows only
+  verdicts: Map<string, Verdict>; // key: record_hash, rows only
   warnings: ReplayWarning[];
   skippedRoleChanges: K.CoveredRecord<K.MembershipPayload>[];
 };
@@ -56,6 +57,7 @@ const KINDS = new Set<unknown>(['membership', 'epoch', 'key_share', 'member_list
 const headKey = (h: R.KeyringHead) => `${h.recordId}:${String(h.version)}:${h.hash}`;
 const headOf = (c: Er) => headKey(R.keyringHeadOf(c.row.link));
 const idOf = (l: R.ChainLink) => `${l.recordId}/${String(l.version)}`;
+export const recordHashOf = (l: R.ChainLink) => R.keyringHeadOf(l).hash;
 const compare = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
 const keyList = (b: K.Bundle | undefined) => (b === undefined ? [] : b.hk ? [b.ek, b.hk] : [b.ek]);
 const lost = (v: Verdict | undefined) => v?.state === 'skipped' || v?.state === 'superseded';
@@ -457,8 +459,9 @@ class Replayer {
 
   result(): ReplayResult {
     const records = new Map([...this.states].map(([row, v]) => [idOf(row.link), v]));
+    const verdicts = new Map([...this.states].map(([row, v]) => [recordHashOf(row.link), v]));
     const skippedRoleChanges = this.skipped.map(({ row: _row, ...r }) => r);
-    return { chain: this.chain, records, warnings: this.warnings, skippedRoleChanges };
+    return { chain: this.chain, records, verdicts, warnings: this.warnings, skippedRoleChanges };
   }
 }
 

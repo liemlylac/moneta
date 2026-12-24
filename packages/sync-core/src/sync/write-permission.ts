@@ -96,11 +96,14 @@ export function replayWithFormatHold(input: SpaceReplayInput): FormatHeldReplay 
   const below = (h: C.Held) => linkOf(h).epoch < formatHeldEpoch;
   const replay = replaySpace({ ...input, entries: input.entries.filter(below) });
   const records = new Map(replay.records);
+  const verdicts = new Map(replay.verdicts);
   for (const held of input.entries.filter((h) => !('stub' in h) && !below(h))) {
-    const { recordId, version } = linkOf(held);
-    records.set(`${recordId}/${String(version)}`, { state: 'pending', reason: 'format_hold' });
+    const link = linkOf(held);
+    const verdict: C.Verdict = { state: 'pending', reason: 'format_hold' };
+    records.set(`${link.recordId}/${String(link.version)}`, verdict);
+    verdicts.set(C.keyringHeadOf(link).hash, verdict);
   }
-  return { ...replay, records, formatHeldEpoch };
+  return { ...replay, records, verdicts, formatHeldEpoch };
 }
 
 // A client never writes over a record whose LWW winner, row or stub, is at a newer format.
@@ -167,7 +170,7 @@ function keyringEvidence(
   removals: readonly C.UserRef[],
 ): C.WriteInput {
   const { replay } = input;
-  const { records, skippedRoleChanges, floors } = replay;
+  const { records, verdicts, skippedRoleChanges, floors } = replay;
   const chain = [...replay.history.values()];
   const warnings = replay.warnings.flatMap((w) =>
     w.code === 'W16' || w.code === 'W21' ? [w] : [],
@@ -175,7 +178,7 @@ function keyringEvidence(
   return {
     spaceId: input.spaceId,
     entries: input.entries,
-    keyring: { chain, records, warnings, skippedRoleChanges },
+    keyring: { chain, records, verdicts, warnings, skippedRoleChanges },
     isRevoked: input.isRevoked,
     epoch: Math.min(input.epoch, tip.state.epoch),
     floors,

@@ -2,7 +2,7 @@
 id: P1b-44
 title: Give every signed copy its own replay verdict, keyed by record_hash
 phase: 1b
-status: todo
+status: review
 size: M
 risk: high
 tier: A
@@ -24,9 +24,9 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
-attempts: 0
+claimed_by: Claude Sonnet 5.6
+branch: task/P1b-44-verdict-per-copy
+attempts: 1
 ---
 
 ## Goal
@@ -53,12 +53,12 @@ A copy signed by one author never takes the replay verdict of another copy with 
 
 ## Acceptance criteria
 
-- [ ] A certified non-member signs a readable `epoch` payload under the `record_id` and version of a member's transaction:
+- [x] A certified non-member signs a readable `epoch` payload under the `record_id` and version of a member's transaction:
       the member's copy has no verdict of the other copy, in both arrival orders
-- [ ] Two copies of a keyring record, one applied and one refused, lost or held by a newer format, keep their own verdicts
-- [ ] The write rules and the schema check judge the held copy, not a rival's
-- [ ] Unit tests cover every changed export, failure paths included, and fail when a lookup goes back to `records`
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-44-verdict-per-copy.md` passes
+- [x] Two copies of a keyring record, one applied and one refused, lost or held by a newer format, keep their own verdicts
+- [x] The write rules and the schema check judge the held copy, not a rival's
+- [x] Unit tests cover every changed export, failure paths included, and fail when a lookup goes back to `records`
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-44-verdict-per-copy.md` passes
 
 ## Out of scope
 
@@ -75,3 +75,10 @@ _None._
 From the P5-24 review: verdicts shared by `(record_id, version)` let a non-member remove a verified record. Small decision,
 additive: a second map by `record_hash`. Rejected: a filter in `apply-records.ts` only, because the write rules and
 the schema check read the same shared verdict.
+
+### 2026-12-24 — Claude Sonnet 5.6 — Executor
+
+Added `verdicts`; write rules, joiner `W16`, schema check and `W17` read it (reverting one fails a test). Remaining
+`records`: filled and passed on (callers, `ReplayResult` type), no lookup.
+Readings: `W10` names no hash, so `W17` takes the v1 rows of its record and device; `W20` `badgeOnly` also picked a copy
+by `record_id`, now asks every lost copy by a named device. Unchanged: `brokenPin`, `W19`/`W16` match by `record_id`.
