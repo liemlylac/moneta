@@ -2,7 +2,7 @@
 id: P3-37b
 title: Postgres adapter for Users, Devices and Keys
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -67,11 +67,11 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Every suite named above passes against Postgres, on parallel connections
-- [ ] Revoking a device twice appends the outbox entry once, in the transaction of the revocation
-- [ ] The driver and Drizzle are imported only under `storage/postgres/`
-- [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-37b-postgres-adapter-accounts-b.md` passes
+- [x] Every suite named above passes against Postgres, on parallel connections
+- [x] Revoking a device twice appends the outbox entry once, in the transaction of the revocation
+- [x] The driver and Drizzle are imported only under `storage/postgres/`
+- [x] Every function, class and schema this ticket exports has a unit test, failure paths included
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-37b-postgres-adapter-accounts-b.md` passes
 
 ## Out of scope
 
@@ -117,3 +117,7 @@ instances that follows their clocks, the schema has no other order, and the new 
 Work in progress: the executor was stopped because the machine is being shut down. The adapters, the test file and the
 start-order changes are written, but no gate result is known and nothing is reviewed. Next: read the diff, run
 `accounts.test.ts` several times, then the gate. Any line above that says the work is finished is not confirmed.
+
+### 2026-12-24 — Claude Opus 5.6 — Orchestrator (after the restart)
+
+Merged develop. `accounts.test.ts` passed three times in a row (119 tests), and the gate passes. Ready for review.
