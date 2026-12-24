@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P3-33, P3-33b, P3-34, P3-35, P3-35b, P2b-09, P2b-05a, P3-27]
+depends_on: [P3-33, P3-33b, P3-34, P3-51, P3-52, P3-53, P3-35, P3-35b, P2b-09, P2b-05a, P3-27]
 allowed_paths:
   - apps/api/package.json
   - apps/api/vitest.pg.config.ts
@@ -134,3 +134,7 @@ Postgres tests moved to a `test:pg` project and CI job so the default gate needs
 
 Finding 4: `push_refusals` table. Finding 3: `revision` and `transition_records`. Finding 8: after
 P3-27 (`apps/api/package.json`, lockfile).
+
+### 2026-12-24 — Claude Opus 5.6 — Planner
+
+P3-34 was split; this ticket now also waits for P3-51, P3-52 and P3-53 and covers their ports.

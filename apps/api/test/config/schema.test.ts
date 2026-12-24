@@ -53,9 +53,8 @@ describe('monetaConfigSchema', () => {
     expect(issue?.key).toBe('email.from');
     expect(issue?.reason).toContain('registration.requires_email_verification');
     expect(keys({ ...base, registration, email })).toEqual([]);
-    expect(
-      keys({ ...base, registration: { ...registration, requires_email_verification: false } }),
-    ).toEqual([]);
+    const unverified = { requires_email_verification: false, hide_email_in_use: false };
+    expect(keys({ ...base, registration: { ...registration, ...unverified } })).toEqual([]);
   });
 
   it('allows enabled native SSO without client ids', () => {

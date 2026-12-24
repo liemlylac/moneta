@@ -12,11 +12,13 @@ export const LABELS = [
   'moneta:device-revoke:v2',
   'moneta:ephemeral:v2',
   'moneta:escrow-blob:v2',
+  'moneta:escrow-pepper:v2',
   'moneta:escrow:v2',
   'moneta:file-key:v2',
   'moneta:handle:v2',
   'moneta:key-share:v2',
   'moneta:keyring-public:v2',
+  'moneta:opening-balance:v2',
   'moneta:pickle:v2',
   'moneta:record:v2',
   'moneta:sas-commit:v2',
@@ -33,6 +35,7 @@ export type HkdfLabel = Extract<
   Label,
   | 'moneta:backup:v2'
   | 'moneta:escrow:v2'
+  | 'moneta:escrow-pepper:v2'
   | 'moneta:keyring-public:v2'
   | 'moneta:device-link:v2'
   | 'moneta:sas:v2'

@@ -328,7 +328,7 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
 | `kind`                                             | Space kinds | Key class     | Payload                                                              |
 | -------------------------------------------------- | ----------- | ------------- | -------------------------------------------------------------------- |
 | `transaction`, `category`, `wallet_meta`, `budget` | `ledger`    | `EK` / `HK` ¹ | [spaces.md § Wallet payloads](spaces.md#wallet-payloads)             |
-| `opening_snapshot`, `balance_adjustment`           | `ledger`    | `EK`          | [spaces.md § Wallet payloads](spaces.md#wallet-payloads)             |
+| `opening_snapshot`                                 | `ledger`    | `EK` ²        | [spaces.md § Wallet payloads](spaces.md#wallet-payloads)             |
 | `linked_chat`                                      | `ledger`    | `EK` ²        | [spaces.md § Wallet payloads](spaces.md#wallet-payloads)             |
 | `message`                                          | `chat`      | `EK` / `HK` ¹ | [spaces.md § Chat](spaces.md#chat)                                   |
 | `contact`                                          | `personal`  | `EK`          | [identity-and-auth § Contacts](identity-and-auth.md#contacts)        |
@@ -340,8 +340,9 @@ prev_hash   = record_hash of the same device's record with dev_seq − 1 in this
 ¹ `EK`, or `HK` for a new version of a record a from-join member must not see
 ([D18](spaces.md#history-visibility)).
 
-² Never `HK`: every version and re-write is under `EK`, so every member can read the link
-([spaces.md § `linked_chat`](spaces.md#the-wallets-chat-linked_chat)).
+² Never `HK`: every version and re-write is under `EK`, so every member can read it
+([spaces.md § `linked_chat`](spaces.md#the-wallets-chat-linked_chat),
+[§ Snapshot selection and cutoff](spaces.md#snapshot-selection-and-cutoff)).
 
 - Every payload is a closed object whose `kind` is a value of this table. A `kind` outside its space
   kinds or under a key class the table does not give it is `invalid` (`bad_payload`, W3).
@@ -647,6 +648,30 @@ K_pub      = HKDF(space_id, "moneta:keyring-public:v2")             // public by
   keep their epoch; remaining members keep old keys. Cost O(members), not O(records), and no large
   transaction. Re-encrypting history is optional and lazy.
 - A new member receives the epoch keys their history setting allows ([D18](spaces.md#history-visibility)).
+
+### Sealed opening balances
+
+The `opening_snapshot` payload
+([spaces.md § Snapshot selection and cutoff](spaces.md#snapshot-selection-and-cutoff)):
+
+```
+{ kind, userId, serverName, historyFrom, admissionHash, balanceSealVersion: 2,
+  sealedBalances: [{ userId, serverName, enc, ct }], config, configStale,
+  cut: { <device_id>: <dev_seq ≥ 1> }, coveredIds: [<record_id>], coveredIdsComplete }
+
+info = lp("moneta:opening-balance:v2", space_id, record_id, version, balanceSealVersion,
+          user_id, server_name)                     // version, balanceSealVersion: uint
+enc, ct = HPKE.Seal(pk = UEK_pub(recipient), info, aad = empty, pt = pad(JSON(balances), 256))
+```
+
+- The outer `userId`, `serverName` name the from-join member; `historyFrom` is a `uint`,
+  `admissionHash` a `hash`; `configStale` and `coveredIdsComplete` are booleans.
+- One entry per distinct recipient: that member and the current full-history members, each only with
+  a UEK that passes INVARIANT #13. `userId`, `serverName` in `info` are the recipient's. A member
+  admitted later cannot open an earlier entry.
+- Padding hides the number of digits from later from-join members, who can read the outer record.
+- A reader rejects an unknown `balanceSealVersion`, bad padding or invalid balance JSON: the view is
+  unconfirmed.
 
 ### Genesis
 
@@ -968,6 +993,7 @@ Normative. `vectors-v2.json` covers each object below and freezes it at the end 
   | `sealed_pepper`                           | leading byte `0x02`, AAD label `moneta:escrow-pepper:v2`                  |
   | Signed objects, `umk_fingerprint`         | label `moneta:<purpose>:v2`                                               |
   | HPKE space-key / key-share seal, bundle   | `info` label `…:v2`; carried in a record, so also its `format`            |
+  | HPKE opening-balance seal                 | `info` label `…:v2` and `balanceSealVersion: 2`                           |
   | `wrappedFileKey`, `encFile`               | AAD label `moneta:file-key:v2`; the referencing record's `format`         |
   | Ephemeral event                           | AAD label `moneta:ephemeral:v2` (another version fails the AEAD, dropped) |
   | QR, device-link channel and messages, SAS | QR leading byte `0x02`; HKDF / AAD labels `…:v2`                          |
