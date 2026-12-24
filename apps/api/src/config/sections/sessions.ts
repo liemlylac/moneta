@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_DEVICES_PER_USER } from '../ceilings.js';
 import { duration, type DurationOptions } from '../units.js';
 
 const lifetime = (options?: DurationOptions) =>
@@ -17,6 +18,12 @@ export const sessionsSchema = z
     access_token_lifetime: lifetime().prefault('10m'),
     refresh_token_idle_lifetime: lifetime({ infinity: true }).prefault('90d'),
     session_lifetime: lifetime({ infinity: true }).prefault('infinity'),
+    max_devices_per_user: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_DEVICES_PER_USER)
+      .default(MAX_DEVICES_PER_USER),
     delete_stale_devices_after: lifetime().nullable().default(null),
     dpop,
     websocket_ticket_lifetime: lifetime().prefault('30s'),

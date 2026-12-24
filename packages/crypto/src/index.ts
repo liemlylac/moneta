@@ -42,9 +42,14 @@ export type { RedoHistory, RewriteRecord, RewriteTarget } from './write-rules.js
 export type { WriteBadge, WriteBlock, WriteBlockCode, WriteInput } from './write-rules.js';
 
 export { acceptOpeningSnapshot, balanceOf, buildEdit, buildOpeningSnapshot } from './history.js';
+export { buildSnapshotUpdate, openBalances, purgeHint, walletView } from './history.js';
+export { snapshotContents, snapshotCut, snapshotOutdated } from './history.js';
 export { buildUpgrade, editKeyClass, HistoryError, openKeyShare } from './history.js';
-export type { AdjustmentPayload, Edit, HistoryErrorCode, HistoryView } from './history.js';
-export type { Money, OpeningSnapshotPayload, ShareRecord, SnapshotRecord } from './history.js';
+export type { Admission, Budget, Category, Edit, HeldSeq, HistoryErrorCode } from './history.js';
+export type { HistoryView, LiveSnapshot, Money, OpeningSnapshotPayload } from './history.js';
+export type { ShareRecord, SnapshotConfig, SnapshotInput, SnapshotRecord } from './history.js';
+export type { VerifiedAdmission, ViewInput, ViewIssue, WalletMeta } from './history.js';
+export type { WalletView, Winner } from './history.js';
 
 export { buildRevocationIndex, deviceRevocationCodec, evaluateUmkRotations } from './revocation.js';
 export { isRevoked, RevocationError, rotateCompromised, umkRotationCodec } from './revocation.js';
@@ -74,6 +79,10 @@ export type { Escrow, EscrowRecord } from './escrow.js';
 export { canonicalEmail, clientFinishLogin, clientFinishRegistration } from './opaque.js';
 export { clientStartLogin, clientStartRegistration } from './opaque.js';
 export type { ClientFinish, OpaqueIdentity, OpaquePurpose, OpaqueStep } from './opaque.js';
+
+export { AuthRandomnessError, createPkcePair, generateSsoRandom } from './auth-randomness.js';
+export { pkceChallenge, recoveryConfirmationIndexes } from './auth-randomness.js';
+export type { PkcePair } from './auth-randomness.js';
 
 export function generateSpaceKey(): Uint8Array {
   return randomBytes(KEY_LENGTH);

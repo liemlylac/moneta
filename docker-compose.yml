@@ -1,3 +1,5 @@
+name: moneta
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -5,7 +7,8 @@ services:
       POSTGRES_USER: moneta
       POSTGRES_PASSWORD: moneta
       POSTGRES_DB: moneta
-    ports: ['5432:5432']
+    # Not 5432, which another project's database may hold.
+    ports: ['55432:5432']
     volumes: ['pgdata:/var/lib/postgresql/data']
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U moneta']

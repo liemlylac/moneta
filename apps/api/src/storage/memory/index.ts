@@ -12,8 +12,12 @@ import type { ServerMeta } from '../ports/server-meta.js';
 import type { CommitStep, Space } from '../ports/spaces.js';
 import type { StorageHandle } from '../storage.js';
 import { createMemoryDevices } from './devices.js';
+import { createMemoryInbox } from './inbox.js';
+import { createMemoryKeys } from './keys.js';
+import { createMemoryMedia } from './media.js';
 import { createMemoryRecords } from './records.js';
 import { createMemorySpaces } from './spaces.js';
+import { createMemoryUserSpaces } from './user-spaces.js';
 import { createMemoryUsers, createUserPartitions } from './users.js';
 
 function assertInteger(name: string, value: number, min: number): void {
@@ -169,6 +173,10 @@ export function createMemoryStorage(testHooks?: {
       spaces: createMemorySpaces(states),
       users: createMemoryUsers(users),
       devices: createMemoryDevices(users, stage),
+      keys: createMemoryKeys(users),
+      userSpaces: createMemoryUserSpaces(),
+      inbox: createMemoryInbox(),
+      media: createMemoryMedia(),
     },
     outboxWriter,
     async close() {},

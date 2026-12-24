@@ -7,7 +7,7 @@ size: S
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-85]
+depends_on: [P5-85, P1b-44]
 allowed_paths:
   - packages/sync-core/src/sync/replay.ts
   - packages/sync-core/src/sync/replay-floors.ts

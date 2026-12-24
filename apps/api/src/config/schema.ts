@@ -90,13 +90,21 @@ export const monetaConfigSchema = z
         message: 'memory needs instance.roles [all]: it cannot be shared between processes',
       });
     }
-    const { enabled, requires_email_verification } = config.registration;
+    const { enabled, requires_email_verification, hide_email_in_use } = config.registration;
     if (enabled && requires_email_verification && config.email.from === null) {
       ctx.addIssue({
         code: 'custom',
         path: ['email', 'from'],
         message:
           'required by registration.requires_email_verification when registration is enabled',
+      });
+    }
+    const emailRegistration = enabled && config.password.enabled;
+    if (emailRegistration && hide_email_in_use && !requires_email_verification) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['registration', 'hide_email_in_use'],
+        message: 'true needs registration.requires_email_verification: true for email registration',
       });
     }
   });

@@ -39,7 +39,7 @@ const SURFACE: [object, string][] = [
   [rules, 'redoAllowed rewriteTarget writeBadges writeBlocks'],
   [
     history,
-    'HistoryError acceptOpeningSnapshot balanceOf buildEdit buildOpeningSnapshot buildUpgrade editKeyClass openKeyShare',
+    'HistoryError acceptOpeningSnapshot balanceOf buildEdit buildOpeningSnapshot buildSnapshotUpdate buildUpgrade editKeyClass openBalances openKeyShare purgeHint snapshotContents snapshotCut snapshotOutdated walletView',
   ],
   [
     revocation,
@@ -186,12 +186,25 @@ describe('flows through root imports', () => {
     expect(root.writeBlocks({ ...write, epoch: 0 })).toMatchObject([{ code: 'stale_epoch' }]);
 
     const balances = [{ currency: 'VND', amount: 5000 }];
-    const payload = { kind: 'opening_snapshot' as const, balances, config: null };
-    const snapshot = { author: USER, epoch: 1, payload };
-    expect(root.acceptOpeningSnapshot(invite.state, BOB, snapshot)).toEqual(balances);
-    expect(() => root.acceptOpeningSnapshot(invite.state, BOB, { ...snapshot, epoch: 0 })).toThrow(
-      root.HistoryError,
-    );
+    const config = { categories: [], budgets: [] };
+    const next = {
+      ...{ ...view, state: invite.state, ek: invite.ek, counters: invite.counters },
+      parent: root.chainLinkOf(invite.records.at(-1)!),
+    };
+    const content = { balances, config, cut: {}, coveredIds: [] };
+    const written = { schemaVersion: 1, maxRecordSize: 65_536, ...content };
+    const snapshot = await root.buildOpeningSnapshot(alice.w, next, BOB, written);
+    const [record] = snapshot.records as [root.RecordEnvelope];
+    const reading = root.verifyRecord(record, {
+      ...alice.ctx,
+      canWrite: () => true,
+      keys: [invite.ek],
+    });
+    if (reading.status !== 'verified') throw new Error(reading.status);
+    const payload = reading.inner.payload as root.OpeningSnapshotPayload;
+    const at = { spaceId: SPACE, recordId: record.recordId, version: 1, payload };
+    expect(root.openBalances(bob.uek.secretKey, BOB, at)).toEqual(balances);
+    expect(root.openBalances(alice.uek.secretKey, BOB, at)).toBeUndefined();
   });
 
   it('indexes a signed revocation and rejects a forged one', async () => {

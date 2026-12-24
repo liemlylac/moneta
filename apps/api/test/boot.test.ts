@@ -35,6 +35,7 @@ async function setup(overlay: object = {}) {
   const file = join(dir, 'instance.yaml');
   const yaml = {
     server: { signing_key_path: join(dir, 'signing.key') },
+    storage: { driver: 'memory' },
     instance: { listen: { port, bind: ['127.0.0.1'] } },
     ...overlay,
   };

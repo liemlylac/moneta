@@ -77,3 +77,9 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-23 — Orchestrator (from the P5-19 reviews)
+
+After a check of a contact's key: write a new version of **every** `contact` record of that user with the checked key,
+create one if there is none, then write the `cross_sign`, then repin. In this order a withheld contact record shows as
+W5. After a W1 repin write the contact records too, otherwise a second rotation blocks an honest contact until re-verified.

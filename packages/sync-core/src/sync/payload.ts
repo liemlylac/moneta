@@ -36,7 +36,6 @@ const rules: Record<Kind, readonly [SpaceKind | 'all', readonly C.KeyClass[]]> =
   wallet_meta: ['ledger', ['ek', 'hk']],
   budget: ['ledger', ['ek', 'hk']],
   opening_snapshot: ['ledger', ['ek']],
-  balance_adjustment: ['ledger', ['ek']],
   linked_chat: ['ledger', ['ek']],
   message: ['chat', ['ek', 'hk']],
   contact: ['personal', ['ek']],

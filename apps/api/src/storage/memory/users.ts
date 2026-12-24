@@ -1,14 +1,22 @@
 import { AlreadyExistsError, ConflictError, NotFoundError } from '../errors.js';
 import type { DeviceId, UserId } from '../keys.js';
 import type { Device, FamilyId } from '../ports/devices.js';
+import type { KeyRotation, PublishedKeys } from '../ports/keys.js';
 import type { User, Users } from '../ports/users.js';
 
-export type Family = { deviceId: DeviceId; tokenHash: Uint8Array; revoked: boolean };
+export type Family = {
+  jkt: Uint8Array;
+  deviceId?: DeviceId;
+  endsAt?: number;
+  tokenHash: Uint8Array;
+  revoked: boolean;
+};
 
 export type UserPartition = {
   user: User;
   devices: Map<DeviceId, Device>;
   families: Map<FamilyId, Family>;
+  keys?: PublishedKeys & { backupBlob: Uint8Array; lastRotation?: KeyRotation };
 };
 
 export function createUserPartitions() {
@@ -16,16 +24,15 @@ export function createUserPartitions() {
   const tails = new Map<UserId, Promise<unknown>>();
   return {
     rows,
+    tails,
     // Writes to one partition run one at a time, as under a row lock.
     write<T>(userId: UserId, operation: () => T | Promise<T>): Promise<T> {
       const result = (tails.get(userId) ?? Promise.resolve()).then(operation);
-      tails.set(
-        userId,
-        result.then(
-          () => undefined,
-          () => undefined,
-        ),
-      );
+      const settled = () => {
+        if (tails.get(userId) === tail) tails.delete(userId);
+      };
+      const tail: Promise<void> = result.then(settled, settled);
+      tails.set(userId, tail);
       return result;
     },
     live(userId: UserId): UserPartition {
@@ -45,11 +52,11 @@ export function assertTime(at: number): void {
 export function createMemoryUsers(partitions: UserPartitions): Users {
   return {
     create({ userId, emailHash, opaqueRecord }) {
-      const record = new Uint8Array(opaqueRecord);
+      const record = opaqueRecord && new Uint8Array(opaqueRecord);
       return partitions.write(userId, () => {
         if (partitions.rows.has(userId)) throw new AlreadyExistsError();
         partitions.rows.set(userId, {
-          user: { userId, emailHash, opaqueRecord: record, version: 1 },
+          user: { userId, emailHash, ...(record && { opaqueRecord: record }), version: 1 },
           devices: new Map(),
           families: new Map(),
         });

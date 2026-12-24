@@ -5,6 +5,7 @@ import type { Endpoint } from './endpoint.js';
 import { KEYS_ENDPOINTS } from './keys.js';
 import { MEDIA_ENDPOINTS } from './media.js';
 import { PUSHERS_ENDPOINTS } from './pushers.js';
+import { REALTIME_ENDPOINTS } from './realtime.js';
 import { SPACES_ENDPOINTS } from './spaces.js';
 import { MESSAGES_ENDPOINTS, SYNC_ENDPOINTS } from './sync.js';
 import { USERS_ENDPOINTS } from './users.js';
@@ -21,4 +22,5 @@ export const ENDPOINTS: readonly Endpoint[] = [
   ...SPACES_ENDPOINTS,
   ...MEDIA_ENDPOINTS,
   ...PUSHERS_ENDPOINTS,
+  ...REALTIME_ENDPOINTS,
 ];
