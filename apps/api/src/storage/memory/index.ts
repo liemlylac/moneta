@@ -172,7 +172,7 @@ export function createMemoryStorage(testHooks?: {
       spaces: createMemorySpaces(states),
       users: createMemoryUsers(users),
       devices: createMemoryDevices(users, stage),
-      keys: createMemoryKeys(),
+      keys: createMemoryKeys(users),
       userSpaces: createMemoryUserSpaces(),
       inbox: createMemoryInbox(),
     },
