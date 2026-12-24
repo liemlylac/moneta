@@ -2,7 +2,7 @@
 id: P3-51
 title: Keys port: atomic first upload, backup and key rotation (memory + conformance)
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -85,3 +85,7 @@ Done; 24 mutations of the adapter (non-atomic checks included) each fail the tes
   A repeat of the last accepted rotation is a no-op, also after later writes. `rotate` stores `handleClaim` as given.
 - For 3c: the username rule of `handleClaim` is the caller's, and a claim write added later must be conditional
   on the UMK. A revocation verified before a rotation still applies after it (it only removes access).
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (e081f6d)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Matches docs/client-api.md § Directory and backup: first upload and rotation are one write each, conditional on the current UMK and the exact active device set; identical repeats succeed. The extra umkPub argument of Devices.register is accepted, it closes the race of a registration behind a rotation.
