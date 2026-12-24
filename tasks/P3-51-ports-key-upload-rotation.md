@@ -2,7 +2,7 @@
 id: P3-51
 title: Keys port: atomic first upload, backup and key rotation (memory + conformance)
 phase: 3
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -24,8 +24,8 @@ verify:
   - pnpm lint
 max_diff_lines: 700
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P3-51-ports-key-upload-rotation
 attempts: 0
 ---
 
@@ -52,13 +52,13 @@ The public keys, backup blob, certificate and device of a first upload, and a ke
 
 ## Acceptance criteria
 
-- [ ] A failed step (cap, key binding, outbox append) leaves no key, blob, device or session change
-- [ ] Two parallel first uploads: one wins; the other sees a conflict or the identical result
-- [ ] A rotation racing a device registration or revocation never drops or revives a device
-- [ ] Refused calls change nothing; copies in and out; every race runs in both call orders
-- [ ] The conformance suite uses public ports only and fails for mutations of the adapter
-- [ ] Every export has a unit test, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-51-ports-key-upload-rotation.md` passes
+- [x] A failed step (cap, key binding, outbox append) leaves no key, blob, device or session change
+- [x] Two parallel first uploads: one wins; the other sees a conflict or the identical result
+- [x] A rotation racing a device registration or revocation never drops or revives a device
+- [x] Refused calls change nothing; copies in and out; every race runs in both call orders
+- [x] The conformance suite uses public ports only and fails for mutations of the adapter
+- [x] Every export has a unit test, failure paths included
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-51-ports-key-upload-rotation.md` passes
 
 ## Out of scope
 
@@ -73,3 +73,19 @@ _None._
 ### 2026-12-24 — Claude Opus 5.6 — Planner
 
 From P3-34 Q5.
+
+### 2026-12-24 — claude-sonnet-5-6 — Executor
+
+Done; 24 mutations of the adapter (non-atomic checks included) each fail the tests. Readings:
+
+- `Devices.register` takes the UMK the certificate was verified under; once keys are published it is required, else
+  `conflict`. Without this a registration queued behind a rotation adds a device with an old-UMK certificate.
+- The spec names no outbox entry and no session change for first upload or rotation: none appended, families stay.
+- A repeat is compared with the stored keys, blob and certificate; after `putBackup` an old first upload conflicts.
+  A repeat of the last accepted rotation is a no-op, also after later writes. `rotate` stores `handleClaim` as given.
+- For 3c: the username rule of `handleClaim` is the caller's, and a claim write added later must be conditional
+  on the UMK. A revocation verified before a rotation still applies after it (it only removes access).
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (e081f6d)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Matches docs/client-api.md § Directory and backup: first upload and rotation are one write each, conditional on the current UMK and the exact active device set; identical repeats succeed. The extra umkPub argument of Devices.register is accepted, it closes the race of a registration behind a rotation.

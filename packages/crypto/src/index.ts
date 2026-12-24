@@ -80,6 +80,10 @@ export { canonicalEmail, clientFinishLogin, clientFinishRegistration } from './o
 export { clientStartLogin, clientStartRegistration } from './opaque.js';
 export type { ClientFinish, OpaqueIdentity, OpaquePurpose, OpaqueStep } from './opaque.js';
 
+export { AuthRandomnessError, createPkcePair, generateSsoRandom } from './auth-randomness.js';
+export { pkceChallenge, recoveryConfirmationIndexes } from './auth-randomness.js';
+export type { PkcePair } from './auth-randomness.js';
+
 export function generateSpaceKey(): Uint8Array {
   return randomBytes(KEY_LENGTH);
 }

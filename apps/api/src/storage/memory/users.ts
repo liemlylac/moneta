@@ -1,6 +1,7 @@
 import { AlreadyExistsError, ConflictError, NotFoundError } from '../errors.js';
 import type { DeviceId, UserId } from '../keys.js';
 import type { Device, FamilyId } from '../ports/devices.js';
+import type { KeyRotation, PublishedKeys } from '../ports/keys.js';
 import type { User, Users } from '../ports/users.js';
 
 export type Family = {
@@ -15,6 +16,7 @@ export type UserPartition = {
   user: User;
   devices: Map<DeviceId, Device>;
   families: Map<FamilyId, Family>;
+  keys?: PublishedKeys & { backupBlob: Uint8Array; lastRotation?: KeyRotation };
 };
 
 export function createUserPartitions() {

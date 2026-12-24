@@ -14,6 +14,7 @@ import type { StorageHandle } from '../storage.js';
 import { createMemoryDevices } from './devices.js';
 import { createMemoryInbox } from './inbox.js';
 import { createMemoryKeys } from './keys.js';
+import { createMemoryMedia } from './media.js';
 import { createMemoryRecords } from './records.js';
 import { createMemorySpaces } from './spaces.js';
 import { createMemoryUserSpaces } from './user-spaces.js';
@@ -172,9 +173,10 @@ export function createMemoryStorage(testHooks?: {
       spaces: createMemorySpaces(states),
       users: createMemoryUsers(users),
       devices: createMemoryDevices(users, stage),
-      keys: createMemoryKeys(),
+      keys: createMemoryKeys(users),
       userSpaces: createMemoryUserSpaces(),
       inbox: createMemoryInbox(),
+      media: createMemoryMedia(),
     },
     outboxWriter,
     async close() {},

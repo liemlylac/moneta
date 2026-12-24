@@ -59,6 +59,7 @@ const fixtures = {
     revoked_at: 1,
     cutoffs: '[]',
     signature,
+    umk_pub: hash,
   },
   trust_rotations: {
     ...user,
@@ -145,7 +146,7 @@ it('creates only the expected strict tables and columns, and indexes replay and 
     stub_badges: ['space_id', 'record_id', 'version', 'author_device_id', 'dev_seq'],
     trust_pins: ['scope', 'user_id', 'server_name'],
     trust_evidence: ['space_id', 'record_id', 'version', 'author_device_id', 'signature'],
-    trust_revocations: ['user_id', 'server_name', 'signature'],
+    trust_revocations: ['user_id', 'server_name', 'signature', 'umk_pub'],
     trust_rotations: ['user_id', 'server_name', 'old_sig', 'new_sig'],
     trust_space_kinds: ['space_id'],
     trust_server_pins: ['server_name'],
