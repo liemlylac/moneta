@@ -21,7 +21,6 @@ export const ViewEntry = z.strictObject({
     S.CategoryPayload,
     S.BudgetPayload,
     S.OpeningSnapshotPayload,
-    S.BalanceAdjustmentPayload,
   ]),
 });
 export type ViewEntry = z.infer<typeof ViewEntry>;
@@ -142,13 +141,13 @@ export function marksOf(mirror: SpaceData): Marks {
   };
 }
 
-// An entry stays while its copy is the verified winner, or while a newer copy cannot be read
-// (spaces.md D18: hidden edits are invisible; W23: the older row is stale).
+// spaces.md § Snapshot selection: a hidden winner also removes the older readable copy.
 function stillHolds(entry: ViewEntry, winner: StoredRecord | undefined): boolean {
   if (!winner) return false;
   const { version, authorDeviceId } = winner.record;
   const sameCopy = version === entry.version && authorDeviceId === entry.authorDeviceId;
-  return sameCopy === (winner.state === 'verified');
+  if (sameCopy) return winner.state === 'verified';
+  return winner.state !== 'verified' && winner.state !== 'hidden';
 }
 
 export interface VerifiedBatch {

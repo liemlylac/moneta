@@ -90,6 +90,10 @@ it('projects signed peer rows through the mirror', async () => {
   expect(await sync(ledger, id(4), 1, 'forged', { tamper: true })).toBe('rejected');
   expect(await sync(ledger, id(2), 3, 'forged', { tamper: true })).toBe('rejected');
   expect(await text(ledger)).toEqual(['com tam']);
+  await sync(ledger, id(5), 1, 'bun');
+  expect(await text(ledger)).toEqual(['com tam', 'bun']);
+  expect(await sync(ledger, id(5), 2, 'bun bo', unread)).toBe('hidden');
+  expect(await text(ledger)).toEqual(['com tam']);
   expect(await sync(ledger, id(2), 3, null)).toBe('verified');
   expect([await text(ledger), await text(other)]).toEqual([[], ['rent']]);
 });

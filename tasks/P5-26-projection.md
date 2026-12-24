@@ -61,7 +61,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [x] Hidden and rejected items leave no searchable text, an edit replaces one entry, a verified deletion removes it and two spaces stay isolated.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-26-projection.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-26-projection.md` passes.
 
 ## Out of scope
 
@@ -104,3 +104,11 @@ must not race a publish. A publish reads the whole space (mirror and view); revi
 
 Small, process only → A: `max_diff_lines` 600. The source is 197 lines; the rest is tests. Revisit if: the
 reviewer finds the diff too large.
+
+### 2026-12-24 — claude-sonnet-5-6 — Executor (fix round)
+
+Merged develop: `ViewEntry` drops `balance_adjustment` (removed by P1b-40). Changed reading, replaces
+the first bullet above: a `hidden` winner now removes the row (spaces.md § Snapshot selection, K's
+view: the snapshot already counts the record, so the old copy would count twice and stay searchable).
+`newer_format`, `pending_key`, `superseded` and `skipped` newer winners keep it. Both new assertions
+fail with the old rule. Gate passes.

@@ -86,7 +86,7 @@ it('keeps the two marks apart', async () => {
   expect(P.marksOf(space)).toEqual({ newerFormat: new Set([A]), pendingGaps: new Set([B, C]) });
 });
 
-it('keeps a row only behind a verified winner or a newer unreadable one', async () => {
+it('keeps a row only behind its verified winner or a newer one that is not hidden', async () => {
   const views = new P.MemoryDerivedStore();
   const publish = P.createProjector(mirror, views);
   const run = (...changes: P.VerifiedChange[]) => publish(SPACE, { revision: 9, changes });
@@ -98,7 +98,7 @@ it('keeps a row only behind a verified winner or a newer unreadable one', async 
   await views.replaceSpace(SPACE, empty());
   const record = await commit(A, 1);
   await run(change(record, tx('a')));
-  for (const state of ['hidden', 'newer_format', 'pending_key', 'superseded'] as const) {
+  for (const state of ['newer_format', 'pending_key', 'superseded'] as const) {
     await commit(A, 2, { state });
     await run();
     expect(await size()).toBe(1);
@@ -108,6 +108,10 @@ it('keeps a row only behind a verified winner or a newer unreadable one', async 
   const members = [{ ...author, role: 'member' as const }];
   await publish(SPACE, { revision: 10, changes: [], members });
   expect(await views.read(SPACE)).toMatchObject({ revision: 10, members });
+  await commit(A, 2, { state: 'hidden' });
+  await run();
+  expect(await size()).toBe(0);
+  await run(change(await commit(A, 1), tx('a')));
   await commit(A, 1, { state: 'superseded' });
   await run();
   expect(await size()).toBe(0);
