@@ -2,7 +2,7 @@
 id: P2b-15b
 title: Spec the unversioned HTTP routes (health, discovery, root redirect) in server.md and spec/
 phase: 2b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -102,3 +102,7 @@ Follow-ups, where docs and code differ or something is missing:
 ### 2026-12-24 — Claude Opus 5.6 — Planner
 
 P3-49 now applies `cors.allowed_origins`; the preflight and CORS sentences follow it. The follow-ups are EC-321 and EC-322.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (00e7fb1)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Status, bodies, cache and CORS headers match the code of develop, P3-49 included. Nit: in maintenance a preflight of a listed origin is still 204.
