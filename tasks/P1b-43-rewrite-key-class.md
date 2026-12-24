@@ -7,7 +7,7 @@ size: S
 risk: high
 tier: A
 human_review: required
-depends_on: [P1b-40]
+depends_on: [P1b-40, P1b-44]
 allowed_paths:
   - packages/crypto/src/write-rules.ts
   - packages/crypto/test/write-rules.test.ts
