@@ -1,8 +1,8 @@
 ---
 id: P3-34
-title: Keys, UserSpaces and Media ports (memory + conformance): key directory, to-device inbox, escrow counter
+title: UserSpaces and escrow ports (memory + conformance): user index, escrow pairs, attempt counter
 phase: 3
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -11,15 +11,12 @@ depends_on: [P3-33, P3-33b, P2b-05a, P2b-05b, P2b-05c, P2b-12]
 allowed_paths:
   - apps/api/src/storage/ports/keys.ts
   - apps/api/src/storage/ports/user-spaces.ts
-  - apps/api/src/storage/ports/media.ts
   - apps/api/src/storage/storage.ts
   - apps/api/src/storage/memory/keys.ts
   - apps/api/src/storage/memory/user-spaces.ts
-  - apps/api/src/storage/memory/media.ts
   - apps/api/src/storage/memory/index.ts
   - apps/api/test/storage/conformance/keys.ts
   - apps/api/test/storage/conformance/user-spaces.ts
-  - apps/api/test/storage/conformance/media.ts
   - apps/api/test/storage/memory-keys-media.test.ts
 allow_protected: []
 verify:
@@ -35,9 +32,8 @@ attempts: 0
 
 ## Goal
 
-The per-user ports that live in the `keys` role's credentials and the user index: key directory
-(UMK/UEK public keys, cross-signatures, device certs), to-device inbox, escrow `pepper` and its
-attempt counter, `UserSpaces` index entries and `Media` object metadata with a quota counter.
+The user index (`UserSpaces`) and the escrow part of `Keys`: OPAQUE record, `pepper` pairs and the attempt counter.
+Split on 2026-12-24: key upload and rotation are P3-51, the inbox P3-52, `Media` P3-53.
 
 ## Context
 
@@ -52,130 +48,44 @@ Read before starting:
 
 ## Requirements
 
-1. `Keys`: `putUserKeys` (UMK public key, UEK public key and their binding as opaque signed
-   bytes, insert-if-absent plus versioned replace), `getUserKeys`, `putCrossSignature`,
-   `listCrossSignatures(forUserId)`, `putDeviceCert`/`listDeviceCerts`, to-device inbox
-   (`append`, `read(afterId, limit)`, `delete(upToId)`), escrow in two pairs, **active** and **pending** (`docs/crypto-spec.md` § Setup, password
-   change and restore): `putPendingEscrow({ opaqueRecord, pepper })` stores the escrow password's OPAQUE
-   registration record (credential identifier `escrow:<user_id>`, a second registration besides the login
-   one, `docs/crypto-spec.md` § Recovery-key escrow) next to its `pepper`, under a server-generated pair id; it replaces only an older pending pair,
-   never the active one, and leaves the attempt counter alone. `confirmPendingEscrow(userId, pairId)`
-   atomically makes that pending pair active, deletes the old pair and resets the counter; another
-   pair id is `conflict`, and confirming the pair that is already active is a no-op.
-   `getEscrow` → `{ active?, pending?, attempts }`. `recordWrongAttempt(userId, max)` is one atomic
-   counter for both pairs: at `max` it deletes both peppers and reports `locked`; `resetAttempts` only
-   after a successful check of the active pair). Lowering `max`
-   later never revives attempts.
-2. `UserSpaces` (partition `user_id`): `add`, `remove`, `list(userId, afterCursor, limit)`; every
-   mutation is idempotent so the outbox can replay it.
-3. `Media`: `put(userId, object)`, `get`, `delete`, `addToQuota(userId, bytes, quota)` atomic
-   check-and-increment (fails `conflict` over quota), `pendingCount`.
-4. `Storage` gains `keys`, `userSpaces`, `media`; memory adapter implements them.
+1. `UserSpaces` (partition `user_id`): `add`, `remove`, `list(userId, afterCursor, limit)`; every mutation is
+   idempotent so the outbox can replay it.
+2. `Keys`, escrow pairs (crypto-spec § Setup, password change and restore): one active pair and at most 3 pending.
+   `putPendingEscrow(userId, { opaqueRecord, pepper }, keepPairId?)` adds a pending pair under a server-generated id;
+   beyond 3 it drops the oldest pending pair that is not `keepPairId`. It never touches the active pair or the counter.
+   `confirmPendingEscrow(userId, pairId)` makes that pair active, deletes every pair created before it, keeps later
+   pending ones and resets the counter; an unknown id is `conflict`, the already active id a no-op.
+   `getEscrow` returns `{ active?, pending, attempts }`; `deleteEscrow(userId)` removes every pair (turn-off).
+3. `Keys`, attempts: `chargeAttempt(userId, max)` runs when a check starts. Below `max` it adds 1 and returns a charge
+   id; at or above `max` it deletes every `pepper`, sets the counter to `max - 1` and reports `locked`.
+   `refundAttempt(userId, chargeId)` (a finished check of a pending pair) takes back only that charge, once, and
+   nothing if the counter was reset since. `resetAttempts` follows a finished check of the active pair.
+   `lockEscrow` or an equivalent covers the wrong or abandoned attempt that reaches the cap; take its exact
+   effect from the spec and say in the Log how the caller uses it.
+4. `Storage` gains `keys` and `userSpaces`; the memory adapter implements them.
 
 ## Acceptance criteria
 
-- [ ] Escrow race: with `max = 3` and 10 parallel wrong attempts, exactly 3 are counted, the `pepper` is deleted once, later checks report `locked`, a correct attempt after lock cannot revive it
-- [ ] `addToQuota` race: parallel adds that would exceed the quota — the sum never exceeds it
-- [ ] `UserSpaces.add` twice / `remove` of a missing entry are no-ops; `list` is stable under concurrent adds (cursor test)
-- [ ] `putPendingEscrow` stores and returns the escrow OPAQUE record as opaque bytes, separate from the login record of `Users`
-- [ ] A pending pair without a confirm leaves the active pair and the attempt counter unchanged; a newer
-      setup replaces only the pending pair
-- [ ] `confirmPendingEscrow`: promotes, deletes the old pair and resets the counter as one unit; two
-      parallel confirms are safe; a confirm racing a newer setup never promotes the newer pair; a
-      repeated confirm is a no-op
-- [ ] Wrong attempts on the active and the pending pair share one cap; at the cap both peppers are gone
-- [ ] After a lockout a new pending pair can be stored, checked and confirmed; the confirm resets the
-      counter; one wrong attempt before that deletes the pending `pepper` again
-- [ ] to-device `read` after `delete(upToId)` returns only newer entries
+- [ ] Charge race: with `max = 3` and 10 parallel starts, exactly 3 are charged, every `pepper` is deleted once
+- [ ] Lowering `max` later never revives attempts; an abandoned check stays charged
+- [ ] A refund after a reset, a second refund and a refund of an unknown id change nothing
+- [ ] A new pair leaves the active pair and the counter unchanged; the 4th pending pair drops the oldest one that is
+      not `keepPairId`
+- [ ] `confirmPendingEscrow` promotes, deletes older pairs and resets as one unit; parallel confirms and a confirm
+      racing a newer setup are safe; later pending pairs stay
+- [ ] After a lockout a new pending pair can be stored, checked and confirmed, as the spec describes
+- [ ] The escrow OPAQUE record is stored as opaque bytes, separate from the login record of `Users`
+- [ ] `UserSpaces.add` twice and `remove` of a missing entry are no-ops; `list` is stable under concurrent adds
 - [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
 - [ ] `scripts/ai/gate.sh tasks/P3-34-ports-keys-userspaces-media.md` passes
 
 ## Out of scope
 
-- Endpoints, OPAQUE and `pepper` sealing (3c″), attachments driver (3g), Postgres
+- Endpoints, OPAQUE and `pepper` sealing (3c″), Postgres; P3-51, P3-52, P3-53
 
 ## Open questions
 
-Requirements 1 to 3 predate the decisions P2b-05a T1, T2 and Q12 (2026-12-22 evening) and the
-catalogue P2b-05b (2026-12-23); the only later edit of this ticket changed `depends_on`.
-`UserSpaces` (requirement 2) has no open question and can be split out.
-
-**Q1. Escrow pairs.** `crypto-spec.md` § Setup and `server.md` § Storage ports keep the active pair and
-at most 3 pending ones. Requirement 1 and the criterion "a newer setup replaces only the pending pair"
-keep one.
-
-- (A) Follow the spec: "`putPendingEscrow(userId, { opaqueRecord, pepper }, keepPairId?)` adds a
-  pending pair; beyond 3 it drops the oldest pending pair that is not `keepPairId`.
-  `confirmPendingEscrow(userId, pairId)` makes that pair active and deletes every pair created before
-  it; later pending pairs stay. `getEscrow` returns `{ active?, pending: Pair[], attempts }`.
-  `deleteEscrow(userId)` removes every pair (turn-off)."
-- (B) Keep one pending pair: "a new setup replaces the pending pair." This needs a `risk: high` spec
-  ticket first, and brings back the loss T1 closed (the cloud value names a dropped pair).
-
-**Q2. Attempt counter.** `crypto-spec.md` § Setup charges an attempt when the check starts; requirement 1
-counts it after a wrong answer (`recordWrongAttempt`, `resetAttempts`), so abandoned exchanges would be
-free and parallel starts unmetered.
-
-- (A) "`chargeAttempt(userId, max)`: atomically, below `max` add 1 and report `charged`; at or above
-  `max` delete every `pepper`, set the counter to `max - 1` and report `locked`.
-  `refundAttempt(userId)` (finished check of a pending pair) subtracts 1, never below 0.
-  `resetAttempts(userId)` (finished check of the active pair); a confirm also resets to 0." The first
-  criterion becomes: of 10 parallel starts with `max = 3`, 3 are charged.
-- (B) As (A), but a charge has an identity: "`chargeAttempt` returns a charge ID and `refundAttempt`
-  takes back only that charge, once, and nothing if the counter was reset since." Stricter: under (A)
-  a pending check that finishes after a reset also takes back a later, unrelated charge.
-
-**Q3. To-device inbox.** `client-api.md` § To-device inbox has a mailbox per device or per link offer
-(`ephPubNew`), an atomic claim of the offer by one provisional session, expiry, a message cap
-(`inbox_full`) and ack of named `messageId`s. Requirement 1 has one inbox per user with
-`delete(upToId)`, which would delete messages the client has not listed.
-
-- (A) "`sendToInbox(userId, mailbox, message, { cap, expiresAt })` appends, or refuses at the cap, in
-  one step (the first send to an `ephPubNew` creates the offer); `listInbox(userId, mailbox, session,
-now, limit)` returns unexpired messages in enqueue order and claims an unclaimed offer for a
-  provisional session; `ackInbox(userId, mailbox, session, messageIds)`; `endOffers(userId, session)`."
-  In its own ticket, split out of this one (diff size).
-- (B) "The port is `append`, `read(limit)`, `delete(messageIds)` per mailbox; offers, claims and the
-  cap move to another port or ticket." The cap and the claim then need their own atomic operation, or
-  they race.
-
-**Q4. Cross-signatures.** Requirement 1 stores `putCrossSignature` / `listCrossSignatures(forUserId)`.
-`crypto-spec.md` § Cross-signing and `client-api.md` § Directory keep them inside the signer's encrypted
-personal space; `server.md` § Storage ports lists them under `Keys`. A server table would tell the
-server who verified whom (server schema).
-
-- (A) "`Keys` has no cross-signature operation or table; they are records of kind `cross_sign`."
-  `server.md` is corrected in a spec ticket.
-- (B) "The server stores cross-signatures as opaque signed bytes in the signer's partition." This needs
-  a `risk: high` spec ticket saying what the server may learn.
-
-**Q5. Atomic key upload, backup and rotation.** `server.md` § Storage ports and `client-api.md`
-§ Directory and backup require one user-partition operation for first upload (UMK, UEK binding, backup
-blob, certificate, device enrollment) and one for rotation (also conditional on the active device set).
-Requirement 1 has `putUserKeys` without a backup blob, and `putDeviceCert` / `listDeviceCerts`, a second
-copy of what `Devices` already holds. `ports/devices.ts` and `memory/devices.ts` are not in
-`allowed_paths`.
-
-- (A) "`Devices` stays the only owner of certificates and revocations. `Keys` gains
-  `initialize(userId, { umkPub, uekBinding, backupBlob }, device, cap)` and `rotate(userId, ...)`, which
-  write the shared user partition in one step, and `putBackup(userId, umkPub, backupBlob)`
-  (`conflict` for a stale UMK)." `allowed_paths` adds `memory/users.ts` and `memory/devices.ts`;
-  rotation goes to its own ticket.
-- (B) "`Keys` stores keys only (`putUserKeys` insert-if-absent and versioned replace, backup blob
-  included); `putDeviceCert` / `listDeviceCerts` are dropped; a later `risk: high` ticket adds the
-  atomic first upload and rotation." No endpoint may compose them from two calls.
-
-**Q6. Media by object ID.** `server.md` partitions `Media` by `user_id`, but `media.presignDownload`
-(`client-api.md` § Media) serves any certified caller who names an `objectId`, so the uploader's
-partition is unknown, and rule 1 forbids a scan. The same section also needs completion that excludes
-purge, release of quota on delete, the pending-upload cap and period limits, checked with the
-reservation; `put` followed by `addToQuota` cannot do that atomically.
-
-- (A) "A lookup `object_id -> user_id` (keyed by `object_id`) is written before the object; `Media`
-  stays in the uploader's partition with `reserve(userId, object, limits)`, `complete`, `get`, `delete`
-  (frees quota), `purgeExpired(userId, olderThan)`."
-- (B) "Object metadata is partitioned by `object_id` and the quota counter by `user_id`; reservation
-  and release cross partitions through the outbox." The quota is then not exact in one step.
+_None._
 
 ## Log
 
@@ -202,3 +112,23 @@ Blocked before implementing: Q1 to Q6 under Open questions concern escrow, keys 
 No source or test file changed, so the gate's typecheck, lint and tests were not run; `attempts` stays 0.
 For the Planner: the answers likely need a split (escrow and keys; inbox; media; `UserSpaces`), 650
 lines is too small for all of it, and P3-36 and P3-37b depend on this ticket's shapes.
+
+### 2026-12-24 — Claude Sonnet 5.6 — Executor
+
+Blocked without code: requirements 1 to 3 were older than P2b-05a T1, T2, Q12 and the catalogue P2b-05b. Six questions.
+
+### 2026-12-24 — Claude Opus 5.6 — Planner (autonomous decision)
+
+All six are small: the newer spec already answers them, and the ports can change later. Premises read in the files.
+
+- Q1 (A): up to 3 pending pairs with `keepPairId`; a confirm deletes older pairs only (`docs/crypto-spec.md:204-210`).
+- Q2 (B): a charge has an id. The spec says a pending check "only takes back its own charge" (`:219`); under (A) a late
+  refund could take back another charge and give a guesser one more attempt.
+- Q3 (A): mailbox per device or offer, atomic cap and claim, ack by message id (`docs/client-api.md:216-247`) → P3-52.
+- Q4 (A): no cross-signature on the server; it would learn who verified whom (`docs/client-api.md:200`) → P3-50 fixes
+  `docs/server.md:245`.
+- Q5 (A): `Devices` stays the only owner of certificates; first upload and rotation are one write each → P3-51.
+- Q6 (A): `object_id -> user_id` lookup written first, `Media` in the uploader's partition (`docs/client-api.md:411`) → P3-53.
+
+Rejected: Q2 (A) for the extra attempt; the other (B) options need a spec change or lose atomicity.
+Revisit if: a load test shows the per-user write of a reservation is a bottleneck.
