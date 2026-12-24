@@ -2,7 +2,7 @@
 id: P5-81
 title: Resolve the wallet chat link and its trust from verified records
 phase: 5
-status: todo
+status: review
 size: M
 risk: high
 tier: A
@@ -17,10 +17,10 @@ verify:
   - test -s packages/sync-core/test/linked-chat.test.ts && test -s packages/sync-core/test/e2e/linked-chat.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/linked-chat.test.ts test/e2e/linked-chat.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 700
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P5-81-linked-chat-trust
 attempts: 0
 ---
 
@@ -46,12 +46,12 @@ Decide which chat a wallet names, whether to trust the link, and when to warn W2
 
 ## Acceptance criteria
 
-- [ ] One failing case per trust condition: author not wallet admin, not chat admin, genesis not applied, chat holding a `transaction`, chat holding a `contact`.
-- [ ] A deleted link is `none`; an unverified or losing copy naming another chat changes nothing; two live links naming different chats are `conflict` with each still judged for trust.
-- [ ] A removed wallet member still in the chat yields W24; a chat member who was never in the wallet does not.
-- [ ] e2e: from genuine signed wallet and chat spaces through replay and payload reading to the verdict.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-81-linked-chat-trust.md` passes.
+- [x] One failing case per trust condition: author not wallet admin, not chat admin, genesis not applied, chat holding a `transaction`, chat holding a `contact`.
+- [x] A deleted link is `none`; an unverified or losing copy naming another chat changes nothing; two live links naming different chats are `conflict` with each still judged for trust.
+- [x] A removed wallet member still in the chat yields W24; a chat member who was never in the wallet does not.
+- [x] e2e: from genuine signed wallet and chat spaces through replay and payload reading to the verdict.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-81-linked-chat-trust.md` passes.
 
 ## Out of scope
 
@@ -66,3 +66,40 @@ _None._
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 1, read side.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor
+
+Added `sync/linked-chat.ts` (not exported from `src/index.ts`): `resolveChatLink`, `chatLinkWarnings` and
+`verifiedKind`, with unit and e2e tests. Source is 184 lines; the rest of the diff is tests, so
+`max_diff_lines` is 700 (authorised by the orchestrator for test-only growth). 43 hand mutations of the
+conditions are all killed.
+
+For P5-82 and P5-58: `records` is every authenticated copy of each `linked_chat` record id with its
+`readPayload` result (the function picks the winner); `chats` is keyed by chat id, its `state` the applied
+state (absent until applied) and its `kinds` from `verifiedKind`. `trusted`, `chats[].trusted` and
+`recordIds` are per named chat. W24 `userId` is `userId:serverName`.
+
+Readings made here, all changeable later:
+
+- A winning version by a non-admin of the wallet names no chat (rule 8), so the status is `none` and the
+  record id is in `ignoredRecordIds`; `untrusted` means a wallet admin's link that fails a chat condition.
+- One chat named by two live records is trusted only if each record's author qualifies.
+- A record under `HK` is ignored, deletions included: `linked_chat` is only ever under `EK`.
+- `kinds` is an allow-list (`message`, `checkpoint`, keyring kinds); any other kind disqualifies the chat.
+  `ChatEvidence` also carries `usedAsWalletOrPersonal` (rule 2), and the wallet never names itself.
+- `verifiedKind` reads a record under all three space kinds: the pinned kind comes from the server, and
+  `readPayload` under `chat` would reject a ledger record instead of showing what the space holds.
+- W24 is also returned for a named chat whose applied state is unknown (it cannot be shown that the
+  removed user is out of it), and for untrusted chats.
+- With `ignoredRecordIds`, each removal also gets the W24 form with no `chatId` and the hinted candidates.
+  A user removed and re-added is not warned about.
+
+Not covered, for the Planner:
+
+- Rule 8 held links (`held_links`, EC-226) are in no ticket: a device that held a trusted link gets
+  `none` here after a non-admin change, and must still use the held chat for removals.
+- A deletion carries no kind. A device that holds no other verified copy of the record cannot tell a
+  non-admin's deletion of the link from any other deletion, so it cannot raise rule 8's warning.
+- A from-join wallet member sees only removals in the states it holds.
+
+Reviewer: look at the unknown-state W24 and at where `kinds` comes from.
