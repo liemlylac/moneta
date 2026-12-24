@@ -206,6 +206,7 @@ async function bootArgs(overlay: object) {
   await once(probe.close(), 'close');
   const file = join(dir, 'instance.yaml');
   const yaml = {
+    storage: { driver: 'memory' },
     instance: { listen: { port, bind: ['127.0.0.1'] } },
     ...overlay,
     server: {

@@ -15,13 +15,17 @@ import { RequestContextModule } from './request-context/request-context.module.j
 import { buildRoleModules } from './roles/build-role-modules.js';
 import { ServerKeyModule } from './server-key/server-key.module.js';
 import { loadServerKey } from './server-key/server-key.js';
+import { serverNameLockCheck } from './server-name-lock/server-name-lock.js';
+import { createStorage, StorageModule, type Storage } from './storage/index.js';
+import { logEvent } from './telemetry/log-event.js';
 import { installLogSink, MonetaLogger } from './telemetry/moneta-logger.js';
 
 export interface BootContext {
   config: MonetaConfig;
+  storage: Storage;
 }
 
-export const startupChecks: ((ctx: BootContext) => Promise<void>)[] = [];
+export const startupChecks: ((ctx: BootContext) => Promise<void>)[] = [serverNameLockCheck];
 
 export interface RunningServer {
   app: NestFastifyApplication;
@@ -82,19 +86,34 @@ export async function boot(argv: string[]): Promise<RunningServer> {
     'cannot load the server keys',
   );
   const roles = await configStep('instance.roles', () => buildRoleModules(config));
-  for (const check of startupChecks) await check({ config });
-  const registry = createMetricsRegistry();
-  const app = await createApp({
-    logger: new MonetaLogger(config.observability.logging, config.instance.logging),
-    modules: [
-      ConfigModule.forRoot(config),
-      ServerKeyModule.forRoot(store),
-      RequestContextModule,
-      MetricsModule.forRoot(registry),
-      OutboundModule,
-      ...roles,
-    ],
+  const { instance } = config;
+  const handle = await createStorage(config.storage, {
+    roles: instance.roles,
+    mayMigrate: instance.roles.some((role) => role === 'all' || role === 'generic'),
   });
-  registerRequestCounter(app, registry);
-  return listen(app, config);
+  const { storage } = handle;
+  try {
+    for (const check of startupChecks) await check({ config, storage });
+    const registry = createMetricsRegistry();
+    const app = await createApp({
+      logger: new MonetaLogger(config.observability.logging, config.instance.logging),
+      modules: [
+        ConfigModule.forRoot(config),
+        ServerKeyModule.forRoot(store),
+        StorageModule.forRoot(storage),
+        RequestContextModule,
+        MetricsModule.forRoot(registry),
+        OutboundModule,
+        ...roles,
+      ],
+    });
+    registerRequestCounter(app, registry);
+    const server = await listen(app, config);
+    return { ...server, close: () => server.close().finally(() => handle.close()) };
+  } catch (error) {
+    await handle.close().catch((closeError: unknown) => {
+      logEvent('error', 'storage.unavailable', { error: closeError });
+    });
+    throw error;
+  }
 }

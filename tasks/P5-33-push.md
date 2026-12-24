@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-13, P5-18, P5-28, P5-29, P5-31, P5-32]
+depends_on: [P5-13, P5-18, P5-28, P5-29, P5-31, P5-32, P1b-43]
 allowed_paths:
   - packages/sync-core/src/sync/push.ts
   - packages/sync-core/test/push.test.ts

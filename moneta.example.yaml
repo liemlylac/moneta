@@ -31,6 +31,7 @@ sessions:
   access_token_lifetime: 10m
   refresh_token_idle_lifetime: 90d
   session_lifetime: infinity
+  max_devices_per_user: 5
   delete_stale_devices_after: null
 
 sso:
@@ -54,6 +55,10 @@ rate_limits:
 limits:
   max_request_body: 2M
   max_monthly_active_users: null
+  max_members_per_space: 6
+  inbox_message_ttl: 7d
+  max_inbox_message_size: 64K
+  max_inbox_messages_per_device: 1000
 
 storage:
   driver: postgres
