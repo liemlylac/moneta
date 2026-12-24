@@ -2,7 +2,7 @@
 id: P3-53
 title: Media port: reservation, quota and lookup by object id (memory + conformance)
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -96,3 +96,7 @@ For later tickets:
 - No port call lists users with pending uploads, so `media_purge` needs its own way to find them.
 - A Postgres adapter needs one serialised write per user for `reserve`, and may drop removed rows only
   after the longest configured period.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (052a6bb)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Matches docs/client-api.md § Media: one atomic check for the three limits, completion and purge exclude each other, the quota is freed once, removed objects still count toward the period limits. Every reading of the Log is accepted. Follow-ups: EC-340, EC-341.
