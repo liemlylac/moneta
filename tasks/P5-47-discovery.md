@@ -2,7 +2,7 @@
 id: P5-47
 title: Discover and pin the selected server
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P5-47-discovery
 attempts: 0
 ---
 
