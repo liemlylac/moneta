@@ -6,8 +6,9 @@ Status: **v1 draft, not frozen**. v1 is frozen in ROADMAP Phase 10; until then a
 
 - `client-api.v1.openapi.json`: client-server API, with discovery and the socket path
 - `push-gateway.v1.openapi.json`: server-pusher API
+- [`unversioned-routes.v1.md`](unversioned-routes.v1.md): health, discovery and the root redirect
 
-Both are generated from `packages/protocol`; do not edit them by hand. Run `spec:generate` to write
+The two JSON files are generated from `packages/protocol`; do not edit them by hand. Run `spec:generate` to write
 them and `spec:check` to compare them with the code (`pnpm -F @moneta/protocol <script>`).
 
 ## Normative documents
