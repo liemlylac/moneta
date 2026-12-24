@@ -2,7 +2,7 @@
 id: P5-36
 title: Persist signed evidence and queue state through SQLite
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -148,3 +148,7 @@ Readings:
 
 Q2, process only → (A): `max_diff_lines` 1350, no code change. Rejected: a separate trust-store ticket, because both ports
 share the executor, the migration and the wipes. Revisit if: never expected.
+
+### 2026-12-24 — Claude Sonnet 5.6, confirmed by the orchestrator — Reviewer: APPROVE (f070ba5)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Reviewed at 6b9bbe1, then merged with develop. 1,600 random transactions gave the same state as the memory store; 28 of 31 mutations caught, the rest cannot be observed or are EC-339. Follow-ups: EC-334 to EC-339.
