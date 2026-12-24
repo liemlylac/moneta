@@ -14,7 +14,13 @@ allowed_paths:
   - apps/api/src/storage/postgres/inbox.ts
   - apps/api/src/storage/postgres/media.ts
   - apps/api/test/storage/postgres/inbox-media.test.ts
-allow_protected: []
+  - apps/api/test/storage/conformance/user-spaces.ts
+  - apps/api/test/storage/conformance/inbox.ts
+  - apps/api/test/storage/conformance/media.ts
+allow_protected:
+  - apps/api/test/storage/conformance/user-spaces.ts
+  - apps/api/test/storage/conformance/inbox.ts
+  - apps/api/test/storage/conformance/media.ts
 verify:
   - docker compose up -d --wait postgres
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run --config vitest.pg.config.ts test/storage/postgres/inbox-media.test.ts --passWithNoTests=false
@@ -29,8 +35,8 @@ attempts: 0
 
 ## Goal
 
-Postgres implementations of `UserSpaces`, `Inbox` and `Media`, accepted only when their conformance suites pass against them
-unchanged, concurrency tests included.
+Postgres implementations of `UserSpaces`, `Inbox` and `Media`, accepted only when their conformance suites pass against them,
+concurrency tests included.
 
 ## Context
 
@@ -53,10 +59,13 @@ Read before starting:
    serialization failure within the bound of P3-37 (EC-345), never one statement of it.
 4. Errors are mapped with `errors.ts`; no SQL or parameter text reaches logs.
 5. `inbox-media.test.ts` runs the suites above against a real Postgres with a wide pool.
+6. A race test may assume that the call started first wins, which parallel connections do not guarantee. Only such an
+   assertion may change: exactly one outcome of the allowed ones, and a stored state that matches the winner. It must still
+   fail for a non-atomic memory adapter. Nothing else in a suite may be relaxed; list each change in the Log.
 
 ## Acceptance criteria
 
-- [ ] Every suite named above passes unchanged against Postgres, on parallel connections
+- [ ] Every suite named above passes against Postgres, on parallel connections
 - [ ] The cap, the claim of an offer and the media limits hold on parallel connections, also for a user with no row yet
 - [ ] The driver and Drizzle are imported only under `storage/postgres/`
 - [ ] Every function, class and schema this ticket exports has a unit test, failure paths included

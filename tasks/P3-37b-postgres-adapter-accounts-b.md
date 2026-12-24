@@ -14,7 +14,15 @@ allowed_paths:
   - apps/api/src/storage/postgres/devices.ts
   - apps/api/src/storage/postgres/keys.ts
   - apps/api/test/storage/postgres/accounts.test.ts
-allow_protected: []
+  - apps/api/test/storage/conformance/users.ts
+  - apps/api/test/storage/conformance/devices.ts
+  - apps/api/test/storage/conformance/keys.ts
+  - apps/api/test/storage/conformance/key-upload.ts
+allow_protected:
+  - apps/api/test/storage/conformance/users.ts
+  - apps/api/test/storage/conformance/devices.ts
+  - apps/api/test/storage/conformance/keys.ts
+  - apps/api/test/storage/conformance/key-upload.ts
 verify:
   - docker compose up -d --wait postgres
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run --config vitest.pg.config.ts test/storage/postgres/accounts.test.ts --passWithNoTests=false
@@ -29,8 +37,8 @@ attempts: 0
 
 ## Goal
 
-Postgres implementations of `Users`, `Devices` and `Keys`, accepted only when their conformance suites pass against them
-unchanged, concurrency tests included.
+Postgres implementations of `Users`, `Devices` and `Keys`, accepted only when their conformance suites pass against them,
+concurrency tests included.
 
 ## Context
 
@@ -53,10 +61,13 @@ Read before starting:
    serialization failure within the bound of P3-37 (EC-345), never one statement of it.
 4. Errors are mapped with `errors.ts`; no SQL or parameter text reaches logs.
 5. `accounts.test.ts` runs the suites above against a real Postgres with a wide pool.
+6. A race test may assume that the call started first wins, which parallel connections do not guarantee. Only such an
+   assertion may change: exactly one outcome of the allowed ones, and a stored state that matches the winner. It must still
+   fail for a non-atomic memory adapter. Nothing else in a suite may be relaxed; list each change in the Log.
 
 ## Acceptance criteria
 
-- [ ] Every suite named above passes unchanged against Postgres, on parallel connections
+- [ ] Every suite named above passes against Postgres, on parallel connections
 - [ ] Revoking a device twice appends the outbox entry once, in the transaction of the revocation
 - [ ] The driver and Drizzle are imported only under `storage/postgres/`
 - [ ] Every function, class and schema this ticket exports has a unit test, failure paths included
