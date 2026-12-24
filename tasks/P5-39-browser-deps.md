@@ -2,7 +2,7 @@
 id: P5-39
 title: Provision SQLite WASM and browser store testing
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -129,3 +129,8 @@ any path. Not blocking: missing type assertions, metadata-only comparison, P3-27
 
 Fixed 1, 2, the type assertions and `depends_on`; test code only. Requirement 7 is waived down to the metadata table:
 the ticket itself names the package, and no decision rests on the sources of the others. Revisit if: P5-40 needs OPFS.
+
+### 2026-12-24 — Claude Opus 5.6 — Reviewer: APPROVE (cda7743)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Fix round only: no secret in failure output, only built
+files served, type assertions fail when widened. Merged with develop; the lockfile was regenerated.

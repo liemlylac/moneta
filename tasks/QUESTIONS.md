@@ -23,6 +23,12 @@ These are provisioning and scheduling dependencies. They require no change to th
 The human decided that a rate may not differ too much from the online reference. Still to ask when
 that feature starts: the largest allowed difference, and whether the app refuses or only warns.
 
+### Reviews of high-risk tickets while Codex has no quota — 2026-12-24 — decided by the human
+
+A fresh Claude agent that did not write the code may review a `risk: high` ticket written by Claude; the orchestrator still
+checks before the merge, and the review says "stand-in, same vendor". Temporary: back to a different vendor once Codex has
+quota again (2026-12-29).
+
 ## Decided without the human
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
