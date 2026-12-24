@@ -44,11 +44,14 @@ export interface Devices {
   // The caller validates cap (the active devices allowed), the protocol maximum included.
   // `from` turns a provisional family into the device's; it must be live, bound to the device's jkt
   // and not another device's, or it is not_found.
+  // `umkPub` is the key the caller verified the certificate under: conflict unless it is the current
+  // one, so it is required once keys are published.
   register(
     userId: UserId,
     device: NewDevice,
     cap: number,
     from?: { familyId: FamilyId; at: number },
+    umkPub?: Uint8Array,
   ): Promise<RegisterResult>;
   list(userId: UserId): Promise<Device[]>;
   get(userId: UserId, deviceId: DeviceId): Promise<Device | undefined>;
