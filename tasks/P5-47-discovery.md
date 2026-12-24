@@ -2,7 +2,7 @@
 id: P5-47
 title: Discover and pin the selected server
 phase: 5
-status: todo
+status: review
 size: M
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P5-47-discovery
 attempts: 0
 ---
 
@@ -55,12 +55,12 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Acceptance criteria
 
-- [ ] Exercise self-hosted delegation, disabled registration, token required, stripped extras, incompatible version, insecure base, changed key and cancel or confirm.
-- [ ] A denied change leaves the pin intact.
-- [ ] After a restart on the same store a changed `serverKey` gives W7 and withholds credentials; after `forgetServer` it is a first use.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-47-discovery.md` passes.
+- [x] Exercise self-hosted delegation, disabled registration, token required, stripped extras, incompatible version, insecure base, changed key and cancel or confirm.
+- [x] A denied change leaves the pin intact.
+- [x] After a restart on the same store a changed `serverKey` gives W7 and withholds credentials; after `forgetServer` it is a first use.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-47-discovery.md` passes.
 
 ## Out of scope
 
@@ -80,3 +80,18 @@ Wire integration waits for the referenced catalogue and shared contracts.
 ### 2026-12-22 — Claude — Planner (review round 2)
 
 Finding 4: the discovery pin is durable.
+
+### 2026-12-24 — claude-sonnet-5-6 — Executor
+
+Added `discover`, `registrationBlock` and `DiscoveryError`; 28 hand mutations all fail the tests.
+Gate passes. An earlier run failed only on a 5000 ms timeout in `apps/web` (load), not counted.
+Readings, for the reviewer:
+
+- W7 covers `serverKey` and every reserved key. Extras, list order and repeats are dropped; raw
+  capability strings are pinned, so an app that learns a new one does not warn.
+- No HTTP redirect is followed: delegation is `apiBase` only. It may name another host and a path,
+  never userinfo, `?` or `#`.
+- Only the domain's case and outer spaces are normalised. Documents are capped at 64 KiB.
+- Without `v1`, or with any invalid field, discovery fails and the pin stays.
+- `confirm` pins the document that was shown, and fails if the pin changed since.
+- The platform `DiscoveryFetcher` must send no credentials, set a timeout and stop at `maxBytes`.
