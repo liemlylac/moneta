@@ -2,7 +2,7 @@
 id: P3-49
 title: Apply cors.allowed_origins to the client API
 phase: 3
-status: in-progress
+status: review
 size: S
 risk: medium
 tier: B
@@ -58,12 +58,12 @@ Today the key is parsed and then ignored, so every cross-origin call fails.
 
 ## Acceptance criteria
 
-- [ ] Tests on the real app cover a listed and an unlisted origin, a preflight, a simple request, an error
+- [x] Tests on the real app cover a listed and an unlisted origin, a preflight, a simple request, an error
       response, maintenance, an empty list, and discovery with one single `*` header
-- [ ] A lookalike origin (`https://app.example.com.evil.test`, another port or scheme) is refused
-- [ ] The app still boots with one role selected (route ownership check)
-- [ ] Existing tests are unchanged
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-49-cors.md` passes
+- [x] A lookalike origin (`https://app.example.com.evil.test`, another port or scheme) is refused
+- [x] The app still boots with one role selected (route ownership check)
+- [x] Existing tests are unchanged
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-49-cors.md` passes
 
 ## Out of scope
 
@@ -78,3 +78,23 @@ _None._
 ### 2026-12-24 — Claude Opus 5.6 — Planner
 
 Found while P2b-15b described the unversioned routes: `corsSchema` has no reader in `apps/api/src`.
+
+### 2026-12-24 — claude-sonnet-5-6 — Executor
+
+`GATE_BASE=develop scripts/ai/gate.sh` passed on the first run. 13 hand mutations each failed `test/cors.test.ts`.
+
+- `src/cors/register-cors.ts`, registered by `RequestContextModule` between the request id hook and the
+  maintenance guard. An `origin` function (plugin 11.4.3): with an array the plugin still sends
+  `Allow-Methods`, `Allow-Headers` and `Expose-Headers` to unlisted origins. With an empty list it is not registered.
+- Request headers: `Authorization`, `DPoP` (`client-api.md` § Conventions, `identity-and-auth.md` § DPoP),
+  `Content-Type` (JSON bodies, `application/octet-stream` of `media.localPut` in `client-api.md` § Media).
+- Exposed: `DPoP-Nonce` (`client-api.md` § Conventions), `Retry-After` (`sync-protocol.md` § Errors).
+  `x-request-id` is not exposed: no spec has a client read it.
+- Methods: `GET, HEAD, POST, PUT, DELETE`, as in `spec/client-api.v1.openapi.json`.
+- An entry must be `http(s)` and equal to its own `URL.origin`, without `*`. A custom scheme (a possible
+  `app://` desktop origin) is refused; the desktop ticket must decide it.
+- Kept from the plugin defaults: `hook: onRequest`, `strictPreflight` (a listed origin's preflight without
+  `Access-Control-Request-Method` is 400). `Vary: Origin` is on every response when the list is not empty.
+- Discovery keeps one `*` because its handler overwrites the plugin's header; it also carries `Vary` and,
+  for a listed origin, `Expose-Headers`. Bad URLs (`frameworkErrors`) skip all hooks, so they have no CORS header.
+- EC-192 is closed; `tasks/EDGE-CASES.md` is outside `allowed_paths`, so its row still says open.
