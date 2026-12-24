@@ -2,7 +2,7 @@
 id: P2b-15b
 title: Spec the unversioned HTTP routes (health, discovery, root redirect) in server.md and spec/
 phase: 2b
-status: todo
+status: review
 size: S
 risk: high
 tier: A
@@ -21,8 +21,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 160
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P2b-15b-spec-unversioned-routes
 attempts: 0
 ---
 
@@ -54,10 +54,10 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Both documents name the three routes and agree on status, body and headers
-- [ ] No route outside these three and `/_moneta/client/v1` is exposed by a ticket without an entry
-- [ ] `pnpm format:check` passes
-- [ ] `scripts/ai/gate.sh tasks/P2b-15b-spec-unversioned-routes.md` passes
+- [x] Both documents name the three routes and agree on status, body and headers
+- [x] No route outside these three and `/_moneta/client/v1` is exposed by a ticket without an entry
+- [x] `pnpm format:check` passes
+- [x] `scripts/ai/gate.sh tasks/P2b-15b-spec-unversioned-routes.md` passes
 
 ## Out of scope
 
@@ -72,3 +72,33 @@ _None._
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Created for review finding 7: the unversioned routes had no `spec/` owner.
+
+### 2026-12-24 — claude-sonnet-5-6 — Executor
+
+Wrote `docs/server.md` § Unversioned routes, `spec/unversioned-routes.v1.md` and the README entry
+from the code of P3-16, P3-24, P3-25 and P3-29, checked with a temporary injection test (not
+committed). `GATE_BASE=develop` gate passed on the first run.
+
+Readings of mine, for the reviewer:
+
+- A web server that serves discovery on `server_name` sends the same status, body and headers.
+- `HEAD`, other methods, trailing slash, no preflight and `X-Request-Id` are written as built.
+- "No other route outside the prefix" rests on a search of `tasks/` and `docs/`; the pusher's
+  routes belong to `apps/pusher`.
+
+The Goal says the OpenAPI catalogue lacks these routes; it does contain discovery (body, no
+headers), so the new file links its schema.
+
+Follow-ups, where docs and code differ or something is missing:
+
+1. `configuration.md` marks `server.disabled` and `disabled_message` reloadable; they are read once
+   at boot. Needs the SIGHUP work (left out of P3-20, P3-25, P3-30).
+2. `cors.allowed_origins` is parsed and never applied: no client API response has CORS headers. No
+   ticket found.
+3. Health exists on `generic` instances only, so instances of other roles have no probe.
+4. Already listed: EC-308 (URL and `server_name` checks), EC-309 (`chat` in split deployments),
+   EC-310 (_published_ settings missing from discovery).
+
+### 2026-12-24 — Claude Opus 5.6 — Planner
+
+P3-49 now applies `cors.allowed_origins`; the preflight and CORS sentences follow it. The follow-ups are EC-321 and EC-322.
