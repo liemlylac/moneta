@@ -2,7 +2,7 @@
 id: P5-46
 title: Send validated requests with fresh device proofs
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -104,3 +104,7 @@ Reviewer: check the refresh and save ordering in `rotate` and `persist`.
 
 Small, process only → A: `max_diff_lines` 1000. B would drop tests that catch real mutations. Revisit if: the
 reviewer finds the diff too large.
+
+### 2026-12-24 — Claude Sonnet 5.6, confirmed by the orchestrator — Reviewer: APPROVE (1a40d09)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Reviewed at 18508a3, then merged with develop. Fresh proof on every attempt, one nonce retry, no redirect followed, only reads repeated after a 401, no token or body in an error. 36 of 40 mutations killed. Follow-ups: EC-329 to EC-332.
