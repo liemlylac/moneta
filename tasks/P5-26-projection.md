@@ -2,7 +2,7 @@
 id: P5-26
 title: Project verified changes through a disposable view port
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -112,3 +112,7 @@ the first bullet above: a `hidden` winner now removes the row (spaces.md § Snap
 view: the snapshot already counts the record, so the old copy would count twice and stay searchable).
 `newer_format`, `pending_key`, `superseded` and `skipped` newer winners keep it. Both new assertions
 fail with the old rule. Gate passes.
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (5a840bc)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Fix round confirmed: a hidden winner removes the older readable row, so the snapshot and the row are never both counted; the balance_adjustment kind is gone. The rest was checked in the first round.
