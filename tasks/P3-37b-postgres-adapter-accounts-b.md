@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P3-37, P3-33, P3-34]
+depends_on: [P3-37, P3-33, P3-34, P3-51, P3-52, P3-53]
 allowed_paths:
   - apps/api/src/storage/postgres/index.ts
   - apps/api/src/storage/postgres/users.ts
@@ -79,3 +79,7 @@ Split out of P3-37 (diff size).
 ### 2026-12-22 — Claude Sonnet 5.6 — Planner (review round 2)
 
 Finding 9: `--fail-if-no-match` on verify; export tests required.
+
+### 2026-12-24 — Claude Opus 5.6 — Planner
+
+P3-34 was split; this ticket now also waits for P3-51, P3-52 and P3-53 and covers their ports.

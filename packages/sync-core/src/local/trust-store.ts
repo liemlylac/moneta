@@ -35,6 +35,7 @@ const revocationSchema = z
     signature: bytes(64),
   })
   .refine((s) => deviceRevocationCodec.valid(s.revocation));
+const admittedBy = bytes(32);
 const rotationSchema = z
   .strictObject({
     rotation: z.strictObject({
@@ -62,9 +63,12 @@ export type ServerPin = z.infer<typeof serverSchema>;
 export type Obligation = z.infer<typeof obligationSchema>;
 export type ObligationPatch = z.infer<typeof patchSchema>;
 
+// `umkPub` is the key the revocation was admitted under; it is used for nothing else.
+export type HeldRevocation = SignedRevocation & { umkPub: Uint8Array };
+
 export interface SignedEvidence {
   evidence: RecordEnvelope[];
-  revocations: SignedRevocation[];
+  revocations: HeldRevocation[];
   rotations: SignedRotation[];
 }
 
@@ -75,7 +79,7 @@ export interface TrustStore {
   repin(scope: PinScope, expectedUmkPub: Uint8Array, pin: Pin): Promise<void>;
   getPin(scope: PinScope, user: UserRef): Promise<Pin | undefined>;
   addEvidence(copy: RecordEnvelope): Promise<void>; // re-verify on every load
-  addRevocation(signed: SignedRevocation): Promise<void>;
+  addRevocation(signed: SignedRevocation, umkPub: Uint8Array): Promise<void>;
   addRotation(signed: SignedRotation): Promise<void>;
   signed(): Promise<SignedEvidence>; // add-only
   pinSpaceKind(spaceId: string, kind: SpaceKind): Promise<'first_use' | 'match' | 'conflict'>;
@@ -113,7 +117,7 @@ const same = (a: Uint8Array, b: Uint8Array) => hex(a) === hex(b);
 const emptyUserData = () => ({
   pins: new Map<string, Pin>(),
   evidence: new Map<string, RecordEnvelope>(),
-  revocations: new Map<string, SignedRevocation>(),
+  revocations: new Map<string, HeldRevocation>(),
   rotations: new Map<string, SignedRotation>(),
   kinds: new Map<string, SpaceKind>(),
   obligations: new Map<string, Obligation>(),
@@ -149,10 +153,13 @@ export class MemoryTrustStore implements TrustStore {
     this.user.evidence.set(key, next);
   }
 
-  async addRevocation(signed: SignedRevocation): Promise<void> {
-    const next = parseTrust(revocationSchema, signed);
-    const key = hex(deviceRevocationCodec.encode(next.revocation)) + hex(next.signature);
-    this.user.revocations.set(key, next);
+  async addRevocation(signed: SignedRevocation, umkPub: Uint8Array): Promise<void> {
+    const next = {
+      ...parseTrust(revocationSchema, signed),
+      umkPub: parseTrust(admittedBy, umkPub),
+    };
+    const body = hex(deviceRevocationCodec.encode(next.revocation));
+    this.user.revocations.set(body + hex(next.signature) + hex(next.umkPub), next);
   }
 
   async addRotation(signed: SignedRotation): Promise<void> {

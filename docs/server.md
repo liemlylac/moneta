@@ -66,6 +66,8 @@ Traefik) routes by prefix. Roles never call each other over HTTP. See the
 | `federation_reader` | Phase 11 — inbound `/_moneta/federation/v1/*`: RFC 9421 signature check, remote key queries, membership and record exchange                                          | inbound S2S traffic               |
 | `federation_sender` | Phase 11 — outbound S2S queues per destination, batching, retry with backoff                                                                                         | number of remote servers          |
 
+The exact `POST /realtime/ticket` route belongs to `generic`.
+
 Why this split:
 
 - `messages` is its own route group and pool because chat writes far more often than a ledger, but it
@@ -126,7 +128,7 @@ self-hosters.
 | `email`           | Verification and notification mail                                     | queue    |
 | `tombstone_purge` | Removes rows deleted more than 90 days ago                             | periodic |
 | `quota_recount`   | Recomputes storage quotas                                              | periodic |
-| `media_purge`     | Removes orphaned objects                                               | periodic |
+| `media_purge`     | Purges uploads not completed within `media.unused_upload_expiry`       | periodic |
 | `federation_send` | Phase 11 — outbound S2S delivery                                       | queue    |
 
 At start each instance registers `{ name, roles, tasks, version }` in Redis with a heartbeat. The
@@ -167,6 +169,30 @@ Postgres role, granted only its tables):
 - `keys` cannot read `records` or `spaces`;
 - `sync` / `messages` cannot read OPAQUE records or escrow `pepper`;
 - `realtime` reads only the membership index (to authorise subscriptions) and writes nothing.
+
+## Unversioned routes
+
+Three routes sit outside `/_moneta/client/v1/`, all owned by the `generic` role, none with
+authentication. The API server has no other route outside that prefix
+(`/_moneta/federation/v1/` is reserved for Phase 11). The contract for implementers is
+[`spec/unversioned-routes.v1.md`](../spec/unversioned-routes.v1.md).
+
+| Route                            | Status and body                                                              | Cache and CORS headers                                                 | With `server.disabled` |
+| -------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------- |
+| `GET /_moneta/health`            | 200 `{"status":"ok"}`                                                        | none                                                                   | unchanged              |
+| `GET /.well-known/moneta/server` | 200 [discovery document](identity-and-auth.md#discovery-document)            | `Cache-Control: public, max-age=300`, `Access-Control-Allow-Origin: *` | unchanged              |
+| `GET /`                          | 302 to `server.web_client_url`, empty body; 404 `not_found` when it is unset | `Location` on the 302; no cache header                                 | 503 `disabled`         |
+
+- For an origin in `cors.allowed_origins`, health, `GET /` and every error carry the CORS headers of the client API.
+- Health is liveness only: it checks neither storage nor Redis.
+- With `server.serve_discovery: false` the discovery route answers 404 `not_found`.
+- `HEAD` answers as `GET` without a body. Other methods and a trailing slash are 404 `not_found`;
+  a CORS preflight is answered only for an origin in `cors.allowed_origins`.
+- An instance without the `generic` role answers 404 `not_found` on all three, so a proxy sends
+  them to `generic` instances.
+- Maintenance answers 503 `disabled` with `disabled_message` and `Retry-After: 300`
+  ([errors](sync-protocol.md#errors)). It also replaces every 404 above.
+- Every response carries `X-Request-Id` (`server.request_id_header`).
 
 ## Scaling
 
@@ -273,15 +299,18 @@ outbound:
     allow: [] # empty = federation off
   sso: # OIDC discovery, JWKS, token endpoints
     allow: [] # hosts of enabled providers are added automatically
+  object_storage: # server calls to the S3 endpoint
+    allow: [] # the host of media.s3.endpoint is added automatically
   # new purposes are added here as features need them
 ```
 
-| Purpose      | Used by                                                     | Default                                                                  |
-| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `pusher`     | `push_delivery`, pusher registration                        | the official pusher domain (from config)                                 |
-| `federation` | `federation_sender`, remote username / key lookups, inbound | empty — federation off                                                   |
-| `sso`        | ID-token key fetches (JWKS), browser OIDC flow              | hosts of the enabled providers (Google, Apple, a configured OIDC issuer) |
-| `captcha`    | CAPTCHA verification at sign-up                             | the configured provider's verify host                                    |
+| Purpose          | Used by                                                        | Default                                                                  |
+| ---------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `pusher`         | `push_delivery`, pusher registration                           | the official pusher domain (from config)                                 |
+| `federation`     | `federation_sender`, remote username / key lookups, inbound    | empty — federation off                                                   |
+| `sso`            | ID-token key fetches (JWKS), browser OIDC flow                 | hosts of the enabled providers (Google, Apple, a configured OIDC issuer) |
+| `captcha`        | CAPTCHA verification at sign-up                                | the configured provider's verify host                                    |
+| `object_storage` | `s3` driver: size check at completion, deletion, `media_purge` | the host of `media.s3.endpoint`, added automatically                     |
 
 **Matching**
 
@@ -293,14 +322,18 @@ outbound:
   example "this server does not accept that pusher").
 - A purpose that is not declared does not exist: code cannot make an outbound request for a purpose
   the config does not know.
+- `object_storage` covers the server's own calls only; clients use presigned URLs. With
+  `force_path_style` off, the automatic host is the bucket's host under the endpoint. The `local`
+  driver makes no outbound call.
 
 **Rules applied after the allow-list**, for every purpose:
 
 - `https` only; the path must be the one the spec defines for that purpose (e.g.
-  `/_moneta/push/v1/notify`, `/_moneta/federation/v1/…`).
+  `/_moneta/push/v1/notify`, `/_moneta/federation/v1/…`). For `object_storage`, only objects of
+  the configured bucket.
 - The resolved IP is checked at connection time: loopback, private, link-local and other non-public
   ranges are refused, even for an allowed name (stops DNS rebinding). A purpose may set
-  `allow_private_networks: [<CIDR>]` for an internal deployment, e.g. a pusher on the LAN.
+  `allow_private_networks: [<CIDR>]` for an internal deployment, e.g. a pusher or MinIO on the LAN.
 - No redirects followed, short timeout, response size limit, back-off per destination host so one
   slow host does not delay others.
 - A call is logged with `purpose`, `status`, `duration_ms` and `reason` (INVARIANT #3) and counted in
@@ -330,45 +363,25 @@ a self-hosted one — cannot push to the official app directly. A separate **pus
 
 The pusher URL is part of the **client** build configuration (`pusher_url` in
 `apps/mobile/config/<profile>.yaml`), not the server's. On login, and whenever the OS push token
-changes, the client registers a push target with its Moneta server:
+changes, the client registers a push target with its Moneta server using the
+[pusher endpoints](client-api.md#pushers).
 
-```http
-POST /_moneta/client/v1/pushers                    (generic role, DPoP)
-{
-  "pusherUrl": "https://push.moneta.liemlylac.com/_moneta/push/v1/notify",
-  "appId": "<bundle / application id>",
-  "kind": "apns" | "fcm" | "unifiedpush",
-  "pushToken": "…"
-}
-```
-
-- One target per device: the server stores `{ device_id, pusher_url, app_id, kind, push_token }` in
-  the user's partition (`Users`/`Devices` port) and replaces it on re-registration.
-- `DELETE /_moneta/client/v1/pushers` on logout; revoking a device deletes its target too.
-- UnifiedPush (de-Googled Android): `pusherUrl` is the distributor endpoint the device was given.
+- One target per device. The server stores `{ device_id, pusher_url, app_id, kind, push_token }`
+  in the user's partition (`Users`/`Devices` port) and replaces it on re-registration.
+- The client removes the target on logout. Revoking a device deletes its target too.
+- UnifiedPush uses an allow-listed Moneta gateway and its opaque destination reference,
+  as specified by the [notify contract](client-api.md#push-gateway).
 
 ### Notify: the server calls the pusher the client registered
 
 1. A write that should notify (new message, new transaction in a shared wallet, invite, contact
    request) enqueues a job; the write does not wait for push.
-2. The `push_delivery` task loads the recipients' push targets and calls each target's own
-   `pusher_url`:
+2. The `push_delivery` task loads the recipients' push targets and calls the
+   [notify API](client-api.md#push-gateway) at each target's registered URL.
+3. The device wakes and pulls in an iOS Notification Service Extension or Android handler.
+   The keys it needs are shared through a keychain access group or app-private storage.
 
-   ```http
-   POST <pusher_url>
-   { "appId": "…", "kind": "apns", "pushToken": "…", "counter": 3 }
-   ```
-
-   No `space_id`, no sender, no content (INVARIANT #20). `counter` is the unread count for the badge.
-
-3. The pusher checks it has credentials for `appId`, forwards a content-free wake-up to APNs / FCM,
-   and answers `{ "rejected": ["<pushToken>"] }` for tokens APNs / FCM refused; the server deletes
-   those targets.
-4. The device wakes, pulls and decrypts in an iOS Notification Service Extension / Android FCM
-   handler; the keys it needs are shared through a keychain access group / app-private storage.
-
-The pusher API (`/_moneta/push/v1/notify`) is part of `spec/`, so a self-hoster's pusher and the
-official one are interchangeable.
+The notify API is part of `spec/`, so a self-hoster's pusher and the official one are interchangeable.
 
 ### Which pushers a server accepts
 

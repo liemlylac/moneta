@@ -98,13 +98,7 @@ export const DERIVED_DDL = [
   // Everything a balance needs besides tx: an opening snapshot has one row per currency.
   table(
     'balance_input',
-    [
-      KEY,
-      "kind TEXT NOT NULL CHECK (kind IN ('opening_snapshot', 'balance_adjustment'))",
-      currency('currency'),
-      money('amount'),
-      `at INTEGER CHECK (at BETWEEN 0 AND ${MAX})`,
-    ],
+    [KEY, currency('currency'), money('amount')],
     'space_id, record_id, currency',
   ),
 ].join('\n');

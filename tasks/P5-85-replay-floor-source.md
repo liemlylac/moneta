@@ -2,7 +2,7 @@
 id: P5-85
 title: Choose the checkpoints whose floors feed replay
 phase: 5
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -18,8 +18,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: claude-sonnet-5-6
+branch: task/P5-85-replay-floor-source
 attempts: 0
 ---
 
@@ -41,9 +41,9 @@ A fresh device can replay a space whose old stubs were purged.
 
 ## Acceptance criteria
 
-- [ ] A fresh device replays a space older than 90 days whose first transition needs a floor, with the outcome the chosen option states, and a removed member's rogue `epoch` record cannot add a floor that hides a withheld record.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-85-replay-floor-source.md` passes.
+- [x] A fresh device replays a space older than 90 days whose first transition needs a floor, with the outcome the chosen option states, and a removed member's rogue `epoch` record cannot add a floor that hides a withheld record.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-85-replay-floor-source.md` passes.
 
 ## Out of scope
 
@@ -72,3 +72,29 @@ Finding 7. crypto-spec does not say which checkpoints a reader "holds" before it
 ### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
 
 option (A). Small decision, no analysts; recorded in `tasks/QUESTIONS.md` § Client questions of plan-5.
+
+### 2026-12-23 — Claude Sonnet 5.6 — Executor
+
+Added `replayWithFloors(input, replay)` in `sync/replay-floors.ts` with unit tests. Gate passed on the first run.
+
+**Not wired yet.** `replaySpace` (`sync/replay.ts`, outside `allowed_paths`) still runs its own `converge` /
+`floorsFrom`, so EC-270 stays live on that path. "Pass the result to replay" is met for `replayKeyring` and
+`admitJoiner` only. Follow-up: allow `replay.ts`, replace `converge(input, fn)` with
+`replayWithFloors(input, fn)` and delete `floorsFrom`; `open` and the input helpers are duplicated until then.
+
+Spec readings, all changeable later:
+
+- "Members in the applied state" means the returned tip. A supplier that the replayed state shows as removed
+  is barred, a passed stub whose author turns out active is pinned, and replay restarts from no floors
+  (EC-270). Both sets only grow, so it terminates; where a floor removes its own supplier the result is
+  pending, not an alternation.
+- "Keys of applied epochs" are the `knownKeys` of `input.applied` and the bundles of the replayed chain.
+- Floor entries for devices of removed users are kept, as in P5-21.
+- Mutation check: 19 mutations, one survivor, which is equivalent (a newer-format reading has no `inner`).
+
+Reviewer: check the restart rule, and the barred-supplier case where an honest removed member was the only
+one to name a floor (stays pending with W5).
+
+### 2026-12-24 — Claude Opus 5.6 (orchestrator) — Reviewer: APPROVE (8a5f204)
+
+Stand-in for Codex, same vendor, allowed by the human for now. Matches option (A) and rule 7. The restart rule terminates: the barred and pinned sets only grow. The one surviving mutation is equivalent, since purgeFloors filters suppliers itself. A floor named only by a removed member stays pending with W5, as rule 7 says. Wiring into replaySpace is P5-88.

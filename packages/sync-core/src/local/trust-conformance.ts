@@ -31,6 +31,12 @@ const revocation = (devSeq: number): SignedRevocation => ({
   },
   signature: bytes(devSeq, 64),
 });
+// The last one holds the same bytes as the first under a second key: both are kept.
+const revocations = [
+  { ...revocation(5), umkPub: bytes(1) },
+  { ...revocation(2), umkPub: bytes(1) },
+  { ...revocation(5), umkPub: bytes(2) },
+];
 const rotation: SignedRotation = {
   rotation: { ...user, oldUmkPub: bytes(1), newUmkPub: bytes(2), newUekPub: bytes(3) },
   ...{ oldSig: bytes(4, 64), newSig: bytes(5, 64) },
@@ -49,8 +55,8 @@ async function fill(store: TrustStore): Promise<void> {
   await store.pin('contact', pin(1));
   await store.pin('own', pin(2));
   for (const held of copies) await store.addEvidence(held);
-  for (const signed of [revocation(5), revocation(5), revocation(2)])
-    await store.addRevocation(signed);
+  for (const { umkPub, ...signed } of [...revocations, ...revocations.slice(0, 1)])
+    await store.addRevocation(signed, umkPub);
   for (const signed of [rotation, rival]) await store.addRotation(signed);
   await store.pinSpaceKind(SPACE, 'ledger');
   await store.pinServer(server(1));
@@ -62,7 +68,7 @@ const sortBy = <T>(items: T[], key: (item: T) => string) =>
 // The port promises no order.
 const unordered = ({ evidence, revocations, rotations }: SignedEvidence) => ({
   evidence: sortBy(evidence, (e) => `${String(e.version)}/${e.authorDeviceId}`),
-  revocations: sortBy(revocations, (r) => r.signature.join()),
+  revocations: sortBy(revocations, (r) => `${r.signature.join()}/${r.umkPub.join()}`),
   rotations: sortBy(rotations, (r) => r.rotation.newUmkPub.join()),
 });
 
@@ -87,7 +93,7 @@ const full = {
   pins: [pin(1), pin(2)],
   signed: unordered({
     evidence: copies,
-    revocations: [revocation(5), revocation(2)],
+    revocations,
     rotations: [rotation, rival],
   }),
   ...{ kind: 'ledger', server: server(1), obligations: [obligation] },
