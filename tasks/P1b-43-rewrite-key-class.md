@@ -2,7 +2,7 @@
 id: P1b-43
 title: Choose the key of a re-written record by its version 1 and its kind
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json packages/crypto/test/vectors.json
 max_diff_lines: 300
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P1b-43-rewrite-key-class
 attempts: 0
 ---
 
