@@ -1058,6 +1058,38 @@ link message    = XChaCha20-Poly1305(link_key, nonce, msg,
 
 ### SAS and QR
 
+**Inbox envelopes.** The `ciphertext` of every inbox row starts with format byte `0x01`.
+For `sas` and `verify`, use the following encoding (all labels and fields use § Encodings):
+
+```
+sender    = lp(user_id, server_name, device_id)
+recipient = lp(user_id, server_name, device_id)
+input     = lp("moneta:inbox-sign:v2", type, sender, recipient, transaction_id, step, body)
+signature = DSK.sign(input)
+info      = lp("moneta:inbox-seal:v2", type, recipient)
+enc, ct   = HPKE.Seal(pk = UEK_pub(recipient), info, aad = empty,
+                     pt = lp(sender, transaction_id, step, body, signature))
+ciphertext = 0x01 || enc (32 bytes) || ct
+```
+
+`type` and `step` are enums. For `sas`, steps are `commitment`, `epk_b`, `epk_a`, in
+that order; each body is 32 raw bytes. For `verify`, the step is `secret` and the body is
+16 raw bytes. `transaction_id` is a UUIDv7. The sender checks the recipient's UEK binding
+against its pinned or verified UMK before sealing. The receiver reconstructs the recipient
+from its own identity, checks the sender device against the inbox address, resolves the
+sender's certificate and known UMK, rejects revoked devices (no cutoff applies), and verifies
+all signed fields before exposing the body. An initial SAS commitment may introduce a new
+transaction ID; subsequent steps and verify messages must match the local exchange. The
+client tracks expected steps and ignores duplicates for a completed step.
+
+For `link`, the first old-to-new message is `0x01 || eph_pub_old (32 bytes) || sealed`;
+subsequent messages in either direction are `0x01 || sealed`. Here `sealed` is the existing
+LinkChannel message (`nonce (24 bytes) || ciphertext || tag (16 bytes)`), authenticated by the
+QR-derived channel key, direction and counter. The receiver uses the first public key to
+establish the channel and accepts it only when that first message authenticates. No device
+signature is required for link messages. The application selects the first-message format from
+its link state, and uses the established channel for the remaining messages.
+
 **SAS**, over the to-device inbox; `A` starts and picks `transaction_id` (UUIDv7):
 
 1. `A → B`: `transaction_id`, `commitment = SHA-256(lp("moneta:sas-commit:v2", transaction_id, epk_A))`.

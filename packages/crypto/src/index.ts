@@ -7,6 +7,7 @@ export * from './server-key.js';
 export * from './records.js';
 export * from './hpke.js';
 export * from './sas.js';
+export * from './inbox.js';
 export * from './ephemeral.js';
 export * from './pickle.js';
 export { MemoryKeyStore } from './testing/memory-keystore.js';
