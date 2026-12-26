@@ -2,12 +2,12 @@
 id: P5-48
 title: Bind authenticated sync, spaces and directory calls
 phase: 5
-status: blocked
+status: todo
 size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-18, P5-19, P5-46, P2b-13, P5-12, P5-86]
+depends_on: [P5-18, P5-19, P5-46, P2b-13, P5-12, P5-86, P1b-46]
 allowed_paths:
   - packages/sync-core/src/client/remote-sync.ts
   - packages/sync-core/test/remote-sync.test.ts
@@ -49,6 +49,10 @@ Bind authenticated sync, spaces and directory calls.
 6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 8. Pin each space's `kind` in the `TrustStore` when first seen (a kind the client created is pinned by its creator first). A later different served value emits `space_kind_changed` and the pinned kind stays in use.
+9. Author discovery for `AuthorLookup.fetch(deviceId)`: look in the directory of the own user, then of the users named by the
+   `epoch` records seen in this space (`epochMemberHints` of P1b-46, on the pulled pages and the mirror), then of the listed members.
+   Fetch each user at most once per pull and stop at the first certificate for that device that passes the directory trust checks.
+   With none, return `undefined`, so the record is `unknown_device`.
 
 ### npm dependencies
 
@@ -57,6 +61,9 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 ## Acceptance criteria
 
 - [ ] A contract double exercises forward, backward, push, directory omission, server-added member, unknown certificate fetch and a stale space index.
+- [ ] A fresh reader verifies a record of a user who left the space and is missing from the member index.
+- [ ] A forged `epoch` record that names strangers causes at most one directory call per named user, adds no member and accepts no
+      record.
 - [ ] Invalid siblings do not stall the next page.
 - [ ] After a restart a listing that flips `ledger` to `chat` warns once per change and records are still judged as `ledger`.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
@@ -68,7 +75,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - Server implementation, platform UI and cryptographic primitive changes.
 - No changes to existing tests, specs or frozen vectors.
 
-## Open questions
+## Questions (all decided, see Decisions)
 
 **Unknown author certificate discovery.** Which user directory must the adapter query when
 `AuthorLookup.fetch(deviceId)` receives an unseen device on a fresh reader? The envelope and
@@ -92,6 +99,14 @@ author's pin, certificate and membership history.
 
 The choice affects the verification/replay contract for fresh devices and cannot be made
 as a routine transport detail.
+
+## Decisions
+
+**Unknown author: discovery from the `epoch` records (2026-12-26, approved by the human).** Neither option as written. Every
+`epoch` record names all members of its epoch and anyone can read it (`K_pub`), so a fresh reader learns the users who left too,
+without a new endpoint. The names are hints: certificate, UMK trust, signature and membership are checked as always. An `epoch`
+record that admits a user has a lower `seq` than that user's records, so a forward pull sees it first. Users of another server
+stay `unknown_device` until a federated directory exists.
 
 ## Log
 
@@ -133,3 +148,7 @@ pinning and invalid push responses are recorded and do not resolve author discov
 
 No source or test changes; no full gate attempt while blocked on the verification
 contract. The scope-only gate against develop passed. Acceptance remains pending.
+
+### 2026-12-26 — Claude Opus 5.6 — Orchestrator (approved by the human)
+
+Decided author discovery and added requirement 9. Waits for P1b-46, then runs: `todo` with `depends_on` updated.
