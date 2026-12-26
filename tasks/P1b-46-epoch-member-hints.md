@@ -10,6 +10,7 @@ human_review: required
 depends_on: [P1b-44]
 allowed_paths:
   - packages/crypto/src/epoch-hints.ts
+  - packages/crypto/src/records.ts
   - packages/crypto/src/record-inner.ts
   - packages/crypto/src/records.ts
   - packages/crypto/src/index.ts
@@ -63,6 +64,11 @@ from `records.ts` to an internal module, `packages/crypto/src/record-inner.ts`, 
 parser: no caller outside the package gets a parser for unverified records. What `index.ts` exports today stays exported, plus
 `epochMemberHints` only. `verifyRecord` keeps its order: authorship first, then decryption, then parsing.
 
+## Decisions
+
+**`records.ts` is in scope (2026-12-26, orchestrator).** Only to share its inner-record parser and AEAD helper inside the package. The
+behaviour of `verifyRecord` stays, and nothing new is exported from `src/index.ts` except `epochMemberHints`.
+
 ## Log
 
 ### 2026-12-26 — Claude Opus 5.6 — Planner
@@ -88,3 +94,7 @@ No implementation or tests run pending the scope/contract decision.
 
 Decided the parser question, see Decisions. Added `records.ts` and `record-inner.ts` to `allowed_paths`; `max_diff_lines` 300
 for the moved lines. Back to `in-progress`.
+
+### 2026-12-26 — Claude Opus 5.6 — Orchestrator (autonomous decision)
+
+Added `records.ts` to `allowed_paths` so the existing parser is reused; small scope fix.
