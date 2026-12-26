@@ -274,3 +274,7 @@ wall-clock ordering. Two histories can therefore require different signed `seen`
 identical queue inputs after restart. Added options under the open revocation-ordering question.
 Per the skill's signing-contract check, stopped before writing code; no acceptance criteria or gate
 attempts changed. Workspace dependencies are present. No checkout, commit or push performed.
+
+### 2026-12-26 — Claude Opus 5.6 — Orchestrator
+
+The human deferred the revocation-ordering question. Stays `blocked`; see `tasks/QUESTIONS.md` § Open. Do not decide or launch before the answer.
