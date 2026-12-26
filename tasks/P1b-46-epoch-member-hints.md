@@ -2,7 +2,7 @@
 id: P1b-46
 title: Read the member names of an epoch record as hints
 phase: 1b
-status: in-progress
+status: blocked
 size: S
 risk: high
 tier: A
@@ -58,3 +58,18 @@ A client can list the users an `epoch` record names before it can verify the rec
 ### 2026-12-26 — Claude Opus 5.6 — Planner
 
 Prerequisite of P5-48 (decision of 2026-12-26 on author discovery).
+
+### 2026-12-26 — Executor
+
+Blocked at contract check. `records.ts` owns the private `parseInner`/`validInner` helpers.
+`verifyRecord` is their only caller and requires authenticated authorship before decryption.
+Requirements 2 and 4 require rejection of malformed records and reuse of existing parsers.
+The Records spec defines the complete inner structure, not only its payload.
+
+- (A, recommended) Add `packages/crypto/src/records.ts` to `allowed_paths` and expose the existing
+  inner parser for reuse by the explicitly unverified hints reader. Preserve verification order.
+- (B) Keep scope and change requirement 2 to validate only the keyring payload after decoding
+  the plaintext envelope, allowing malformed inner metadata to yield hints. This weakens the
+  malformed-record guarantee in requirement 2.
+
+No implementation or tests run pending the scope/contract decision.
