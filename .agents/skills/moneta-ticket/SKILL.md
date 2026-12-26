@@ -17,7 +17,7 @@ python3 .agents/skills/moneta-ticket/scripts/brief.py tasks/<ID>-<slug>.md --spe
 
 The first call prints the ticket, a numbered map of its spec sections, and for each dependency its goal, decisions, exports
 and last executor log. Then print the sections you need (at most about 35k characters a call), and in one more call the source
-files you will call or change plus one neighbouring test file for its fixtures. Search `tasks/EDGE-CASES.md` and
+files you will call or change plus one neighbouring test file for its fixtures. Do not read the source of the scripts. Search `tasks/EDGE-CASES.md` and
 `tasks/QUESTIONS.md` with `rg`; never print them whole. In a fix round read the findings and the files they name, not the specs again.
 
 ## 2. Contract check, before writing code
