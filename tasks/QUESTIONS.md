@@ -11,6 +11,15 @@ negative budget) are asked. Small technical choices are made at once, without an
 
 ## Open
 
+### P5-29, devices in the closing checkpoint — 2026-12-26 — deferred by the human
+
+The human will answer later. Until then do not decide it and do not launch P5-29. The approved rule leaves out a device revoked
+before the removal, but after a restart the client cannot tell which came first.
+
+- **(A) List every device of the removed user, revoked ones included** (recommended). No new stored state, more evidence; may show an
+  extra badge. Changes P5-29 and requirement 3 of P5-89.
+- **(B) Keep the approved rule.** Needs a ticket first that stores the revocation state when a removal is applied.
+
 ### Phase 5 external prerequisites — 2026-12-22
 
 These are provisioning and scheduling dependencies. They require no change to the approved security rules.
