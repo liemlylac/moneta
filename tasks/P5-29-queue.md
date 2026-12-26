@@ -2,7 +2,7 @@
 id: P5-29
 title: Persist signed writes with counters and offline intent
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -93,7 +93,7 @@ returns its own error code, distinct from a permission refusal, meaning "this de
 counter or register a new device". The queue never creates that row, and never infers one from an empty mirror, a pull or
 any server history. Who writes the marker, and on what evidence, is requirement 12 of P5-58; tests here write it directly.
 
-## Questions (all decided, see Decisions)
+## Questions (previous questions decided, see Decisions)
 
 How does the writer establish that a missing counter is a genuine first write for this device and
 space? `crypto-spec.md` § Integrity rule 8 requires a new device after counter loss, and rule 3
@@ -159,6 +159,36 @@ For either option, specify whether the general non-revocation filter also exclud
 user's already-revoked devices from the closing checkpoint; rule 6 explicitly calls for the
 removed users' devices and rule 4's ordinary predicate excludes revoked devices. This affects
 signed integrity evidence and must be settled before implementing the exception.
+
+### Open: revocation ordering for the closing checkpoint
+
+The approved decision and P5-89 requirement 3 exclude a device revoked **before** the removing
+transition. The queue must reconstruct this predicate even after restart. Consider two histories
+with the same held copies and cutoffs: a device's last valid write is at sequence 8, then either
+its revocation becomes known before the removing transition is applied, or the removal is applied
+first and the revocation becomes known before the closing checkpoint is enqueued. The persisted
+space and current author contexts can be identical. `SpaceData.appliedHeads` stores only the
+head; `AppliedEpoch` carries membership and keys but no revocation snapshot; `RevocationIndex`
+merges current cutoffs and drops `revokedAt`. Even the original signed revocation timestamp
+cannot establish ordering (crypto-spec § Device revocation: informational only).
+The transition author's `seen` cannot establish which revocations another device had verified,
+and an omitted device is not evidence of revocation (INVARIANT #27).
+
+- (A) Use current verified revocations. Rule text: “When a device first signs a closing checkpoint,
+  it includes the removed users' devices for which it holds verified evidence, excluding devices
+  revoked in its currently verified index. A redo retains the original removed-device accounting.”
+  This is reconstructible with existing ports, but a revocation learned after removal can suppress
+  closing tail evidence. Amend the decision and P5-89 accordingly.
+- (B) Use a durable local application snapshot. Rule text: “At the commit that applies a removal,
+  retain the verified revocation state for the removed users' devices, bound to the applied head.
+  The queue excludes devices known revoked in that snapshot, and retains the other removed-device
+  accounting at the highest verified held sequence. A redo retains its original removed devices.”
+  Revocation ordering means locally verified knowledge at application, never wall-clock order.
+  This requires a preceding change to the apply/store contracts and adapters, outside P5-29's
+  allowed paths. Define the snapshot lifecycle, including resync and restart.
+
+Recommend (B) to preserve the approved closing-checkpoint semantics across a crash. A later
+revocation should not silently erase the tail accounting obligation of an already applied removal.
 
 ## Log
 
@@ -232,3 +262,15 @@ Session protocol's rule for unresolved crypto questions. Attempts remain 0.
 ### 2026-12-26 — Claude Opus 5.6 — Orchestrator (approved by the human)
 
 Decided the closing checkpoint question (A) and added requirement 11. Back to `in-progress`; the code can start.
+
+### 2026-12-26 — Executor (contract check after closing-checkpoint decision)
+
+Read the ticket skill, relevant record/integrity and sync sections, dependency contracts and
+exports, and checked the current apply, replay, authorship, revocation and local store types.
+The explicit counter marker and queue-owned barrier decisions remain settled. P5-89 requirement 3
+also confirms the historical revocation exclusion. The current author context and stored applied
+heads do not carry historical revocation knowledge, and the spec forbids trusting revocation
+wall-clock ordering. Two histories can therefore require different signed `seen` entries with
+identical queue inputs after restart. Added options under the open revocation-ordering question.
+Per the skill's signing-contract check, stopped before writing code; no acceptance criteria or gate
+attempts changed. Workspace dependencies are present. No checkout, commit or push performed.
