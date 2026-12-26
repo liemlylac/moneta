@@ -84,7 +84,10 @@ winning verified copy is not a deletion.
    - a device that never held it cannot know the chat's name: on every removal it shows W24, saying
      that the chat link was changed by a non-admin and the removed user may still read the chat, and
      lists as candidates the chats its user administers whose `parentSpaceId` hint names this wallet,
-     for the user to pick. The hint never causes a removal by itself.
+     for the user to pick. The hint never causes a removal by itself. If the device knows neither
+     a live nor a held link and sees a winning deletion by a non-admin whose earlier record kind
+     it does not know, it returns W24 on removal only if such a candidate exists. A server may
+     hide that hint; this is an accepted residual risk.
 
 A wallet with no `linked_chat` record at all has no chat. Residual risk, accepted: if no device of
 an admin of both spaces that holds the link is online for 90 days after a non-admin deletes it, the
