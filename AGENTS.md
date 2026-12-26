@@ -183,6 +183,17 @@ quota, the session protocol) is in [`docs/ai-workflow.md`](docs/ai-workflow.md).
 3. Run `scripts/ai/gate.sh tasks/<ticket>.md` until it passes (max 3 attempts, else `blocked`).
 4. Update the ticket (status, checkboxes, Log), commit as `<ID>: <summary>`, and stop.
 
+Every commit credits the AI model that wrote it, also when another agent or a human commits it on
+the model's behalf. End the message with one trailer per model, using the vendor's own form:
+
+```
+Co-Authored-By: Claude <model> <noreply@anthropic.com>
+Co-authored-by: Codex <noreply@openai.com>
+```
+
+For any other AI, use the trailer its vendor documents; never invent an email address. Work written
+by a human alone carries no AI trailer.
+
 ## When stuck
 
 - Overview and decisions D1–D23: `docs/architecture.md`
