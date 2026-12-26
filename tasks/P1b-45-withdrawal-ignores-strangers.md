@@ -2,7 +2,7 @@
 id: P1b-45
 title: A stranger's epoch payload cannot invalidate a genuine withdrawal
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -19,7 +19,7 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
 max_diff_lines: 350
 roadmap: []
-claimed_by: null
+claimed_by: codex
 branch: task/P1b-45-withdrawal-ignores-strangers
 attempts: 0
 ---
