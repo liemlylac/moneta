@@ -34,6 +34,12 @@ quota again (2026-12-29).
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P5-29 — 2026-12-26 — small, decided by the orchestrator alone
+
+- **Missing device counter → (A), the queue refuses to sign.** A zero counter row is the explicit "never written here" marker
+  and the session provisions it (P5-58, requirement 12), so a lost counter can never lead to a reused `dev_seq`. Revisit if:
+  a storage ticket adds a continuity check for the whole store.
+
 ### P3-34 — 2026-12-24 — small, decided by the orchestrator alone
 
 The ticket was older than the spec; each choice follows the newer spec text.

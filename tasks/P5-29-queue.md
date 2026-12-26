@@ -72,9 +72,41 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - Server implementation, platform UI and cryptographic primitive changes.
 - No changes to existing tests, specs or frozen vectors.
 
+## Decisions
+
+**Counter initialization: (A), fail closed (2026-12-26, orchestrator).** The queue signs only when `SpaceData.counters` has
+a row for the device in that space. A row `{ devSeq: 0, prevHash: 32 zero bytes }` is the explicit "never written here"
+marker; the first write then takes `dev_seq` 1. With no row, or a malformed one, `enqueueSigned` persists nothing and
+returns its own error code, distinct from a permission refusal, meaning "this device cannot write here: provision the
+counter or register a new device". The queue never creates that row, and never infers one from an empty mirror, a pull or
+any server history. Who writes the marker, and on what evidence, is requirement 12 of P5-58; tests here write it directly.
+
 ## Open questions
 
-_None._
+How does the writer establish that a missing counter is a genuine first write for this device and
+space? `crypto-spec.md` § Integrity rule 8 requires a new device after counter loss, and rule 3
+forbids reuse of a device sequence. `LocalStore.read` returns the same empty counter map for a
+space never written by the device and one whose local counter state was lost. Even a verified
+pull cannot establish absence of prior writes (INVARIANT #27). A server may withhold them, or
+an earlier signed write may still have been offline when local storage was lost.
+
+- (A) Require explicit counter provisioning. Rule text: “A session provisions a zero counter for
+  a device and space only when trusted local lifecycle state proves the pair has never signed a
+  committed write. The queue requires a present counter, including for the first write. A missing
+  or inconsistent counter for an already provisioned pair requires registering a new device.
+  Provisioning and detection of missing lifecycle state are responsibilities of the session and
+  key/storage lifecycle, and may never rely on server history.” This needs a provisioning contract
+  in the session/storage tickets; the queue can enforce presence without changing its store port.
+- (B) Bind the signing identity to the counter-store lifecycle. Rule text: “A device identity may
+  sign only while the local queue/counter store is known to be continuous with the store created
+  for that signing identity. An absent per-space counter initializes to zero only within that
+  continuous store. Any wiped, restored, missing or inconsistent counter-store state invalidates
+  the signing identity and requires a new device before signing.” This requires a specified
+  continuity check in the platform storage and session contracts, including partial counter loss,
+  before the queue can accept implicit initialization.
+
+Both choices preserve atomic queue/counter commits. A decision is needed on which component
+provides the trusted first-write/continuity evidence and the exact queue contract for its absence.
 
 ## Log
 
@@ -92,3 +124,33 @@ Edge case: member-only `seen`. Keyring batches are needed by P5-84.
   under an old epoch, with no warning. Build both in one step here, and test that a removal added after the replay blocks.
 - The decision is a snapshot. Hold a per-space lock around replay, `writeIfAllowed` and the enqueue, and sign only with
   the epoch and key of the approved state.
+
+### 2026-12-26 — Executor
+
+Blocked before implementation on the counter initialization/loss distinction above. Read
+`AGENTS.md`, `docs/ai-workflow.md` (Session protocol), `tasks/README.md`, `ROADMAP.md` (§ Phase 5),
+`docs/sync-protocol.md` (Push, Push result, Errors, Client storage, The offline queue),
+`docs/crypto-spec.md` (Records, Record kinds, Integrity against a withholding server, Keys at rest
+on the client), both package entry points, and the contracts and Logs of P5-14, P5-23, P5-24 and
+P5-26. Also examined `local-store.ts`, `memory-store.ts`, `sqlite-mirror.ts`, `mirror-ddl.ts`,
+`apply-records.ts`, `write-permission.ts`, `payload.ts`, `keyring-writer.ts`, `history.ts` and
+`device-keystore.ts`, plus the P5-32, P5-40, P5-58 and P5-84 contracts. Readings:
+
+- The P5-23 replay and decision must use the same held entries; revision comparison in P5-14
+  must reject a commit if the mirror changes during signing. P5-24 replays only served copies.
+- Rule 4 uses current applied membership and verified revocations for `seen`; rule 8 retains the
+  original signed copies through receipt, consistent with P5-32's recorded decision.
+- P5-14 supplies durable counters but no lifecycle/provisioning marker. Its monotonic commit guard
+  compares existing rows only. Neither the device keystore nor the pickle format provides a
+  per-space first-write marker. Starting from zero based on an empty mirror or a pull would risk
+  counter reuse; refusing every missing counter would prevent the first write. This is a signing
+  chain rule, so no assumption was made. A lifecycle contract needs a planner decision.
+
+No source or test files changed. Gate not attempted because the Session protocol stops on
+an unresolved signing-chain rule; attempts remain 0.
+
+### 2026-12-26 — Claude Opus 5.6 — Planner (autonomous decision)
+
+Counter question → (A), see Decisions. A missing counter blocks writing instead of risking a reused `dev_seq` (crypto-spec
+§ Integrity rule 8). `checkCommit` already accepts `devSeq` 0 and stops a row from being removed or lowered, so the
+store contract does not change. (B) needs a continuity check that no storage ticket provides. Attempts stay 0.
