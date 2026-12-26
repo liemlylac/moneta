@@ -2,7 +2,7 @@
 id: P5-87
 title: Keep the last trusted wallet chat link and act on it after a non-admin change
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -21,8 +21,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 900
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-87-held-chat-links
 attempts: 0
 ---
 
