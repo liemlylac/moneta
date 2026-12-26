@@ -2,7 +2,7 @@
 id: P1b-45
 title: A stranger's epoch payload cannot invalidate a genuine withdrawal
 phase: 1b
-status: in-progress
+status: blocked
 size: S
 risk: high
 tier: A
@@ -50,10 +50,10 @@ refused. Under the id of an ordinary record it makes every later version of that
 
 ## Acceptance criteria
 
-- [ ] A genuine withdrawal is applied with a stranger's `epoch` row under the same id, in both arrival orders
-- [ ] An edit and a deletion of an ordinary record are not refused because of such a row
-- [ ] A withdrawal by another device than the author's is still refused
-- [ ] Each new test fails when the changed condition is reverted
+- [x] A genuine withdrawal is applied with a stranger's `epoch` row under the same id, in both arrival orders
+- [x] An edit and a deletion of an ordinary record are not refused because of such a row
+- [x] A withdrawal by another device than the author's is still refused
+- [x] Each new test fails when the changed condition is reverted
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-45-withdrawal-ignores-strangers.md` passes
 
 ## Out of scope
@@ -114,3 +114,20 @@ checks run pending the contract decision. The frozen vectors are untouched.
 ### 2026-12-26 — Claude Opus 5.6 — Orchestrator (approved by the human)
 
 Decided the open question (narrowed A). Back to `in-progress`; the code can start.
+
+### 2026-12-26 — Executor
+
+Implemented the approved narrowed (A) selection in replay: own-device version 1 first,
+then a readable ordinary version 1, otherwise the existing withdrawal verdict.
+Five new tests cover both arrival orders, own and cross-device edits and deletions,
+stub-only fallback, and the ordinary decoy alongside a genuine keyring row.
+The full revert failed all five; removing own-device selection failed all five,
+removing own-device priority failed the keyring-row test, and allowing an unreadable
+ordinary copy failed both ordinary-record tests. Restored the implementation.
+Scope, lint, formatting, typechecks, 658 crypto tests and frozen vectors passed.
+Full check blocked by sync-core apply-records.test.ts:1004: an ordinary version 1 from
+Carol collides with a genuine keyring row, and her edit now becomes the stored winner.
+The existing test expects the genuine row to remain the winner. Confirmed the test
+passes with the original replay implementation. Sync-core code and existing tests are
+outside allowed_paths; the integration needs a decision and scoped follow-up.
+35 socket-dependent tests were skipped by the sandbox. Gate was not run; no commit.

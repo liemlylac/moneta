@@ -442,9 +442,22 @@ class Replayer {
 
   // crypto-spec § Keyring and epochs, withdrawal bullet: a version > 1 of a keyring record.
   private withdrawal(row: Row): boolean {
-    const v1 = (e: Entry) => e.link.recordId === row.link.recordId && e.link.version === 1;
-    const keyringV1 = this.entries.filter((e) => v1(e) && (!e.row || this.keyring.has(e.row)));
-    if (row.link.version === 1 || keyringV1.length === 0) return false;
+    if (row.link.version === 1) return false;
+    const v1 = this.entries.filter(
+      (e) => e.link.recordId === row.link.recordId && e.link.version === 1,
+    );
+    const own = v1.filter((e) => e.link.authorDeviceId === row.link.authorDeviceId);
+    const keyringV1 = (own.length ? own : v1).filter((e) => !e.row || this.keyring.has(e.row));
+    if (keyringV1.length === 0) return false;
+    if (
+      own.length === 0 &&
+      v1.some((e) => {
+        if (!e.row || this.keyring.has(e.row)) return false;
+        const opened = this.open(e.row, keyList(this.keys.get(e.link.epoch)));
+        return typeof opened !== 'string' && !isKeyring(opened.inner.payload);
+      })
+    )
+      return false;
     const o = this.open(row, keyList(this.keys.get(row.link.epoch)));
     const sameDevice = keyringV1.every((e) => e.link.authorDeviceId === row.link.authorDeviceId);
     const valid = row.link.version === 2 && sameDevice && typeof o !== 'string' && o.inner.deleted;
