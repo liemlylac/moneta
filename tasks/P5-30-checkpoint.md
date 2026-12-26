@@ -41,12 +41,14 @@ Queue checkpoint updates and filtered accounting.
 ## Requirements
 
 1. Use seenFor, completeFloors and checkpointDue with the accepted Q7 member filter.
-2. Schedule a checkpoint immediately on keyring change and at most daily otherwise for opened spaces.
+2. Schedule an ordinary checkpoint immediately on keyring change and at most daily otherwise for opened spaces.
 3. Reuse one record ID per device and space with signed next versions under EK and the applied head.
 4. Honor writer blocks and never recursively schedule on checkpoint receipt.
 5. Test the member-device filter separately from the revocation predicate.
 6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+8. The closing checkpoint after a removal belongs to the queue (P5-29, requirement 11). Never create or update one here; the ordinary
+   checkpoint follows it.
 
 ### npm dependencies
 
@@ -74,3 +76,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-26 — Claude Opus 5.6 — Planner
+
+Requirement 8 from the P5-29 decision approved by the human.

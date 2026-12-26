@@ -1,0 +1,60 @@
+---
+id: P1b-46
+title: Read the member names of an epoch record as hints
+phase: 1b
+status: todo
+size: S
+risk: high
+tier: A
+human_review: required
+depends_on: [P1b-44]
+allowed_paths:
+  - packages/crypto/src/epoch-hints.ts
+  - packages/crypto/src/index.ts
+  - packages/crypto/test/epoch-hints.test.ts
+allow_protected: []
+verify:
+  - test -s packages/crypto/test/epoch-hints.test.ts
+  - pnpm -F @moneta/crypto exec vitest run --passWithNoTests=false
+  - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
+max_diff_lines: 200
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+A client can list the users an `epoch` record names before it can verify the record, to know whose key directory to ask.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS #2, #12, #27
+- `docs/crypto-spec.md` § Keyring and epochs (`K_pub`), § Records
+- `packages/crypto/src/keyring.ts` (`kPub`, `parseKeyringPayload`), `records.ts`
+
+## Requirements
+
+1. Export `epochMemberHints(record: RecordEnvelope): UserRef[]`: open the record with `K_pub` of its space and the AAD of its envelope, and return `userId` and `serverName` of each `sealed` entry.
+2. It never throws on input from the server: a record that does not open, is not an `epoch` payload, has an unknown `format` or is malformed gives an empty list.
+3. The name and one short comment say that the result is unverified. It returns no role, no key material and no member state.
+4. Reuse the existing decryption and parsing helpers; do not write a second AEAD or payload parser.
+
+## Acceptance criteria
+
+- [ ] A genesis and a removing transition return the members of their epoch
+- [ ] A record under `EK`, changed ciphertext, changed AAD fields and garbage return an empty list
+- [ ] Each test fails when its guard is removed
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-46-epoch-member-hints.md` passes
+
+## Out of scope
+
+- Verification, replay and sync-core
+- Existing tests and the frozen vectors
+
+## Log
+
+### 2026-12-26 — Claude Opus 5.6 — Planner
+
+Prerequisite of P5-48 (decision of 2026-12-26 on author discovery).

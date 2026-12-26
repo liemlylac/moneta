@@ -49,6 +49,7 @@ Drain durable batches and limit redos per applied epoch.
 6. Use the published @moneta/protocol registry, Zod schemas and codecs for every wire boundary in scope. Do not define parallel DTOs or new endpoints.
 7. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 8. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
+9. The redo of a refused closing checkpoint keeps the removed devices of the original in `seen` (crypto-spec § Integrity rule 6, P5-29).
 
 ### npm dependencies
 
@@ -76,3 +77,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-26 — Claude Opus 5.6 — Planner
+
+Requirement 9 from the P5-29 decision approved by the human.
