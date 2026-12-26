@@ -2,12 +2,12 @@
 id: P5-27
 title: Reverify the mirror and rebuild disposable views
 phase: 5
-status: blocked
+status: todo
 size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-24, P5-26]
+depends_on: [P5-24, P5-26, P5-90, P5-91]
 allowed_paths:
   - packages/sync-core/src/sync/rebuild.ts
   - packages/sync-core/test/rebuild.test.ts
@@ -65,7 +65,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - Server implementation, platform UI and cryptographic primitive changes.
 - No changes to existing tests, specs or frozen vectors.
 
-## Open questions
+## Questions (all decided, see Decisions)
 
 **Full verification output and stale-copy provenance.** `applyEntries` only returns changes
 (`changesOf` suppresses unchanged winners). Its internal `decide` judges evidence, but `settle`
@@ -103,6 +103,16 @@ or invalidate a newer projection. The ports do not specify a common serializatio
   expected mirror revision. A conflict leaves the view unavailable until a successful rebuild."
   Extend the storage ports and adapters to make the conditional publication atomic.
 
+## Decisions
+
+**Stale copies and publication: (B) for both (2026-12-26, approved by the human).**
+
+- A stale row is derived from the signed evidence, never from what was shown before: the same evidence gives the same view in any
+  arrival order. P5-90 makes the verifier return its judgment of every held copy; P5-91 applies the stale rule and makes the view
+  swap conditional on the revision.
+- `rebuildDerived` uses those two. It writes no verifier or storage code of its own, and a refused swap is retried from a fresh
+  mirror read, a bounded number of times; after that the view stays unavailable.
+
 ## Log
 
 ### 2026-12-22 — Moneta — Planner
@@ -124,3 +134,7 @@ sqlite-mirror.ts, authorship.ts, payload.ts, replay.ts and existing apply/projec
 P5-24's empty entries re-evaluates evidence but cannot return a complete verified projection;
 P5-26 requires that full result and stale-copy restoration. No implementation or gate attempt
 was made because the required contract changes fall outside allowed_paths.
+
+### 2026-12-26 — Claude Opus 5.6 — Orchestrator (approved by the human)
+
+Decided both open questions (B, B). Waits for the prerequisites P5-90 and P5-91, then runs: `todo` with `depends_on` updated.
