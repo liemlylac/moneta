@@ -2,7 +2,7 @@
 id: P1b-46
 title: Read the member names of an epoch record as hints
 phase: 1b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
 max_diff_lines: 200
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P1b-46-epoch-member-hints
 attempts: 0
 ---
 
