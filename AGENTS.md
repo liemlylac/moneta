@@ -194,6 +194,9 @@ Co-authored-by: Codex <noreply@openai.com>
 For any other AI, use the trailer its vendor documents; never invent an email address. Work written
 by a human alone carries no AI trailer.
 
+Skills for this work, shared by every AI agent: `.agents/skills/moneta-ticket` (execute, fix) and `.agents/skills/moneta-review`
+(review). They hold the short form of the protocol and the scripts that save tool calls; load the matching one first.
+
 ## When stuck
 
 - Overview and decisions D1–D23: `docs/architecture.md`
