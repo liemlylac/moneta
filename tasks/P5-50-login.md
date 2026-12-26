@@ -2,7 +2,7 @@
 id: P5-50
 title: Run the email OPAQUE and device session exchange
 phase: 5′
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-50-login
 attempts: 0
 ---
 
