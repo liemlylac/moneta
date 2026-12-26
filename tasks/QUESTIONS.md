@@ -46,6 +46,11 @@ Compared with Actual Budget, Anytype, Keybase, Matrix (MSC4147) and Bitcoin Core
 - **P5-48, unknown author → the `epoch` records name the users to ask,** those who left included. No new endpoint. Needs P1b-46;
   the spec text for all four is P5-89.
 
+### P1b-46 — 2026-12-26 — small, decided by the orchestrator alone
+
+- **Inner-record parser → narrowed (A), moved to an internal module** (`record-inner.ts`) that `index.ts` does not export, so one
+  parser serves both readers and no client can parse an unverified record. Revisit if: another package needs the parser.
+
 ### P5-29 — 2026-12-26 — small, decided by the orchestrator alone
 
 - **Missing device counter → (A), the queue refuses to sign.** A zero counter row is the explicit "never written here" marker
