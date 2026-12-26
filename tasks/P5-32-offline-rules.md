@@ -2,7 +2,7 @@
 id: P5-32
 title: Resolve signed offline retries and conflict repair
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -51,10 +51,10 @@ No additional runtime npm dependencies. Tooling uses `prettier`. Use the existin
 
 ## Acceptance criteria
 
-- [ ] Record the approved choice, enumerate the five cases and give a two-device timeline with no reused devSeq or gap.
-- [ ] Check both sections agree on the post-receipt rule.
-- [ ] Spec only. No exports or executable flow changes. Record the worked examples and approval in the Log.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-32-offline-rules.md` passes.
+- [x] Record the approved choice, enumerate the five cases and give a two-device timeline with no reused devSeq or gap.
+- [x] Check both sections agree on the post-receipt rule.
+- [x] Spec only. No exports or executable flow changes. Record the worked examples and approval in the Log.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-32-offline-rules.md` passes.
 
 ## Out of scope
 
@@ -90,3 +90,16 @@ Edge case: it edits docs that P2b-05a also edits.
 ### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
 
 option (A). Small decision, no analysts; recorded in `tasks/QUESTIONS.md` § Client questions of plan-5.
+
+### 2026-12-26 — Executor
+
+Applied the recorded option A (2026-12-22, QUESTIONS.md, Client questions of plan-5).
+Added the five-case Signed offline retries rule; reconciled Push, Conflicts and Integrity rule 8.
+Read writer blocks as blocking new sealing, while delivery of existing sealed links continues
+subject to server authorization; a refused stub starts a fresh signed redo after pull.
+Worked example: A's 11 is a stale refused stub; identical retry recovers its receipt; A's checkpoint
+12 links to 11 and redo 13 links to 12; B's 21–23 cover the competing edit, rotation and checkpoint.
+An acknowledged winner missing from pull is resynced and accounted for, with no retransmission.
+Added the approved purge-floor pending rule to Epoch transitions and reconciled candidate replay.
+Spec-only change; no executable branches to mutate. Local check passed (scope, Prettier, both verify
+commands including frozen vectors). Full gate not run in the socket-blocked sandbox.

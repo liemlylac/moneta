@@ -465,15 +465,22 @@ schema_version, format, nonce, SHA-256(ciphertext), signature)` — about 200 by
    that does. A client that held a badged stub on top (rule 3) keeps the badge after purge; a fresh
    client derives nothing from a purged stub (a gap above the floor is W5).
 8. **Counters persist.** A device stores its `dev_seq` and last `record_hash` per space with its
-   keys. A sealed record is never discarded: its push is retried until the server stores it as a row
-   or, refused, as a stub (rule 2), and is never re-pushed after that; the author then writes its
-   next version: a refused ordinary record is redone under the same `record_id` at the next
-   version, or deleted by a signed deletion version; a refused transition is redone as a new one
+   keys. Every sealed copy and its chain fields are immutable, even before its first push. The
+   author retains and submits it unchanged until receipted as a row or a stub (rule 2); it never
+   re-pushes an acknowledged copy, even after a losing pull. Only unsealed intent may be re-encrypted
+   before submission. Writer rule 5 blocks sealing new links; it does not block unchanged delivery
+   of links already sealed, subject to server authorization. The detailed receipt and conflict
+   rules are in [sync-protocol § Signed offline retries](sync-protocol.md#signed-offline-retries).
+   Following receipt of a refused stub, a refused ordinary record is redone under the same
+   `record_id` at the next version, or deleted by a signed deletion version; a refused transition is
+   redone as a new one if still valid and authorized
    ([§ Concurrent transitions](#concurrent-transitions)) and each of its records is withdrawn
-   ([§ Keyring and epochs](#keyring-and-epochs)), so the chain has no holes and no refused stub
-   stays on top. Discarding one means writing a signed deletion version, never dropping it. A device
-   that loses them (wiped, restored from backup) registers as a new device rather than reuse its
-   `device_id`.
+   ([§ Keyring and epochs](#keyring-and-epochs)). A redo is a new signed link under the newest
+   applied epoch, subject to rule 5, using the next unused `dev_seq` and the actual last sealed
+   `record_hash` as `prev_hash`. An accepted LWW loser needs no redo merely because it lost.
+   Discarding sealed intent means writing a signed deletion version after receipt, never dropping
+   its chain link. A device that loses its counters (wiped, restored from backup) registers as a new
+   device rather than reuse its `device_id`.
 
 Residual risk, accepted for v1: a server that isolates a member completely (that member never
 receives any record written after the revocation) can keep them writing under the old epoch until
@@ -729,7 +736,9 @@ its surviving change, a demotion that would leave no admin being **skipped**; th
   exactly its members with their roles, one bundle each. Otherwise the whole transition is ignored
   ([client-verification W10](client-verification.md#warning-catalogue)). Except the author check
   ([below](#concurrent-transitions)), only a complete transition, held fully as rows, is judged
-  invalid (W10, and W19 where it applies).
+  invalid (W10, and W19 where it applies). A transition that relies on a purge floor to establish
+  completeness is never judged invalid: if validation fails, it stays pending (W5 after a full
+  resync).
 - `member_list` equality is set equality keyed by `(userId, serverName)`: `role` compared exactly,
   an absent `historyFrom` meaning full history; a duplicate key makes the list invalid.
 - The joiner of an `add` receives `EK_{e+1}` from the `epoch` record. An `all` joiner receives older
@@ -788,8 +797,9 @@ Several transitions may compete for one `e+1` ([sync-protocol § Push](sync-prot
 applied.
 
 - **Lowest `seq` wins.** The client takes candidates in the server `seq` order of their `epoch`
-  records: one whose author is not an admin in the state at `e` is skipped at once (W10); an
-  incomplete one holds the decision (pending; W5 after a full resync); a complete, invalid one is
+  records: subject to the purge-floor rule above, one whose author is not an admin in the state at
+  `e` is skipped at once (W10); an incomplete one holds the decision (pending; W5 after a full
+  resync); a complete, invalid one is
   skipped (W10); the first complete, valid one, once every lower-`seq` candidate is skipped, is
   **applied** and stays final. An honest server delivers in `seq` order and gives a batch one atomic
   `seq` range, so every client (online, offline or fresh) applies the same one.
