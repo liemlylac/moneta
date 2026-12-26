@@ -2,7 +2,7 @@
 id: P1b-45
 title: A stranger's epoch payload cannot invalidate a genuine withdrawal
 phase: 1b
-status: blocked
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -60,7 +60,7 @@ refused. Under the id of an ordinary record it makes every later version of that
 
 - `packages/sync-core`, the spec, the frozen vectors
 
-## Open questions
+## Questions (all decided, see Decisions)
 
 ### Which version-1 copy does a later version follow when the record id collides?
 
@@ -82,6 +82,19 @@ specify which earlier copy to select if multiple version-1 links from one device
 Recommend B if the Goal must hold for cross-device edits as well. Either choice requires a
 spec decision before changing replay.
 
+## Decisions
+
+**Which version 1 a later version follows: a narrowed (A) (2026-12-26, approved by the human).** No new signed field, no format change.
+
+1. The later version's own device wrote a held version 1 of that id (row or stub): only that device's version 1 counts, and the
+   present rules apply to it. If it wrote several, a keyring one among them decides, as today.
+2. Its device wrote none, and an ordinary version 1 is held as a row the reader opened: the later version is an edit of that
+   ordinary record. A keyring record can only be withdrawn by its own device, so nothing else is possible.
+3. Otherwise (only keyring or unreadable version 1 copies): the verdict stays as it is now, `W10` over a row.
+
+An ordinary decoy under the id of a genuine keyring record must not change the applied keyring state; test it. The verdict is
+computed again when a missing version 1 arrives. P5-89 writes the rule into the spec; this ticket does not wait for it.
+
 ## Log
 
 ### 2026-12-24 — Claude Opus 5.6 — Planner
@@ -97,3 +110,7 @@ Existing replay tests also require cross-device withdrawal over a sole keyring r
 The withdrawal bullet specifies W22/skipped when version 1 is held as a row and applied when
 held only as a stub; preserve those verdicts. No implementation or test changes made and no
 checks run pending the contract decision. The frozen vectors are untouched.
+
+### 2026-12-26 — Claude Opus 5.6 — Orchestrator (approved by the human)
+
+Decided the open question (narrowed A). Back to `in-progress`; the code can start.
