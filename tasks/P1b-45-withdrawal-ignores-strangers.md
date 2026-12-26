@@ -2,7 +2,7 @@
 id: P1b-45
 title: A stranger's epoch payload cannot invalidate a genuine withdrawal
 phase: 1b
-status: in-progress
+status: blocked
 size: S
 risk: high
 tier: A
@@ -62,10 +62,38 @@ refused. Under the id of an ordinary record it makes every later version of that
 
 ## Open questions
 
-_None._
+### Which version-1 copy does a later version follow when the record id collides?
+
+Crypto-spec rules 1, 3 and 8 define `prev_hash` as the hash of the preceding write by the same
+device in the space, and require some preceding record version. The withdrawal bullet requires
+version 2 to come from the version-1 copy's device. Sync-protocol § Conflicts permits edits by
+other devices. These rules do not bind a later version to a particular copy of version 1.
+If both an ordinary version 1 and a keyring version 1 are held, a later version from a third
+device has no signed reference that distinguishes its target. The device chain also does not
+specify which earlier copy to select if multiple version-1 links from one device are held.
+
+- **A.** Specify a same-device ancestor selection rule, and specify an unresolved verdict for
+  ambiguous collisions without a unique ancestor. This preserves the current envelope and
+  ordinary histories, but ambiguous cross-device edits cannot immediately apply.
+- **B.** Specify a signed reference to the intended preceding record copy for later versions,
+  including how version-1 ancestry is recovered. This permits unambiguous cross-device edits
+  and withdrawals, but requires a protocol decision outside this ticket's allowed paths.
+
+Recommend B if the Goal must hold for cross-device edits as well. Either choice requires a
+spec decision before changing replay.
 
 ## Log
 
 ### 2026-12-24 — Claude Opus 5.6 — Planner
 
 From the P5-24 review: the fix round found this outside its `allowed_paths`.
+
+### 2026-12-26 — Executor
+
+Blocked at contract check under requirement 1. Read the withdrawal and concurrent-transition
+rules, integrity rules 1–8, record pipeline, sync conflict rules and P5-24 handoff. The signed
+device chain does not establish a unique record-version predecessor in all collision histories.
+Existing replay tests also require cross-device withdrawal over a sole keyring row to remain W10.
+The withdrawal bullet specifies W22/skipped when version 1 is held as a row and applied when
+held only as a stub; preserve those verdicts. No implementation or test changes made and no
+checks run pending the contract decision. The frozen vectors are untouched.
