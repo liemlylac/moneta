@@ -2,7 +2,7 @@
 id: P1b-38
 title: Spec and implement the sealed to-device inbox envelopes for SAS, QR verify and device link
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -22,8 +22,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json packages/crypto/test/vectors.json
 max_diff_lines: 520
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P1b-38-inbox-envelopes
 attempts: 0
 ---
 
