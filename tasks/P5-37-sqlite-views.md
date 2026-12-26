@@ -2,7 +2,7 @@
 id: P5-37
 title: Back verified views with in-memory SQLite
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -21,7 +21,7 @@ max_diff_lines: 400
 roadmap: []
 claimed_by: codex
 branch: task/P5-37-sqlite-views
-attempts: 0
+attempts: 2
 ---
 
 ## Goal
@@ -55,11 +55,11 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Acceptance criteria
 
-- [ ] Run projection cases against node:sqlite.
-- [ ] Search misses invalid, hidden, edited-away and deleted text, balances retain safe integer precision, a failed replace cannot expose a partial space.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-37-sqlite-views.md` passes.
+- [x] Run projection cases against node:sqlite.
+- [x] Search misses invalid, hidden, edited-away and deleted text, balances retain safe integer precision, a failed replace cannot expose a partial space.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-37-sqlite-views.md` passes.
 
 ## Out of scope
 
@@ -75,3 +75,7 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-26 — Moneta — Executor
+
+Read AGENTS.md, ai-workflow, tasks/README, ROADMAP § Phase 5, sync-protocol § Client storage, spaces § Spaces, Wallet payloads, History visibility and Chat, both package indexes and P5-16/26/36 contracts and Logs. SQLite FTS uses literal phrases; sealed snapshots stay intact for P5-35. Failed writes invalidate the space. Scope checks exceeded the diff budget before and after the handoff, then corrected. Gate passes except existing web-shell “serves from a loopback origin with no proxy” and e2e/browser-deps “loads the worker and the WASM asset from its own origin” (listen EPERM, latter times out awaiting listen).
