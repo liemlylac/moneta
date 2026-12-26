@@ -2,7 +2,7 @@
 id: P3-40
 title: Spec the error_reporting outbound purpose and align request_id_header wording
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 80
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-40-spec-error-reporting-purpose
 attempts: 0
 ---
 
