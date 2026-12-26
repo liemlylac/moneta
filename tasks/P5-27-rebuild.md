@@ -2,7 +2,7 @@
 id: P5-27
 title: Reverify the mirror and rebuild disposable views
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -67,10 +67,60 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-_None._
+**Full verification output and stale-copy provenance.** `applyEntries` only returns changes
+(`changesOf` suppresses unchanged winners). Its internal `decide` judges evidence, but `settle`
+rejects older copies against `record_versions`; its public result cannot distinguish a verified
+older payload from one that failed membership, ordering or deletion-target checks. P5-26 requires
+restoring the prior verified copy from evidence. `Evidence` also lacks the original display-time
+hint and an indication that a copy was ever projected. For example, a verified v1 followed by an
+unreadable v2 leaves v1 visible, whereas a client receiving v2 first and v1 later never projects
+v1. Both mirrors can hold the same winner, guard and signed evidence. Simply decrypting v1 or
+clearing the rollback guard for replay is insufficient under INVARIANTS #9 and #27.
+
+- (A) Rule: "The original verifier exposes a committed full projection snapshot, including
+  reverified current winners and the last previously projected copy for each unreadable winner.
+  The mirror persists the signed identity and display hints of that prior copy; deletion and
+  hidden winners clear it. Rebuild rechecks that copy with the same membership, ordering and
+  payload checks, without lowering rollback guards." Expand scope to the verifier and mirror
+  contracts, adapters and projection, or introduce a prerequisite ticket.
+- (B) Rule: "Live projection and rebuild both derive stale rows deterministically from the
+  original verifier's per-copy judgments of all signed evidence. A lower readable copy may
+  contribute only while the winner is unreadable, and a verified deletion or hidden winner
+  prevents resurrection. The verifier exports these judgments and evidence retains display hints.
+  Rollback guards never decrease." Expand scope to update both live projection and the verifier;
+  this changes live semantics for lower copies arriving after an unreadable winner.
+
+**Publication coordination.** `LocalStore.transact` accepts only synchronous callbacks and
+`DerivedStore.replaceSpace` is asynchronous. `createProjector` has a private per-space queue.
+A revision read before an asynchronous replace cannot prevent a mirror commit or another
+projection during the replacement. A later read and invalidation may briefly expose stale data
+or invalidate a newer projection. The ports do not specify a common serialization mechanism.
+
+- (A) Rule: "All publishes, invalidations and rebuilds for a space use one shared coordinator;
+  publishing is conditional on the verified mirror revision, and reads reject views whose
+  revision is no longer current." Extend the projection and integration contracts.
+- (B) Rule: "The storage adapter provides a conditional atomic per-space view swap at the
+  expected mirror revision. A conflict leaves the view unavailable until a successful rebuild."
+  Extend the storage ports and adapters to make the conditional publication atomic.
 
 ## Log
 
 ### 2026-12-22 — Moneta — Planner
 
 Software scope only. Dependencies refer to the working v2 plan.
+
+### 2026-12-26 — Executor
+
+Blocked before implementation on the two contract questions above. Read AGENTS.md,
+ROADMAP Phase 5, docs/ai-workflow.md Session protocol, tasks/README.md,
+docs/sync-protocol.md Client storage, docs/client-verification.md Record pipeline,
+docs/crypto-spec.md Record format, both package index files and the P5-24/P5-26 contracts
+and Logs. Client storage requires verification before layer 2 and the last trusted linked-chat
+copy surviving rebuild. Record format requires W23 stale rows and re-running future formats
+without a pull. The pipeline requires the original ordering, membership and payload checks.
+Inspected apply-records.ts (collect, decide, settle, retain, changesOf, applyEntries),
+projection.ts (entriesOf, stillHolds, createProjector), local-store.ts, memory-store.ts,
+sqlite-mirror.ts, authorship.ts, payload.ts, replay.ts and existing apply/projection test cases.
+P5-24's empty entries re-evaluates evidence but cannot return a complete verified projection;
+P5-26 requires that full result and stale-copy restoration. No implementation or gate attempt
+was made because the required contract changes fall outside allowed_paths.
