@@ -2,7 +2,7 @@
 id: P5-29
 title: Persist signed writes with counters and offline intent
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -108,6 +108,46 @@ an earlier signed write may still have been offline when local storage was lost.
 Both choices preserve atomic queue/counter commits. A decision is needed on which component
 provides the trusted first-write/continuity evidence and the exact queue contract for its absence.
 
+### Closing checkpoint exception and write barrier
+
+Requirement 9 and its acceptance criterion prescribe a member-only `seen` filter. The crypto
+specification also requires a closing checkpoint with the removed users' devices in `seen`
+(`docs/crypto-spec.md` lines 410–415 and 440–455), before any other write after applying a
+removal. P2b-05a's T3 decision confirms that rule, including a fresh ID and retention of the
+removed devices on redo. P5-30 currently specifies one checkpoint ID per device and space,
+with the ordinary member filter, and has no closing-checkpoint contract.
+
+Example: a writer holds device B's sequence 8, applies a transition removing B's user, and
+then writes an offline transaction. Filtering every queued copy to current members would omit
+B from the closing checkpoint and ordinary record alike. A client missing sequence 8 could
+lose the promised tail-gap evidence. Permitting callers to add arbitrary entries to `seen`
+would allow unverified accounting claims (INVARIANT #27). The barrier also has to survive a
+restart between applying the transition and committing the checkpoint.
+
+- (A) Queue-owned exception and barrier. Rule text: “For ordinary writes, `enqueueSigned`
+  derives `seen` from authenticated evidence for non-revoked devices of current members.
+  Before allowing any other write after a removal, it checks the committed applied transition
+  and held closing checkpoints under the same space lock and revision. If rule 6 requires a
+  closing checkpoint, it first commits a fresh signed checkpoint containing the required
+  removed-device counters from verified evidence, with ordinary member-filtered `floors`.
+  A redo retains the original removed-device accounting. No caller-supplied `seen` override
+  is accepted.” Extend P5-29's scope and acceptance to cover this exception and coordinate
+  the checkpoint cadence and redo contract with P5-30 and P5-33.
+- (B) Checkpoint-owned exception with queue enforcement. Rule text: “P5-30 derives a closing
+  checkpoint intent from verified applied history and held device evidence, including the
+  removal transition and any retained prior closing checkpoint. The queue accepts that
+  specialized intent only after validating its basis against its current locked snapshot.
+  Every other enqueue is refused while a required closing checkpoint is outstanding. The
+  queue atomically commits the checkpoint and counters, and restart reconstructs the barrier
+  from committed applied history and signed copies. Redo preserves the removed-device
+  accounting; ordinary `seen` and all `floors` remain member-filtered.” Revise both tickets
+  to define that intent and barrier, with P5-30 owning the checkpoint policy.
+
+For either option, specify whether the general non-revocation filter also excludes a removed
+user's already-revoked devices from the closing checkpoint; rule 6 explicitly calls for the
+removed users' devices and rule 4's ordinary predicate excludes revoked devices. This affects
+signed integrity evidence and must be settled before implementing the exception.
+
 ## Log
 
 ### 2026-12-22 — Moneta — Planner
@@ -154,3 +194,25 @@ an unresolved signing-chain rule; attempts remain 0.
 Counter question → (A), see Decisions. A missing counter blocks writing instead of risking a reused `dev_seq` (crypto-spec
 § Integrity rule 8). `checkCommit` already accepts `devSeq` 0 and stops a row from being removed or lowered, so the
 store contract does not change. (B) needs a continuity check that no storage ticket provides. Attempts stay 0.
+
+### 2026-12-26 — Executor (resumed after counter decision)
+
+The counter initialization decision is sufficient and remains settled. Read AGENTS.md,
+`docs/ai-workflow.md` (Session protocol), `tasks/README.md`, `ROADMAP.md` (§ Phase 5),
+`docs/sync-protocol.md` (Push, Push result, Conflicts, Deletion, Errors, The offline queue),
+`docs/crypto-spec.md` (Records, Record kinds, Integrity rules 3–8, Genesis, Epoch transitions,
+Concurrent transitions), both package entry points, and the contracts and Logs of P5-14,
+P5-23, P5-24 and P5-26. Examined `local-store.ts`, `memory-store.ts`, `authorship.ts`,
+`chain.ts`, `ordering.ts`, `write-permission.ts`, `apply-records.ts`, `replay.ts`, `payload.ts`,
+`projection.ts`, crypto `keyring-writer.ts`, `history.ts`, `integrity.ts`, `records.ts` and
+`revocation.ts`. Also read P5-30, P5-32, P5-82 and P5-84 and P2b-05a's T3 decision and
+follow-up notes.
+
+Blocked on a separate signed-accounting contract: the closing checkpoint exception and
+before-any-write barrier are absent from the queue and checkpoint ticket requirements.
+P2b-05a explicitly assigned a writer-helper follow-up, but the current `seenFor` only accepts
+a filter and neither P5-29 nor P5-30 defines how the queue admits and enforces the exception.
+Options are recorded under Open questions. The implementation cannot meet the unconditional
+member-only acceptance criterion and the rule-6 exception for every queued write without
+settling the scope and contract. No source or tests changed; gate not attempted under the
+Session protocol's rule for unresolved crypto questions. Attempts remain 0.
