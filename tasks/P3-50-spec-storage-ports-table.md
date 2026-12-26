@@ -2,7 +2,7 @@
 id: P3-50
 title: Correct the Keys and Media rows of the storage ports table
 phase: 3
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -17,8 +17,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 60
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-50-spec-storage-ports-table
 attempts: 0
 ---
 
