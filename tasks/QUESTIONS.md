@@ -34,6 +34,12 @@ quota again (2026-12-29).
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P5-83 — 2026-12-26 — small, decided by the orchestrator alone
+
+- **Which key rotations force a new epoch → only those the directory code already trusts,** exposed as one more result field.
+- **An uncovered role change → written again with a rotation,** as the spec says.
+- **The batch of an obligation → named by its signed `epoch` record,** so it is found again after a resync.
+
 ### P1b-45, P5-27, P5-29, P5-48 — 2026-12-26 — proposed by the orchestrator, approved by the human
 
 Compared with Actual Budget, Anytype, Keybase, Matrix (MSC4147) and Bitcoin Core before the approval.
