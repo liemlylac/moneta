@@ -2,7 +2,7 @@
 id: P5-88
 title: Use the floor source of P5-85 in replaySpace
 phase: 5
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - test "$(grep -c floorsFrom packages/sync-core/src/sync/replay.ts)" -eq 0
 max_diff_lines: 300
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-88-replay-uses-floor-source
 attempts: 0
 ---
 
