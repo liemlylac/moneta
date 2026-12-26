@@ -2,7 +2,7 @@
 id: P5-29
 title: Persist signed writes with counters and offline intent
 phase: 5
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/queue.test.ts && test -s packages/sync-core/test/e2e/queue.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/queue.test.ts test/e2e/queue.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 600
 roadmap: []
 claimed_by: codex
 branch: task/P5-29-queue
@@ -49,8 +49,11 @@ Persist signed writes with counters and offline intent.
 6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 8. Keep a sealed copy until it has a receipt. P5-32 decides retry and repair behavior. Do not implement the network drain here.
-9. `seen` lists only non-revoked devices of users who are members in the applied state (crypto-spec § Integrity rule 4).
+9. `seen` lists only non-revoked devices of users who are members in the applied state (crypto-spec § Integrity rule 4),
+   except in a closing checkpoint (requirement 11).
 10. Accept a prebuilt keyring batch from `keyring-writer` and persist all of it and its counters atomically; `buildTransition` advances the chain.
+11. The queue owns the closing checkpoint (crypto-spec § Integrity rule 6). While one is due, `enqueueSigned` first commits it, or
+    refuses every other write with its own error code. No caller can pass or change `seen`.
 
 ### npm dependencies
 
@@ -62,6 +65,9 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [ ] Crash and retry never reuse an exposed counter.
 - [ ] Test bad local signatures, offline visibility after commit, attempted overwrite, lost counters, deletion and a failed atomic batch.
 - [ ] A removed user's device and a revoked device are absent from `seen`.
+- [ ] After a removal the first write is the closing checkpoint: a fresh `record_id`, the removed user's devices in `seen`, not in
+      `floors`. A restart between the transition and the checkpoint keeps the barrier.
+- [ ] A device that holds no higher `dev_seq` than every held closing checkpoint, and did not write the transition, writes none.
 - [ ] A crash while persisting a transition batch leaves none of it and no advanced counter.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
@@ -74,6 +80,12 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Decisions
 
+**Closing checkpoint: (A), owned by the queue (2026-12-26, approved by the human).** Whether one is due is computed inside the
+per-space lock, from the applied history and the held copies of the same mirror revision, so it survives a restart and needs no
+flag. `seen` takes the removed users' devices at the highest `dev_seq` held as verified evidence. A device that was already
+revoked before the removing transition stays out, because rule 6 says "still lists" and rule 4 had dropped it. A redo (P5-33) keeps
+the original removed devices. P5-30 owns only the ordinary checkpoint and its daily cadence.
+
 **Counter initialization: (A), fail closed (2026-12-26, orchestrator).** The queue signs only when `SpaceData.counters` has
 a row for the device in that space. A row `{ devSeq: 0, prevHash: 32 zero bytes }` is the explicit "never written here"
 marker; the first write then takes `dev_seq` 1. With no row, or a malformed one, `enqueueSigned` persists nothing and
@@ -81,7 +93,7 @@ returns its own error code, distinct from a permission refusal, meaning "this de
 counter or register a new device". The queue never creates that row, and never infers one from an empty mirror, a pull or
 any server history. Who writes the marker, and on what evidence, is requirement 12 of P5-58; tests here write it directly.
 
-## Open questions
+## Questions (all decided, see Decisions)
 
 How does the writer establish that a missing counter is a genuine first write for this device and
 space? `crypto-spec.md` § Integrity rule 8 requires a new device after counter loss, and rule 3
@@ -216,3 +228,7 @@ Options are recorded under Open questions. The implementation cannot meet the un
 member-only acceptance criterion and the rule-6 exception for every queued write without
 settling the scope and contract. No source or tests changed; gate not attempted under the
 Session protocol's rule for unresolved crypto questions. Attempts remain 0.
+
+### 2026-12-26 — Claude Opus 5.6 — Orchestrator (approved by the human)
+
+Decided the closing checkpoint question (A) and added requirement 11. Back to `in-progress`; the code can start.
