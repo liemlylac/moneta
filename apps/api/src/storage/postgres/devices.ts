@@ -7,7 +7,7 @@ import type { Device, Devices, FamilyId, NewDevice, RegisterResult } from '../po
 import type { OutboxWriter } from '../ports/outbox.js';
 import { assertInteger, query, type Queryable } from './client.js';
 import { createOutboxWriter } from './outbox.js';
-import { firstRow, inLiveUser, inUser, type Run } from './users.js';
+import { firstRow, inLiveUser, inUser, transaction, type Run } from './users.js';
 
 const uuid = z.uuid();
 // An id that is no UUID names no row, and Postgres would refuse to compare it.
@@ -46,12 +46,23 @@ const toDevice = (row: DeviceRow): Device => ({
   ...(row.last_active_at && { lastActiveAt: row.last_active_at.getTime() }),
 });
 
-const selectDevices = `select d.device_id, d.public_key, c.certificate, d.jkt, d.revoked_at,
-    d.revocation, d.deactivated_at, d.last_active_at
-  from devices d join device_certs c using (user_id, device_id)
-  where d.user_id = $1`;
-const listStatement = `${selectDevices} order by d.registered_at, d.device_id`;
-const oneStatement = `${selectDevices} and d.device_id = $2`;
+async function readDevices(run: Run, userId: UserId, id?: DeviceId): Promise<DeviceRow[]> {
+  const filter = id === undefined ? '' : ' and device_id = $2';
+  const args = id === undefined ? [userId] : [userId, id];
+  const { rows } = await run<Omit<DeviceRow, 'certificate'>>(
+    `select * from devices where user_id = $1${filter} order by registered_at, device_id`,
+    args,
+  );
+  const certs = await run<{ device_id: string; certificate: Buffer }>(
+    `select device_id, certificate from device_certs where user_id = $1${filter}`,
+    args,
+  );
+  const byId = new Map(certs.rows.map((row) => [row.device_id, row.certificate]));
+  return rows.flatMap((row) => {
+    const certificate = byId.get(row.device_id);
+    return certificate ? [{ ...row, certificate }] : [];
+  });
+}
 
 const isActive = (row: DeviceRow) => !row.revoked_at && !row.deactivated_at;
 const isExpired = (family: FamilyRow, at: number) =>
@@ -103,7 +114,7 @@ export async function registerLocked(
     if (ended || family.other_device || !family.jkt.equals(jkt)) throw new NotFoundError();
   }
   await assertKeys();
-  const existing = await firstRow<DeviceRow>(run, oneStatement, [userId, id]);
+  const existing = (await readDevices(run, userId, id))[0];
   if (existing) {
     const identical =
       existing.public_key.equals(publicKey) &&
@@ -116,7 +127,7 @@ export async function registerLocked(
       [userId, publicKey, jkt],
     );
     if (taken.rowCount) throw new AlreadyExistsError();
-    const active = (await run<DeviceRow>(listStatement, [userId])).rows.filter(isActive);
+    const active = (await readDevices(run, userId)).filter(isActive);
     if (active.length >= cap) {
       return { status: 'device_limit_reached', devices: active.map(toDevice) };
     }
@@ -140,7 +151,7 @@ export async function registerLocked(
 
 export function createDevices(
   pool: pg.Pool,
-  outboxWriter: (db: Queryable) => OutboxWriter = createOutboxWriter,
+  outboxWriter: (db: Queryable) => OutboxWriter = (db) => createOutboxWriter(db, true),
 ): Devices {
   // Revokes the families of the key and appends the entry, in the transaction of `change`.
   function withdraw(
@@ -149,8 +160,9 @@ export function createDevices(
     kind: 'device_revoked' | 'device_deactivated',
     change: (run: Run, device: DeviceRow) => Promise<boolean>,
   ): Promise<void> {
-    return inUser(pool, userId, async ({ run, client }) => {
-      const device = await firstRow<DeviceRow>(run, oneStatement, [userId, id]);
+    return inUser(pool, userId, async ({ run, client }, user) => {
+      if (!user) throw new NotFoundError();
+      const device = (await readDevices(run, userId, id))[0];
       if (!device) throw new NotFoundError();
       if (!(await change(run, device))) return;
       await run('update refresh_tokens set revoked = true where user_id = $1 and jkt = $2', [
@@ -179,12 +191,17 @@ export function createDevices(
       );
     },
     async list(userId) {
-      const { rows } = await query<DeviceRow>(pool, listStatement, [userId]);
-      return rows.map(toDevice);
+      return transaction(pool, async ({ run }) => {
+        await run('set transaction isolation level repeatable read, read only');
+        return (await readDevices(run, userId)).map(toDevice);
+      });
     },
     async get(userId, id) {
-      const { rows } = await query<DeviceRow>(pool, oneStatement, [userId, id]);
-      return rows[0] && toDevice(rows[0]);
+      return transaction(pool, async ({ run }) => {
+        await run('set transaction isolation level repeatable read, read only');
+        const row = (await readDevices(run, userId, id))[0];
+        return row && toDevice(row);
+      });
     },
     async revoke(userId, id, revocation, at) {
       const signed = Buffer.from(revocation);
@@ -253,8 +270,8 @@ export function createDevices(
       });
     },
     async revokeFamily(userId, familyId) {
-      await inUser(pool, userId, async ({ run }) => {
-        if (!isUuid(familyId)) throw new NotFoundError();
+      await inUser(pool, userId, async ({ run }, user) => {
+        if (!user || !isUuid(familyId)) throw new NotFoundError();
         const { rowCount } = await run(
           'update refresh_tokens set revoked = true where user_id = $1 and family_id = $2',
           [userId, familyId],

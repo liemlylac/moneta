@@ -2,7 +2,7 @@
 id: P3-37b
 title: Postgres adapter for Users, Devices and Keys
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -33,7 +33,7 @@ max_diff_lines: 1400
 roadmap: []
 claimed_by: codex
 branch: task/P3-37b-postgres-adapter-accounts-b
-attempts: 0
+attempts: 2
 ---
 
 ## Goal
@@ -133,3 +133,44 @@ request paths. Edge cases: outbox serialization errors are not retried, the OPAQ
   under the row lock.
 - All six numbered code findings are fixed here, edge cases 5 and 6 included. `outbox.ts` is added to `allowed_paths` for
   finding 5. `max_diff_lines` is 1400.
+
+### 2026-12-26 — Executor (review fixes)
+
+Applied the latest Planner decisions and all six code findings.
+
+- Escrow setup reads the existing pairs under the escrow row lock and allocates a UUIDv7 greater than the largest
+  held ID, advancing its counter and timestamp on rollover while preserving the UUID version and variant.
+  Confirmation, eviction and listing follow that creation order. The Postgres regression simulates independent
+  generators with reversed draws, verifies rollover, eviction and both older/newer confirmations.
+- Device/certificate and escrow/pair reads are partition-keyed statements with a repeatable-read, read-only snapshot
+  for public reads and the existing partition lock for writes. No schema change.
+- Withdrawal and single-family revocation refuse an absent user before acting on its partition. The withdrawal
+  regression creates a user and registers a device after the missing-user lock read. Existing deleted users still
+  permit withdrawal. OPAQUE CAS classifies absence/deletion and version failure in one locked transaction.
+- The outbox writer preserves retryable driver errors when called inside the device transaction. The regression
+  injects both 40001 and 40P01 during the append query and checks one committed event after retry.
+- Conformance changes (requirement 6): parallel escrow setups check the retained pair, cardinality, uniqueness and
+  membership of the two other survivors without inferring a creation order from UUIDs. Sequential eviction and
+  confirmation assertions remain. Key upload retains all winner-independent race assertions and adds deterministic
+  backup replacement/stale rejection, successful one-device rotations after both withdrawal kinds, and a held-append
+  barrier for both withdrawal kinds.
+- All five memory mutations were repeated independently and restored. Failing tests respectively: stale backup
+  succeeds (1), valid backup before first rotation refused (1), single-device rotation refused (5, including the
+  direct certificate test), rotation bypasses the partition queue (2), partition serialization removed (2).
+
+Own readings: AGENTS.md INVARIANTS #1, #3, #11, #12, #15, #16, #22; docs/server.md § Scaling and Storage ports,
+rules 1–5; docs/crypto-spec.md § Device revocation and Setup, password change and restore;
+docs/client-api.md § Directory and backup; docs/identity-and-auth.md § At the device cap, DPoP and Devices;
+Users, Devices and Keys ports, their memory implementations and conformance suites; Postgres transaction,
+error, outbox and schema implementations; P3-33b, P3-34, P3-51 and P3-37 Logs. The Planner-approved diff limit
+remains 1400. No external research was needed for these fixes.
+
+Verification: three memory suites passed 127 tests after restoring the mutations. The first two full gate runs
+had lint failures in the new test code, corrected before the third run. Third gate: scope, workspace and API
+typecheck, lint (both runs), formatting passed; workspace tests had 1073 API tests pass and 33 existing tests
+fail solely with listen EPERM (127.0.0.1 or 0.0.0.0) in test/boot-storage.test.ts, test/boot.test.ts,
+test/discovery.test.ts, test/errors.test.ts, test/outbound/client.test.ts and test/outbound/proxy.test.ts.
+Docker socket access is denied; all 128 tests in test/storage/postgres/accounts.test.ts (including the four
+new adapter-specific cases and five additional conformance cases) could not run because database setup fails
+with connect EPERM 127.0.0.1:55432. Postgres suite compiles. Per the session's sandbox exception, status review
+with two counted failed attempts; the orchestrator must rerun the full gate outside the sandbox.

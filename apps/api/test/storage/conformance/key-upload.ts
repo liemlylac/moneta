@@ -321,6 +321,14 @@ export function keyUploadSuite(
       );
     });
 
+    it('replaces a backup before rotation and refuses a stale write afterwards', async () => {
+      await two();
+      await keys.putBackup(alice, bytes(30), bytes(5, 113));
+      expect(plain(await keys.getBackup(alice))).toEqual(plain(bytes(5, 113)));
+      await keys.rotate(alice, rotation());
+      await refused(() => keys.putBackup(alice, bytes(30), bytes(6, 113)), conflict);
+    });
+
     it.each(orders)(
       'never writes an old backup after a rotation (reversed: %s)',
       async (reversed) => {
@@ -343,6 +351,47 @@ export function keyUploadSuite(
       kind === 'revoke'
         ? devices.revoke(alice, phone, bytes(90, 64), 5)
         : devices.deactivate(alice, phone, 5);
+    it.each(withdrawals)('rotates the remaining device after %s', async (kind) => {
+      await two();
+      await withdraw(kind);
+      await keys.rotate(alice, rotation(30, 40, [2]));
+      expect(await snapshot()).toStrictEqual({
+        keys: published(40, [40]),
+        devices: [held(1, 10, false), held(2, 40)],
+      });
+    });
+
+    it.each(withdrawals)('waits for a pending %s before rotating', async (kind) => {
+      await two();
+      let entered!: () => void;
+      let release!: () => void;
+      const waiting = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const heldAppend = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      onAppend = async () => {
+        entered();
+        await heldAppend;
+      };
+      const withdrawing = withdraw(kind);
+      await waiting;
+      let settled = false;
+      const rotating = keys.rotate(alice, rotation(30, 40, [2])).finally(() => {
+        settled = true;
+      });
+      const results = Promise.allSettled([withdrawing, rotating]);
+      try {
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(settled).toBe(false);
+      } finally {
+        release();
+        await results;
+      }
+      expect((await results).map(outcome)).toEqual(['done', 'done']);
+    });
+
     // The withdrawal waits on its outbox append while the rotation is already queued.
     const racing = withdrawals.flatMap((kind) =>
       orders.flatMap((reversed) => [[1, 2], [2]].map((named) => [kind, reversed, named] as const)),

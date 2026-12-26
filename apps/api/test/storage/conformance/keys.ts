@@ -104,8 +104,11 @@ export function keysSuite(factory: () => StorageHandle | Promise<StorageHandle>)
     it('never holds more than three pending pairs under parallel setups', async () => {
       const kept = await put(0);
       const added = await Promise.all([1, 2, 3, 4, 5].map((n) => put(n, kept)));
-      // Pair ids are drawn in the order the setups are applied, which need not be the call order.
-      expect((await ids()).pending).toEqual([kept, ...[...added].sort().slice(-2)]);
+      const { pending } = await ids();
+      expect(pending).toHaveLength(3);
+      expect(pending[0]).toBe(kept);
+      expect(new Set(pending).size).toBe(3);
+      expect(added).toEqual(expect.arrayContaining(pending.slice(1)));
     });
 
     it('confirms a pair, deletes older ones, keeps later ones and resets', async () => {

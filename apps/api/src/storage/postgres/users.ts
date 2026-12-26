@@ -127,19 +127,15 @@ export function createUsers(pool: pg.Pool): Users {
       return rows[0] && toUser(rows[0]);
     },
     async setOpaqueRecord(userId, expectedVersion, record) {
-      const { rowCount } = await query(
-        pool,
-        `update users set opaque_record = $3, version = version + 1
-         where user_id = $1 and version = $2 and deleted_at is null`,
-        [userId, expectedVersion, Buffer.from(record)],
-      );
-      if (rowCount) return;
-      const live = await query(
-        pool,
-        'select 1 from users where user_id = $1 and deleted_at is null',
-        [userId],
-      );
-      throw live.rowCount ? new ConflictError() : new NotFoundError();
+      const blob = Buffer.from(record);
+      await inLiveUser(pool, userId, async ({ run }) => {
+        const { rowCount } = await run(
+          `update users set opaque_record = $3, version = version + 1
+           where user_id = $1 and version = $2 and deleted_at is null`,
+          [userId, expectedVersion, blob],
+        );
+        if (!rowCount) throw new ConflictError();
+      });
     },
     async markDeleted(userId, at) {
       assertInteger('at', at, 0);

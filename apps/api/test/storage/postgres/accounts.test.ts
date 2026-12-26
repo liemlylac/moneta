@@ -1,3 +1,4 @@
+import * as schema from '@moneta/schema';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -43,17 +44,19 @@ const device = () => ({
 let name: string;
 let base: StorageHandle;
 let pool: pg.Pool;
+const cleanup: (() => Promise<void>)[] = [];
 
 beforeAll(async () => {
   name = await createDatabase();
+  cleanup.unshift(() => dropDatabase(name));
   const config = testStorage(name, { pool: { max: 20 } });
   base = await createStorage(config, { roles: ['all'], mayMigrate: true });
+  cleanup.unshift(() => base.close());
   pool = createPool(config.postgres!, config.postgres!, defaultTimeouts, vi.fn());
+  cleanup.unshift(() => pool.end());
 });
 afterAll(async () => {
-  await pool.end();
-  await base.close();
-  await dropDatabase(name);
+  for (const dispose of cleanup) await dispose();
 });
 beforeEach(async () => {
   await pool.query(`truncate users, devices, device_certs, refresh_tokens, user_keys, escrow,
@@ -65,7 +68,7 @@ function fixture({ onAppend }: DeviceHooks = {}): StorageHandle {
   const devices = createDevices(pool, (db) => ({
     async append(partition, event) {
       await onAppend?.();
-      return createOutboxWriter(db).append(partition, event);
+      return createOutboxWriter(db, true).append(partition, event);
     },
   }));
   return { storage: { ...base.storage, devices }, close: async () => {} };
@@ -227,6 +230,85 @@ describe('devices and keys adapters', () => {
     });
     await storage.devices.revoke(alice, phone, bytes(90), 5);
     await rotated;
+  });
+
+  it('allocates escrow ids in creation order across independent adapters', async () => {
+    const generated = vi.spyOn(schema, 'uuidv7');
+    generated
+      .mockReturnValueOnce('ffffffff-fffe-7fff-bfff-ffffffffffff')
+      .mockReturnValue('00000000-0000-7000-8000-000000000001');
+    try {
+      const first = createKeys(pool);
+      const other = createKeys(pool);
+      const pair = { opaqueRecord: bytes(1), pepper: bytes(2) };
+      const a = await first.putPendingEscrow(alice, pair);
+      const b = await other.putPendingEscrow(alice, pair);
+      expect(b).toBe('ffffffff-ffff-7000-8000-000000000000');
+      await first.confirmPendingEscrow(alice, a);
+      const c = await first.putPendingEscrow(alice, pair);
+      const d = await other.putPendingEscrow(alice, pair);
+      const e = await other.putPendingEscrow(alice, pair, b);
+      expect((await first.getEscrow(alice)).pending.map((row) => row.pairId)).toEqual([b, d, e]);
+      await expect(first.confirmPendingEscrow(alice, c)).rejects.toBeInstanceOf(ConflictError);
+      await other.confirmPendingEscrow(alice, d);
+      const escrow = await first.getEscrow(alice);
+      expect(escrow.active?.pairId).toBe(d);
+      expect(escrow.pending.map((row) => row.pairId)).toEqual([e]);
+      await expect(first.confirmPendingEscrow(alice, b)).rejects.toBeInstanceOf(ConflictError);
+    } finally {
+      generated.mockRestore();
+    }
+  });
+
+  it.each(['40001', '40P01'])('retries a withdrawal when append fails with %s', async (code) => {
+    let appends = 0;
+    const devices = createDevices(pool, (db) => ({
+      async append(partition, event) {
+        const spy =
+          ++appends === 1 ? vi.spyOn(db, 'query').mockRejectedValueOnce(failure(code)) : undefined;
+        try {
+          return await createOutboxWriter(db, true).append(partition, event);
+        } finally {
+          spy?.mockRestore();
+        }
+      },
+    }));
+    await devices.register(alice, device(), 5);
+    await devices.revoke(alice, phone, bytes(90), 5);
+    expect(appends).toBe(2);
+    expect(await devices.isRevoked(alice, phone)).toBe(true);
+    expect(await base.storage.outbox.claim({ kind: 'user', key: alice }, 10, 1000)).toHaveLength(1);
+  });
+
+  it('stops a withdrawal whose user was absent when the partition lock was taken', async () => {
+    const users = createUsers(pool);
+    const devices = createDevices(pool);
+    const missing = account().userId;
+    await pool.query('delete from users where user_id = $1', [missing]);
+    const client = await pool.connect();
+    const queryable: { query: (text: string, values?: unknown[]) => Promise<pg.QueryResult> } =
+      client;
+    const original = queryable.query.bind(client);
+    const spy = vi.spyOn(queryable, 'query');
+    // The lock query sees no user, then a different connection creates its partition.
+    spy.mockImplementationOnce(original).mockImplementationOnce(async () => {
+      const result = await original('select deleted_at from users where user_id = $1 for update', [
+        missing,
+      ]);
+      await users.create(account());
+      await devices.register(missing, device(), 5);
+      return result;
+    });
+    const mocked = { connect: async () => client } as unknown as pg.Pool;
+    try {
+      await expect(createDevices(mocked).deactivate(missing, phone, 5)).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+      expect((await devices.get(missing, phone))?.deactivatedAt).toBeUndefined();
+      expect(await base.storage.outbox.claim({ kind: 'user', key: missing }, 10, 1000)).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('writes nothing when the keys check of a registration refuses', async () => {

@@ -17,6 +17,27 @@ type KeyRow = {
 };
 
 type EscrowRow = { attempts: number; active_pair_id: string | null };
+type PairRow = { pair_id: string; opaque_record: Buffer; pepper: Buffer };
+
+function nextPairId(largest?: string): string {
+  const fresh = uuidv7();
+  if (largest === undefined || fresh > largest) return fresh;
+  // Advance the UUIDv7 counter without changing its version or variant.
+  const previous = BigInt('0x' + largest.replaceAll('-', ''));
+  const tailMask = (1n << 62n) - 1n;
+  const counter = (((previous >> 64n) & 0xfffn) << 62n) | (previous & tailMask);
+  const next = counter + 1n;
+  const timestamp = (previous >> 80n) + (next >> 74n);
+  if (timestamp >= 1n << 48n) throw new ConflictError();
+  const value =
+    (timestamp << 80n) |
+    (7n << 76n) |
+    (((next >> 62n) & 0xfffn) << 64n) |
+    (2n << 62n) |
+    (next & tailMask);
+  const hex = value.toString(16).padStart(32, '0');
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
 
 const encode = (value: Uint8Array) => Buffer.from(value).toString('base64');
 const decode = (value: string) => Buffer.from(value, 'base64');
@@ -186,23 +207,20 @@ export function createKeys(pool: pg.Pool): Keys {
            on conflict (user_id) do update set user_id = excluded.user_id`,
           [userId],
         );
-        // Drawn under the lock, so ids follow the order in which setups are applied.
-        const pairId = uuidv7();
+        const escrow = await lockEscrow(run, userId);
+        const { rows } = await run<{ pair_id: string }>(
+          'select pair_id from escrow_pairs where user_id = $1 order by pair_id',
+          [userId],
+        );
+        const pairId = nextPairId(rows.at(-1)?.pair_id);
         await run(
           `insert into escrow_pairs (user_id, pair_id, opaque_record, pepper)
            values ($1, $2, $3, $4)`,
           [userId, pairId, record, secret],
         );
-        const pending = await run<{ pair_id: string }>(
-          `select pair_id from escrow_pairs join escrow using (user_id)
-           where user_id = $1 and pair_id is distinct from active_pair_id order by pair_id`,
-          [userId],
-        );
-        if (pending.rows.length > MAX_PENDING_ESCROW_PAIRS) {
-          // Never the new pair, even when another instance's clock makes its id the smallest.
-          const oldest = pending.rows.find(
-            ({ pair_id }) => pair_id !== keepPairId && pair_id !== pairId,
-          );
+        const pending = rows.filter(({ pair_id }) => pair_id !== escrow?.active_pair_id);
+        if (pending.length >= MAX_PENDING_ESCROW_PAIRS) {
+          const oldest = pending.find(({ pair_id }) => pair_id !== keepPairId);
           await run('delete from escrow_pairs where user_id = $1 and pair_id = $2', [
             userId,
             oldest?.pair_id,
@@ -228,25 +246,27 @@ export function createKeys(pool: pg.Pool): Keys {
       });
     },
     async getEscrow(userId) {
-      // One statement, so the pairs, the active id and the counter are of one moment.
-      const { rows } = await query<
-        EscrowRow & { pair_id: string | null; opaque_record: Buffer; pepper: Buffer }
-      >(
-        pool,
-        `select attempts, active_pair_id, pair_id, opaque_record, pepper
-         from escrow left join escrow_pairs using (user_id)
-         where user_id = $1 order by pair_id`,
-        [userId],
-      );
-      let active: EscrowPair | undefined;
-      const pending: EscrowPair[] = [];
-      for (const row of rows) {
-        if (row.pair_id === null) continue;
-        const { pair_id: pairId, opaque_record: opaqueRecord, pepper } = row;
-        if (pairId === row.active_pair_id) active = { pairId, opaqueRecord, pepper };
-        else pending.push({ pairId, opaqueRecord, pepper });
-      }
-      return { ...(active && { active }), pending, attempts: rows[0]?.attempts ?? 0 };
+      return transaction(pool, async ({ run }) => {
+        await run('set transaction isolation level repeatable read, read only');
+        const escrow = await firstRow<EscrowRow>(
+          run,
+          'select attempts, active_pair_id from escrow where user_id = $1',
+          [userId],
+        );
+        if (!escrow) return { pending: [], attempts: 0 };
+        const { rows } = await run<PairRow>(
+          'select pair_id, opaque_record, pepper from escrow_pairs where user_id = $1 order by pair_id',
+          [userId],
+        );
+        let active: EscrowPair | undefined;
+        const pending: EscrowPair[] = [];
+        for (const { pair_id: pairId, opaque_record: opaqueRecord, pepper } of rows) {
+          const pair = { pairId, opaqueRecord, pepper };
+          if (pairId === escrow.active_pair_id) active = pair;
+          else pending.push(pair);
+        }
+        return { ...(active && { active }), pending, attempts: escrow.attempts };
+      });
     },
     async deleteEscrow(userId) {
       await withEscrow(userId, (run) => removePairs(run, userId));
