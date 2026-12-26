@@ -2,7 +2,7 @@
 id: P3-37b
 title: Postgres adapter for Users, Devices and Keys
 phase: 3
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -13,6 +13,7 @@ allowed_paths:
   - apps/api/src/storage/postgres/users.ts
   - apps/api/src/storage/postgres/devices.ts
   - apps/api/src/storage/postgres/keys.ts
+  - apps/api/src/storage/postgres/outbox.ts
   - apps/api/test/storage/postgres/accounts.test.ts
   - apps/api/test/storage/conformance/users.ts
   - apps/api/test/storage/conformance/devices.ts
@@ -28,11 +29,11 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match exec vitest run --config vitest.pg.config.ts test/storage/postgres/accounts.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 1100
+max_diff_lines: 1400
 roadmap: []
-claimed_by: claude-sonnet-5-6
+claimed_by: codex
 branch: task/P3-37b-postgres-adapter-accounts-b
-attempts: 1
+attempts: 0
 ---
 
 ## Goal
@@ -116,3 +117,19 @@ instances that follows their clocks, the schema has no other order, and the new 
 
 The executor was stopped before a gate run. Merged develop; `accounts.test.ts` then passed in four runs, and every gate
 check passes. Ready for review.
+
+### 2026-12-26 — Codex gpt-6.3-astra — Reviewer: CHANGES REQUESTED (2985fee)
+
+Escrow ids from two instances can be out of creation order, so a confirmation can delete a newer pair. Five mutations of the
+memory adapter survive the revised key-upload suite. A withdrawal for a user that does not exist yet takes no lock. Joins in
+request paths. Edge cases: outbox serialization errors are not retried, the OPAQUE CAS uses two statements.
+
+### 2026-12-26 — Claude Opus 5.6 — Planner (small decisions, orchestrator alone)
+
+- **Escrow order: no schema change.** Under the `escrow` row lock the adapter draws an id that is greater than every
+  `pair_id` the user has: a fresh UUIDv7, or the largest existing id plus one when the fresh one is not greater. Creation
+  order and id order are then the same on any instance and with any clock, and confirm, eviction and listing keep using it.
+- **No joins:** `docs/server.md` rule 1 stands. Read the two tables by `user_id` in one transaction with one snapshot, or
+  under the row lock.
+- All six numbered code findings are fixed here, edge cases 5 and 6 included. `outbox.ts` is added to `allowed_paths` for
+  finding 5. `max_diff_lines` is 1400.
