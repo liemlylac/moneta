@@ -2,7 +2,7 @@
 id: P5-83
 title: Derive required new epochs from verified state
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -75,6 +75,30 @@ A pure function that lists every transition this client must write or ask for.
 
 ## Open questions
 
+### Verification and writer contract (blocking)
+
+1. Which held UMK rotations count as an obligation? P5-19 stores any rotation with two valid
+   signatures (`directory.ts`, `rotationVerifies` / `addRotation`), including disconnected keys;
+   its `DirectoryResult` exposes neither the trusted rotation chain nor admitted event IDs.
+   Crypto-spec § Device revocation requires the rotation to be signed by the pinned UMK, and
+   INVARIANT #27 requires verified evidence. (A) Expose the trusted rotation events from P5-19
+   after its pin/anchor judgement, including prior admitted events after a restart. (B) Have
+   P5-83 reconstruct the trust/anchor judgement from the held keys and personal evidence.
+   Recommend A: reuse the existing directory decision; its exports are outside `allowed_paths`.
+2. What does the role obligation cause the writer to sign? Crypto-spec § Roles and leaving
+   requires an uncovered role change to be written again with a new rotation. P5-83 requirement 7
+   names a rotation only, and P5-84 uses `buildTransition`, whose `KeyringChange` supports only
+   adds and removes. (A) Route the role event to `buildRoleChange` using its verified target and
+   requested role, then require coverage of the redo before completion. (B) Change the spec to
+   permit a plain rotation and discard the uncovered role intent. Recommend A; clarify the
+   P5-83/P5-84 contract and the completion evidence for the replacement role record.
+3. How is the applied transition tied to the stored batch after restart? The signed epoch has
+   no batch ID; `QueuedCopy.batchId` is local queue metadata, while `AppliedEpoch` and
+   `SpaceData.appliedHeads` carry the signed head only. Requirement 8 needs identity that survives
+   queue removal and resync. (A) Use the built epoch's record ID as the obligation batch ID.
+   (B) Persist a separate mapping from batch ID to the verified epoch record across queue drain.
+   Recommend A, subject to P5-84 agreeing to assign the ID before enqueue.
+
 Decided 2026-12-22: option (A). An admin client that sees a `retired` revocation starts the epoch.
 
 <details>
@@ -105,3 +129,12 @@ Edge case from the approving review written into the requirement.
 ### 2026-12-22 — Claude Opus 5.6 — Planner (autonomous decision)
 
 option (A). Small decision, no analysts; recorded in `tasks/QUESTIONS.md` § Client questions of plan-5.
+
+### 2026-12-26 — Executor (contract check)
+
+Blocked before implementation per moneta-ticket §2. P5-19's held rotations are signature-valid
+but not necessarily admitted by the pin/anchor judgement; the result lacks trusted event IDs.
+The role-redo writer and durable batch identity contracts also need decisions (above). The pure
+function can accept injected local applied time, but the caller must retain it across restarts
+(`SpaceData.appliedHeads` has no timestamp; `receivedAt` is receipt time). No source or test
+changes, no gate/check run. All acceptance boxes remain open.
