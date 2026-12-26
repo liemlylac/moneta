@@ -2,7 +2,7 @@
 id: P1b-45
 title: A stranger's epoch payload cannot invalidate a genuine withdrawal
 phase: 1b
-status: blocked
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -10,6 +10,8 @@ human_review: required
 depends_on: [P1b-44, P5-24]
 allowed_paths:
   - packages/crypto/src/keyring-replay.ts
+  - packages/sync-core/src/sync/apply-records.ts
+  - packages/sync-core/test/borrowed-keyring-id.test.ts
   - packages/crypto/test/withdrawal-strangers.test.ts
 allow_protected: []
 verify:
@@ -58,7 +60,7 @@ refused. Under the id of an ordinary record it makes every later version of that
 
 ## Out of scope
 
-- `packages/sync-core`, the spec, the frozen vectors
+- The rest of `packages/sync-core`, its existing tests, the spec, the frozen vectors
 
 ## Questions (all decided, see Decisions)
 
@@ -94,6 +96,13 @@ spec decision before changing replay.
 
 An ordinary decoy under the id of a genuine keyring record must not change the applied keyring state; test it. The verdict is
 computed again when a missing version 1 arrives. P5-89 writes the rule into the spec; this ticket does not wait for it.
+
+**An accepted keyring record keeps its id (2026-12-26, orchestrator).** The replay rule above says which version 1 a copy follows; it
+does not know which copies sync-core accepted. So `apply-records.ts` checks that itself: when an accepted copy of the id is a
+keyring record, a version above 1 that is not a valid withdrawal is refused as `bad_payload`, also when it follows an ordinary
+version 1 of its own device. A keyring payload that is refused (a stranger's `epoch`) does not count as accepted, so ordinary
+records stay editable. This is what `apply-records.test.ts` ("refuses an edit or a deletion over a keyring record, whatever else
+borrows its id") already demands; that test stays unchanged and must pass. The new test covers both arrival orders.
 
 ## Log
 
@@ -131,3 +140,8 @@ The existing test expects the genuine row to remain the winner. Confirmed the te
 passes with the original replay implementation. Sync-core code and existing tests are
 outside allowed_paths; the integration needs a decision and scoped follow-up.
 35 socket-dependent tests were skipped by the sandbox. Gate was not run; no commit.
+
+### 2026-12-26 — Claude Opus 5.6 — Orchestrator (autonomous decision)
+
+The existing sync-core test showed that a member's ordinary decoy and its edit displaced a genuine keyring row as winner. Kept the
+tested behaviour and put `apply-records.ts` in scope for that check. The replay code already written stays. Back to `in-progress`.
