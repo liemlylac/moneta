@@ -2,7 +2,7 @@
 id: P5-83
 title: Derive required new epochs from verified state
 phase: 5
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -11,12 +11,14 @@ depends_on: [P5-01, P5-08, P5-19, P5-21, P5-86]
 allowed_paths:
   - packages/sync-core/src/sync/obligations.ts
   - packages/sync-core/test/obligations.test.ts
+  - packages/sync-core/src/sync/directory.ts
+  - packages/sync-core/test/directory-rotations.test.ts
 allow_protected: []
 verify:
   - test -s packages/sync-core/test/obligations.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/obligations.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 420
+max_diff_lines: 560
 roadmap: []
 claimed_by: codex
 branch: task/P5-83-rotation-obligations
@@ -35,13 +37,13 @@ A pure function that lists every transition this client must write or ask for.
 
 ## Requirements
 
-1. `deriveObligations(spaceView, directoryEvidence, stored, now)` returns `{ id, spaceId, trigger, action: rotate | remove, subjectUser?, actor: self | ask_admin }`, using only verified records, verified signed objects, stored obligations and local times. A non-admin never gets `actor: self`.
+1. `deriveObligations(spaceView, directoryEvidence, stored, now)` returns `{ id, spaceId, trigger, action: rotate | remove | role, subjectUser?, role?, actor: self | ask_admin }`, using only verified records, verified signed objects, stored obligations and local times. A non-admin never gets `actor: self`.
 2. Leave: a current member's verified leave written since their latest add gives `remove`; the last admin's leave gives nothing until another admin exists.
 3. Own `umk_rotation` or compromised revocation: rotate each space where admin, `ask_admin` elsewhere. The same for a member's valid rotation or compromised revocation seen by this client.
 4. A retired revocation, own or of another member, seen by this client: rotate where this user is admin, `ask_admin` elsewhere.
 5. Chat only: rotate when the applied epoch is older than an injected interval (default 7 days, from local apply time).
 6. W4 after a full resync with a tip this client skipped: rotate on top of the applied epoch only when it is the tip's parent or another record at the tip's epoch; otherwise nothing.
-7. Own role change left uncovered by the applied transition: rotate while still admin; a skipped one never.
+7. Own role change left uncovered by the applied transition: `role` with the verified target user and requested role, while still admin; a skipped one never.
 8. A `umk_rotation` or compromised trigger is done only when the applied `epoch` record is from the batch (`batchId`) this device built after storing the obligation. A retired trigger records the applied epoch at first sight and is done once an applied transition above it comes from a non-revoked own device. Several triggers of a space merge into one rotation, which satisfies only those stored before it was built.
 9. `id` names the event, not the kind of event: `spaceId`, `trigger` and the evidence: a leave: the
    `record_id` of the leave record; a UMK rotation: the new UMK public key; a revocation: the revoked
@@ -75,7 +77,7 @@ A pure function that lists every transition this client must write or ask for.
 
 ## Open questions
 
-### Verification and writer contract (blocking)
+### Verification and writer contract (decided, see Decisions)
 
 1. Which held UMK rotations count as an obligation? P5-19 stores any rotation with two valid
    signatures (`directory.ts`, `rotationVerifies` / `addRotation`), including disconnected keys;
@@ -108,6 +110,20 @@ Out of this ticket's scope, not blocking: after a `retired` revocation, who star
 
 </details>
 
+## Decisions
+
+**2026-12-26, orchestrator: (A) for all three.**
+
+1. **Which rotations count.** Only those the directory code trusts by its existing pin and anchor judgment. `DirectoryResult` gains an
+   additive `trustedRotations`, computed again from the held signed evidence, so earlier ones are there after a restart. A rotation
+   with two valid signatures but no link to the pinned UMK never counts. Do not write a second judgment, and do not change an
+   existing one; `deriveObligations` gets the list as input.
+2. **Uncovered role change.** The action is `role`: crypto-spec § Roles and leaving says it is written again with a new rotation, so
+   P5-84 calls `buildRoleChange`. It is done when an applied transition above it gives the target that role, or the target or this
+   user's admin role is gone.
+3. **`batchId` is the `record_id` of the built `epoch` record.** P5-84 stores it before the enqueue. It is signed, and found again after
+   a restart or a resync.
+
 ## Log
 
 ### 2026-12-22 — Claude — Planner (review round 1)
@@ -138,3 +154,7 @@ The role-redo writer and durable batch identity contracts also need decisions (a
 function can accept injected local applied time, but the caller must retain it across restarts
 (`SpaceData.appliedHeads` has no timestamp; `receivedAt` is receipt time). No source or test
 changes, no gate/check run. All acceptance boxes remain open.
+
+### 2026-12-26 — Claude Opus 5.6 — Orchestrator (autonomous decision)
+
+Decided the three open questions, `directory.ts` in scope for one additive field. Back to `in-progress`.
