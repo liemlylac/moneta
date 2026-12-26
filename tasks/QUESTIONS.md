@@ -39,7 +39,8 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 Compared with Actual Budget, Anytype, Keybase, Matrix (MSC4147) and Bitcoin Core before the approval.
 
 - **P1b-45, id collision → narrowed (A).** A later version follows its own device's version 1, else an ordinary readable one, else
-  `W10` as today. Revisit if: a new record format is made anyway; then sign the hash of the preceding copy, as Anytype does.
+  `W10` as today. Added by the orchestrator alone: an accepted keyring record keeps its id against an ordinary decoy
+  (`apply-records.ts`), as an existing test demands. Revisit if: a new record format is made anyway; then sign the hash of the preceding copy, as Anytype does.
 - **P5-27, stale rows and publication → (B), (B).** Stale rows come from the signed evidence alone; the store refuses a view with an
   older revision. Work split into P5-90 and P5-91.
 - **P5-29, closing checkpoint → (A), the queue owns it** and blocks other writes until it is committed.
