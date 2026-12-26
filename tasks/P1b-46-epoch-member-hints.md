@@ -2,7 +2,7 @@
 id: P1b-46
 title: Read the member names of an epoch record as hints
 phase: 1b
-status: blocked
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -10,6 +10,8 @@ human_review: required
 depends_on: [P1b-44]
 allowed_paths:
   - packages/crypto/src/epoch-hints.ts
+  - packages/crypto/src/record-inner.ts
+  - packages/crypto/src/records.ts
   - packages/crypto/src/index.ts
   - packages/crypto/test/epoch-hints.test.ts
 allow_protected: []
@@ -17,7 +19,7 @@ verify:
   - test -s packages/crypto/test/epoch-hints.test.ts
   - pnpm -F @moneta/crypto exec vitest run --passWithNoTests=false
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
-max_diff_lines: 200
+max_diff_lines: 300
 roadmap: []
 claimed_by: codex
 branch: task/P1b-46-epoch-member-hints
@@ -53,6 +55,14 @@ A client can list the users an `epoch` record names before it can verify the rec
 - Verification, replay and sync-core
 - Existing tests and the frozen vectors
 
+## Decisions
+
+**Where the inner-record parser lives: a narrowed (A) (2026-12-26, orchestrator).** Move `parseInner` and the validators it needs
+from `records.ts` to an internal module, `packages/crypto/src/record-inner.ts`, with no change of behavior. `records.ts` and
+`epoch-hints.ts` import it. `index.ts` does `export * from './records.js'`, so neither `records.ts` nor `index.ts` may export the
+parser: no caller outside the package gets a parser for unverified records. What `index.ts` exports today stays exported, plus
+`epochMemberHints` only. `verifyRecord` keeps its order: authorship first, then decryption, then parsing.
+
 ## Log
 
 ### 2026-12-26 — Claude Opus 5.6 — Planner
@@ -73,3 +83,8 @@ The Records spec defines the complete inner structure, not only its payload.
   malformed-record guarantee in requirement 2.
 
 No implementation or tests run pending the scope/contract decision.
+
+### 2026-12-26 — Claude Opus 5.6 — Orchestrator (autonomous decision, small)
+
+Decided the parser question, see Decisions. Added `records.ts` and `record-inner.ts` to `allowed_paths`; `max_diff_lines` 300
+for the moved lines. Back to `in-progress`.
