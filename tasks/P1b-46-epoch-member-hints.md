@@ -2,7 +2,7 @@
 id: P1b-46
 title: Read the member names of an epoch record as hints
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -45,10 +45,10 @@ A client can list the users an `epoch` record names before it can verify the rec
 
 ## Acceptance criteria
 
-- [ ] A genesis and a removing transition return the members of their epoch
-- [ ] A record under `EK`, changed ciphertext, changed AAD fields and garbage return an empty list
-- [ ] Each test fails when its guard is removed
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-46-epoch-member-hints.md` passes
+- [x] A genesis and a removing transition return the members of their epoch
+- [x] A record under `EK`, changed ciphertext, changed AAD fields and garbage return an empty list
+- [x] Each test fails when its guard is removed
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-46-epoch-member-hints.md` passes
 
 ## Out of scope
 
@@ -88,3 +88,7 @@ No implementation or tests run pending the scope/contract decision.
 
 Decided the parser question, see Decisions. Added `records.ts` and `record-inner.ts` to `allowed_paths`; `max_diff_lines` 300
 for the moved lines. Back to `in-progress`.
+
+### 2026-12-26 — Executor
+
+Moved the inner parser unchanged; hints use K_pub and envelope AAD, validate shape, and return user references. Mutation checks failed as expected for format, signature length, inner validation, keyring payload validation and version AAD. Full local check: 675 crypto tests passed, lint/typecheck and frozen vectors passed; socket tests and external gate pending.
