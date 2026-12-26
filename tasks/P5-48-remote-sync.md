@@ -2,7 +2,7 @@
 id: P5-48
 title: Bind authenticated sync, spaces and directory calls
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -70,7 +70,28 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Open questions
 
-_None._
+**Unknown author certificate discovery.** Which user directory must the adapter query when
+`AuthorLookup.fetch(deviceId)` receives an unseen device on a fresh reader? The envelope and
+stub name only the device. The registered `keys.directory` endpoint takes a known local user ID,
+and `devices.list` lists the caller's devices. The current `spaces.members` index may omit a
+departed author whose signed history must still be replayed. A fresh client may lack that
+author's pin, certificate and membership history.
+
+- (A) Rule: "For an unknown device, search the directories of the own user, locally known
+  historical users and the current space-member hints once per lookup attempt. Accept only a
+  certificate matching the device ID under the applicable directory trust checks. If no candidate
+  supplies it, classify the record as unknown_device. A fresh client's missing historical author
+  remains unavailable until a candidate is independently learned." This uses the existing
+  registry but can leave legitimate history unavailable even on an honest server.
+- (B) Rule: "Provide a registered author-directory lookup by device ID, returning the signed
+  directory evidence needed for the same user/server pin, certificate and revocation checks.
+  Treat the mapping as a hint and accept an author only after the certificate and record
+  verification pipeline succeeds. The lookup must cover historical authors, subject to the
+  defined access policy." This requires a separate spec, protocol and server ticket before
+  P5-48 can use it (INVARIANT #24).
+
+The choice affects the verification/replay contract for fresh devices and cannot be made
+as a routine transport detail.
 
 ## Log
 
@@ -86,3 +107,29 @@ Orchestrator decision: client-side kind pin. A lie at first sight stays EC-127.
 
 From the P5-46 executor: `RequestError` keeps `code` and `retryable`, not the raw reply. A push answer without
 `seq` arrives as `invalid_response`, so this ticket must turn that code into W12.
+
+### 2026-12-26 — Executor
+
+Blocked on unknown-author discovery. P5-10's `AuthorLookup` takes only `deviceId`;
+`docs/client-verification.md` Record pipeline requires one certificate fetch before
+`unknown_device`. Checked the registered `keys.directory` and `devices.list` contracts,
+and `docs/client-api.md` Keys, Devices and Spaces. No registered directory lookup
+accepts the author device ID. Signed membership is itself subject to author verification.
+A fresh reader of history cannot derive the missing user's identity from an encrypted
+record or from an index which has already removed that user. This is a verification
+and history-availability decision under INVARIANTS #12, #24 and #27. The options
+above need a planner decision before implementation.
+
+Read AGENTS.md, docs/ai-workflow.md Session protocol, tasks/README.md, ROADMAP Phase 5
+and 5′, docs/sync-protocol.md Cursor, Listing spaces, Before genesis, Pull, Record
+entries, Push and Push result, docs/client-api.md Devices, Keys, Users, Contacts,
+Spaces and Sync and messages, docs/client-verification.md Record pipeline and
+Warning catalogue, and docs/crypto-spec.md Genesis. Read both package entry points
+and the P5-18, P5-19, P5-46, P2b-13 contracts and Logs, plus P5-10 and P5-28.
+Checked request.ts, wire-pages.ts, directory.ts, authorship.ts, trust-store.ts,
+warnings.ts, the v1 engine stub and the protocol registry. P5-28's v2 pull
+transport is still a planned contract. The planner's existing decisions on kind
+pinning and invalid push responses are recorded and do not resolve author discovery.
+
+No source or test changes; no full gate attempt while blocked on the verification
+contract. The scope-only gate against develop passed. Acceptance remains pending.
