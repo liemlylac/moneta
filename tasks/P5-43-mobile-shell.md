@@ -2,7 +2,7 @@
 id: P5-43
 title: Scaffold the Expo developer app
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -68,7 +68,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`, `expo`, `rea
 
 ## Acceptance criteria
 
-- [ ] Render route selection and disabled mode in a software harness.
+- [x] Render route selection and disabled mode in a software harness.
 - [ ] Export Android and iOS bundles without credentials, inspect production for dev sentinels and verify strict typecheck.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
@@ -120,3 +120,22 @@ Comparison for requirement 8, read on GitHub:
 
 Not checked: `@serenity-kit/opaque` runs on WebAssembly. `@moneta/crypto` imports it lazily, so it does not affect this shell, but
 password login on Hermes needs proof before P5-76.
+
+### 2026-12-27 — Executor
+
+Added Expo entry/config, dev route registry keyed by shared ScreenId, lazy software store factory
+and blank production root. No random source, key generation at root render, native DB opening
+or credential/config additions. Vitest uses a virtual React Native host shim; e2e injects Expo's
+root registration boundary and uses the real software store. Four tests passed and strict
+typecheck passed before the final adjustment. Both platforms exported in dev and production
+offline with CI/EXPO_OFFLINE/EXPO_NO_TELEMETRY; the dev export resolved the crypto entry.
+Physical Hermes runtime was not exercised. Production inspection found the dev screen
+sentinel remained because DevShell was exported; made it private and adjusted tests, but
+the revised bundle/test result and mutation checks are unverified.
+
+The skill's quick check failed: ESLint could not load chalk; frozen offline install recreated
+node_modules and then failed with ERR_PNPM_NO_OFFLINE_TARBALL for @fastify/cors 11.4.3.
+Expo, Vitest and Prettier are now unavailable. Stopped per orchestrator instruction on
+missing dependencies. Restage dependencies and rerun scope/lint/format/typecheck/tests,
+production sentinel inspection, mutation checks and the gate outside the socket sandbox.
+No lockfile changes.
