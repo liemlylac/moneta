@@ -2,7 +2,7 @@
 id: P5-43
 title: Scaffold the Expo developer app
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -30,8 +30,8 @@ verify:
   - pnpm -F @moneta/mobile typecheck
 max_diff_lines: 480
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-43-mobile-shell
 attempts: 0
 ---
 
