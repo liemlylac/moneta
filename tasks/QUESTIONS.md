@@ -38,10 +38,26 @@ A fresh Claude agent that did not write the code may review a `risk: high` ticke
 checks before the merge, and the review says "stand-in, same vendor". Temporary: back to a different vendor once Codex has
 quota again (2026-12-29).
 
+### P5-44, random numbers on mobile — 2026-12-27 — weighed, waits for Claude agents
+
+React Native has no `crypto.getRandomValues`, which `@moneta/crypto` needs to make keys. Until this is decided the mobile app throws
+instead of making a key.
+
+- **(A) `react-native-get-random-values`** (MIT). Version 2.1.0 falls back to `Math.random` in the old remote debugger, so it needs a
+  guard that refuses that mode.
+- **(B) `expo-crypto`** (MIT), only to install the platform source. ESLint bans it today under INVARIANT #2, so the rule needs an
+  exception.
+
 ## Decided without the human
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+### P5-43 — 2026-12-27 — small, decided by the orchestrator alone
+
+- **Expo setup → the blank TypeScript template's shape on SDK 58,** packages installed by the orchestrator.
+- **Random number source → moved out to P5-44,** because the shell makes no key.
+- **`apps/mobile/metro.config.ts` → added to `allowed_paths`,** Metro cannot resolve the workspace sources without it.
 
 ### P5-83 — 2026-12-26 — small, decided by the orchestrator alone
 
