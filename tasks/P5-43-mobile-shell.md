@@ -2,7 +2,7 @@
 id: P5-43
 title: Scaffold the Expo developer app
 phase: 5
-status: blocked
+status: todo
 size: M
 risk: high
 tier: A
@@ -14,6 +14,7 @@ allowed_paths:
   - apps/mobile/tsconfig.json
   - apps/mobile/vitest.config.ts
   - apps/mobile/app.json
+  - apps/mobile/metro.config.ts
   - apps/mobile/src/index.ts
   - apps/mobile/src/App.tsx
   - apps/mobile/src/routes.ts
@@ -59,7 +60,7 @@ Scaffold the Expo developer app.
 8. Use staged GitHub sources to compare at least two relevant implementations, architecture, MIT compatibility and trade-offs in the Log before implementation. Have the orchestrator stage missing material before release.
 9. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 10. Before release, have the Planner record the last merged lockfile writer in depends_on. Acquire exclusive lockfile ownership as described in tasks/QUESTIONS.md. Do not edit dependency metadata for other workspaces.
-11. Include the Expo configuration for resolving workspace TypeScript sources and a React Native test shim for Vitest. Verify the installed crypto entry point loads under Metro and uses a platform CSPRNG through the approved package. No weak randomness fallback.
+11. Include the Expo configuration for resolving workspace TypeScript sources and a React Native test shim for Vitest. Verify the installed crypto entry point loads under Metro. Install no random number source: see Decisions.
 
 ### npm dependencies
 
@@ -80,7 +81,16 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`, `expo`, `rea
 
 ## Open questions
 
-P5-43 needs a matched offline Expo SDK, React Native, renderer and op-sqlite set, including platform build inputs and upstream comparison notes. Release after the software bundle and emulator toolchain are staged. No physical-device prerequisite.
+None for this ticket.
+
+## Decisions
+
+**Random number source: not in this ticket (2026-12-27, orchestrator, small).** The shell generates no key. Hermes has no
+`crypto.getRandomValues` in the installed React Native, so a call that needs randomness must throw. Add no polyfill and no
+replacement. P5-44 owns the choice (`tasks/QUESTIONS.md` § Open).
+
+**Metro configuration: `apps/mobile/metro.config.ts` is allowed.** Without it Metro cannot resolve the workspace's `./x.js`
+imports of TypeScript sources.
 
 ## Log
 
@@ -91,3 +101,22 @@ Serialize lockfile updates with other workspace setup tickets, including P2b, P3
 ### 2026-12-23 — Claude — Orchestrator
 
 Dependencies are done. The remaining block is only the package download: the orchestrator has network, so it compares and installs the packages in the ticket worktree, then sets the ticket to `todo`. No human answer is needed.
+
+### 2026-12-27 — Claude Opus 5.6 — Orchestrator
+
+Packages installed with `--ignore-scripts` at the versions Expo SDK 58 lists (`bundledNativeModules.json`): expo 58.1.5,
+react-native 0.88.2, react 19.3.0, plus op-sqlite 19.1.1 with `sqlcipher: true`. All MIT. `package.json`, `tsconfig.json`,
+`metro.config.ts` and the lockfile are ready: keep them unless a requirement needs a change.
+
+A throwaway entry importing `@moneta/crypto`, `@moneta/sync-core` and op-sqlite exported offline for iOS and Android with
+`CI=1 EXPO_OFFLINE=1`. This shows that they bundle, not that they run on Hermes.
+
+Comparison for requirement 8, read on GitHub:
+
+- `expo/expo` `templates/expo-template-blank-typescript` (0BSD): `index.ts` calls `registerRootComponent(App)`, one `App.tsx`,
+  `app.json`, no router. **Chosen**: the smallest setup, and the ticket needs only a dev screen registry.
+- `bluesky-social/social-app` (MIT): a full product on Expo and React Native. Only its licence and `package.json` were read. Its
+  app-level dependencies are more than an unstyled shell needs.
+
+Not checked: `@serenity-kit/opaque` runs on WebAssembly. `@moneta/crypto` imports it lazily, so it does not affect this shell, but
+password login on Hermes needs proof before P5-76.
