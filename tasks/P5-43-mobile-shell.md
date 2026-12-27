@@ -2,7 +2,7 @@
 id: P5-43
 title: Scaffold the Expo developer app
 phase: 5
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -72,7 +72,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`, `expo`, `rea
 - [x] Export Android and iOS bundles without credentials, inspect production for dev sentinels and verify strict typecheck.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-43-mobile-shell.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-43-mobile-shell.md` passes.
 
 ## Out of scope
 
@@ -167,3 +167,8 @@ Final check blocked by dependencies: its ESLint formatter could not load chalk; 
 frozen offline install recreated node_modules and failed ERR_PNPM_NO_OFFLINE_TARBALL for
 @eslint/js 9.39.5. Expo then became unavailable. Stopped per orchestrator instruction on
 missing dependencies. Restage dependencies before rerunning the final check and gate.
+
+### 2026-12-27 — Claude Opus 5.6 — Orchestrator
+
+Restored the pinned dependencies from the local store (the missing `@eslint/js` tarball was the only blocker), reran the
+full gate against develop: PASS. No code change. Status `review`.
