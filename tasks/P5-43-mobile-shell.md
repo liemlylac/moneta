@@ -2,7 +2,7 @@
 id: P5-43
 title: Scaffold the Expo developer app
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -69,9 +69,9 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`, `expo`, `rea
 ## Acceptance criteria
 
 - [x] Render route selection and disabled mode in a software harness.
-- [ ] Export Android and iOS bundles without credentials, inspect production for dev sentinels and verify strict typecheck.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] Export Android and iOS bundles without credentials, inspect production for dev sentinels and verify strict typecheck.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-43-mobile-shell.md` passes.
 
 ## Out of scope
@@ -148,3 +148,22 @@ No lockfile changes.
 
 Restored the dependencies and swapped the test renderer (see Decisions). On the executor's code: 4 tests, typecheck and Prettier
 pass; both platforms export offline. ESLint fails with 26 errors, most from the deprecated renderer. Next: a fix round.
+
+### 2026-12-27 — Executor
+
+Ported both suites to test-renderer 1.3.4 and React async act. The mocked host View reads
+DevKeyStore through useContext, and callable props are narrowed before invocation. Preserved
+all assertions, including real Expo root registration, route traversal and software store checks.
+Fixed the App callback lint error without changing runtime behavior. No dependency edits.
+
+Before the final check, npx eslint apps/mobile, Prettier, strict typecheck and all four tests
+passed. Offline production iOS and Android .hbc files each had zero occurrences of
+moneta-mobile-dev-screen in UTF-8 and UTF-16LE. Both --dev exports were .js files with the
+sentinel present once each (UTF-8). Five restored mutations failed the intended tests: App
+and devRoutes dev guards, route setter pinned to server, null context provider, and wrong
+Expo registration root. Scope passed in the final check; the gate requires the orchestrator.
+
+Final check blocked by dependencies: its ESLint formatter could not load chalk; the ticket's
+frozen offline install recreated node_modules and failed ERR_PNPM_NO_OFFLINE_TARBALL for
+@eslint/js 9.39.5. Expo then became unavailable. Stopped per orchestrator instruction on
+missing dependencies. Restage dependencies before rerunning the final check and gate.

@@ -24,7 +24,13 @@ function DevShell({ createKeyStore }: { createKeyStore: KeyStoreFactory }) {
     <DevKeyStore.Provider value={createKeyStore}>
       <View>
         {devRoutes().map(([id, label]) => (
-          <Button key={id} title={label} onPress={() => setRoute(id)} />
+          <Button
+            key={id}
+            title={label}
+            onPress={() => {
+              setRoute(id);
+            }}
+          />
         ))}
         <Text>{'moneta-mobile-dev-screen:' + route}</Text>
       </View>
