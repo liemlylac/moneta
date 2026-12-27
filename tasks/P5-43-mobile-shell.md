@@ -2,7 +2,7 @@
 id: P5-43
 title: Scaffold the Expo developer app
 phase: 5
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
