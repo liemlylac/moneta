@@ -64,7 +64,7 @@ Scaffold the Expo developer app.
 
 ### npm dependencies
 
-Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`, `expo`, `react`, `react-native`, `@op-engineering/op-sqlite`. Tooling uses `typescript`, `vitest`, `@types/node`, `@types/react`, `react-test-renderer`, `@types/react-test-renderer`. Use `workspace:*` for local packages, match existing locked versions and regenerate with `pnpm install --offline --no-frozen-lockfile`.
+Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`, `expo`, `react`, `react-native`, `@op-engineering/op-sqlite`. Tooling uses `typescript`, `vitest`, `@types/node`, `@types/react`, `test-renderer`. Use `workspace:*` for local packages, match existing locked versions and regenerate with `pnpm install --offline --no-frozen-lockfile`.
 
 ## Acceptance criteria
 
@@ -91,6 +91,10 @@ replacement. P5-44 owns the choice (`tasks/QUESTIONS.md` § Open).
 
 **Metro configuration: `apps/mobile/metro.config.ts` is allowed.** Without it Metro cannot resolve the workspace's `./x.js`
 imports of TypeScript sources.
+
+**Test renderer: `test-renderer` instead of `react-test-renderer` (2026-12-27, orchestrator, small).** React deprecates the old
+package and the repo's lint forbids deprecated APIs. `test-renderer` 1.3.4 (MIT) is the peer React Native Testing Library 14 uses.
+It is a dev dependency only.
 
 ## Log
 
@@ -139,3 +143,8 @@ Expo, Vitest and Prettier are now unavailable. Stopped per orchestrator instruct
 missing dependencies. Restage dependencies and rerun scope/lint/format/typecheck/tests,
 production sentinel inspection, mutation checks and the gate outside the socket sandbox.
 No lockfile changes.
+
+### 2026-12-27 — Claude Opus 5.6 — Orchestrator
+
+Restored the dependencies and swapped the test renderer (see Decisions). On the executor's code: 4 tests, typecheck and Prettier
+pass; both platforms export offline. ESLint fails with 26 errors, most from the deprecated renderer. Next: a fix round.
