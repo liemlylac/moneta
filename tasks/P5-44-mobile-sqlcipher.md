@@ -82,3 +82,8 @@ Software scope only. Dependencies refer to the working v2 plan.
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 3: mobile adapter.
+
+### 2026-12-27 — Claude Opus 5.6 — Orchestrator
+
+P5-43 installs no random number source. Before release, decide it (`tasks/QUESTIONS.md` § Open), install the package and add the
+files it needs to `allowed_paths`.
