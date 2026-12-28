@@ -78,6 +78,11 @@ Compared with Actual Budget, Anytype, Keybase, Matrix (MSC4147) and Bitcoin Core
 - **P5-48, unknown author → the `epoch` records name the users to ask,** those who left included. No new endpoint. Needs P1b-46;
   the spec text for all four is P5-89.
 
+### P5-83 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Which transition closes an obligation → one signed by this very device,** whose id the caller passes, with the stored batch id
+  and a later epoch. Another admin's transition with the same id must not close it. Revisit if: devices of one user share obligations.
+
 ### P3-41 — 2026-12-29 — small, decided by the orchestrator alone
 
 - **Outbound scope → (A), `outbound/allowlist.ts` and `outbound/client.ts` join the ticket's paths,** only for the new purpose; its
