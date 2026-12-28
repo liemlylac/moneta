@@ -2,7 +2,7 @@
 id: P5-83
 title: Derive required new epochs from verified state
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -143,3 +143,9 @@ Tests checked by breaking 11 guards, all caught.
 ### 2026-12-29 — Claude Opus 5.6 — Orchestrator
 
 Diff size question: (A), `max_diff_lines` to 820; tests make up most of it.
+
+### 2026-12-29 — Claude Opus 5.6 — Orchestrator
+
+Codex review of 5f94411: CHANGES REQUESTED. Decided (small): the caller passes this device's own `deviceId`; a batch closes an
+obligation only when the applied transition is signed by that device, has the stored `batchId` as record id and an epoch above
+`observedEpoch`. The stored `batchId` format does not change.
