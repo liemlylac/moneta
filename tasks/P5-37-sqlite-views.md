@@ -2,7 +2,7 @@
 id: P5-37
 title: Back verified views with in-memory SQLite
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -21,7 +21,7 @@ max_diff_lines: 400
 roadmap: []
 claimed_by: codex
 branch: task/P5-37-sqlite-views
-attempts: 2
+attempts: 0
 ---
 
 ## Goal
