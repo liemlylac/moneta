@@ -2,7 +2,7 @@
 id: P5-83
 title: Derive required new epochs from verified state
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -20,7 +20,7 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 560
 roadmap: []
-claimed_by: codex
+claimed_by: Claude Sonnet 5.6
 branch: task/P5-83-rotation-obligations
 attempts: 0
 ---
@@ -60,15 +60,15 @@ A pure function that lists every transition this client must write or ask for.
 
 ## Acceptance criteria
 
-- [ ] A table test per trigger, each with its negative case (non-admin, not yet due, already satisfied, left then re-added, last admin).
-- [ ] Another admin's later transition does not satisfy a rotation trigger (it may seal to the old UEK).
-- [ ] Deriving again with the returned state stored gives no duplicate.
-- [ ] A batch this device sealed before the trigger was stored, applied afterwards, does not satisfy a `umk_rotation` or compromised trigger.
-- [ ] A done trigger derived again (restart, full resync) yields nothing.
-- [ ] After a done obligation each second event derives a new one: the user is re-added and leaves
+- [x] A table test per trigger, each with its negative case (non-admin, not yet due, already satisfied, left then re-added, last admin).
+- [x] Another admin's later transition does not satisfy a rotation trigger (it may seal to the old UEK).
+- [x] Deriving again with the returned state stored gives no duplicate.
+- [x] A batch this device sealed before the trigger was stored, applied afterwards, does not satisfy a `umk_rotation` or compromised trigger.
+- [x] A done trigger derived again (restart, full resync) yields nothing.
+- [x] After a done obligation each second event derives a new one: the user is re-added and leaves
       again; the same user rotates the UMK again; a second device is revoked as compromised; the next
       periodic interval passes. An `id` without the evidence fails this test.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-83-rotation-obligations.md` passes.
 
 ## Out of scope
@@ -158,3 +158,15 @@ changes, no gate/check run. All acceptance boxes remain open.
 ### 2026-12-26 — Claude Opus 5.6 — Orchestrator (autonomous decision)
 
 Decided the three open questions, `directory.ts` in scope for one additive field. Back to `in-progress`.
+
+### 2026-12-29 — Claude Sonnet 5.6 — Executor (blocked on diff size)
+
+Done: `deriveObligations` returns `{ items, done }` (each item also has `observedEpoch`, so P5-84 can store it);
+`DirectoryResult.trustedRotations` is the held chain into the pinned UMK. Blocked only because the diff is about
+760 lines against `max_diff_lines: 560`; no test was dropped. Options: (A) raise the limit to 800 (recommended);
+(B) split the work (moving `directory.ts` out saves only about 100 lines).
+Readings: ids carry the user before the key or device id (another user may reuse a device id); role ids end in the
+role and W4 ids in the tip epoch; a leave of this user is always `ask_admin`; periodic and W4 give a non-admin
+nothing; the caller passes replay verdicts, and only `superseded` / `not_covered` role records count; "own device"
+in requirement 8 means any non-revoked device of this user.
+Tests checked by breaking 11 guards, all caught.

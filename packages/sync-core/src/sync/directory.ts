@@ -69,6 +69,7 @@ export interface DirectoryResult {
   revocations: RevocationIndex;
   warnings: ClientWarning[];
   rejected: Rejection[];
+  trustedRotations: SignedRotation[]; // the held rotations that lead into the pinned UMK
 }
 
 type BlockReason = RotationBlock | 'own_key_changed' | 'unverified_key';
@@ -257,6 +258,14 @@ function descendantsOf(anchors: string[], held: readonly SignedRotation[]): Sign
   return held.filter((s) => reached.has(hex(s.rotation.oldUmkPub)));
 }
 
+function trustedInto(pinned: Uint8Array | undefined, held: readonly SignedRotation[]) {
+  const reached = new Set(pinned ? [hex(pinned)] : []);
+  for (const key of reached)
+    for (const { rotation } of held)
+      if (hex(rotation.newUmkPub) === key) reached.add(hex(rotation.oldUmkPub));
+  return held.filter((s) => reached.has(hex(s.rotation.newUmkPub)));
+}
+
 const leadsTo = (from: Uint8Array, to: Pin, held: readonly SignedRotation[]) =>
   equal(from, to.umkPub) ||
   evaluateUmkRotations({ ...to, umkPub: from }, to.umkPub, descendantsOf([hex(from)], held))
@@ -438,9 +447,12 @@ export async function mergeDirectory(
   const parsed = Answer.safeParse(served);
   if (!parsed.success || !sameUser(parsed.data, user)) {
     reject('answer', -1, parsed.success ? 'wrong_user' : 'malformed');
-    const index = indexOf(user, revocationsOf(await store.signed(), user));
+    const signed = await store.signed();
+    const pin = await store.getPin(scope, user);
+    const trustedRotations = trustedInto(pin?.umkPub, rotationsOf(signed, user));
+    const index = indexOf(user, revocationsOf(signed, user));
     const nothing = { recipient: undefined, warnings: [] };
-    return { ...nothing, certs: heldCerts, revocations: index, rejected };
+    return { ...nothing, certs: heldCerts, revocations: index, rejected, trustedRotations };
   }
   const answer = parsed.data;
   const presented = { ...user, umkPub: bytes(answer.umkPub) };
@@ -545,7 +557,8 @@ export async function mergeDirectory(
 
   const sealable = verdict.status !== 'blocked' && !outdated;
   const recipient = sealable && holds && uekPub ? { ...contact, uekPub } : undefined;
-  return { recipient, certs, revocations: index, warnings, rejected };
+  const trustedRotations = trustedInto(held?.umkPub, now.rotations);
+  return { recipient, certs, revocations: index, warnings, rejected, trustedRotations };
 }
 
 export interface PersonalRecord {
