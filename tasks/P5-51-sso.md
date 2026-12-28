@@ -2,7 +2,7 @@
 id: P5-51
 title: Drive browser and software native SSO
 phase: 5′
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/sso.test.ts && test -s packages/sync-core/test/e2e/sso.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/sso.test.ts test/e2e/sso.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 570
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-51-sso
@@ -67,8 +67,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Open questions
 
-- Diff size is 523 lines, over `max_diff_lines: 400`. (A) raise it to 550 (recommended: the
-  source is 133 lines, the rest is tests); (B) drop tests until it fits.
+_None._
 
 ## Log
 
@@ -90,3 +89,7 @@ Readings, for the reviewer:
 Mutations that fail a test: stale guard, stale check before adopt, redirect match, single
 parameter, capability check. A fixed random value is caught by a test added afterwards (checked).
 Not run: real IdPs, a real server (none has SSO handlers yet).
+
+### 2026-12-29 — Claude Opus 5.6 — Orchestrator
+
+Diff size question: (A), `max_diff_lines` to 570; the source is 133 lines, the rest is tests.
