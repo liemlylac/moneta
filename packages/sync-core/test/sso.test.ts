@@ -155,6 +155,23 @@ describe('signInNative', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it.each(['native', 'browser'])(
+    'sends nothing when overtaken inside the %s provider',
+    async (kind) => {
+      const { auth, sent } = setup();
+      const overtaken = (answer: string) => async () => {
+        await expect(auth.signInNative('google', async () => null)).rejects.toThrow('canceled');
+        return answer;
+      };
+      const old =
+        kind === 'native'
+          ? auth.signInNative('google', overtaken('a.b.c'))
+          : auth.signInBrowser('google', REDIRECT, overtaken(`${REDIRECT}?code=c`));
+      await expect(old).rejects.toMatchObject({ failure: 'stale' });
+      expect(sent).toEqual([]);
+    },
+  );
+
   it('does not adopt an answer overtaken on the wire', async () => {
     let newer: Promise<unknown> | undefined;
     const { auth, saved } = setup(() => {

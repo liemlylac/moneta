@@ -108,3 +108,8 @@ replacement; `request.ts` is in `allowed_paths`. A non-string browser return is 
 A redirect URI with a query stays refused (edge case 6). `max_diff_lines` raised 570 to 700 for the tests.
 Broke the freshness check, the return schema, the post-key-read guard, PKCE reuse, `random32`, Apple
 routing (port, start, exchange) and browser sign-up fields: each fails a test.
+
+### 2026-12-29 — Claude Opus 5.6 — Orchestrator (fix round 2)
+
+Codex re-review of 7bf56d8: one untested guard. Added a test for an attempt overtaken inside each provider, and moved the check
+after the key read to just before each port opens. Removing any of the four guards around the ports fails a test.

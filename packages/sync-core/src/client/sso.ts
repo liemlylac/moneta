@@ -76,7 +76,6 @@ export function createSsoAuth(
       if (attempt !== latest) throw new SsoError('stale');
     };
     const jkt = jwkThumbprint(await options.keys.publicKey());
-    assertLatest();
     return { jkt, random: generateSsoRandom(), assertLatest };
   }
 
@@ -92,6 +91,7 @@ export function createSsoAuth(
   ): Promise<Session> {
     const { jkt, random, assertLatest } = await begin(provider);
     const nonce = ssoNonceString(server.serverName, jkt, random);
+    assertLatest();
     const idToken = await port({ provider, nonce });
     assertLatest();
     if (idToken === null) throw new SsoError('canceled');
@@ -121,6 +121,7 @@ export function createSsoAuth(
     const path = endpoint('sso.start').path.replace('{provider}', provider);
     const url = new URL(`${server.apiBase.replace(/\/+$/, '')}${API_PREFIX}${path}`);
     url.search = new URLSearchParams(query).toString();
+    assertLatest();
     const callback = await port({ url: url.href, redirectUri });
     assertLatest();
     if (callback === null) throw new SsoError('canceled');
