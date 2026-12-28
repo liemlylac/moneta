@@ -11,6 +11,11 @@ Moneta is a published protocol (`spec/`), a reference server (`apps/api`), offic
 (`apps/mobile`, `apps/web`, `apps/desktop`), a public instance and a push gateway on its own domain.
 Use the public instance, or self-host and point any client at your server.
 
+> **This is a vibe-coded project.** The code, tests and docs are written mainly by AI agents,
+> [Claude](https://claude.com/claude-code) by Anthropic and [Codex](https://openai.com/codex) by
+> OpenAI, under human direction. How that work is planned, checked and reviewed:
+> [`docs/ai-workflow.md`](docs/ai-workflow.md).
+
 ## Contents
 
 - [Progress](#progress)
