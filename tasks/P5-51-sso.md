@@ -2,7 +2,7 @@
 id: P5-51
 title: Drive browser and software native SSO
 phase: 5′
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -10,6 +10,7 @@ human_review: required
 depends_on: [P5-46, P5-47, P5-79, P2b-11]
 allowed_paths:
   - packages/sync-core/src/client/sso.ts
+  - packages/sync-core/src/client/request.ts
   - packages/sync-core/test/sso.test.ts
   - packages/sync-core/test/e2e/sso.test.ts
 allow_protected: []
@@ -93,3 +94,9 @@ Not run: real IdPs, a real server (none has SSO handlers yet).
 ### 2026-12-29 — Claude Opus 5.6 — Orchestrator
 
 Diff size question: (A), `max_diff_lines` to 570; the source is 133 lines, the rest is tests.
+
+### 2026-12-29 — Claude Opus 5.6 — Orchestrator
+
+Codex review of 25d51ba: CHANGES REQUESTED. Decided (small): `request.ts` joins `allowed_paths`, only for an optional
+freshness check that `adoptSession` runs immediately before it replaces the session; callers without it behave as before. A
+redirect URI with a query stays refused: our clients own their redirect URIs and need none.
