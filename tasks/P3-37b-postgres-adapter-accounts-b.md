@@ -2,7 +2,7 @@
 id: P3-37b
 title: Postgres adapter for Users, Devices and Keys
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
