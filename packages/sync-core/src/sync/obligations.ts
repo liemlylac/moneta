@@ -14,6 +14,7 @@ const record = { recordId: uuid, epoch };
 const userOf = (u: UserRef): UserRef => ({ userId: u.userId, serverName: u.serverName });
 const Input = z.object({
   spaceId: uuid,
+  deviceId: uuid,
   kind: z.enum(['personal', 'ledger', 'chat']),
   self: UserRefSchema,
   appliedAt: time,
@@ -31,11 +32,24 @@ const Input = z.object({
   now: time,
 });
 
-export type Trigger =
-  'leave' | 'umk_rotation' | 'compromised' | 'retired' | 'periodic' | 'w4' | 'role';
+const ID = '[0-9a-f-]{36}';
+const OF_USER = '(?<user>[^:]+@.+):';
+// Per trigger: its action, and the evidence part of the id.
+const RULES = {
+  leave: ['remove', ID],
+  umk_rotation: ['rotate', `${OF_USER}[0-9a-f]{64}`],
+  compromised: ['rotate', `${OF_USER}${ID}`],
+  retired: ['rotate', `${OF_USER}${ID}`],
+  periodic: ['rotate', ID],
+  w4: ['rotate', `${ID}:[0-9]+`],
+  role: ['role', `${ID}:(admin|member)`],
+} as const;
+
+export type Trigger = keyof typeof RULES;
 
 export interface ObligationView {
   spaceId: string;
+  deviceId: string; // this device
   kind: 'personal' | 'ledger' | 'chat';
   self: UserRef;
   ownDevices: ReadonlySet<string>;
@@ -78,6 +92,21 @@ const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '
 // The id alone carries the role and the tip's epoch, so a stored obligation is complete.
 const lastPart = (id: string) => id.slice(id.lastIndexOf(':') + 1);
 
+// The store does not allow spaces, so `memberKey` cannot be part of an id.
+const idUser = (u: UserRef) => `${u.userId}@${u.serverName}`;
+
+// The store is shared with other writers: only this module's own shape is ever executed.
+function ownObligation(o: Obligation): boolean {
+  if (o.chatSpaceId !== undefined || !Object.hasOwn(RULES, o.trigger)) return false;
+  const [action, event] = RULES[o.trigger as Trigger];
+  const match = new RegExp(`^${o.spaceId}:${o.trigger}:${event}$`).exec(o.id);
+  if (!match || o.action !== action) return false;
+  if (o.trigger === 'periodic' || o.trigger === 'w4') return o.subjectUser === undefined;
+  if (!o.subjectUser) return false;
+  const user = match.groups?.['user'];
+  return user === undefined || user === idUser(o.subjectUser);
+}
+
 // Returns what to write or ask for, and the stored ids that verified state now satisfies.
 export function deriveObligations(
   view: ObligationView,
@@ -90,6 +119,8 @@ export function deriveObligations(
   const input = parsed.data;
   const { spaceId } = input;
   const chain = [...view.history.values()].sort((a, b) => a.state.epoch - b.state.epoch);
+  if (chain.some((c) => c.record.spaceId !== spaceId))
+    throw new Error('obligations: invalid_input');
   const tip = chain.at(-1);
   const me = memberKey(input.self);
   const own = tip?.state.members.get(me);
@@ -108,6 +139,15 @@ export function deriveObligations(
   };
   const hasRole = (key: string, role: string, above: number) =>
     chain.some((c) => c.state.epoch > above && c.state.members.get(key)?.role === role);
+
+  // The role intent lapses once the target or this user's admin role was ever gone since.
+  const lapsed = (key: string, from: number) =>
+    chain.some(
+      ({ state }) =>
+        state.epoch >= from && (!state.members.has(key) || state.members.get(me)?.role !== 'admin'),
+    );
+  const revocationsOf = (user: UserEvidence) =>
+    memberKey(user.revocations.user) === memberKey(user) ? [...user.revocations.devices] : [];
 
   const found = new Map<string, Candidate>();
   const add = (
@@ -132,9 +172,9 @@ export function deriveObligations(
     const extra = { subjectUser: userOf(user) };
     for (const { rotation } of user.trustedRotations)
       if (memberKey(rotation) === key)
-        add('umk_rotation', 'rotate', `${key}:${hex(rotation.newUmkPub)}`, extra);
-    for (const [deviceId, { reason }] of user.revocations.devices)
-      add(reason, 'rotate', `${key}:${deviceId}`, extra);
+        add('umk_rotation', 'rotate', `${idUser(user)}:${hex(rotation.newUmkPub)}`, extra);
+    for (const [deviceId, { reason }] of revocationsOf(user))
+      add(reason, 'rotate', `${idUser(user)}:${deviceId}`, extra);
   }
   if (input.kind === 'chat' && now - input.appliedAt > input.periodicMs)
     add('periodic', 'rotate', tip.record.recordId);
@@ -151,7 +191,7 @@ export function deriveObligations(
     const { state, reason } = change.verdict;
     const uncovered = state === 'superseded' && reason === 'not_covered';
     if (!uncovered || !view.ownDevices.has(change.authorDeviceId)) continue;
-    if (!members.has(key) || hasRole(key, change.role, change.epoch)) continue;
+    if (lapsed(key, change.epoch) || hasRole(key, change.role, change.epoch)) continue;
     const extra = { subjectUser: userOf(change), role: change.role };
     add('role', 'role', `${change.recordId}:${change.role}`, extra);
   }
@@ -163,18 +203,20 @@ export function deriveObligations(
       settled.add(o.id);
       continue;
     }
+    if (!ownObligation(o)) continue;
+    // A stored W4 is only run while the skipped tip it names still qualifies.
+    if (o.trigger === 'w4' && !found.has(o.id) && observedEpoch <= Number(lastPart(o.id))) continue;
     const trigger = o.trigger as Trigger;
     found.set(o.id, {
-      ...{ id: o.id, spaceId, trigger, action: o.action as Candidate['action'] },
+      ...{ id: o.id, spaceId, trigger, action: RULES[trigger][0] },
       ...{ observedEpoch: o.observedEpoch, batchId: o.batchId, dismissed: o.dismissed },
       ...(o.subjectUser && { subjectUser: o.subjectUser }),
       ...(trigger === 'role' && { role: lastPart(o.id) as 'admin' | 'member' }),
     });
   }
 
-  const revokedOwn = new Set(
-    evidence.filter((u) => memberKey(u) === me).flatMap((u) => [...u.revocations.devices.keys()]),
-  );
+  const ownEvidence = evidence.filter((u) => memberKey(u) === me);
+  const revokedOwn = new Set(ownEvidence.flatMap(revocationsOf).map(([deviceId]) => deviceId));
   const satisfied = (o: Candidate) => {
     const key = o.subjectUser ? memberKey(o.subjectUser) : '';
     switch (o.trigger) {
@@ -182,7 +224,12 @@ export function deriveObligations(
         return !members.has(key) || addedAt(key) > o.observedEpoch;
       case 'umk_rotation':
       case 'compromised':
-        return chain.some((c) => c.record.recordId === o.batchId);
+        return chain.some(
+          ({ state, record }) =>
+            record.recordId === o.batchId &&
+            record.authorDeviceId === input.deviceId &&
+            state.epoch > o.observedEpoch,
+        );
       case 'retired':
         return chain.some(({ state, record: { authorDeviceId: device } }) => {
           const later = state.epoch > o.observedEpoch;
@@ -193,7 +240,7 @@ export function deriveObligations(
       case 'w4':
         return observedEpoch > Number(lastPart(o.id));
       case 'role':
-        return !selfAdmin || !members.has(key) || hasRole(key, o.role as string, o.observedEpoch);
+        return lapsed(key, o.observedEpoch) || hasRole(key, o.role as string, o.observedEpoch);
     }
   };
   const lastAdmin = (key: string) =>
@@ -204,7 +251,6 @@ export function deriveObligations(
   const done: string[] = [];
   for (const candidate of found.values()) {
     if (settled.has(candidate.id)) continue;
-    // Only a stored candidate can already be satisfied.
     if (satisfied(candidate)) {
       done.push(candidate.id);
       continue;

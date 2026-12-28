@@ -1,8 +1,14 @@
-import { generateUserKeys, signObject, uekBindingCodec, umkRotationCodec } from '@moneta/crypto';
-import type { UserKeys } from '@moneta/crypto';
+import {
+  crossSignCodec,
+  generateUserKeys,
+  signObject,
+  uekBindingCodec,
+  umkRotationCodec,
+} from '@moneta/crypto';
+import type { RecordEnvelope, UserKeys } from '@moneta/crypto';
 import { beforeEach, expect, it } from 'vitest';
 import { MemoryTrustStore } from '../src/local/trust-store.js';
-import { mergeDirectory } from '../src/sync/directory.js';
+import { ingestPersonal, mergeDirectory } from '../src/sync/directory.js';
 
 const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64url');
 const me = { userId: 'u_me', serverName: 'a.example' };
@@ -49,13 +55,30 @@ let B: UserKeys;
 let C: UserKeys;
 
 beforeEach(async () => {
+  signedA = undefined;
   store = new MemoryTrustStore();
   [own, A, B, C] = [1, 2, 3, 4].map(generateUserKeys) as [UserKeys, UserKeys, UserKeys, UserKeys];
   await store.pin('own', { ...me, umkPub: own.umk.publicKey });
   await store.pin('contact', { ...bob, umkPub: A.umk.publicKey });
 });
 
-const openEvidence = () => Promise.resolve(undefined);
+let signedA: unknown;
+const openEvidence = () => Promise.resolve(signedA);
+// The own UMK cross-signs A, so the judgement is anchored there.
+const verifyA = async () => {
+  const object = { ...bob, umkPub: A.umk.publicKey };
+  const signature = b64(signObject(crossSignCodec, object, own.umk.secretKey));
+  const payload = { kind: 'cross_sign', object: { ...bob, umkPub: b64(object.umkPub) }, signature };
+  signedA = payload;
+  const id = '01890a5d-ac96-774b-bcce-b302099a0001';
+  const copy: RecordEnvelope = {
+    ...{ spaceId: id, recordId: id, authorDeviceId: id, epoch: 0 },
+    ...{ schemaVersion: 1, format: 1, version: 1, devSeq: 1 },
+    ...{ prevHash: new Uint8Array(32), nonce: new Uint8Array(24) },
+    ...{ ciphertext: new Uint8Array(16), signature: new Uint8Array(64) },
+  };
+  await ingestPersonal(store, me, [{ copy, payload }]);
+};
 const merge = (served: unknown) =>
   mergeDirectory(store, { ownUser: me, heldCerts: [], openEvidence }, bob, served);
 const newKeys = async (served: unknown) =>
@@ -64,13 +87,13 @@ const newKeys = async (served: unknown) =>
   );
 const hexOf = (keys: UserKeys) => Buffer.from(keys.umk.publicKey).toString('hex');
 
-it('lists the chain into the pin, also after a restart and on a bad answer', async () => {
+it('lists the chain into the pin, also after a restart; none on a bad answer', async () => {
   const first = await newKeys(directory(B, { rotations: [rotation(A, B)] }));
   expect(first).toEqual([hexOf(B)]);
   const second = await newKeys(directory(C, { rotations: [rotation(B, C)] }));
   expect(second).toEqual([hexOf(B), hexOf(C)]);
   expect(await newKeys(directory(C))).toEqual(second);
-  expect(await newKeys({})).toEqual(second);
+  expect(await newKeys({})).toEqual([]);
 });
 
 it('does not list a rotation that has no link to the pinned UMK', async () => {
@@ -83,4 +106,21 @@ it('does not list a rotation that has no link to the pinned UMK', async () => {
 it('does not list rival rotations that are blocked', async () => {
   const rivals = [rotation(A, B), rotation(A, C)];
   expect(await newKeys(directory(B, { rotations: rivals }))).toEqual([]);
+});
+
+it('lists nothing while a rotation back to the pinned UMK raises W1b', async () => {
+  const served = directory(A, { rotations: [rotation(A, B), rotation(B, A)] });
+  for (const answer of [served, directory(A)]) {
+    const result = await merge(answer);
+    expect(result.warnings.map((w) => w.code)).toContain('W1b');
+    expect(result.trustedRotations).toEqual([]);
+  }
+});
+
+it('leaves an unlinked rotation out even when the judgement passes', async () => {
+  await verifyA();
+  const [D, E] = [generateUserKeys(), generateUserKeys()];
+  const result = await merge(directory(A, { rotations: [rotation(D, E)] }));
+  expect(result.warnings.map((w) => w.code)).not.toContain('W1b');
+  expect(result.trustedRotations).toEqual([]);
 });

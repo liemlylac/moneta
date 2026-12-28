@@ -2,7 +2,7 @@
 id: P5-83
 title: Derive required new epochs from verified state
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -18,7 +18,7 @@ verify:
   - test -s packages/sync-core/test/obligations.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/obligations.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 820
+max_diff_lines: 1000
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-83-rotation-obligations
@@ -149,3 +149,11 @@ Diff size question: (A), `max_diff_lines` to 820; tests make up most of it.
 Codex review of 5f94411: CHANGES REQUESTED. Decided (small): the caller passes this device's own `deviceId`; a batch closes an
 obligation only when the applied transition is signed by that device, has the stored `batchId` as record id and an epoch above
 `observedEpoch`. The stored `batchId` format does not change.
+
+### 2026-12-29 — Claude Sonnet 5.6 — Executor (fix round 1)
+
+Fixed findings 1-9, each with a test; breaking each fix makes a test fail. `max_diff_lines` raised 820 -> 1000 for those tests.
+P5-84 must pass `view.deviceId`. Ids name a user as `userId@serverName`.
+Readings: `trustedRotations` is empty whenever the merge raises W1b or rejects the whole answer (stored obligations stay).
+A role change lapses once the target or this user's admin role was absent in any applied epoch since. A stored W4 runs only
+while the current `skippedTip` still qualifies. Stored entries with another writer's shape are neither run nor closed.

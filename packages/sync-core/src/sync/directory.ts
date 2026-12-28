@@ -447,12 +447,10 @@ export async function mergeDirectory(
   const parsed = Answer.safeParse(served);
   if (!parsed.success || !sameUser(parsed.data, user)) {
     reject('answer', -1, parsed.success ? 'wrong_user' : 'malformed');
-    const signed = await store.signed();
-    const pin = await store.getPin(scope, user);
-    const trustedRotations = trustedInto(pin?.umkPub, rotationsOf(signed, user));
-    const index = indexOf(user, revocationsOf(signed, user));
-    const nothing = { recipient: undefined, warnings: [] };
-    return { ...nothing, certs: heldCerts, revocations: index, rejected, trustedRotations };
+    const index = indexOf(user, revocationsOf(await store.signed(), user));
+    // Nothing is judged here, so no rotation is vouched for.
+    const nothing = { recipient: undefined, warnings: [], trustedRotations: [] };
+    return { ...nothing, certs: heldCerts, revocations: index, rejected };
   }
   const answer = parsed.data;
   const presented = { ...user, umkPub: bytes(answer.umkPub) };
@@ -557,7 +555,9 @@ export async function mergeDirectory(
 
   const sealable = verdict.status !== 'blocked' && !outdated;
   const recipient = sealable && holds && uekPub ? { ...contact, uekPub } : undefined;
-  const trustedRotations = trustedInto(held?.umkPub, now.rotations);
+  // A blocked judgement (W1b) vouches for no rotation.
+  const trustedRotations =
+    verdict.status === 'blocked' ? [] : trustedInto(held?.umkPub, now.rotations);
   return { recipient, certs, revocations: index, warnings, rejected, trustedRotations };
 }
 

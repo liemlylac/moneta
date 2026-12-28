@@ -1,7 +1,7 @@
 import { keyringHeadOf, memberKey } from '@moneta/crypto';
 import type { AppliedEpoch, SignedRotation, UserRef } from '@moneta/crypto';
 import { describe, expect, it } from 'vitest';
-import type { Obligation } from '../src/local/trust-store.js';
+import { MemoryTrustStore, type Obligation } from '../src/local/trust-store.js';
 import { deriveObligations } from '../src/sync/obligations.js';
 import type { ObligationItem, ObligationView, UserEvidence } from '../src/sync/obligations.js';
 
@@ -36,7 +36,8 @@ const applied = (epoch: number, who: Who = both, device = FOREIGN): AppliedEpoch
   },
 });
 const view = (chain = [applied(0)], over: Partial<ObligationView> = {}): ObligationView => ({
-  ...{ spaceId: SPACE, kind: 'ledger', self: me, ownDevices: new Set([PHONE, LAPTOP]) },
+  ...{ spaceId: SPACE, deviceId: PHONE, kind: 'ledger', self: me },
+  ownDevices: new Set([PHONE, LAPTOP]),
   history: new Map(chain.map((c) => [c.state.epoch, c])),
   ...{ appliedAt: 0, fullResync: false, leaves: [], roleChanges: [] },
   ...over,
@@ -68,7 +69,7 @@ const one = (v: ObligationView, ev: UserEvidence[] = [], now = 0) => {
   return items[0] as ObligationItem;
 };
 const leave = (epoch: number, n = 500, who = bob) => ({ ...who, recordId: uuid(n), epoch });
-const key = (who: UserRef) => memberKey(who);
+const at = (who: UserRef) => `${who.userId}@${who.serverName}`;
 
 describe('leave', () => {
   const v = view([applied(0)], { leaves: [leave(0)] });
@@ -126,11 +127,11 @@ describe('leave', () => {
 });
 
 describe.each([
-  ['umk_rotation', (who: UserRef) => evidence(who, [7]), `${key(bob)}:${'07'.repeat(32)}`],
+  ['umk_rotation', (who: UserRef) => evidence(who, [7]), `${at(bob)}:${'07'.repeat(32)}`],
   [
     'compromised',
     (who: UserRef) => evidence(who, [], [[FOREIGN, 'compromised']]),
-    `${key(bob)}:${FOREIGN}`,
+    `${at(bob)}:${FOREIGN}`,
   ],
 ] as const)('%s', (trigger, of, event) => {
   const item = () => one(view(), [of(bob)]);
@@ -155,6 +156,10 @@ describe.each([
       expect(derive(v, [of(bob)], [keep(first, { batchId })]).items).toHaveLength(1);
     const sent = keep(first, { batchId: uuid(101) });
     expect(derive(v, [of(bob)], [sent])).toEqual({ items: [], done: [first.id] });
+    // Another author's record under that id, or one not above the first sight, does not count.
+    const foreign = view([applied(0), applied(1, both, LAPTOP)]);
+    expect(derive(foreign, [of(bob)], [sent]).done).toEqual([]);
+    expect(derive(v, [of(bob)], [{ ...sent, observedEpoch: 1 }]).done).toEqual([]);
     expect(derive(v, [of(bob)], [{ ...sent, done: true }])).toEqual({ items: [], done: [] });
   });
 
@@ -184,8 +189,8 @@ it('derives a new obligation for a second rotation or revoked device', () => {
     ],
   );
   expect(derive(view(), [more], stored).items.map((i) => i.id)).toEqual([
-    `${SPACE}:umk_rotation:${key(bob)}:${'08'.repeat(32)}`,
-    `${SPACE}:compromised:${key(bob)}:${uuid(4)}`,
+    `${SPACE}:umk_rotation:${at(bob)}:${'08'.repeat(32)}`,
+    `${SPACE}:compromised:${at(bob)}:${uuid(4)}`,
   ]);
 });
 
@@ -263,11 +268,20 @@ describe('w4', () => {
     expect(derive(member).items).toEqual([]);
   });
 
+  it('runs a stored one only while its tip still qualifies', () => {
+    const [item] = run(skipped(1)) as [ObligationItem];
+    const stored = [keep(item)];
+    expect(derive(view([tip], skipped(1)), [], stored).items).toEqual([item]);
+    for (const over of [skipped(2, head, uuid(601)), {}])
+      expect(derive(view([tip], over), [], stored)).toEqual({ items: [], done: [] });
+  });
+
   it('is done only above the tip epoch', () => {
     const [item] = run(skipped(1)) as [ObligationItem];
-    const at = (n: number) => view([applied(0), applied(1), applied(2)].slice(0, n + 1));
-    expect(derive(at(1), [], [keep(item)]).done).toEqual([]);
-    expect(derive(at(2), [], [keep(item)]).done).toEqual([item.id]);
+    const upTo = (n: number) =>
+      view([applied(0), applied(1), applied(2)].slice(0, n + 1), skipped(1));
+    expect(derive(upTo(1), [], [keep(item)]).done).toEqual([]);
+    expect(derive(upTo(2), [], [keep(item)])).toEqual({ items: [], done: [item.id] });
   });
 });
 
@@ -305,6 +319,17 @@ describe('role', () => {
     none({}, [applied(0), applied(1, promoted), applied(2)]);
   });
 
+  it.each([
+    ['the target was removed and added again', [[me, 'admin']] as Who],
+    ['this user lost and regained the admin role', asMember],
+  ])('lapses when %s', (_name, between) => {
+    const gap = view([applied(0), applied(1, between), applied(2)], { roleChanges: [change()] });
+    expect(derive(gap).items).toEqual([]);
+    const item = one(v);
+    const stored = keep({ ...item, observedEpoch: 0 });
+    expect(derive(gap, [], [stored])).toEqual({ items: [], done: [item.id] });
+  });
+
   it('is done when the role is given, or the target or admin role is gone', () => {
     const item = one(v);
     const done = (who: Who) =>
@@ -328,6 +353,7 @@ it('gives nothing without an applied epoch', () => {
 
 it.each([
   ['spaceId', { spaceId: 'x' }],
+  ['deviceId', { deviceId: 'x' }],
   ['kind', { kind: 'other' }],
   ['appliedAt', { appliedAt: -1 }],
   ['periodicMs', { periodicMs: 0 }],
@@ -335,4 +361,95 @@ it.each([
   ['skippedTip', { skippedTip: { recordId: uuid(1), epoch: -1, parent: null } }],
 ])('refuses an invalid %s', (_name, over) => {
   expect(() => derive(view([applied(0)], over as object))).toThrow('obligations: invalid_input');
+});
+
+describe('stored obligations', () => {
+  const all = () => {
+    const change = {
+      ...{ ...bob, recordId: uuid(700), epoch: 0, authorDeviceId: PHONE },
+      ...{
+        role: 'admin' as const,
+        verdict: { state: 'superseded' as const, reason: 'not_covered' },
+      },
+    };
+    const head = keyringHeadOf(applied(1).record);
+    const v = view([applied(0), applied(1)], {
+      ...{ kind: 'chat', fullResync: true, leaves: [leave(0)], roleChanges: [change] },
+      skippedTip: { recordId: uuid(600), epoch: 2, parent: head },
+    });
+    const ev = evidence(
+      bob,
+      [7],
+      [
+        [FOREIGN, 'compromised'],
+        [uuid(4), 'retired'],
+      ],
+    );
+    return { v, items: derive(v, [ev], [], 8 * DAY).items };
+  };
+
+  it('round trip through the trust store, one per trigger', async () => {
+    const { v, items } = all();
+    expect(items.map((i) => i.trigger).sort()).toEqual(
+      ['compromised', 'leave', 'periodic', 'retired', 'role', 'umk_rotation', 'w4'].sort(),
+    );
+    const store = new MemoryTrustStore();
+    for (const item of items) await expect(store.addObligation(keep(item))).resolves.toBe(true);
+    const again = derive(v, [], await store.obligations()).items;
+    expect(again.map((i) => i.id).sort()).toEqual(items.map((i) => i.id).sort());
+  });
+
+  it('never executes what another writer stored', () => {
+    const { items } = all();
+    const bare = view([applied(0), applied(1)]);
+    const spoiled = items.flatMap((i) => [
+      keep(i, { action: 'add' }),
+      keep(i, { trigger: 'mirror' }),
+      keep(i, { chatSpaceId: uuid(901) }),
+      keep(i, { id: `${i.id}x` }),
+      keep(i, { id: uuid(700) }),
+      keep(i, { subjectUser: i.subjectUser ? undefined : bob }),
+    ]);
+    for (const o of spoiled) expect(derive(bare, [], [o])).toEqual({ items: [], done: [] });
+    const [rotation] = items.filter((i) => i.trigger === 'umk_rotation');
+    const other = keep(rotation as ObligationItem, { subjectUser: eve });
+    expect(derive(bare, [], [other]).items).toEqual([]);
+  });
+});
+
+it('derives a rotation for each own retired device', () => {
+  const first = one(view(), [evidence(me, [], [[LAPTOP, 'retired']])]);
+  expect(first).toMatchObject({ trigger: 'retired', subjectUser: me, actor: 'self' });
+  const both2 = evidence(
+    me,
+    [],
+    [
+      [LAPTOP, 'retired'],
+      [uuid(4), 'retired'],
+    ],
+  );
+  const next = derive(view(), [both2], [keep(first, { done: true })]).items;
+  expect(next.map((i) => i.id)).toEqual([`${SPACE}:retired:${at(me)}:${uuid(4)}`]);
+});
+
+it('ignores a revocation index of another user', () => {
+  const borrowed = evidence(eve, [], [[FOREIGN, 'compromised']]).revocations;
+  expect(derive(view(), [{ ...evidence(bob), revocations: borrowed }]).items).toEqual([]);
+});
+
+it('never reports done for an id that was not stored', () => {
+  // An uncovered promotion whose author has been demoted since.
+  const change = {
+    ...{ ...bob, recordId: uuid(700), epoch: 0, authorDeviceId: PHONE, role: 'admin' as const },
+    verdict: { state: 'superseded' as const, reason: 'not_covered' },
+  };
+  const two: Who = [...asMember.slice(0, 1), [bob, 'member'], [eve, 'admin']];
+  const v = view([applied(0), applied(1, two)], { roleChanges: [change] });
+  expect(derive(v)).toEqual({ items: [], done: [] });
+});
+
+it('refuses history of another space', () => {
+  const other = applied(0);
+  const record = { ...other.record, spaceId: uuid(901) };
+  expect(() => derive(view([{ ...other, record }]))).toThrow('obligations: invalid_input');
 });
