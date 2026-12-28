@@ -59,13 +59,31 @@ it('implements the port, indexes config and exact integers, and updates both FTS
   expect(await store.search(space, 'hello')).toEqual([]);
   expect(await store.search(space, 'new')).toEqual([a]);
   expect(await store.search(other, 'old')).toEqual([a]);
-  expect((await store.read(space))?.revision).toBe(2);
+  const members = db.db.prepare('SELECT * FROM members WHERE space_id = ?').all(space);
+  await store.applyVerified(space, {
+    revision: 1,
+    put: [],
+    remove: [],
+    ...{
+      newerFormat: built.newerFormat,
+      pendingGaps: built.pendingGaps,
+    },
+  });
+  expect(await store.read(space)).toMatchObject({ revision: 2, members: built.members });
+  expect(db.db.prepare('SELECT * FROM members WHERE space_id = ?').all(space)).toEqual(members);
   await store.invalidate(space);
   expect(await store.read(space)).toBeUndefined();
   expect(await store.read(other)).toEqual(view(tx));
 });
 
 it('invalidates a failed swap, including a failure after inserting valid rows', async () => {
+  const update = { ...view(), put: [tx], remove: [] };
+  await expect(store.applyVerified(space, update)).rejects.toThrow('not_built');
+  await expect(
+    store.replaceSpace(space, { ...view(), records: new Map([[b, tx]]) }),
+  ).rejects.toThrow('key_mismatch');
+  expect(await store.read(space)).toBeUndefined();
+  expect(db.db.prepare('SELECT * FROM tx').all()).toEqual([]);
   await store.replaceSpace(space, view(tx));
   const bad = make(b, { ...money, attachments: [], amount: 1.5 });
   await expect(store.replaceSpace(space, view(tx, bad))).rejects.toThrow();
@@ -87,6 +105,11 @@ it('invalidates a failed swap, including a failure after inserting valid rows', 
   await expect(store.replaceSpace(space, view())).rejects.toThrow('invalidation failed');
   expect(await store.read(space)).toBeUndefined();
   expect(await store.search(space, 'old')).toEqual([]);
+  // The cleanup also fails, so inspect the original guard error in the aggregate.
+  await expect(store.applyVerified(space, { ...update, put: [] })).rejects.toMatchObject({
+    errors: [expect.objectContaining({ code: 'not_built' }), expect.any(Error)],
+  });
+  expect(await store.read(space)).toBeUndefined();
   db.db.exec('DROP TRIGGER fail_delete');
   await store.replaceSpace(space, view(tx));
   expect(await store.read(space)).toEqual(view(tx));
