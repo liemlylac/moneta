@@ -87,13 +87,13 @@ const newKeys = async (served: unknown) =>
   );
 const hexOf = (keys: UserKeys) => Buffer.from(keys.umk.publicKey).toString('hex');
 
-it('lists the chain into the pin, also after a restart; none on a bad answer', async () => {
+it('lists the chain into the pin, also after a restart; also on a bad answer', async () => {
   const first = await newKeys(directory(B, { rotations: [rotation(A, B)] }));
   expect(first).toEqual([hexOf(B)]);
   const second = await newKeys(directory(C, { rotations: [rotation(B, C)] }));
   expect(second).toEqual([hexOf(B), hexOf(C)]);
   expect(await newKeys(directory(C))).toEqual(second);
-  expect(await newKeys({})).toEqual([]);
+  expect(await newKeys({})).toEqual(second);
 });
 
 it('does not list a rotation that has no link to the pinned UMK', async () => {
@@ -115,6 +115,14 @@ it('lists nothing while a rotation back to the pinned UMK raises W1b', async () 
     expect(result.warnings.map((w) => w.code)).toContain('W1b');
     expect(result.trustedRotations).toEqual([]);
   }
+  expect(await newKeys({})).toEqual([]);
+});
+
+it('lists no once blocked cycle after the anchor moved past it', async () => {
+  await merge(directory(B, { rotations: [rotation(B, C), rotation(C, B)] }));
+  await verifyA();
+  const served = directory(A, { rotations: [rotation(B, A)] });
+  for (const answer of [served, directory(A), {}]) expect(await newKeys(answer)).toEqual([]);
 });
 
 it('leaves an unlinked rotation out even when the judgement passes', async () => {

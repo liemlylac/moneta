@@ -202,7 +202,7 @@ it('skips a rotation listed under another user', () => {
 describe('retired', () => {
   const ev = [evidence(bob, [], [[FOREIGN, 'retired']])];
   const first = () => one(view(), ev);
-  const after = (device: string, extra: UserEvidence[] = []) =>
+  const after = (device: string, extra: UserEvidence[] = [evidence(me)]) =>
     derive(view([applied(0), applied(1, both, device)]), [...ev, ...extra], [keep(first())]);
 
   it('rotates where admin and asks elsewhere', () => {
@@ -215,7 +215,12 @@ describe('retired', () => {
     expect(after(FOREIGN).items).toHaveLength(1);
     expect(after(LAPTOP, [evidence(me, [], [[LAPTOP, 'retired']])]).done).toEqual([]);
     // Another user's revocation of the same device id changes nothing.
-    expect(after(LAPTOP, [evidence(eve, [], [[LAPTOP, 'retired']])]).done).toEqual([first().id]);
+    const theirs = evidence(eve, [], [[LAPTOP, 'retired']]);
+    expect(after(LAPTOP, [evidence(me), theirs]).done).toEqual([first().id]);
+    // Without the own index the author may be revoked.
+    expect(after(LAPTOP, []).done).toEqual([]);
+    const borrowed = { ...evidence(me), revocations: evidence(eve).revocations };
+    expect(after(LAPTOP, [borrowed]).done).toEqual([]);
     const own = view([applied(0, both, PHONE)]);
     expect(derive(own, ev, [keep(first())]).done).toEqual([]);
   });
@@ -252,6 +257,11 @@ describe('w4', () => {
     skippedTip: { recordId, epoch, parent },
   });
   const run = (over: Partial<ObligationView>) => derive(view([tip], over)).items;
+
+  it('needs the whole parent head, not only its hash', () => {
+    expect(run(skipped(1, { ...head, recordId: uuid(601) }))).toEqual([]);
+    expect(run(skipped(1, { ...head, version: 2 }))).toEqual([]);
+  });
 
   it('rotates over a competitor or a child of the applied record', () => {
     expect(run(skipped(0))[0]?.id).toBe(`${SPACE}:w4:${uuid(600)}:0`);
@@ -328,6 +338,10 @@ describe('role', () => {
     const item = one(v);
     const stored = keep({ ...item, observedEpoch: 0 });
     expect(derive(gap, [], [stored])).toEqual({ items: [], done: [item.id] });
+  });
+
+  it('lapses when the target joins only after the role record', () => {
+    none({}, [applied(0, [[me, 'admin']]), applied(1)]);
   });
 
   it('is done when the role is given, or the target or admin role is gone', () => {
@@ -416,6 +430,23 @@ describe('stored obligations', () => {
     expect(derive(bare, [], [other]).items).toEqual([]);
   });
 });
+
+it.each(['-'.repeat(36), uuid(1).toUpperCase(), uuid(1).replaceAll('-', '0')])(
+  'never executes a stored obligation with evidence %s',
+  (bad) => {
+    const stored = (trigger: string, action: string, event: string) =>
+      keep({
+        ...{ id: `${SPACE}:${trigger}:${event}`, spaceId: SPACE, trigger: trigger as 'leave' },
+        ...{ action: action as 'remove', subjectUser: bob, actor: 'self', observedEpoch: 0 },
+      });
+    for (const o of [
+      stored('leave', 'remove', bad),
+      stored('retired', 'rotate', `${at(bob)}:${bad}`),
+      stored('role', 'role', `${bad}:admin`),
+    ])
+      expect(derive(view(), [], [o]).items).toEqual([]);
+  },
+);
 
 it('derives a rotation for each own retired device', () => {
   const first = one(view(), [evidence(me, [], [[LAPTOP, 'retired']])]);

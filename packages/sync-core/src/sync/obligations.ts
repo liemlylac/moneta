@@ -32,7 +32,7 @@ const Input = z.object({
   now: time,
 });
 
-const ID = '[0-9a-f-]{36}';
+const ID = '(?<uuid>[^:@]+)';
 const OF_USER = '(?<user>[^:]+@.+):';
 // Per trigger: its action, and the evidence part of the id.
 const RULES = {
@@ -101,9 +101,10 @@ function ownObligation(o: Obligation): boolean {
   const [action, event] = RULES[o.trigger as Trigger];
   const match = new RegExp(`^${o.spaceId}:${o.trigger}:${event}$`).exec(o.id);
   if (!match || o.action !== action) return false;
+  const { uuid: recordOrDevice, user } = match.groups ?? {};
+  if (recordOrDevice !== undefined && !uuid.safeParse(recordOrDevice).success) return false;
   if (o.trigger === 'periodic' || o.trigger === 'w4') return o.subjectUser === undefined;
   if (!o.subjectUser) return false;
-  const user = match.groups?.['user'];
   return user === undefined || user === idUser(o.subjectUser);
 }
 
@@ -180,9 +181,13 @@ export function deriveObligations(
     add('periodic', 'rotate', tip.record.recordId);
   const skipped = input.skippedTip;
   if (input.fullResync && skipped) {
+    const head = keyringHeadOf(tip.record);
+    const { parent } = skipped;
     const child =
       skipped.epoch === observedEpoch + 1 &&
-      skipped.parent?.hash === keyringHeadOf(tip.record).hash;
+      parent?.recordId === head.recordId &&
+      parent.version === head.version &&
+      parent.hash === head.hash;
     const rival = skipped.epoch === observedEpoch && skipped.recordId !== tip.record.recordId;
     if (child || rival) add('w4', 'rotate', `${skipped.recordId}:${String(skipped.epoch)}`);
   }
@@ -215,8 +220,11 @@ export function deriveObligations(
     });
   }
 
-  const ownEvidence = evidence.filter((u) => memberKey(u) === me);
-  const revokedOwn = new Set(ownEvidence.flatMap(revocationsOf).map(([deviceId]) => deviceId));
+  // Without the own user's index nothing shows that a device is not revoked.
+  const ownEvidence = evidence.find(
+    (u) => memberKey(u) === me && memberKey(u.revocations.user) === me,
+  );
+  const revokedOwn = ownEvidence?.revocations.devices;
   const satisfied = (o: Candidate) => {
     const key = o.subjectUser ? memberKey(o.subjectUser) : '';
     switch (o.trigger) {
@@ -233,7 +241,7 @@ export function deriveObligations(
       case 'retired':
         return chain.some(({ state, record: { authorDeviceId: device } }) => {
           const later = state.epoch > o.observedEpoch;
-          return later && view.ownDevices.has(device) && !revokedOwn.has(device);
+          return later && view.ownDevices.has(device) && revokedOwn?.has(device) === false;
         });
       case 'periodic':
         return observedEpoch > o.observedEpoch;
