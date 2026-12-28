@@ -78,6 +78,11 @@ Compared with Actual Budget, Anytype, Keybase, Matrix (MSC4147) and Bitcoin Core
 - **P5-48, unknown author → the `epoch` records name the users to ask,** those who left included. No new endpoint. Needs P1b-46;
   the spec text for all four is P5-89.
 
+### P3-41 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Outbound scope → (A), `outbound/allowlist.ts` and `outbound/client.ts` join the ticket's paths,** only for the new purpose; its
+  path comes from the configured DSN. INVARIANT #26 needs the real client. Revisit if: the change touches another purpose.
+
 ### P1b-46 — 2026-12-26 — small, decided by the orchestrator alone
 
 - **Inner-record parser → narrowed (A), moved to an internal module** (`record-inner.ts`) that `index.ts` does not export, so one
