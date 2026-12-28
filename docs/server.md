@@ -259,16 +259,18 @@ already addressed by a partition key, which is the NoSQL data model.
 
 **Ports (first cut)**
 
-| Port              | Partition key                 | Key operations                                                                                                     |
-| ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `Records`         | `space_id`                    | insert by `record_id` (LWW row, stubs, refusal reasons), allocate `seq` range, range-read by `seq` asc/desc, purge |
-| `Spaces`          | `space_id`                    | insert-if-absent (first accepted genesis push), membership CAS, current epoch, `next_seq` counter                  |
-| `UserSpaces`      | `user_id`                     | add / remove index entry (outbox-driven), list                                                                     |
-| `Users`/`Devices` | `user_id`                     | OPAQUE record, devices, device certs, refresh-token family CAS, revocation                                         |
-| `Lookups`         | `username` / `email_hash`     | insert-if-absent, delete, get → `user_id`                                                                          |
-| `Keys`            | `user_id`                     | UMK/UEK public keys, cross-signatures, to-device inbox, escrow active pair, up to 3 pending, attempt counter CAS   |
-| `Media`           | `user_id`                     | object metadata, quota counter                                                                                     |
-| `Outbox`/`Jobs`   | partition of the source write | append with the source write, claim, ack                                                                           |
+| Port              | Partition key                           | Key operations                                                                                                                                 |
+| ----------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Records`         | `space_id`                              | insert by `record_id` (LWW row, stubs, refusal reasons), allocate `seq` range, range-read by `seq` asc/desc, purge                             |
+| `Spaces`          | `space_id`                              | insert-if-absent (first accepted genesis push), membership CAS, current epoch, `next_seq` counter                                              |
+| `UserSpaces`      | `user_id`                               | add / remove index entry (outbox-driven), list                                                                                                 |
+| `Users`/`Devices` | `user_id`                               | OPAQUE record, devices, device certs, refresh-token family CAS, revocation                                                                     |
+| `Lookups`         | `username` / `email_hash` / `object_id` | insert-if-absent, delete, get → `user_id`                                                                                                      |
+| `Keys`            | `user_id`                               | UMK/UEK public keys, backup blob, to-device inbox (mailbox per device or link offer), escrow active pair, up to 3 pending, attempt counter CAS |
+| `Media`           | `user_id`                               | object metadata, quota counter; `object_id` → `user_id` lookup written before the object                                                       |
+| `Outbox`/`Jobs`   | partition of the source write           | append with the source write, claim, ack                                                                                                       |
+
+Cross-signatures live in encrypted `cross_sign` records in the signer's personal space.
 
 Initial key upload and device enrollment use one user-partition port operation for the public keys,
 backup blob and certificate. Signed device revocation updates device access and the directory in
@@ -301,16 +303,19 @@ outbound:
     allow: [] # hosts of enabled providers are added automatically
   object_storage: # server calls to the S3 endpoint
     allow: [] # the host of media.s3.endpoint is added automatically
+  error_reporting: # error reporter
+    allow: [] # the host of observability.error_reporting.dsn is added automatically
   # new purposes are added here as features need them
 ```
 
-| Purpose          | Used by                                                        | Default                                                                  |
-| ---------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `pusher`         | `push_delivery`, pusher registration                           | the official pusher domain (from config)                                 |
-| `federation`     | `federation_sender`, remote username / key lookups, inbound    | empty — federation off                                                   |
-| `sso`            | ID-token key fetches (JWKS), browser OIDC flow                 | hosts of the enabled providers (Google, Apple, a configured OIDC issuer) |
-| `captcha`        | CAPTCHA verification at sign-up                                | the configured provider's verify host                                    |
-| `object_storage` | `s3` driver: size check at completion, deletion, `media_purge` | the host of `media.s3.endpoint`, added automatically                     |
+| Purpose           | Used by                                                        | Default                                                                                          |
+| ----------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `pusher`          | `push_delivery`, pusher registration                           | the official pusher domain (from config)                                                         |
+| `federation`      | `federation_sender`, remote username / key lookups, inbound    | empty — federation off                                                                           |
+| `sso`             | ID-token key fetches (JWKS), browser OIDC flow                 | hosts of the enabled providers (Google, Apple, a configured OIDC issuer)                         |
+| `captcha`         | CAPTCHA verification at sign-up                                | the configured provider's verify host                                                            |
+| `object_storage`  | `s3` driver: size check at completion, deletion, `media_purge` | the host of `media.s3.endpoint`, added automatically                                             |
+| `error_reporting` | error reporter                                                 | empty — off; the host of a configured `observability.error_reporting.dsn` is added automatically |
 
 **Matching**
 
@@ -330,7 +335,8 @@ outbound:
 
 - `https` only; the path must be the one the spec defines for that purpose (e.g.
   `/_moneta/push/v1/notify`, `/_moneta/federation/v1/…`). For `object_storage`, only objects of
-  the configured bucket.
+  the configured bucket. For `error_reporting`, only the Sentry-compatible envelope endpoint of
+  the configured DSN project (`/api/<project_id>/envelope/`).
 - The resolved IP is checked at connection time: loopback, private, link-local and other non-public
   ranges are refused, even for an allowed name (stops DNS rebinding). A purpose may set
   `allow_private_networks: [<CIDR>]` for an internal deployment, e.g. a pusher or MinIO on the LAN.
