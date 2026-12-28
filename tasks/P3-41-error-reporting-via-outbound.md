@@ -2,7 +2,7 @@
 id: P3-41
 title: Error reporting through OutboundClient with a custom Sentry-compatible transport
 phase: 3
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -100,7 +100,16 @@ Read before starting:
 
 ## Open questions
 
-_None._
+- **Outbound contract scope.** Requirement 1 must extend the closed purpose list, and requirement 2
+  must call `OutboundClient.request` for that purpose. INVARIANT #26 requires every report to
+  pass through the real outbound client. `outbound/allowlist.ts` enumerates the four existing
+  purposes in `OutboundPolicy`, and `outbound/client.ts` restricts `Request.purpose` to the same
+  four and omits `observability` from the constructor config. Neither file is in `allowed_paths`.
+  The client also owns the path check, which currently compares against caller-supplied `expectedPath`.
+  (A) Extend `allowed_paths` with `apps/api/src/outbound/allowlist.ts` and
+  `apps/api/src/outbound/client.ts` so the real policy, request type and DSN-specific path can be
+  wired together (recommended). (B) Keep the scope and defer implementation until a prerequisite
+  ticket provides those outbound contracts.
 
 ## Log
 
@@ -113,3 +122,17 @@ outbound client. Low priority for the Phase 6 slice; do it after P3-40.
 
 Finding 6: reports carry class and code only, with a secret-injection test on the serialized
 envelope; drops are counted, not logged. Finding 8: after P3-37 (`apps/api/package.json`, lockfile).
+
+### 2026-12-29 — Executor
+
+Contract check blocked before code changes: the actual closed purpose lists in `allowlist.ts`
+and `client.ts` are outside the allowed paths. The current constructor also excludes the DSN
+configuration. See Open questions for the requested scope correction.
+Research used the installed MIT `@sentry/core` 11.29.0 types and source, as directed by the
+orchestrator (sandbox has no network). Core's abstract `Client`, `ServerRuntimeClient` and
+`initAndBind` support explicit client options; `createTransport` accepts a request executor and
+serializes envelope headers and items using `serializeEnvelope`. Its request rejection records
+`network_error`; its HTTP and queue drops have separate outcome handling. The endpoint helper
+builds the DSN project envelope URL with encoded authentication. Core is preferred over
+`@sentry/node` to avoid default HTTP instrumentation and socket-owning integrations.
+No dependencies changed, no tests or gate run, and no commit.
