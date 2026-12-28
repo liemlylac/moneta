@@ -2,7 +2,7 @@
 id: P5-71
 title: Render the unstyled browser developer screens
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A

@@ -2,7 +2,7 @@
 id: P5-52
 title: Confirm recovery words and restore a blank device
 phase: 5′
-status: review
+status: done
 size: M
 risk: high
 tier: A
