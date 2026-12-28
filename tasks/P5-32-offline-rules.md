@@ -103,3 +103,8 @@ An acknowledged winner missing from pull is resynced and accounted for, with no 
 Added the approved purge-floor pending rule to Epoch transitions and reconciled candidate replay.
 Spec-only change; no executable branches to mutate. Local check passed (scope, Prettier, both verify
 commands including frozen vectors). Full gate not run in the socket-blocked sandbox.
+
+### 2026-12-29 — Claude Opus 5.6 — Reviewer and orchestrator
+
+APPROVE after one wording fix: a non-admin author is skipped with or without a purge floor, as `keyring-replay.ts` and
+`keyring-joiner.ts` do; the draft let any member hold an epoch forever.

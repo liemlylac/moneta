@@ -797,10 +797,10 @@ Several transitions may compete for one `e+1` ([sync-protocol § Push](sync-prot
 applied.
 
 - **Lowest `seq` wins.** The client takes candidates in the server `seq` order of their `epoch`
-  records: subject to the purge-floor rule above, one whose author is not an admin in the state at
-  `e` is skipped at once (W10); an incomplete one holds the decision (pending; W5 after a full
-  resync); a complete, invalid one is
-  skipped (W10); the first complete, valid one, once every lower-`seq` candidate is skipped, is
+  records: one whose author is not an admin in the state at `e` is skipped at once (W10), with or
+  without a purge floor; an incomplete one holds the decision (pending; W5 after a full resync); a
+  complete, invalid one is skipped (W10), unless the purge-floor rule above keeps it pending; the
+  first complete, valid one, once every lower-`seq` candidate is skipped, is
   **applied** and stays final. An honest server delivers in `seq` order and gives a batch one atomic
   `seq` range, so every client (online, offline or fresh) applies the same one.
 - **Exception.** This is the only replay rule that reads `seq`: a narrow exception to signed fields
