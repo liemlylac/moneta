@@ -2,7 +2,7 @@
 id: P5-37
 title: Back verified views with in-memory SQLite
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
