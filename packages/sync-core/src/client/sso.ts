@@ -1,6 +1,7 @@
 import { createPkcePair, generateSsoRandom, jwkThumbprint, ssoNonceString } from '@moneta/crypto';
 import { API_PREFIX, SSO_ENDPOINTS, type Session } from '@moneta/protocol';
 import { toBase64url } from '@moneta/schema';
+import { z } from 'zod';
 import type { DiscoveredServer } from './discovery.js';
 import { createRequestClient, type RequestClientOptions } from './request.js';
 
@@ -45,8 +46,9 @@ export function ssoProviders(server: Pick<DiscoveredServer, 'capabilities'>): Ss
   return (['google', 'apple'] as const).filter((p) => server.capabilities.has(`sso.${p}`));
 }
 
-function codeFrom(callback: string, redirectUri: string): string {
-  if (!URL.canParse(callback)) throw new SsoError('invalid_callback');
+function codeFrom(returned: unknown, redirectUri: string): string {
+  const { data: callback } = z.string().safeParse(returned);
+  if (callback === undefined || !URL.canParse(callback)) throw new SsoError('invalid_callback');
   const url = new URL(callback);
   const params = [...url.searchParams];
   url.search = '';
@@ -74,12 +76,12 @@ export function createSsoAuth(
       if (attempt !== latest) throw new SsoError('stale');
     };
     const jkt = jwkThumbprint(await options.keys.publicKey());
+    assertLatest();
     return { jkt, random: generateSsoRandom(), assertLatest };
   }
 
   async function adopt(session: Session, assertLatest: () => void): Promise<Session> {
-    assertLatest();
-    await request.adoptSession(session);
+    await request.adoptSession(session, assertLatest);
     return session;
   }
 

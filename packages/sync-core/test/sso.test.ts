@@ -1,6 +1,6 @@
 import { MemoryKeyStore, jwkThumbprint, pkceChallenge, ssoNonceString } from '@moneta/crypto';
 import { fromBase64url, toBase64url } from '@moneta/schema';
-import { beforeAll, describe, expect, expectTypeOf, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { DiscoveredServer } from '../src/client/discovery.js';
 import type { HttpRequest, StoredSession } from '../src/client/request.js';
 import {
@@ -30,11 +30,24 @@ beforeAll(async () => {
   jkt = jwkThumbprint(await keys.generateSigningKey());
 });
 
-function setup(boundTo = () => toBase64url(jkt)) {
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+// Runs `meanwhile` while the next read of the device key is still pending.
+function delayNextKeyRead(meanwhile: () => Promise<unknown>) {
+  const read = keys.publicKey.bind(keys);
+  vi.spyOn(keys, 'publicKey').mockImplementationOnce(async () => {
+    await meanwhile();
+    return read();
+  });
+}
+
+function setup(boundTo = () => toBase64url(jkt), found = server) {
   const sent: { url: string; body: Record<string, string> }[] = [];
   const saved: (StoredSession | null)[] = [];
   const b64 = (value: unknown) => toBase64url(new TextEncoder().encode(JSON.stringify(value)));
-  const auth = createSsoAuth(server, {
+  const auth = createSsoAuth(found, {
     keys,
     send: async ({ url, body }: HttpRequest) => {
       sent.push({ url, body: JSON.parse(body ?? '{}') as Record<string, string> });
@@ -154,7 +167,92 @@ describe('signInNative', () => {
   });
 });
 
+describe('overtaken during a key read', () => {
+  const cancel = (auth: ReturnType<typeof setup>['auth']) => () =>
+    expect(auth.signInNative('google', async () => null)).rejects.toThrow('canceled');
+
+  it('does not replace the session', async () => {
+    const { auth, saved } = setup(() => {
+      delayNextKeyRead(cancel(auth));
+      return toBase64url(jkt);
+    });
+    await expect(auth.signInNative('google', token)).rejects.toMatchObject({ failure: 'stale' });
+    expect(saved).toEqual([]);
+  });
+
+  it('opens neither provider', async () => {
+    const { auth, sent } = setup();
+    const port = vi.fn(async () => null);
+    for (const signIn of [
+      () => auth.signInNative('google', port),
+      () => auth.signInBrowser('google', REDIRECT, port),
+    ]) {
+      delayNextKeyRead(cancel(auth));
+      await expect(signIn()).rejects.toMatchObject({ failure: 'stale' });
+    }
+    expect(port).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('both providers', () => {
+  const both = { ...server, capabilities: new Set(['sso.google', 'sso.apple'] as const) };
+  const signUp = { registrationToken: 'invite', termsAccepted: true };
+
+  it.each(['google', 'apple'] as const)('routes %s on both paths', async (provider) => {
+    const { auth, sent } = setup(undefined, both);
+    const asked: string[] = [];
+    await auth.signInNative(provider, async (request) => {
+      asked.push(request.provider);
+      return 'a.b.c';
+    });
+    await auth.signInBrowser(
+      provider,
+      REDIRECT,
+      async ({ url }) => {
+        asked.push(new URL(url).pathname);
+        return `${REDIRECT}?code=one`;
+      },
+      signUp,
+    );
+    const root = `/m/_moneta/client/v1/sso/${provider}`;
+    expect(asked).toEqual([provider, `${root}/start`]);
+    expect(sent.map(({ url }) => new URL(url).pathname)).toEqual([
+      `${root}/native`,
+      `${root}/exchange`,
+    ]);
+    expect(sent[1]!.body).toMatchObject(signUp);
+  });
+});
+
 describe('signInBrowser', () => {
+  it('uses a fresh PKCE pair and random value on each attempt', async () => {
+    const { auth, sent } = setup();
+    const starts: URLSearchParams[] = [];
+    const port: BrowserSsoPort = async ({ url }) => {
+      starts.push(new URL(url).searchParams);
+      return `${REDIRECT}?code=one`;
+    };
+    await auth.signInBrowser('google', REDIRECT, port);
+    await auth.signInBrowser('google', REDIRECT, port);
+    const distinct = (values: unknown[]) => new Set(values).size;
+    expect(distinct(starts.map((q) => q.get('code_challenge')))).toBe(2);
+    expect(distinct(sent.map(({ body }) => body.codeVerifier))).toBe(2);
+    expect(distinct([...starts.map((q) => q.get('random32')), toBase64url(jkt)])).toBe(3);
+  });
+
+  it.each([[[`${REDIRECT}?code=one`]], [new URL(`${REDIRECT}?code=one`)], [undefined], [7]])(
+    'refuses the non-string return %s',
+    async (returned) => {
+      const { auth, sent } = setup();
+      const port = (async () => returned) as unknown as BrowserSsoPort;
+      await expect(auth.signInBrowser('google', REDIRECT, port)).rejects.toMatchObject({
+        failure: 'invalid_callback',
+      });
+      expect(sent).toEqual([]);
+    },
+  );
+
   it('starts with PKCE and the device thumbprint, then exchanges the code once', async () => {
     const { auth, sent, saved } = setup();
     let start = new URL('https://unset.example');

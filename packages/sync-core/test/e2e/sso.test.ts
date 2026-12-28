@@ -133,6 +133,11 @@ it('completes both paths from discovery and refuses wrong or replayed proofs', a
     otherDevice.auth.signInBrowser('google', 'moneta://sso', async () => unused),
   ).rejects.toMatchObject(refused);
 
+  // Same device: only the verifier of its own attempt redeems a code.
+  await expect(
+    auth.signInBrowser('google', 'moneta://sso', async () => unused),
+  ).rejects.toMatchObject(refused);
+
   const otherServer = await client('other.example', double);
   await expect(otherServer.auth.signInNative('google', provider)).rejects.toMatchObject(refused);
 
