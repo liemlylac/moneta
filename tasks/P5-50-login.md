@@ -2,7 +2,7 @@
 id: P5-50
 title: Run the email OPAQUE and device session exchange
 phase: 5′
-status: review
+status: done
 size: M
 risk: high
 tier: A
