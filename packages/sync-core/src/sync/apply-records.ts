@@ -281,6 +281,8 @@ function judge(input: ApplyInput, replay: FormatHeldReplay, rows: readonly Row[]
     const done = (outcome: Outcome): Judged => ({ row, outcome, ...(inner ? { inner } : {}) });
     const refused = done({ status: 'rejected', reason: 'no_write_rights' });
     if (reading.status === 'invalid') return done({ status: 'rejected', reason: reading.reason });
+    if (version > 1 && isKeyringKind(targetKind) && !inner?.deleted)
+      return done({ status: 'rejected', reason: 'bad_payload' });
     const accepted = done(
       reading.status === 'verified'
         ? { status: 'verified', checked: true, read: reading }
