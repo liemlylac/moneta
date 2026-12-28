@@ -259,16 +259,18 @@ already addressed by a partition key, which is the NoSQL data model.
 
 **Ports (first cut)**
 
-| Port              | Partition key                 | Key operations                                                                                                     |
-| ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `Records`         | `space_id`                    | insert by `record_id` (LWW row, stubs, refusal reasons), allocate `seq` range, range-read by `seq` asc/desc, purge |
-| `Spaces`          | `space_id`                    | insert-if-absent (first accepted genesis push), membership CAS, current epoch, `next_seq` counter                  |
-| `UserSpaces`      | `user_id`                     | add / remove index entry (outbox-driven), list                                                                     |
-| `Users`/`Devices` | `user_id`                     | OPAQUE record, devices, device certs, refresh-token family CAS, revocation                                         |
-| `Lookups`         | `username` / `email_hash`     | insert-if-absent, delete, get → `user_id`                                                                          |
-| `Keys`            | `user_id`                     | UMK/UEK public keys, cross-signatures, to-device inbox, escrow active pair, up to 3 pending, attempt counter CAS   |
-| `Media`           | `user_id`                     | object metadata, quota counter                                                                                     |
-| `Outbox`/`Jobs`   | partition of the source write | append with the source write, claim, ack                                                                           |
+| Port              | Partition key                           | Key operations                                                                                                                                 |
+| ----------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Records`         | `space_id`                              | insert by `record_id` (LWW row, stubs, refusal reasons), allocate `seq` range, range-read by `seq` asc/desc, purge                             |
+| `Spaces`          | `space_id`                              | insert-if-absent (first accepted genesis push), membership CAS, current epoch, `next_seq` counter                                              |
+| `UserSpaces`      | `user_id`                               | add / remove index entry (outbox-driven), list                                                                                                 |
+| `Users`/`Devices` | `user_id`                               | OPAQUE record, devices, device certs, refresh-token family CAS, revocation                                                                     |
+| `Lookups`         | `username` / `email_hash` / `object_id` | insert-if-absent, delete, get → `user_id`                                                                                                      |
+| `Keys`            | `user_id`                               | UMK/UEK public keys, backup blob, to-device inbox (mailbox per device or link offer), escrow active pair, up to 3 pending, attempt counter CAS |
+| `Media`           | `user_id`                               | object metadata, quota counter; `object_id` → `user_id` lookup written before the object                                                       |
+| `Outbox`/`Jobs`   | partition of the source write           | append with the source write, claim, ack                                                                                                       |
+
+Cross-signatures live in encrypted `cross_sign` records in the signer's personal space.
 
 Initial key upload and device enrollment use one user-partition port operation for the public keys,
 backup blob and certificate. Signed device revocation updates device access and the directory in
