@@ -2,7 +2,7 @@
 id: P3-40
 title: Spec the error_reporting outbound purpose and align request_id_header wording
 phase: 3
-status: review
+status: done
 size: S
 risk: high
 tier: A

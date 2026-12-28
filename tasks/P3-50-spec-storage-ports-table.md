@@ -2,7 +2,7 @@
 id: P3-50
 title: Correct the Keys and Media rows of the storage ports table
 phase: 3
-status: review
+status: done
 size: S
 risk: high
 tier: A
