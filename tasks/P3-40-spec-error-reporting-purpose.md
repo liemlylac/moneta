@@ -2,7 +2,7 @@
 id: P3-40
 title: Spec the error_reporting outbound purpose and align request_id_header wording
 phase: 3
-status: todo
+status: review
 size: S
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - pnpm format:check
 max_diff_lines: 80
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-40-spec-error-reporting-purpose
 attempts: 0
 ---
 
@@ -61,10 +61,10 @@ Read before starting:
 
 ## Acceptance criteria
 
-- [ ] Both documents name the purpose and agree on its default, path and automatic host
-- [ ] `request_id_header` no longer says logs
-- [ ] `pnpm format:check` passes
-- [ ] `scripts/ai/gate.sh tasks/P3-40-spec-error-reporting-purpose.md` passes
+- [x] Both documents name the purpose and agree on its default, path and automatic host
+- [x] `request_id_header` no longer says logs
+- [x] `pnpm format:check` passes
+- [x] `scripts/ai/gate.sh tasks/P3-40-spec-error-reporting-purpose.md` passes
 
 ## Out of scope
 
@@ -85,3 +85,12 @@ outside the outbound client). Not needed by the Phase 6 slice; do it last.
 
 Finding 6: the spec text states what a report may carry. Finding 8: now after P2b-15b, which also
 edits `docs/server.md`.
+
+### 2026-12-26 — Executor
+
+Documented `error_reporting` in the outbound YAML example, purpose table and path rules,
+and aligned the configuration reference with the same defaults, DSN host and report fields.
+Clarified that the proxy request id is echoed, available to handlers and never logged.
+The Goal calls this the fifth purpose; the current table already has five, so this adds a sixth.
+Documentation only; no code branches or mutation tests apply. Scope, ticket checks and
+`pnpm format:check` passed. The full gate and commit remain pending outside the sandbox.

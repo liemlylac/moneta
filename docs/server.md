@@ -303,16 +303,19 @@ outbound:
     allow: [] # hosts of enabled providers are added automatically
   object_storage: # server calls to the S3 endpoint
     allow: [] # the host of media.s3.endpoint is added automatically
+  error_reporting: # error reporter
+    allow: [] # the host of observability.error_reporting.dsn is added automatically
   # new purposes are added here as features need them
 ```
 
-| Purpose          | Used by                                                        | Default                                                                  |
-| ---------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `pusher`         | `push_delivery`, pusher registration                           | the official pusher domain (from config)                                 |
-| `federation`     | `federation_sender`, remote username / key lookups, inbound    | empty — federation off                                                   |
-| `sso`            | ID-token key fetches (JWKS), browser OIDC flow                 | hosts of the enabled providers (Google, Apple, a configured OIDC issuer) |
-| `captcha`        | CAPTCHA verification at sign-up                                | the configured provider's verify host                                    |
-| `object_storage` | `s3` driver: size check at completion, deletion, `media_purge` | the host of `media.s3.endpoint`, added automatically                     |
+| Purpose           | Used by                                                        | Default                                                                                          |
+| ----------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `pusher`          | `push_delivery`, pusher registration                           | the official pusher domain (from config)                                                         |
+| `federation`      | `federation_sender`, remote username / key lookups, inbound    | empty — federation off                                                                           |
+| `sso`             | ID-token key fetches (JWKS), browser OIDC flow                 | hosts of the enabled providers (Google, Apple, a configured OIDC issuer)                         |
+| `captcha`         | CAPTCHA verification at sign-up                                | the configured provider's verify host                                                            |
+| `object_storage`  | `s3` driver: size check at completion, deletion, `media_purge` | the host of `media.s3.endpoint`, added automatically                                             |
+| `error_reporting` | error reporter                                                 | empty — off; the host of a configured `observability.error_reporting.dsn` is added automatically |
 
 **Matching**
 
@@ -332,7 +335,8 @@ outbound:
 
 - `https` only; the path must be the one the spec defines for that purpose (e.g.
   `/_moneta/push/v1/notify`, `/_moneta/federation/v1/…`). For `object_storage`, only objects of
-  the configured bucket.
+  the configured bucket. For `error_reporting`, only the Sentry-compatible envelope endpoint of
+  the configured DSN project (`/api/<project_id>/envelope/`).
 - The resolved IP is checked at connection time: loopback, private, link-local and other non-public
   ranges are refused, even for an allowed name (stops DNS rebinding). A purpose may set
   `allow_private_networks: [<CIDR>]` for an internal deployment, e.g. a pusher or MinIO on the LAN.
