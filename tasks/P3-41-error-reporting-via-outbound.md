@@ -2,7 +2,7 @@
 id: P3-41
 title: Error reporting through OutboundClient with a custom Sentry-compatible transport
 phase: 3
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -14,6 +14,8 @@ allowed_paths:
   - apps/api/src/telemetry/index.ts
   - apps/api/src/config/sections/outbound.ts
   - apps/api/src/outbound/purposes.ts
+  - apps/api/src/outbound/allowlist.ts
+  - apps/api/src/outbound/client.ts
   - apps/api/src/boot.ts
   - apps/api/test/telemetry-error-reporting.test.ts
   - apps/api/test/boot-error-reporting.test.ts
@@ -100,16 +102,13 @@ Read before starting:
 
 ## Open questions
 
-- **Outbound contract scope.** Requirement 1 must extend the closed purpose list, and requirement 2
-  must call `OutboundClient.request` for that purpose. INVARIANT #26 requires every report to
-  pass through the real outbound client. `outbound/allowlist.ts` enumerates the four existing
-  purposes in `OutboundPolicy`, and `outbound/client.ts` restricts `Request.purpose` to the same
-  four and omits `observability` from the constructor config. Neither file is in `allowed_paths`.
-  The client also owns the path check, which currently compares against caller-supplied `expectedPath`.
-  (A) Extend `allowed_paths` with `apps/api/src/outbound/allowlist.ts` and
-  `apps/api/src/outbound/client.ts` so the real policy, request type and DSN-specific path can be
-  wired together (recommended). (B) Keep the scope and defer implementation until a prerequisite
-  ticket provides those outbound contracts.
+_None._
+
+## Decisions
+
+2026-12-29, orchestrator, small: **(A)**. `allowlist.ts` and `client.ts` are in scope, only to add the purpose, its DSN host and its
+fixed envelope path. For this purpose the path comes from the configured DSN, never from the caller. The rules after the
+allow-list stay unchanged for every purpose.
 
 ## Log
 
@@ -136,3 +135,7 @@ serializes envelope headers and items using `serializeEnvelope`. Its request rej
 builds the DSN project envelope URL with encoded authentication. Core is preferred over
 `@sentry/node` to avoid default HTTP instrumentation and socket-owning integrations.
 No dependencies changed, no tests or gate run, and no commit.
+
+### 2026-12-29 — Claude Opus 5.6 — Orchestrator
+
+Decided the outbound scope question (A). Back to `in-progress`.
