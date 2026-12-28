@@ -2,7 +2,7 @@
 id: P1b-45
 title: A stranger's epoch payload cannot invalidate a genuine withdrawal
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
