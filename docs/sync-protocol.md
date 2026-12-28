@@ -148,17 +148,16 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
 - The server checks: the caller's device is valid and not revoked (DPoP), the user is a member of the
   space with write rights, and — as defence in depth only — the record signature against the device
   key. Clients remain the real verifier and give these checks no weight.
-- A push the server refuses stays in `records_enc` with `dirty = 1` and is shown as "not sent"
+- A push the server refuses keeps its signed copy in the durable queue and is shown as "not sent"
   (W12); the client never assumes a refused write reached other members. When the epoch or
   transition rules below refuse a well-signed record from a non-revoked device of a user in the
   tip's `sealed`, the server stores it as a stub only
   ([crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 2): it gets
   its own `seq`, given in the answer with the refusal (a retry gets the same answer, below), never
   becomes the row and never counts for the tip, the current epoch or `space_members`. The author
-  retries
-  until the record is stored as a row or a stub, never re-pushes it after that, and always writes
-  its next version (crypto-spec rule 8), under the newest epoch it applied: an ordinary record is
-  redone under the same `record_id` at the next version (or deleted, signed), once after the
+  follows [Signed offline retries](#signed-offline-retries) until it has a receipt for the copy,
+  then writes the refused copy's next version (crypto-spec rule 8), under the newest epoch it applied
+  and subject to writer rule 5: an ordinary record is redone under the same `record_id` at the next version (or deleted, signed), once after the
   refusal, then at most once per newly applied epoch, else it holds W12; each record of a refused
   transition is withdrawn by a signed `version` 2 deletion
   ([crypto-spec § Keyring and epochs](crypto-spec.md#keyring-and-epochs)), which the server
@@ -234,8 +233,10 @@ clients from inside the ciphertext:
   than the row, and a version _n_ is valid only as
   [crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) rule 3 allows
   (purge horizon included), so versions cannot be inflated and withheld records are detected.
-- If a client pulls a version that loses to a version it holds, it re-pushes the winner unchanged, so
-  the server converges.
+- If a client pulls a version that loses to a verified version it holds, it keeps its winner. Only
+  an unacknowledged local signed winner may be retried unchanged for conflict repair; an acknowledged
+  winner missing from pull requires resync and integrity accounting, as specified in
+  [Signed offline retries](#signed-offline-retries).
 - Transactions are nearly append-only, so conflicts are rare; the "A is editing this transaction"
   indicator ([`spaces.md`](spaces.md#presence-typing-and-composing)) warns before they happen. A CRDT
   is overkill.
@@ -377,8 +378,78 @@ newest page first.
 
 ## The offline queue
 
-Operations made offline go into a durable queue (rows with `dirty = 1`), retried with exponential
-backoff. Because push is idempotent, the queue does not need to be exactly right — just retry. A
-record created offline is encrypted under the epoch current at that time; if the space moved to a new
-epoch meanwhile, the client re-encrypts it under the new epoch before pushing; one the server has
-already stored as a stub is redone instead ([§ Push](#push)).
+Operations made offline go into a durable queue, retried with exponential backoff and honoring
+`Retry-After`. The queue retains each sealed copy independently of which version wins in
+`records_enc` (`dirty = 1` marks an unacknowledged local write). It persists the signed copies,
+their receipt and redo state, and the allocated chain head across restarts. Replacing a row in the
+mirror cannot discard a queued signed copy. Unsealed intent persisted at rest must be encrypted.
+
+### Signed offline retries
+
+Rule 8 of [crypto-spec § Integrity](crypto-spec.md#integrity-against-a-withholding-server) governs
+all signed copies, including deletions and each record of a transition. A copy is sealed once its
+signed envelope and hash are committed to the device's chain. From then on its `record_id`,
+`version`, `dev_seq`, `prev_hash`, epoch, nonce, ciphertext, signature and all other signed fields
+are immutable, whether or not it has been transmitted. Sealing commits the copy and advances the
+persisted chain head together; a retry advances neither. Transition batches retain their original
+records and atomic batch boundary.
+
+1. **Never sent.** Unsealed intent may be re-encrypted under the newest applied epoch before sealing,
+   subject to writer rule 5 and the required key class. Once sealed, submit the original copy unchanged,
+   even if the epoch or local winner changed before the first push. Its reserved `dev_seq` and hash
+   already belong to the chain.
+2. **Sent without reply.** Retry the identical copy. A lost or malformed response, retryable error,
+   or `refused` (nothing stored) gives no receipt; retain the copy and W12 until receipted, subject
+   to the endpoint's authorization and retry rules. An `unknown_format` error retains the entire
+   transition batch for unchanged retry. A valid matching push result with `row`, `stub` or
+   `refused_stub` and a `seq` is a receipt for that copy. A verified matching row in pull also
+   establishes acceptance. A matching stub in pull accounts for the link, but does not distinguish
+   acceptance from refusal; until the push outcome is known, retry unchanged to recover it. A
+   transition batch is receipted as a unit: pull establishes acceptance only when all its matching
+   rows have been verified; otherwise recover the complete push result by retrying the batch.
+3. **Acknowledged row or accepted stub.** Persist the receipt and stop sending that copy. An accepted
+   LWW loser needs no redo merely because it lost. The receipt is a server assertion, and its copy
+   must still be accounted for by pull as a verified row or stub. A later disappearance does not
+   reopen the receipt.
+4. **Refused stub.** Persist the receipt and refusal; stop sending the refused copy. Pull and verify
+   the current state before redo. If still authorized and the change is valid, seal a new version of
+   the same ordinary `record_id` (one above the highest verified version, accounting for the refused
+   version), or a signed deletion to discard it. Use the newest applied epoch, subject to writer rule
+   5 and the key-class and waiting rules in
+   [crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions). The new copy gets a
+   fresh nonce and the next unused `dev_seq`, with `prev_hash` equal to the last sealed link's hash,
+   which may be a later queued copy. Redo once after refusal, then at most once per newly applied
+   epoch; otherwise hold W12. Refused transitions use version-2 withdrawals of their original records
+   and, if still valid and authorized, a new transition, as specified in [§ Push](#push). If a redo
+   cannot yet be sealed, retain the refusal and intent visibly.
+5. **Stale local winner.** When pull serves a losing copy, keep the verified local winner and the
+   rollback guard. If the local winner is an unacknowledged sealed copy of this device, retry it
+   unchanged. If acknowledged, never re-push it or manufacture a new version merely to repair the
+   server's omission: re-pull, then full resync and W5 if the copy or its required evidence is still
+   missing. A verified greater winner may replace the local view, but an unacknowledged sealed loser
+   remains in the queue until receipted for chain accounting.
+
+Writer rule 5 blocks sealing new links, including redos. Submission of an already sealed copy
+unchanged is chain delivery, including when stale or while new writes are blocked; it grants no
+permission to bypass server authorization or to seal a new copy. No fresh encryption or signature
+is performed on that path. The existing epoch/transition refusal rules apply. Discarding sealed
+intent requires a signed deletion as a new link after receipt, subject to the same writer rules.
+Readers verify every retained row and stub by the normal signature, version and chain accounting
+rules; receipts do not replace that verification.
+
+Example (devices A and B in one space, both still authorized, with verified chains through A's
+`dev_seq` 10 and B's 20):
+
+- At epoch 4, A seals record R version 2 at `dev_seq` 11 while offline, after the shared version 1.
+  B seals and pushes R version 2 at `dev_seq` 21, then a rotation into epoch 5 at 22 (no membership
+  records needed). B pulls and applies the rotation, then writes its checkpoint at 23.
+- A pulls and applies epoch 5 and seals its checkpoint at 12, linked to 11. A sends R version 2
+  unchanged; the server stores a refused stub at A's 11. Its response is lost. A sends the same copy again and gets the same `seq` and
+  `refused_stub`, without allocating a second link. A sends its queued checkpoint unchanged at 12.
+- After pulling and verifying the stub and B's changes, A redoes R at version 3 under epoch 5,
+  at `dev_seq` 13 with `prev_hash` equal to the hash of A's checkpoint. This is accepted as the
+  row. B's version 2 becomes a stub. Both readers can verify A's 10 → 11 → 12 → 13 and B's
+  20 → 21 → 22 → 23 from rows and stubs, with no gap or reused counter.
+- If a later pull serves only B's losing version 2, A retains its acknowledged version 3 and resyncs
+  (W5 for missing evidence after full resync); A does not send version 3 again. Had its response
+  been lost and no matching row been verified in pull, A would retry version 3 unchanged at 13.
