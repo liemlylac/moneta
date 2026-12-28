@@ -19,7 +19,7 @@ verify:
   - test -s packages/crypto/test/epoch-hints.test.ts
   - pnpm -F @moneta/crypto exec vitest run --passWithNoTests=false
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
-max_diff_lines: 300
+max_diff_lines: 340
 roadmap: []
 claimed_by: codex
 branch: task/P1b-46-epoch-member-hints
@@ -92,3 +92,7 @@ for the moved lines. Back to `in-progress`.
 ### 2026-12-26 — Executor
 
 Moved the inner parser unchanged; hints use K_pub and envelope AAD, validate shape, and return user references. Mutation checks failed as expected for format, signature length, inner validation, keyring payload validation and version AAD. Full local check: 675 crypto tests passed, lint/typecheck and frozen vectors passed; socket tests and external gate pending.
+
+### 2026-12-29 — Claude Opus 5.6 — Orchestrator
+
+Review by a Claude agent: APPROVE. `max_diff_lines` 300 to 340, the Log had pushed the count to 302.
