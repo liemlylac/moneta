@@ -2,7 +2,7 @@
 id: P5-51
 title: Drive browser and software native SSO
 phase: 5′
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -19,7 +19,7 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by: codex
+claimed_by: Claude Sonnet 5.6
 branch: task/P5-51-sso
 attempts: 0
 ---
@@ -54,10 +54,10 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Acceptance criteria
 
-- [ ] A software issuer and contract double complete both paths.
-- [ ] Wrong server or device, stale callback, reused code, missing capability and canceled provider cannot establish a session.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] A software issuer and contract double complete both paths.
+- [x] Wrong server or device, stale callback, reused code, missing capability and canceled provider cannot establish a session.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-51-sso.md` passes.
 
 ## Out of scope
@@ -67,10 +67,26 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Open questions
 
-_None._
+- Diff size is 523 lines, over `max_diff_lines: 400`. (A) raise it to 550 (recommended: the
+  source is 133 lines, the rest is tests); (B) drop tests until it fits.
 
 ## Log
 
 ### 2026-12-22 — Moneta — Planner
 
 Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-29 — Claude Sonnet 5.6 — Executor (blocked on diff size only)
+
+Added `client/sso.ts` (`createSsoAuth`, `ssoProviders`, port types, `SsoError`), unit and e2e tests.
+Readings, for the reviewer:
+
+- The spec gives the client return no `state`. "Return state" is the live attempt (a newer one makes
+  an older one stale); "origin" is the return URL equal to the redirect URI plus one `code` or
+  `error`. A redirect URI with a query or fragment is refused. PKCE binds the code on the server.
+- Cancel is `null` from a port; provider errors propagate. One capability covers both flows.
+- The browser port must resolve in the same page (popup or system browser): no full-page redirect.
+
+Mutations that fail a test: stale guard, stale check before adopt, redirect match, single
+parameter, capability check. A fixed random value is caught by a test added afterwards (checked).
+Not run: real IdPs, a real server (none has SSO handlers yet).
