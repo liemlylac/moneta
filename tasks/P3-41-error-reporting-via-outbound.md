@@ -2,7 +2,7 @@
 id: P3-41
 title: Error reporting through OutboundClient with a custom Sentry-compatible transport
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -30,8 +30,8 @@ verify:
   - pnpm lint
 max_diff_lines: 500
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-41-error-reporting-via-outbound
 attempts: 0
 ---
 
