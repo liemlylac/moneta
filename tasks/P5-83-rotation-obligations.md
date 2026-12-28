@@ -69,7 +69,7 @@ A pure function that lists every transition this client must write or ask for.
       again; the same user rotates the UMK again; a second device is revoked as compromised; the next
       periodic interval passes. An `id` without the evidence fails this test.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-83-rotation-obligations.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-83-rotation-obligations.md` passes.
 
 ## Out of scope
 
