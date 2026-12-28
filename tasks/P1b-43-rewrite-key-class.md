@@ -2,7 +2,7 @@
 id: P1b-43
 title: Choose the key of a re-written record by its version 1 and its kind
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A

@@ -2,7 +2,7 @@
 id: P5-32
 title: Resolve signed offline retries and conflict repair
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A

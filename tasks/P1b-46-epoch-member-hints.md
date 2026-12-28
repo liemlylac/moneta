@@ -2,7 +2,7 @@
 id: P1b-46
 title: Read the member names of an epoch record as hints
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
