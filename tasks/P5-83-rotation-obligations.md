@@ -2,7 +2,7 @@
 id: P5-83
 title: Derive required new epochs from verified state
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -157,3 +157,7 @@ P5-84 must pass `view.deviceId`. Ids name a user as `userId@serverName`.
 Readings: `trustedRotations` is empty whenever the merge raises W1b or rejects the whole answer (stored obligations stay).
 A role change lapses once the target or this user's admin role was absent in any applied epoch since. A stored W4 runs only
 while the current `skippedTip` still qualifies. Stored entries with another writer's shape are neither run nor closed.
+
+### 2026-12-29 — Claude Opus 5.6 — Orchestrator
+
+Codex re-review of f27200f: CHANGES REQUESTED, 3 blocking. Edge cases 4 to 6 are fixed in the same round.
