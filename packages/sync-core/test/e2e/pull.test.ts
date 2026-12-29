@@ -60,8 +60,8 @@ async function setup(spaceKind: SpaceKind = 'ledger') {
   const store = new MemoryLocalStore(),
     views = new P.MemoryDerivedStore();
   const held: AdmittedCert[] = [];
-  const save = vi.fn(async (c: AdmittedCert) => {
-    held.push(c);
+  const save = vi.fn(async (c: readonly AdmittedCert[]) => {
+    held.push(...c);
   });
   const certificates = { read: async () => held, save };
   const superseded = new Set<C.RecordEnvelope>();
@@ -85,8 +85,17 @@ async function setup(spaceKind: SpaceKind = 'ledger') {
       spaceId,
     );
   });
-  const fetch = vi.fn(async () => alice.ctx);
-  const lookup = { held: async () => undefined, fetch };
+  const fetch = vi.fn(async (_id: string) => alice.ctx);
+  const lookup = {
+    held: async () => undefined,
+    async fetch(id: string) {
+      const ctx = await fetch(id);
+      await certificates.save([
+        { cert: ctx.cert, certSig: ctx.certSig, umkPub: ctx.author.umkPub },
+      ]);
+      return ctx;
+    },
+  };
   const begin = vi.fn(async () => ({ spaceKind, serverMembers: undefined, pull, lookup }));
   const ports = { spaceId, store, views, trust, certificates, begin };
   const options = {

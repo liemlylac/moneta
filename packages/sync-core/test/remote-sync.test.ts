@@ -1,3 +1,4 @@
+import { MemoryCertificateStore } from '../src/local/certificate-store.js';
 import { expect, it, vi } from 'vitest';
 import { createRemoteSync } from '../src/client/remote-sync.js';
 import { RequestError } from '../src/client/request.js';
@@ -20,7 +21,11 @@ async function setup() {
   await trust.pin('own', { ...ownUser, umkPub: new Uint8Array(32) });
   const warnings: ClientWarning[] = [];
   const call = vi.fn();
-  const ctx = { ownUser, heldCerts: [], openEvidence: async () => undefined };
+  const ctx = {
+    ownUser,
+    certificates: new MemoryCertificateStore(),
+    openEvidence: async () => undefined,
+  };
   const remote = createRemoteSync({ call }, trust, ctx, (w) => warnings.push(w));
   return { trust, warnings, remote, call, store: new MemoryLocalStore() };
 }

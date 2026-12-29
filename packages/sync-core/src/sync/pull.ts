@@ -1,3 +1,8 @@
+import {
+  readCertificates,
+  type LookupContext,
+  type CertificateStore,
+} from '../local/certificate-store.js';
 import { MessagesPullQuery, SyncPullQuery, MAX_PULL_LIMIT } from '@moneta/protocol';
 import { z } from 'zod';
 import type { createRemoteSync } from '../client/remote-sync.js';
@@ -21,9 +26,9 @@ type Options = Pick<
 > & {
   views: DerivedStore;
   trust: TrustStore;
-  certificates: { read(): Promise<D.AdmittedCert[]>; save(cert: D.AdmittedCert): Promise<void> };
+  certificates: CertificateStore;
   openEvidence: D.DirectoryContext['openEvidence'];
-  begin(context: D.DirectoryContext): ReturnType<Begin>;
+  begin(context: LookupContext): ReturnType<Begin>;
   now(): number;
   progress: (event: ProgressEvent) => void;
   warn: (warning: ClientWarning) => void;
@@ -74,7 +79,7 @@ async function ingest(o: Options, result: ApplyResult, end: boolean) {
 export async function pullLoop(o: Options) {
   const { spaceId, store, views, trust, self, openEvidence, certificates, progress, warn } = o;
   const initial = await store.read(spaceId);
-  const heldCerts = [...(await certificates.read())];
+  const heldCerts = await readCertificates(certificates);
   const context = { ownUser: self, openEvidence, heldCerts };
   const spaceKind = await trust.spaceKind(spaceId);
   if (!spaceKind) throw new RequestError('spaces.list', 'invalid_request');
@@ -82,7 +87,7 @@ export async function pullLoop(o: Options) {
   const lookup: AuthorLookup = {
     async held(id) {
       if (cache.has(id)) return cache.get(id);
-      const held = heldCerts.find((c) => c.cert.deviceId === id);
+      const held = context.heldCerts.find((c) => c.cert.deviceId === id);
       if (!held) return undefined;
       const { cert, certSig, umkPub } = held;
       const { userId, serverName } = cert;
@@ -96,9 +101,7 @@ export async function pullLoop(o: Options) {
     async fetch(id) {
       const ctx = (await peer.lookup.held(id)) ?? (await peer.lookup.fetch(id));
       if (ctx) {
-        const admitted = { cert: ctx.cert, certSig: ctx.certSig, umkPub: ctx.author.umkPub };
-        await certificates.save(admitted);
-        heldCerts.push(admitted);
+        context.heldCerts = await readCertificates(certificates);
         cache.clear();
         return lookup.held(id);
       }
@@ -118,7 +121,7 @@ export async function pullLoop(o: Options) {
       await rebuild(spaceId);
   }
   // Empty replays above use held authors only.
-  const peer = await o.begin(context);
+  const peer = await o.begin({ ownUser: self, openEvidence, certificates });
   if (peer.spaceKind !== spaceKind) throw new RequestError('spaces.list', 'invalid_response');
   progress({ type: 'reset', spaceId });
   progress({ type: 'start', spaceId });
