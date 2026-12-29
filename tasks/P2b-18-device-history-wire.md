@@ -2,7 +2,7 @@
 id: P2b-18
 title: Carry history certificates and revocations in rotation and directory
 phase: 2b
-status: review
+status: in-progress
 size: S
 risk: high
 tier: A
