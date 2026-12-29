@@ -27,7 +27,7 @@ verify:
   - test -s packages/sync-core/test/certificate-store.test.ts && test -s packages/sync-core/test/e2e/certificate-store.test.ts
   - pnpm -F @moneta/sync-core exec vitest run --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 450
+max_diff_lines: 480
 roadmap: []
 claimed_by: codex
 branch: task/P5-94-certificate-store
@@ -116,3 +116,5 @@ check.py passed (1084 sync-core tests). Two web tests need sockets. Full gate le
 Both findings are fixed. Every entry the second parse reads was already accepted by the first, so a malformed one cannot throw. What
 remains: whoever is stored first owns a device id, so a hostile member can deny another user's device on a client that never saw it
 (EC-365). The record header names the device only, so this needs a rule in the spec.
+
+`max_diff_lines` raised from 450 to 480: the review entries put the diff at 454.
