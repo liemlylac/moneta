@@ -2,7 +2,7 @@
 id: P5-94
 title: Keep every admitted device certificate across restarts
 phase: 5
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -29,8 +29,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-94-certificate-store
 attempts: 0
 ---
 
