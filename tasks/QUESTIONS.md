@@ -53,6 +53,13 @@ instead of making a key.
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P5-55 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Both SAS confirmations → each user confirms on their own device,** as crypto-spec § SAS and QR says: a match proves both keys, no
+  extra round. Revisit if: users need to see that the other side cancelled.
+- **A contact deleted and added again (EC-304) → P5-55 keeps the current, stricter rule;** P5-92 fixes it. Until then sharing with that
+  person stays blocked with W1b.
+
 ### P5-43 — 2026-12-27 — small, decided by the orchestrator alone
 
 - **Expo setup → the blank TypeScript template's shape on SDK 58,** packages installed by the orchestrator.
