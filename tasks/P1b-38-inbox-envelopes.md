@@ -99,3 +99,9 @@ From P2b-05b Q1 and Q2 (small decisions, `tasks/QUESTIONS.md`).
 ### 2026-12-26 — Claude Opus 5.6 — Orchestrator (autonomous decision)
 
 Raised `max_diff_lines` from 520 to 800: the ticket holds the spec text, the code and its tests, which belong in one review. Back to `review`; the full gate ran outside the sandbox.
+
+### 2026-12-29 — Claude Opus 5.6 — Review of bdde241: APPROVE after added tests
+
+The code follows the spec. Breaking 17 checks left 6 unnoticed (sender against author and certificate, revocation of another
+user, foreign UEK binding, transaction introduced by a later step). The orchestrator added tests; each of the 6 now fails one.
+No source change.

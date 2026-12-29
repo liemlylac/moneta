@@ -198,12 +198,50 @@ describe('signed inbox envelopes', () => {
       ).rejects.toMatchObject({ code });
   });
 
+  it('rejects a genuine certificate or revocation list of someone else', async () => {
+    const bytes = await seal();
+    const certified = (change: Partial<typeof cert>) => {
+      const other = { ...cert, ...change };
+      return {
+        ...author,
+        cert: other,
+        certSig: signObject(deviceCertCodec, other, a.umk.secretKey),
+      };
+    };
+    for (const [ctx, code] of [
+      [{ ...author, author: { ...author.author, userId: to.userId } }, 'bad_device_cert'],
+      [certified({ userId: to.userId }), 'bad_device_cert'],
+      [certified({ deviceId: to.deviceId }), 'bad_device_cert'],
+      [{ ...author, revocation: { user: to, devices: new Map() } }, 'revoked_device'],
+    ] as const)
+      await expect(
+        openInboxMessage(bytes, expected, to, b.uek.secretKey, async () => ctx),
+      ).rejects.toMatchObject({ code });
+  });
+
+  it('lets only a commitment introduce a transaction', async () => {
+    const { transactionId: _, ...unknown } = expected;
+    expect(
+      await openInboxMessage(await seal(), unknown, to, b.uek.secretKey, resolve),
+    ).toMatchObject({ transactionId: tx });
+    const later = await sealInboxMessage({ ...msg, step: 'epk_b' }, author, to, recipient, store);
+    await expect(
+      openInboxMessage(later, { ...unknown, step: 'epk_b' }, to, b.uek.secretKey, resolve),
+    ).rejects.toMatchObject({ code: 'bad_binding' });
+  });
+
   it('checks the UEK binding against the trusted recipient before sealing', async () => {
+    const foreign = { ...binding, userId: from.userId };
+    const signedBinding = {
+      binding: foreign,
+      bindingSig: signObject(uekBindingCodec, foreign, b.umk.secretKey),
+    };
     for (const change of [
       { bindingSig: flip(recipient.bindingSig, 0) },
       { trust: 'untrusted' as const },
       { binding: { ...binding, uekPub: a.uek.publicKey } },
       { userId: from.userId },
+      signedBinding,
     ])
       await expect(
         sealInboxMessage(msg, author, to, { ...recipient, ...change }, store),
