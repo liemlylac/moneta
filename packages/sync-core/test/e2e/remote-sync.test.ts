@@ -1,3 +1,4 @@
+import { MemoryCertificateStore } from '../../src/local/certificate-store.js';
 import * as C from '@moneta/crypto';
 import { encodePushRecord } from '@moneta/protocol';
 import { toBase64url as b64 } from '@moneta/schema';
@@ -109,7 +110,11 @@ async function reader(records: unknown[], forged = false) {
       };
     },
   });
-  const context = { ownUser: a.user, heldCerts: [], openEvidence: async () => undefined };
+  const context = {
+    ownUser: a.user,
+    certificates: new MemoryCertificateStore(),
+    openEvidence: async () => undefined,
+  };
   const restart = () => createRemoteSync(client, trust, context, (w) => warnings.push(w));
   await restart().list();
   const remote = restart();

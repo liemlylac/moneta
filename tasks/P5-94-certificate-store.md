@@ -2,7 +2,7 @@
 id: P5-94
 title: Keep every admitted device certificate across restarts
 phase: 5
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -57,9 +57,9 @@ every user it has looked up, and old records of those devices still verify.
 
 ## Acceptance criteria
 
-- [ ] A user with two devices is looked up through one of them; after a restart, an answer without the other gives W2
-- [ ] A failed save commits no page and uses no certificate
-- [ ] A corrupt stored certificate is refused
+- [x] A user with two devices is looked up through one of them; after a restart, an answer without the other gives W2
+- [x] A failed save commits no page and uses no certificate
+- [x] A corrupt stored certificate is refused
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-94-certificate-store.md` passes
 
 ## Out of scope
@@ -75,3 +75,30 @@ _None._
 ### 2026-12-29 — Claude Opus 5.6 — Planner
 
 Finding 2 of the P5-28 review: only the certificate asked for is saved, because the lookup port returns one device at a time.
+
+### 2026-12-29 — Codex — Executor
+
+Added CertificateStore and an atomic in-memory implementation. The device ID is the lookup key,
+so even a different user cannot overwrite a held device. Reads check shape and signature under
+the admission UMK. Only mergeDirectory admits new certificates.
+Remote sync awaits the merged batch before publishing authors. Pull reloads the same port
+and reevaluates held revocations. Restart tests retain the omitted or changed second device.
+Tests caught saving only one device, dropping await, mutating live state before a conflict
+and skipping signature verification. Restored all four changes.
+check.py passed including 1081 sync-core tests. Two web tests need sockets.
+Full gate and commit left to the committer. SQLite and session wiring remain out of scope.
+
+### 2026-12-29 — Claude Opus 5.6 — Review: CHANGES REQUESTED
+
+The port, the atomic batch, the checks on read and the restart behaviour are right. A legitimate UMK rotation also works: the merge
+keeps the certificate that was admitted first, so nothing conflicts (checked with a throwaway test).
+
+1. **Blocking, reproduced.** Device ids are unique across users in the store, but a directory answer is only merged against the same
+   user. If user M publishes a certificate that carries a device id already held for user A (or gets there first), `save` refuses the
+   whole batch, the lookup throws and the pull of every space with that user stops: one hostile member stalls sync (INVARIANT #27).
+   In `createRemoteSync`, drop a certificate whose device id is held under another user before the save: it is neither saved nor
+   used, the other certificates of that answer are, and the held one stays. Report it the way rejected directory entries are
+   reported. A real storage failure must still fail the lookup. Test both directions (the foreign claim arrives second, and first),
+   and that the remaining devices of the refused user still resolve.
+2. Add the rotation case as a permanent test: after A → B with re-signed certificates and a restart, lookups succeed and the store
+   keeps one entry per device.

@@ -1,10 +1,11 @@
+import { readCertificates, type LookupContext } from '../local/certificate-store.js';
 import { epochMemberHints, type RecordEnvelope } from '@moneta/crypto';
 import { ENDPOINTS, SPACES_ENDPOINTS, MAX_PULL_LIMIT, type Endpoint } from '@moneta/protocol';
 import type { AuthorContext, AuthorLookup } from '../local/authorship.js';
 import type { LocalStore } from '../local/local-store.js';
 import type { TrustStore, SpaceKind } from '../local/trust-store.js';
 import type { ClientWarning } from '../local/warnings.js';
-import { mergeDirectory, type DirectoryContext } from '../sync/directory.js';
+import { mergeDirectory } from '../sync/directory.js';
 import { decodePage, encodeBatch } from '../sync/wire-pages.js';
 import { RequestError, type createRequestClient } from './request.js';
 type Client = Pick<ReturnType<typeof createRequestClient>, 'call'>;
@@ -18,12 +19,11 @@ const route = <I extends SpaceRoute['id']>(id: I) => endpoint(id) as Extract<Spa
 export function createRemoteSync(
   { call }: Client,
   trust: TrustStore,
-  context: DirectoryContext,
+  context: LookupContext,
   warn: (warning: ClientWarning) => void,
 ) {
   const { ownUser } = context;
   const { serverName } = ownUser;
-  const admitted = new Map<string, DirectoryContext['heldCerts']>();
   const last = new Map<string, SpaceKind>();
   async function list() {
     const result = await call(route('spaces.list'));
@@ -56,10 +56,10 @@ export function createRemoteSync(
   }
   async function directory(userId: string) {
     const raw = await optional(endpoint('keys.directory'), { userId });
-    const heldCerts = admitted.get(userId) ?? context.heldCerts;
+    const heldCerts = await readCertificates(context.certificates);
     const user = { userId, serverName };
     const result = await mergeDirectory(trust, { ...context, heldCerts }, user, raw);
-    if (result.certs.length) admitted.set(userId, result.certs);
+    if (result.certs.length) await context.certificates.save(result.certs);
     result.warnings.forEach(warn);
     return result;
   }
