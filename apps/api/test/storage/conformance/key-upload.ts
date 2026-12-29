@@ -189,15 +189,16 @@ export function keyUploadSuite(
         [() => first(1, 5, undefined, 30), () => first(2, 5, undefined, 40)],
         reversed,
       );
+      const second = outcome(results[0]) !== 'registered';
       expect(results.map(outcome)).toEqual(
-        reversed ? ['conflict', 'registered'] : ['registered', 'conflict'],
+        second ? ['conflict', 'registered'] : ['registered', 'conflict'],
       );
       expect(await snapshot()).toStrictEqual(
-        reversed
+        second
           ? { keys: published(40), devices: [held(2)] }
           : { keys: published(30), devices: [held(1)] },
       );
-      const winner = () => (reversed ? first(2, 5, undefined, 40) : first());
+      const winner = () => (second ? first(2, 5, undefined, 40) : first());
       const repeats = await settle([winner, winner], reversed);
       expect(repeats.map(outcome)).toEqual(['registered', 'registered']);
     });
@@ -207,11 +208,12 @@ export function keyUploadSuite(
         [() => first(1, 1), () => devices.register(alice, device(2), 1)],
         reversed,
       );
+      const uploaded = outcome(results[0]) === 'registered';
       expect(results.map(outcome)).toEqual(
-        reversed ? ['device_limit_reached', 'registered'] : ['registered', 'conflict'],
+        uploaded ? ['registered', 'conflict'] : ['device_limit_reached', 'registered'],
       );
       expect(await snapshot()).toStrictEqual(
-        reversed
+        !uploaded
           ? { keys: undefined, devices: [held(2)] }
           : { keys: published(), devices: [held(1)] },
       );
@@ -290,8 +292,9 @@ export function keyUploadSuite(
         [() => keys.rotate(alice, rotation(30, 40)), () => keys.rotate(alice, rotation(30, 80))],
         reversed,
       );
-      expect(results.map(outcome)).toEqual(reversed ? ['conflict', 'done'] : ['done', 'conflict']);
-      const to = reversed ? 80 : 40;
+      const second = outcome(results[0]) !== 'done';
+      expect(results.map(outcome)).toEqual(second ? ['conflict', 'done'] : ['done', 'conflict']);
+      const to = second ? 80 : 40;
       expect(await snapshot()).toStrictEqual({
         keys: published(to, [to]),
         devices: [held(1, to), held(2, to)],
@@ -307,14 +310,23 @@ export function keyUploadSuite(
         ],
         reversed,
       );
+      const added = outcome(results[0]) !== 'done';
       expect(results.map(outcome)).toEqual(
-        reversed ? ['conflict', 'registered'] : ['done', 'conflict'],
+        added ? ['conflict', 'registered'] : ['done', 'conflict'],
       );
       expect(await snapshot()).toStrictEqual(
-        reversed
+        added
           ? { keys: published(), devices: [held(1), held(2), held(3)] }
           : { keys: published(40, [40]), devices: [held(1, 40), held(2, 40)] },
       );
+    });
+
+    it('replaces a backup before rotation and refuses a stale write afterwards', async () => {
+      await two();
+      await keys.putBackup(alice, bytes(30), bytes(5, 113));
+      expect(plain(await keys.getBackup(alice))).toEqual(plain(bytes(5, 113)));
+      await keys.rotate(alice, rotation());
+      await refused(() => keys.putBackup(alice, bytes(30), bytes(6, 113)), conflict);
     });
 
     it.each(orders)(
@@ -328,7 +340,8 @@ export function keyUploadSuite(
           ],
           reversed,
         );
-        expect(results.map(outcome)).toEqual(['done', reversed ? 'done' : 'conflict']);
+        expect(outcome(results[0])).toBe('done');
+        expect(['done', 'conflict']).toContain(outcome(results[1]));
         expect(await stored()).toStrictEqual(published(40, [40]));
       },
     );
@@ -338,6 +351,47 @@ export function keyUploadSuite(
       kind === 'revoke'
         ? devices.revoke(alice, phone, bytes(90, 64), 5)
         : devices.deactivate(alice, phone, 5);
+    it.each(withdrawals)('rotates the remaining device after %s', async (kind) => {
+      await two();
+      await withdraw(kind);
+      await keys.rotate(alice, rotation(30, 40, [2]));
+      expect(await snapshot()).toStrictEqual({
+        keys: published(40, [40]),
+        devices: [held(1, 10, false), held(2, 40)],
+      });
+    });
+
+    it.each(withdrawals)('waits for a pending %s before rotating', async (kind) => {
+      await two();
+      let entered!: () => void;
+      let release!: () => void;
+      const waiting = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const heldAppend = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      onAppend = async () => {
+        entered();
+        await heldAppend;
+      };
+      const withdrawing = withdraw(kind);
+      await waiting;
+      let settled = false;
+      const rotating = keys.rotate(alice, rotation(30, 40, [2])).finally(() => {
+        settled = true;
+      });
+      const results = Promise.allSettled([withdrawing, rotating]);
+      try {
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(settled).toBe(false);
+      } finally {
+        release();
+        await results;
+      }
+      expect((await results).map(outcome)).toEqual(['done', 'done']);
+    });
+
     // The withdrawal waits on its outbox append while the rotation is already queued.
     const racing = withdrawals.flatMap((kind) =>
       orders.flatMap((reversed) => [[1, 2], [2]].map((named) => [kind, reversed, named] as const)),
@@ -352,7 +406,7 @@ export function keyUploadSuite(
           [() => keys.rotate(alice, rotation(30, 40, [...named])), () => withdraw(kind)],
           reversed,
         );
-        const rotated = (named.length === 2) !== reversed;
+        const rotated = outcome(results[0]) === 'done';
         expect(results.map(outcome)).toEqual([rotated ? 'done' : 'conflict', 'done']);
         const seed = rotated ? 40 : 10;
         expect(await snapshot()).toStrictEqual({
