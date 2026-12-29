@@ -117,6 +117,7 @@ space's page before its commit. The SQLite adapter behind the port belongs to P5
 again when read. Revisit if: P5-58 finds that certificates and the mirror must commit together.
 
 P5-27, P5-54, P5-55, P5-91 and P5-92 are merged. Duties recorded for this ticket:
+
 - pass `judged` with the committed revision to the projector; on `not_built`, `stale_revision` or a restart between commit and
   publish, recover with `rebuildDerived` (P5-27);
 - pass `openEvidence` as the fourth argument of `ingestPersonal`, else a contact deleted in a later batch keeps W1b (P5-92);
@@ -124,3 +125,8 @@ P5-27, P5-54, P5-55, P5-91 and P5-92 are merged. Duties recorded for this ticket
 - keyring version 1 deferred while its id is deleted: test the order with real pulls (EC-346).
 
 If the whole scope does not fit in 480 lines, finish the pull loop with its tests first and report the rest as a proposed split.
+
+### 2026-12-29 — Claude Opus 5.6 — Orchestrator (interrupted)
+
+The Codex quota ran out while the first draft of `pull.ts` was being written. The draft is committed as it was: not typechecked, not
+tested, not reviewed. Continue from it, or replace it.
