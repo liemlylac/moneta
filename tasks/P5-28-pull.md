@@ -2,7 +2,7 @@
 id: P5-28
 title: Drive isolated paginated sync and full resync
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
