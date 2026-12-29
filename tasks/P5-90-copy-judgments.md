@@ -2,7 +2,7 @@
 id: P5-90
 title: Return the judgment of every held copy
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -49,10 +49,10 @@ The verifier returns what it decided about every signed copy it holds, so a view
 
 ## Acceptance criteria
 
-- [ ] Version 1 readable and version 2 unreadable gives the same `judged` in both arrival orders
-- [ ] A tampered, a non-member and a deferred copy are absent
-- [ ] A second call with empty `entries` returns the same result and commits no change of a winner
-- [ ] The e2e test runs against the SQLite mirror and reopens it
+- [x] Version 1 readable and version 2 unreadable gives the same `judged` in both arrival orders
+- [x] A tampered, a non-member and a deferred copy are absent
+- [x] A second call with empty `entries` returns the same result and commits no change of a winner
+- [x] The e2e test runs against the SQLite mirror and reopens it
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-90-copy-judgments.md` passes
 
 ## Out of scope
@@ -65,3 +65,15 @@ The verifier returns what it decided about every signed copy it holds, so a view
 ### 2026-12-26 — Claude Opus 5.6 — Planner
 
 Prerequisite of P5-27 (decision B on stale copies).
+
+### 2026-12-29 — Codex — Executor
+
+- P5-27 B. Return readable copies in LWW order before settlement. Empty pages use held authors.
+- Kept hints through evidence and deferral via memory cloning and SQLite v2 (absent on old rows).
+- Reversed sort, offline fetch and lost evidence hint each failed tests. Restored. Full gate pending.
+
+### 2026-12-29 — Claude Opus 5.6 — Review: APPROVE
+
+Rejected, deferred, equivocating, revoked and unreadable copies never reach `judged`; the rollback guard code moved unchanged.
+For P5-27: `judged` is independent of the guard, so it can hold a copy older than `versions` or a purged deletion served again.
+The rebuild must compare with the committed winner and guard before it shows a copy. A winner whose key is missing is not in it.
