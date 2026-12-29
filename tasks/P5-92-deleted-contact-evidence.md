@@ -2,7 +2,7 @@
 id: P5-92
 title: Let a deleted contact record stop counting as evidence
 phase: 5
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -49,7 +49,7 @@ A person who was deleted and added again with a new key can be verified again (E
 - [x] A withheld deletion, an older deletion and a deletion of another record each keep W1b
 - [x] The result is the same in both arrival orders and after a restart
 - [x] A deletion whose author is revoked does not count
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-92-deleted-contact-evidence.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-92-deleted-contact-evidence.md` passes
 
 ## Out of scope
 
