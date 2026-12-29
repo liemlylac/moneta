@@ -2,7 +2,7 @@
 id: P5-73
 title: Render unstyled React Native screens behind the dev flag
 phase: 5′
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -21,8 +21,8 @@ verify:
   - pnpm -F @moneta/mobile typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-73-mobile-screens
 attempts: 0
 ---
 
