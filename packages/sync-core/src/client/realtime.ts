@@ -1,5 +1,4 @@
 import * as wire from '@moneta/protocol';
-import { Envelope } from '@moneta/schema';
 import { z } from 'zod';
 import type { createRequestClient } from './request.js';
 
@@ -20,6 +19,7 @@ interface Options {
   spaces(): readonly string[];
   /** Run the session's forward pullLoop from local storage. */
   pull(spaceId: string): Promise<unknown>;
+  random?(): number;
   subscriptions?(): string[];
 }
 const period = 30_000;
@@ -37,6 +37,7 @@ export function startRealtime(o: Options) {
     failed = new Set<string>();
   let draining = false;
   let stopped = false;
+  let delay = 5000;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let detach: () => void;
   let live = false;
@@ -58,9 +59,7 @@ export function startRealtime(o: Options) {
   }
 
   function schedule(ids: readonly string[]) {
-    for (const id of ids) {
-      if (Envelope.shape.spaceId.safeParse(id).success) pending.add(id);
-    }
+    for (const id of ids) pending.add(id);
     if (!draining) void drain();
   }
 
@@ -75,7 +74,13 @@ export function startRealtime(o: Options) {
       detach = () => {};
       live = false;
       clearTimeout(timer);
-      if (!stopped) retry = setTimeout(() => void attempt(), 5000);
+      if (!stopped) {
+        // Keep jitter even at the cap so long outages don't synchronize clients.
+        const spread = delay / 5;
+        const wait = Math.min(delay, 300_000 - spread) + spread * (o.random ?? Math.random)();
+        retry = setTimeout(() => void attempt(), wait);
+        delay = Math.min(delay * 2, 300_000);
+      }
       socket?.close();
     }
     detach = disconnect;
@@ -109,6 +114,7 @@ export function startRealtime(o: Options) {
           return;
         }
         case 'pong':
+          if (awaitingPong) delay = 5000;
           awaitingPong = false;
           break;
         case 'seq':

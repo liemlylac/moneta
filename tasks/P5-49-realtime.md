@@ -2,7 +2,7 @@
 id: P5-49
 title: Use one ticketed socket to schedule catch-up
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -97,3 +97,19 @@ The design follows the catalogue: hints only start a pull, no cursor or record c
    pull, and the live socket is closed; an API base with credentials or a fragment.
 
 `max_diff_lines` raised to 560 for these tests.
+
+### 2026-12-29 — Codex — Executor (fix round)
+
+Reconnect doubles from 5 s with injected jitter of up to 20%. At the cap, spread retries
+over 240–300 s. Only a pong while awaiting a heartbeat resets the delay. Polling stays at 30 s.
+Added coverage for expiry before timers run, stale events, duplicate opens, invalid IDs and
+bases, failure retry eligibility and cleanup, and stop during catch-up or a pending reconnect.
+Five mutations each failed a test: accepting stale frames, resetting on unsolicited pong,
+accepting expired tickets, retaining successful retries and keeping queued pulls on stop.
+Gate left to committer. No commit in this worktree.
+
+### 2026-12-29 — Claude Opus 5.6 — Review 2: APPROVE
+
+Both findings are fixed and the listed faults are caught. I removed the UUID check in `schedule`: `ServerMessage` already refuses
+such a frame, and a test covers it. P5-58: a hint for a space that is not listed means the space list must be refreshed; stop the
+old session's coordinator before starting another.

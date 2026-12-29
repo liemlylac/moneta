@@ -6,7 +6,7 @@ const apiBase = 'https://api.example.org/base/';
 const a = '01890a5d-ac96-774b-bcce-b302499b0001';
 const b = a.slice(0, -1) + '2';
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
-function setup() {
+function setup(random = () => 0) {
   vi.useFakeTimers();
   let serial = 0;
   const call = vi.fn(async () => ({ ticket: 'a&=' + String(++serial) }));
@@ -23,7 +23,7 @@ function setup() {
   });
   const request = { call } as unknown as Options['request'];
   const subscriptions = () => ['u_alice'];
-  const options = { apiBase, request, connect, pull, subscriptions, spaces: () => [a, b] };
+  const options = { random, apiBase, request, connect, pull, subscriptions, spaces: () => [a, b] };
   const stop = startRealtime(options);
   return { stop, sockets, call, connect, pull, options };
 }
@@ -79,7 +79,7 @@ it('pongs, times out, rejects reused tickets, restores subscriptions and ignores
   await tick(5001);
   expect(s.closePeer).toHaveBeenCalledOnce();
   expect(connect).toHaveBeenCalledOnce();
-  await tick(5000);
+  await tick(10000);
   sockets[1]!.open();
   s.close();
   s.message('{"type":"revoked"}');
@@ -96,7 +96,13 @@ it('pongs, times out, rejects reused tickets, restores subscriptions and ignores
 it('polls through stalled upgrades and failed requests, discards late tickets after stop', async () => {
   const { sockets, call, pull, connect, stop, options } = setup();
   expect(() => startRealtime({ ...options, apiBase: 'http://example.org' })).toThrow();
-  expect(() => startRealtime({ ...options, apiBase: apiBase + '?bad' })).toThrow();
+  for (const invalid of [
+    apiBase + '?bad',
+    apiBase + '#frag',
+    'https://user@example.org',
+    'https://:pass@example.org',
+  ])
+    expect(() => startRealtime({ ...options, apiBase: invalid })).toThrow('Invalid API base');
   await tick(29999);
   expect(pull).not.toHaveBeenCalled();
   call.mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ ticket: '' });
@@ -107,7 +113,7 @@ it('polls through stalled upgrades and failed requests, discards late tickets af
     await new Promise((resolve) => setTimeout(resolve, 20000));
     return { ticket: 'late' };
   });
-  await tick(20000);
+  await tick(30000);
   expect(pull.mock.calls).toEqual([[a], [b], [a], [b]]);
   stop();
   await tick(60000);
@@ -123,4 +129,82 @@ it('refuses an upgrade at the deadline even before suspended timers run', async 
   expect(sockets[0]!.closePeer).toHaveBeenCalledOnce();
   expect(pull).not.toHaveBeenCalled();
   stop();
+});
+
+it('doubles jittered retries through revocation and unsolicited pongs until a heartbeat succeeds', async () => {
+  const { sockets, call, stop } = setup(() => 0.5);
+  await tick();
+  for (const [i, wait] of [
+    5500, 11000, 22000, 44000, 88000, 176000, 270000, 270000, 5500,
+  ].entries()) {
+    const s = sockets[i]!;
+    s.open();
+    if (i === 8) await tick(30000);
+    s.message('{"type":"pong"}');
+    s.message('{"type":"revoked"}');
+    await tick(wait - 1);
+    expect(call).toHaveBeenCalledTimes(i + 1);
+    await tick(1);
+    expect(call).toHaveBeenCalledTimes(i + 2);
+  }
+  stop();
+});
+
+it('rejects a ticket at expiry before the timeout runs', async () => {
+  const { connect, stop } = setup();
+  vi.setSystemTime(Date.now() + 30000);
+  await tick();
+  expect(connect).not.toHaveBeenCalled();
+  stop();
+});
+
+it('ignores stale opens and frames, duplicate opens and non-UUID hints', async () => {
+  const { sockets, pull, stop } = setup();
+  await tick();
+  const old = sockets[0]!;
+  old.close();
+  old.open();
+  await tick(5000);
+  expect(old.send).not.toHaveBeenCalled();
+  expect(pull).not.toHaveBeenCalled();
+  const current = sockets[1]!;
+  current.open();
+  await tick();
+  current.open();
+  old.message(JSON.stringify({ type: 'seq', seq: 1, spaceId: a }));
+  old.message('{"type":"revoked"}');
+  current.message('{"type":"seq","seq":1,"spaceId":"invalid"}');
+  await tick();
+  expect(current.closePeer).not.toHaveBeenCalled();
+  expect(current.send).toHaveBeenCalledOnce();
+  expect(pull.mock.calls).toEqual([[a], [b]]);
+  stop();
+});
+
+it('retries only listed failures and forgets a successful retry', async () => {
+  const { sockets, pull, stop } = setup();
+  await tick();
+  const s = sockets[0]!;
+  s.open();
+  await tick();
+  const other = a.slice(0, -1) + '3';
+  pull.mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
+  for (const spaceId of [other, a]) s.message(JSON.stringify({ type: 'seq', seq: 1, spaceId }));
+  await tick(30000);
+  s.message('{"type":"pong"}');
+  await tick(30000);
+  expect(pull.mock.calls).toEqual([[a], [b], [other], [a], [a]]);
+  stop();
+});
+
+it('closes a live socket and cancels queued pulls, polling and reconnect on stop', async () => {
+  const { sockets, pull, call, stop } = setup();
+  await tick();
+  const s = sockets[0]!;
+  s.open();
+  stop();
+  expect(s.closePeer).toHaveBeenCalledOnce();
+  await tick(60000);
+  expect(pull).not.toHaveBeenCalled();
+  expect(call).toHaveBeenCalledOnce();
 });
