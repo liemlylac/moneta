@@ -2,7 +2,7 @@
 id: P5-95
 title: Fall back to the accepted version when the winning copy is refused
 phase: 5
-status: review
+status: in-progress
 size: S
 risk: high
 tier: A
