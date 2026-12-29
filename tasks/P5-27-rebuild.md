@@ -2,7 +2,7 @@
 id: P5-27
 title: Reverify the mirror and rebuild disposable views
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
