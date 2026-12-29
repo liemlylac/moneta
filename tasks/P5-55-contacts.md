@@ -2,7 +2,7 @@
 id: P5-55
 title: Verify handle lookup, contact acceptance and SAS
 phase: 5′
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
