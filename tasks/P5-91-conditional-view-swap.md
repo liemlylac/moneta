@@ -2,7 +2,7 @@
 id: P5-91
 title: Derive stale rows from evidence and swap views by revision
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -52,7 +52,7 @@ Live updates and a rebuild give the same view, and an older view never replaces 
 - [x] Two concurrent swaps: the lower revision is refused in the memory and in the SQLite store
 - [x] A deletion never brings an older copy back
 - [x] The e2e test uses the SQLite stores
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-91-conditional-view-swap.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-91-conditional-view-swap.md` passes
 
 ## Out of scope
 
