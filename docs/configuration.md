@@ -149,7 +149,7 @@ cors:
 | `signing_key_path`  | `/data/signing.key`                         | Ed25519 server key; generated on first start if missing.                                                                      |
 | `old_signing_keys`  | `{}`                                        | Retired keys `{ key_id: { key, expired_at } }`, still published so old signatures verify.                                     |
 | `trusted_proxies`   | `[]`                                        | CIDRs whose `X-Forwarded-For` / `X-Forwarded-Proto` are trusted; others are ignored. Rate limits use the resulting client IP. |
-| `request_id_header` | `null`                                      | Header carrying the proxy's request id into logs (e.g. `X-Request-Id`).                                                       |
+| `request_id_header` | `null`                                      | Header carrying the proxy's request id (e.g. `X-Request-Id`); echoed in the response, available to handlers and never logged. |
 
 ## `registration`
 
@@ -358,7 +358,7 @@ Payloads never include content (INVARIANT #20); there is no option to include it
 
 ## `outbound`
 
-One entry per purpose: `pusher`, `federation`, `sso`, `captcha`, `object_storage`
+One entry per purpose: `pusher`, `federation`, `sso`, `captcha`, `object_storage`, `error_reporting`
 ([purposes](server.md#outbound-requests)). Each:
 
 | Key                      | Default         | Notes                                                         |
@@ -431,8 +431,14 @@ Retention of record **content** is not a server setting: the server cannot tell 
 | `metrics.enabled`             | `false`                           | Prometheus endpoint.                                                   |
 | `metrics.listen`              | `{ port: 9090, bind: 127.0.0.1 }` | Separate listener, never on the public port.                           |
 | `tracing.enabled`             | `false`                           | OpenTelemetry; `endpoint`, `sample_rate` (`0.01`).                     |
-| `error_reporting.dsn`         | `null`                            | Sentry-compatible; events pass through the scrubber.                   |
+| `error_reporting.dsn`         | `null`                            | Sentry-compatible; `null` disables reporting.                          |
 | `error_reporting.environment` | `null`                            |                                                                        |
+
+Error reports are sent through the outbound client under the `error_reporting` purpose, never
+directly. The allow-list defaults to empty (off); the host of a configured DSN is added
+automatically. Only the Sentry-compatible envelope endpoint of the DSN project
+(`/api/<project_id>/envelope/`) is allowed, subject to all outbound request rules. A report carries
+only an error class, a code and code locations, never exception text, breadcrumbs or request data.
 
 There is no usage reporting to the project.
 

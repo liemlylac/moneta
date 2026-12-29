@@ -296,13 +296,13 @@ describe('rewriteTarget', () => {
     const kept = chainOf(held([ra, alice]));
     const gone = chainOf(held([removeMallory, alice]));
     const cases = [
-      to({ epoch: 2, keyring: true }, kept),
-      to({ epoch: 2, keyring: false, losing }, kept),
+      to({ epoch: 2, originEpoch: 2, kind: 'membership', keyring: true }, kept),
+      to({ epoch: 2, originEpoch: 2, kind: 'transaction', keyring: false, losing }, kept),
     ];
     expect(cases).toEqual(['withdraw', 'wait W18']);
     const ok = [
-      to({ epoch: 2, keyring: false, losing }, gone),
-      to({ epoch: 1, keyring: false }, kept),
+      to({ epoch: 2, originEpoch: 2, kind: 'transaction', keyring: false, losing }, gone),
+      to({ epoch: 1, originEpoch: 1, kind: 'transaction', keyring: false }, kept),
     ];
     expect(ok).toEqual(['rewrite 2 ek', 'rewrite 2 ek']);
   });
@@ -315,13 +315,21 @@ describe('rewriteTarget', () => {
       ...chain.slice(0, -1),
       { ...(chain.at(-1) as AppliedEpoch), bundle: { ek: fromJoin.ek } },
     ];
-    const record = { epoch: 2, keyring: false };
+    const record = { epoch: 2, originEpoch: 2, kind: 'transaction', keyring: false };
     expect([to(record, chain), to(record, noHk)]).toEqual(['rewrite 2 hk', 'wait W18']);
   });
 
   it('throws with no applied epoch or without the losing transition parent state', () => {
-    expect(() => rewriteTarget({ epoch: 1, keyring: false }, [])).toThrow(K.KeyringError);
-    const far = { epoch: 1, keyring: false, losing: { ...losing, epoch: 9 } };
+    expect(() =>
+      rewriteTarget({ epoch: 1, originEpoch: 1, kind: 'transaction', keyring: false }, []),
+    ).toThrow(K.KeyringError);
+    const far = {
+      epoch: 1,
+      originEpoch: 1,
+      kind: 'transaction',
+      keyring: false,
+      losing: { ...losing, epoch: 9 },
+    };
     expect(() => rewriteTarget(far, chainOf(base()))).toThrow(K.KeyringError);
   });
 });

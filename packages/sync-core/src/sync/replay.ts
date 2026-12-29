@@ -2,6 +2,7 @@ import * as C from '@moneta/crypto';
 import * as S from '@moneta/schema';
 import { z } from 'zod';
 import type { ClientWarning } from '../local/warnings.js';
+import { replayWithFloors } from './replay-floors.js';
 
 export type SpaceReplayInput = Omit<C.ReplayInput, 'floors'> & {
   serverMembers?: readonly unknown[]; // hint, W4 only
@@ -54,33 +55,9 @@ function open(row: C.HeldRow, keys: Uint8Array[]) {
   }
 }
 
-// crypto-spec § Integrity rule 7: only checkpoints under applied keys, from active devices.
-function floorsFrom(input: C.ReplayInput, chain: C.AppliedEpoch[], floors: C.DevSeqMap) {
-  const authors = authorsOf(input.entries);
-  const members = chain.at(-1)?.state.members;
-  const active = (deviceId: string) => {
-    const user = authors.get(deviceId);
-    if (!user || !members?.has(C.memberKey(user))) return false;
-    return !input.isRevokedAbove(deviceId, Number.MAX_SAFE_INTEGER);
-  };
-  const keys = new Map<number, C.Bundle | undefined>(
-    [...(input.applied?.keys() ?? [])].map((e) => [e, input.knownKeys?.get(e)]),
-  );
-  for (const c of chain) keys.set(c.state.epoch, c.bundle);
-  const checkpoints = input.entries.filter(isRow).flatMap((row) => {
-    const ek = keys.get(row.record.epoch)?.ek;
-    const payload = S.CheckpointPayload.safeParse(ek && open(row, [ek])?.payload);
-    const { authorDeviceId } = row.record;
-    return payload.success ? [{ authorDeviceId, floors: payload.data.floors }] : [];
-  });
-  const accounted = input.entries.map((h) => ({ link: linkOf(h), stub: !isRow(h) }));
-  const onTop = C.stubsOnTop(accounted, floors).filter((s) => active(s.authorDeviceId));
-  return C.purgeFloors(checkpoints, active, onTop);
-}
-
 // An admitting transition's wrong member_list is W17 as well as W10.
-function withW17(input: C.ReplayInput, result: C.JoinResult): C.JoinWarning[] {
-  return result.warnings.flatMap((w) => {
+function withW17<R extends C.JoinResult>(input: C.ReplayInput, result: R): R {
+  const warnings = result.warnings.flatMap((w) => {
     const named = input.entries.filter(isRow).filter(({ record }) => {
       const { recordId, version, authorDeviceId } = record;
       return recordId === w.recordIds[0] && version === 1 && authorDeviceId === w.deviceIds[0];
@@ -91,19 +68,8 @@ function withW17(input: C.ReplayInput, result: C.JoinResult): C.JoinWarning[] {
     const lie = w.code === 'W10' && listLie;
     return lie ? [w, { ...w, code: 'W17' as const }] : [w];
   });
+  return { ...result, warnings };
 }
-
-function converge(input: C.ReplayInput, replay: (i: C.ReplayInput) => C.JoinResult) {
-  const floors: Record<string, number> = {};
-  for (;;) {
-    const result = replay({ ...input, floors });
-    const next = Object.entries(floorsFrom(input, result.chain, floors));
-    const grown = next.filter(([deviceId, n]) => n > (floors[deviceId] ?? 0));
-    if (grown.length === 0) return { ...result, warnings: withW17(input, result), floors };
-    Object.assign(floors, Object.fromEntries(grown));
-  }
-}
-
 // Only after a verified admission: shares from a device of an admin at the share's epoch.
 function openShares(input: C.ReplayInput, chain: C.AppliedEpoch[]) {
   const keys = new Map<number, C.Bundle>();
@@ -164,9 +130,9 @@ function select(input: C.ReplayInput) {
     const own = input.ownDevices.has(authorDeviceId) || C.memberKey(authorOf(h)) === self;
     return own && epoch === 0;
   });
-  const genesis = converge(input, C.replayKeyring);
+  const genesis = withW17(input, replayWithFloors(input, C.replayKeyring));
   if (genesis.chain.length > 0 || created) return genesis;
-  const joined = converge(input, C.admitJoiner);
+  const joined = withW17(input, replayWithFloors(input, C.admitJoiner));
   if (ownChainMissing(input, joined.chain)) return genesis;
   const admitted = joined.chain[0];
   if (!admitted) return joined;
@@ -174,7 +140,7 @@ function select(input: C.ReplayInput) {
   const shares = openShares(input, joined.chain);
   const bad = shares.warnings;
   const knownKeys = new Map([...shares.keys, ...(input.knownKeys ?? [])]);
-  const full = converge({ ...input, knownKeys }, C.replayKeyring);
+  const full = withW17(input, replayWithFloors({ ...input, knownKeys }, C.replayKeyring));
   const same = full.chain.find((c) => c.state.epoch === admitted.state.epoch);
   // INVARIANT #14: earlier keys only once an applied state has cleared `historyFrom`.
   const cleared = full.chain.some((c) => {

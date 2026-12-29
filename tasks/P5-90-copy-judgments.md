@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-24, P5-36, P5-88]
+depends_on: [P5-24, P5-36, P5-88, P1b-45]
 allowed_paths:
   - packages/sync-core/src/sync/apply-records.ts
   - packages/sync-core/src/sync/copy-judgments.ts
