@@ -21,6 +21,7 @@ depends_on:
   - P5-81
   - P5-88
   - P5-94
+  - P5-96
 allowed_paths:
   - packages/sync-core/src/index.ts
   - packages/sync-core/src/client/client-session.ts
@@ -119,6 +120,6 @@ Edge case from the approving review written into the requirement.
 
 - P5-54, P5-55: `onOther` and `handoff` store the inbox item durably before they resolve; it is acknowledged right after.
 - P5-28: one `pullLoop` per space at a time and pulls of one account in sequence, personal space first; keep the returned chat `before`.
-- P5-94: supply a durable certificate store.
+- P5-96: use the SQLite certificate store.
 - P5-53: setup on an account whose cloud value exists sends `keepPairId`.
 - P1b-47: a check of an activated device or an ephemeral sender uses `verifyLiveDeviceCert`.

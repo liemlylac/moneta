@@ -1,0 +1,74 @@
+---
+id: P5-96
+title: Store admitted device certificates in SQLite
+phase: 5
+status: todo
+size: S
+risk: high
+tier: A
+human_review: required
+depends_on: [P5-36, P5-94]
+allowed_paths:
+  - packages/sync-core/src/sync/sqlite-certificates.ts
+  - packages/sync-core/src/sync/sqlite-mirror.ts
+  - packages/sync-core/test/sqlite-certificates.test.ts
+  - packages/sync-core/test/e2e/sqlite-certificates.test.ts
+  - packages/sync-core/test/sqlite-mirror.test.ts
+  - packages/sync-core/test/e2e/sqlite-mirror.test.ts
+allow_protected:
+  - packages/sync-core/test/sqlite-mirror.test.ts
+  - packages/sync-core/test/e2e/sqlite-mirror.test.ts
+verify:
+  - test -s packages/sync-core/test/sqlite-certificates.test.ts && test -s packages/sync-core/test/e2e/sqlite-certificates.test.ts
+  - pnpm -F @moneta/sync-core exec vitest run --passWithNoTests=false
+  - pnpm -F @moneta/sync-core typecheck
+max_diff_lines: 450
+roadmap: []
+claimed_by:
+branch:
+attempts: 0
+---
+
+## Goal
+
+Certificates a client admitted are still there after the app restarts, on every platform with SQLite.
+
+## Context
+
+- `AGENTS.md` — INVARIANTS #12, #17, #27
+- `docs/client-verification.md` W2; `docs/sync-protocol.md` § Client storage
+- `packages/sync-core/src/local/certificate-store.ts` (the port and its checks), `src/sync/sqlite-mirror.ts` (`migrateMirror`,
+  `SqliteTrustStore`), `src/local/mirror-ddl.ts` (trust tables, for the style)
+- Logs of `P5-36`, `P5-94`
+
+## Requirements
+
+1. Add one migration step to `migrateMirror` that creates a STRICT table for certificates. A database at any earlier version is
+   upgraded with its data kept; running it twice changes nothing.
+2. Implement `CertificateStore` on `SqlExecutor`. `save` reads, checks and writes the batch in one transaction: all or none, an
+   exact retry changes nothing, a different certificate for a held device is refused. `read` validates what is stored.
+3. The table belongs to the signed-in user and is removed where the trust tables of that user are removed.
+4. Do not repeat the checks of `certificate-store.ts`. If it must export a helper, set `blocked` and name it.
+5. Existing tests change only where they name the schema version or list the tables; no assertion is dropped or weakened.
+
+## Acceptance criteria
+
+- [ ] Both implementations of the port pass the same shared cases
+- [ ] A database file closed and reopened gives W2 when an answer omits a device admitted before
+- [ ] A failing write leaves the earlier certificates unchanged
+- [ ] A changed row is refused on read; an upgrade from the previous version keeps every row
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-96-sqlite-certificates.md` passes
+
+## Out of scope
+
+- Platform drivers (P5-40, P5-41, P5-44) and session wiring (P5-58).
+
+## Open questions
+
+_None._
+
+## Log
+
+### 2026-12-29 — Claude Opus 5.6 — Planner
+
+P5-94 left the SQLite adapter out. It does not depend on P5-29.
