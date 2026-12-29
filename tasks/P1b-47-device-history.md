@@ -2,7 +2,7 @@
 id: P1b-47
 title: History-only device certificates after a UMK rotation
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -55,7 +55,7 @@ A reader that knows only the new UMK can verify the history of a revoked device,
       server, a signature by the old UMK
 - [x] A held stricter revocation wins over the embedded one and the reverse
 - [x] A history certificate is refused in every live use
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-47-device-history.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-47-device-history.md` passes
 
 ## Out of scope
 
