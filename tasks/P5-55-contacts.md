@@ -2,7 +2,7 @@
 id: P5-55
 title: Verify handle lookup, contact acceptance and SAS
 phase: 5′
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/contacts.test.ts && test -s packages/sync-core/test/e2e/contacts.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/contacts.test.ts test/e2e/contacts.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 700
+max_diff_lines: 760
 roadmap: []
 claimed_by: codex
 branch: task/P5-55-contacts
@@ -58,7 +58,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 - [x] Matching peers reach verified status.
 - [x] Unaccepted or blocked contacts cannot invite.
-- [ ] Bad claim, commitment, changed key and canceled SAS preserve pins and cannot release a recipient.
+- [x] Bad claim, commitment, changed key and canceled SAS preserve pins and cannot release a recipient.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-55-contacts.md` passes.
@@ -141,3 +141,26 @@ The claim, binding, pin, commitment and local confirmation checks are right. `ma
    every live contact record is rewritten with the new key and `verified: false`, invites follow the current evidence, and a
    later SAS verifies the new key. Also test that a key replaced without a chain leaves pin and records unchanged.
 4. Test that a revoked peer device cannot complete the exchange.
+
+### 2026-12-29 — Codex — Executor (fix round)
+
+- Route other types and devices across the whole page through required handoff. A rejection
+  leaves that item queued. Advance SAS and acknowledge only after a successful reply.
+- Tested both send retries, revocation at consent, replacement without a chain, W1 rewrites,
+  stale invite evidence and subsequent SAS. Shared the peer fixture to stay within scope.
+- Caught and restored five mutations covering skipped handoff, early acknowledgement,
+  early close, ignored revocation and skipped W1. Full gate left to the committer.
+- Final skill check passed with 977 tests. Two web tests require sockets outside the sandbox.
+
+### 2026-12-29 — Claude Opus 5.6 — Review 2: CHANGES REQUESTED
+
+Findings 1, 3 and 4 are settled. The retry of finding 2 opens a hole, caused by the way that finding was written.
+
+1. **Blocking.** A retry must not accept a different peer value. The server can take `epk_b`, answer with an error, and then deliver
+   another validly signed commitment under the same transaction (the peer key is what SAS is meant to check, so its signature proves
+   nothing yet). The attacker then picks `epk_a` knowing `epk_b` and can search for matching digits. The same holds for the initiator:
+   after `epk_a` was sent, a second `epk_b` can be chosen to match. Fix: store the first valid body of each step **before** the reply
+   is sent. A retry for that step continues only with an equal body; a different one ends the session for good (no digits, no reply,
+   invites stay held). Test both: a failed `epk_b` send followed by another commitment, and a failed `epk_a` send followed by another `epk_b`.
+
+`max_diff_lines` 700 -> 760 for the two tests.
