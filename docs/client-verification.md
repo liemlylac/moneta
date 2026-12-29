@@ -156,6 +156,27 @@ Rules for the UI:
 - Everything here also runs in `apps/cli`, which prints warnings as structured JSON so tests can
   assert them.
 
+### Reading a rotated directory
+
+Apply [After a rotation](crypto-spec.md#after-a-rotation) before acting on individual entries.
+
+- A thief using A revokes a good device at zero. If admitted before A → B, zero persists
+  (W3 on its records, W2 if omitted), even if the owner disputes it. First seen alongside
+  or after the rotation, the same A revocation is rejected. A new A certificate cannot
+  authenticate records (W3). Re-enrolment with a new identity triggers W8 on other own devices.
+- A publish interrupted before commit leaves the old directory intact. If acknowledgement
+  was lost, retry the identical bundle. Atomic publication cannot guarantee complete delivery.
+  B without the required rotation from A raises W1b. A missing or invalid B binding or a UEK
+  different from the rotation's is a key mismatch: refuse sealing and retry. Missing known
+  device changes or revocations raise W2. An unseen omission may be undetectable.
+- A → B then B → C gives a reader following each step W1 twice. An A reader presented C
+  directly gets W1b and must verify before sharing. Reissue history under C. If an own
+  cross-signature is withheld, it cannot establish a verified anchor to resolve conflicting
+  rotations (W1b until re-verification).
+- A fresh contact pinning B needs no A evidence. With B's history certificate at cutoff 5,
+  record 5 can verify and 6 fails W3 even if the separate revocation is withheld. Stripping
+  the embedded revocation invalidates the certificate (W3 on both records).
+
 ## Hostile-server tests
 
 The client is tested against a server that lies. `apps/cli` drives a test double of the server API
