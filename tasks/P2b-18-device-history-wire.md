@@ -2,7 +2,7 @@
 id: P2b-18
 title: Carry history certificates and revocations in rotation and directory
 phase: 2b
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -23,8 +23,8 @@ verify:
   - pnpm -F @moneta/protocol --fail-if-no-match spec:check
 max_diff_lines: 700
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P2b-18-device-history-wire
 attempts: 0
 ---
 
