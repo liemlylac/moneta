@@ -2,7 +2,7 @@
 id: P5-83
 title: Derive required new epochs from verified state
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A

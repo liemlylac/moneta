@@ -2,7 +2,7 @@
 id: P5-48
 title: Bind authenticated sync, spaces and directory calls
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -68,7 +68,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - [x] After a restart a listing that flips `ledger` to `chat` warns once per change and records are still judged as `ledger`.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-48-remote-sync.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-48-remote-sync.md` passes.
 
 ## Out of scope
 
