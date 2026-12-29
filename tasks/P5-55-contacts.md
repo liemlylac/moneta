@@ -2,7 +2,7 @@
 id: P5-55
 title: Verify handle lookup, contact acceptance and SAS
 phase: 5′
-status: in-progress
+status: todo
 size: M
 risk: high
 tier: A
@@ -72,6 +72,18 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 _None._
 
+## Questions (answered in the Log)
+
+1. What establishes both confirmations before signing? (A, recommended) Each user confirms
+   locally that both people compared and agreed out of band for this transaction. Local cancel
+   ends it. This cannot enforce a remote cancel after the reveal. (B) Require authenticated
+   peer confirmation alongside local confirmation. Specify a signed, transaction-bound step
+   and cancellation rules in the protocol and crypto package first.
+2. Which records count after deletion and re-addition (EC-304)? (A, recommended) First fix
+   directory evidence to retain verified tombstones and exclude deleted winners, then rewrite
+   all live records. (B) Rewrite only live records with current evidence rules and keep release
+   blocked while stale evidence raises W1b, even after successful SAS. Never restore deletions.
+
 ## Log
 
 ### 2026-12-22 — Moneta — Planner
@@ -83,3 +95,18 @@ Wire integration waits for the referenced catalogue and shared contracts.
 After a check of a contact's key: write a new version of **every** `contact` record of that user with the checked key,
 create one if there is none, then write the `cross_sign`, then repin. In this order a withheld contact record shows as
 W5. After a W1 repin write the contact records too, otherwise a second rotation blocks an honest contact until re-verified.
+
+### 2026-12-29 — Codex — Executor (blocked at contract check)
+
+- Requirement 3 needs a peer consent rule. Crypto-spec § SAS and QR and the published inbox
+  codec stop at epk_a, before B checks the commitment. The reveal cannot prove consent.
+- EC-304 explicitly precedes P5-55. Directory evidence still counts contact winners without
+  processing deletions. Its implementation is outside allowed_paths.
+- No implementation, tests, mutations or gate run pending these decisions.
+
+### 2026-12-29 — Claude Opus 5.6 — Orchestrator (autonomous decision, small)
+
+1. (A). Crypto-spec § SAS and QR step 5: each side writes its `cross_sign` on its own confirmed match, and a match proves both keys.
+   "Both confirmations" in requirement 3 means each side confirms before it signs; a local cancel ends the exchange and signs nothing.
+2. (B). Rewrite only live contact records and use the current evidence rules; W1b may stay for a contact that was deleted and added
+   again. Never restore a deletion. P5-92 changes the evidence rule. Revisit if: P5-92 cannot be done.
