@@ -2,7 +2,7 @@
 id: P5-94
 title: Keep every admitted device certificate across restarts
 phase: 5
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -60,7 +60,7 @@ every user it has looked up, and old records of those devices still verify.
 - [x] A user with two devices is looked up through one of them; after a restart, an answer without the other gives W2
 - [x] A failed save commits no page and uses no certificate
 - [x] A corrupt stored certificate is refused
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-94-certificate-store.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-94-certificate-store.md` passes
 
 ## Out of scope
 
