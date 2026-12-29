@@ -2,7 +2,7 @@
 id: P5-48
 title: Bind authenticated sync, spaces and directory calls
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
