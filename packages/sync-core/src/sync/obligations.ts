@@ -221,10 +221,11 @@ export function deriveObligations(
   }
 
   // Without the own user's index nothing shows that a device is not revoked.
-  const ownEvidence = evidence.find(
+  const ownEvidence = evidence.filter(
     (u) => memberKey(u) === me && memberKey(u.revocations.user) === me,
   );
-  const revokedOwn = ownEvidence?.revocations.devices;
+  const unrevokedOwn = (device: string) =>
+    ownEvidence.length > 0 && !ownEvidence.some((u) => u.revocations.devices.has(device));
   const satisfied = (o: Candidate) => {
     const key = o.subjectUser ? memberKey(o.subjectUser) : '';
     switch (o.trigger) {
@@ -241,7 +242,7 @@ export function deriveObligations(
       case 'retired':
         return chain.some(({ state, record: { authorDeviceId: device } }) => {
           const later = state.epoch > o.observedEpoch;
-          return later && view.ownDevices.has(device) && revokedOwn?.has(device) === false;
+          return later && view.ownDevices.has(device) && unrevokedOwn(device);
         });
       case 'periodic':
         return observedEpoch > o.observedEpoch;
