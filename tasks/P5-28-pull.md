@@ -117,6 +117,7 @@ space's page before its commit. The SQLite adapter behind the port belongs to P5
 again when read. Revisit if: P5-58 finds that certificates and the mirror must commit together.
 
 P5-27, P5-54, P5-55, P5-91 and P5-92 are merged. Duties recorded for this ticket:
+
 - pass `judged` with the committed revision to the projector; on `not_built`, `stale_revision` or a restart between commit and
   publish, recover with `rebuildDerived` (P5-27);
 - pass `openEvidence` as the fourth argument of `ingestPersonal`, else a contact deleted in a later batch keeps W1b (P5-92);
