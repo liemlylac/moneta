@@ -2,7 +2,7 @@
 id: P5-93
 title: Compute maintenance pins from verified data
 phase: 5
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -47,7 +47,7 @@ Maintenance never deletes a record that replay or a live opening snapshot still 
 - [x] A tombstone named by a live snapshot survives maintenance, and is reclaimed once no live snapshot names it
 - [x] A withdrawal that replay still needs survives; an unpublished replay deletes nothing
 - [x] Every rule that pins a record is protected by a test
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-93-pull-followups.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-93-pull-followups.md` passes
 
 ## Out of scope
 
