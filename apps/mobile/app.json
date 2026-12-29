@@ -1,0 +1,7 @@
+{
+  "expo": {
+    "name": "Moneta",
+    "slug": "moneta",
+    "platforms": ["ios", "android"]
+  }
+}

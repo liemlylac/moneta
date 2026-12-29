@@ -53,6 +53,10 @@ Compose shared actions for the three software clients.
 9. Run the P5-84 obligations after each sync and call its `prepareWrite` before sealing any content record.
 10. Compose chat mirroring: pass P5-84 a `beforeEnqueue(obligation, batch)` that records the P5-82 mirror intent, named by the batch's `membership` record, for every wallet removal, leave-driven ones included; run `retryMirrors` after each sync; emit `chatLinkWarnings` (P5-81) as W24 events.
 11. Logout calls `wipeUser()` on mobile, desktop and CLI and `wipe()` on web; "forget this server" calls `forgetServer`.
+12. Provision the zero counter P5-29 requires (`devSeq` 0, 32 zero bytes) for this device and a space only on local evidence
+    that this device never signed there: the device was registered by this same local store, which has existed without a
+    wipe or restore since, and the store has never held a counter for that space. Server history is never evidence. In any
+    other case register a new device.
 
 ### npm dependencies
 
@@ -66,6 +70,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - [ ] A content write made after a leave was pulled, while online, is sealed under the new epoch.
 - [ ] Through the session API: a member leaves a wallet and after sync both spaces are under new epochs without them.
 - [ ] Through the session API: kill between the wallet and chat transitions of a leave-driven removal, restart, sync: the chat removal is applied once. When the chat keeps the user, a W24 event is visible.
+- [ ] A lost counter, or a wiped or restored store, never leads to a write with the old `device_id`.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-58-client-session.md` passes.
