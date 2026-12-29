@@ -2,7 +2,7 @@
 id: P5-54
 title: Link two software devices over the encrypted inbox
 phase: 5′
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
