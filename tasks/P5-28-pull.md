@@ -108,3 +108,19 @@ Nothing computes them yet; the caller that runs maintenance does.
 
 `pinnedRecordIds` of `maintainSpace` holds the records replay still needs and every record id in the `config` of a live
 opening snapshot (EC-328). Test both.
+
+### 2026-12-29 — Claude Opus 5.6 — Planner (autonomous decision, small) and hand-off
+
+**Where accepted certificates persist → an injected durable port of the caller** (`read` / `save` of `AdmittedCert`), as the backup and
+session stores are. `pull.ts` saves before it uses a new certificate and passes the held ones as `heldCerts`; a failed save stops that
+space's page before its commit. The SQLite adapter behind the port belongs to P5-58. Stored certificates are data: they are verified
+again when read. Revisit if: P5-58 finds that certificates and the mirror must commit together.
+
+P5-27, P5-54, P5-55, P5-91 and P5-92 are merged. Duties recorded for this ticket:
+- pass `judged` with the committed revision to the projector; on `not_built`, `stale_revision` or a restart between commit and
+  publish, recover with `rebuildDerived` (P5-27);
+- pass `openEvidence` as the fourth argument of `ingestPersonal`, else a contact deleted in a later batch keeps W1b (P5-92);
+- `decodePage` passes a repeated or falling `seq` and a wrong `nextSeq` through; detect them here (EC-234);
+- keyring version 1 deferred while its id is deleted: test the order with real pulls (EC-346).
+
+If the whole scope does not fit in 480 lines, finish the pull loop with its tests first and report the rest as a proposed split.

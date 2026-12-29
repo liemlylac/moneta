@@ -53,6 +53,11 @@ instead of making a key.
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P5-28 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Where accepted device certificates are kept → a storage port that the client session supplies,** saved before use and verified again
+  when read. The database adapter comes with P5-58. Revisit if: they must commit together with the records.
+
 ### P1b-39 — 2026-12-29 — small, decided by the orchestrator alone
 
 - **History of a revoked device after a key rotation → a history-only certificate** under the new master key that contains the revocation,
