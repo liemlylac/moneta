@@ -69,10 +69,13 @@ export interface DirectoryResult {
   revocations: RevocationIndex;
   warnings: ClientWarning[];
   rejected: Rejection[];
+  trustedRotations: readonly SignedRotation[]; // as the anchor judgement accepted them
 }
 
 type BlockReason = RotationBlock | 'own_key_changed' | 'unverified_key';
 type Verdict = Exclude<RotationVerdict, { status: 'blocked' }> | Blocked;
+// `accepted`: the held rotations this judgement relied on, none when it blocks.
+type Judged = Verdict & { accepted: readonly SignedRotation[] };
 type Blocked = { status: 'blocked'; reason: BlockReason };
 type CurrentKey = { umkPub: Uint8Array; replaced: boolean };
 
@@ -268,7 +271,7 @@ function judgeKeys(
   presented: Pin,
   held: readonly SignedRotation[],
   { verified, recorded }: { verified: Set<string>; recorded: readonly Uint8Array[] },
-): Verdict {
+): Judged {
   const pin = pinned ?? presented;
   const anchors = anchorsOf(pin.umkPub, held, verified);
   // The user verified another key, maybe on another device: a first-use pin no longer counts.
@@ -279,13 +282,13 @@ function judgeKeys(
     verified.size > 0 &&
     !recorded.every((key) => leadsTo(key, presented, held));
   if (unrecorded || (outranked && (!pinned || anchors.length === 0)))
-    return { status: 'blocked', reason: 'unverified_key' };
+    return { status: 'blocked', reason: 'unverified_key', accepted: [] };
   const relevant = anchors.length > 0 ? descendantsOf(anchors, held) : held;
   const verdict = evaluateUmkRotations(pin, presented.umkPub, relevant);
   // The own UMK changes through device link or recovery, never on a directory answer.
   if (scope === 'own' && verdict.status === 'keys_changed')
-    return { status: 'blocked', reason: 'own_key_changed' };
-  return verdict;
+    return { status: 'blocked', reason: 'own_key_changed', accepted: [] };
+  return { ...verdict, accepted: verdict.status === 'blocked' ? [] : relevant };
 }
 
 async function trustState(
@@ -438,9 +441,13 @@ export async function mergeDirectory(
   const parsed = Answer.safeParse(served);
   if (!parsed.success || !sameUser(parsed.data, user)) {
     reject('answer', -1, parsed.success ? 'wrong_user' : 'malformed');
-    const index = indexOf(user, revocationsOf(await store.signed(), user));
-    const nothing = { recipient: undefined, warnings: [] };
-    return { ...nothing, certs: heldCerts, revocations: index, rejected };
+    // The held evidence is judged on its own: nothing from the answer is admitted.
+    const now = await trustState(store, context.ownUser, user, context.openEvidence);
+    const { pin, key, rotations, revocations } = now;
+    const trustedRotations =
+      pin && !key?.replaced ? judgeKeys(scope, pin, pin, rotations, now).accepted : [];
+    const nothing = { recipient: undefined, warnings: [], trustedRotations };
+    return { ...nothing, certs: heldCerts, revocations: indexOf(user, revocations), rejected };
   }
   const answer = parsed.data;
   const presented = { ...user, umkPub: bytes(answer.umkPub) };
@@ -545,7 +552,9 @@ export async function mergeDirectory(
 
   const sealable = verdict.status !== 'blocked' && !outdated;
   const recipient = sealable && holds && uekPub ? { ...contact, uekPub } : undefined;
-  return { recipient, certs, revocations: index, warnings, rejected };
+  // A blocked judgement (W1b) vouches for no rotation.
+  const trustedRotations = verdict.status === 'blocked' ? [] : settled.accepted;
+  return { recipient, certs, revocations: index, warnings, rejected, trustedRotations };
 }
 
 export interface PersonalRecord {
