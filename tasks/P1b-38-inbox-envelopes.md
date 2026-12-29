@@ -20,7 +20,7 @@ verify:
   - test -s packages/crypto/test/inbox.test.ts && test -s packages/crypto/test/e2e/inbox.test.ts
   - pnpm -F @moneta/crypto exec vitest run --passWithNoTests=false
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json packages/crypto/test/vectors.json
-max_diff_lines: 800
+max_diff_lines: 820
 roadmap: []
 claimed_by: codex
 branch: task/P1b-38-inbox-envelopes
@@ -105,3 +105,5 @@ Raised `max_diff_lines` from 520 to 800: the ticket holds the spec text, the cod
 The code follows the spec. Breaking 17 checks left 6 unnoticed (sender against author and certificate, revocation of another
 user, foreign UEK binding, transaction introduced by a later step). The orchestrator added tests; each of the 6 now fails one.
 No source change.
+
+`max_diff_lines` 800 -> 820 for the added tests.
