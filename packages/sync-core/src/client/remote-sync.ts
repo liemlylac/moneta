@@ -1,3 +1,5 @@
+import { SignedDeviceCert } from '@moneta/schema';
+import { z } from 'zod';
 import { readCertificates, type LookupContext } from '../local/certificate-store.js';
 import { epochMemberHints, type RecordEnvelope } from '@moneta/crypto';
 import { ENDPOINTS, SPACES_ENDPOINTS, MAX_PULL_LIMIT, type Endpoint } from '@moneta/protocol';
@@ -59,6 +61,31 @@ export function createRemoteSync(
     const heldCerts = await readCertificates(context.certificates);
     const user = { userId, serverName };
     const result = await mergeDirectory(trust, { ...context, heldCerts }, user, raw);
+    const foreign = new Set(
+      heldCerts
+        .filter(({ cert }) => cert.userId !== userId || cert.serverName !== serverName)
+        .map(({ cert }) => cert.deviceId),
+    );
+    const conflicts = new Set(
+      result.certs.map(({ cert }) => cert.deviceId).filter((id) => foreign.has(id)),
+    );
+    if (conflicts.size) {
+      result.certs = result.certs.filter(({ cert }) => !conflicts.has(cert.deviceId));
+      result.warnings = result.warnings.filter(
+        (w) => w.code !== 'W8' || !conflicts.has(w.deviceId),
+      );
+      // The merged list includes held devices and has lost the original wire indices.
+      const { devices } = z.object({ devices: z.array(z.unknown()) }).parse(raw);
+      const rejected = new Set(
+        result.rejected.filter((r) => r.kind === 'certificate').map((r) => r.index),
+      );
+      devices.forEach((item, index) => {
+        if (rejected.has(index)) return;
+        const { object } = SignedDeviceCert.parse(item);
+        if (conflicts.has(object.deviceId))
+          result.rejected.push({ kind: 'certificate', index, reason: 'device_conflict' });
+      });
+    }
     if (result.certs.length) await context.certificates.save(result.certs);
     result.warnings.forEach(warn);
     return result;

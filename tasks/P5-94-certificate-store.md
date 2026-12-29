@@ -2,7 +2,7 @@
 id: P5-94
 title: Keep every admitted device certificate across restarts
 phase: 5
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -102,3 +102,17 @@ keeps the certificate that was admitted first, so nothing conflicts (checked wit
    and that the remaining devices of the refused user still resolve.
 2. Add the rotation case as a permanent test: after A → B with re-signed certificates and a restart, lookups succeed and the store
    keeps one entry per device.
+
+### 2026-12-29 — Codex — Executor
+
+Remote sync rejects cross-user device claims at their served indices before saving or publishing.
+Other devices resolve, held owners stay and storage errors still propagate.
+Tested both arrival orders and restart after UMK rotation with re-signed certificates.
+Tests caught disabling conflict filtering, forcing index zero and leaking W8. Restored all three.
+check.py passed (1084 sync-core tests). Two web tests need sockets. Full gate left to committer.
+
+### 2026-12-29 — Claude Opus 5.6 — Review 2: APPROVE
+
+Both findings are fixed. Every entry the second parse reads was already accepted by the first, so a malformed one cannot throw. What
+remains: whoever is stored first owns a device id, so a hostile member can deny another user's device on a client that never saw it
+(EC-365). The record header names the device only, so this needs a rule in the spec.

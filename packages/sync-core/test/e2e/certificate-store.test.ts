@@ -9,11 +9,11 @@ import { MemoryTrustStore } from '../../src/local/trust-store.js';
 const ownUser = { userId: 'u_alice', serverName: 'a.example' };
 const { umk } = C.generateUserKeys();
 const spaceId = '01890a5d-ac96-774b-bcce-b30200000000';
-async function device(n: number, createdAt = 1) {
+async function device(n: number, createdAt = 1, user = ownUser, key = umk) {
   const deviceId = spaceId.slice(0, -1) + String(n);
   const dskPub = C.publicKeyFromJwk(await new C.MemoryKeyStore().generateSigningKey());
-  const cert = { ...ownUser, deviceId, dskPub, securityLevel: 'software' as const, createdAt };
-  const certSig = C.signObject(C.deviceCertCodec, cert, umk.secretKey);
+  const cert = { ...user, deviceId, dskPub, securityLevel: 'software' as const, createdAt };
+  const certSig = C.signObject(C.deviceCertCodec, cert, key.secretKey);
   return { object: { ...cert, dskPub: b64(dskPub) }, signature: b64(certSig) };
 }
 const first = await device(1),
@@ -41,7 +41,7 @@ async function setup() {
     });
     return (await remote.beginPull(spaceId, new MemoryLocalStore())).lookup;
   }
-  return { restart, answer, certificates, warn };
+  return { restart, answer, certificates, warn, trust, call, context };
 }
 
 it.each(['missing', 'changed'])(
@@ -87,4 +87,101 @@ it('exposes neither author before the batch settles or after failure', async () 
   expect(await lookup.held(second.object.deviceId)).toBeUndefined();
   expect(await certificates.read()).toEqual([]);
   expect(warn).not.toHaveBeenCalled();
+});
+
+const bob = { ...ownUser, userId: 'u_bob' };
+const keys = C.generateUserKeys();
+const shared = await device(1, 1, bob, keys.umk);
+const third = await device(3, 1, bob, keys.umk);
+
+it.each([true, false])(
+  'isolates an occupied ID (foreign claim first: %s)',
+  async (foreignFirst) => {
+    const { answer, trust, call, context, certificates, warn } = await setup();
+    await trust.pin('contact', { ...bob, umkPub: keys.umk.publicKey });
+    const other = { ...answer, ...bob, umkPub: b64(keys.umk.publicKey), devices: [third, shared] };
+    const [winner, loser] = foreignFirst ? [other, answer] : [answer, other];
+    const remote = createRemoteSync({ call }, trust, context, (warning) => {
+      warn(warning);
+    });
+    call.mockResolvedValueOnce(winner).mockResolvedValueOnce(loser);
+    await remote.directory(winner.userId);
+    warn.mockClear();
+    const result = await remote.directory(loser.userId);
+    expect(result.rejected).toContainEqual({
+      kind: 'certificate',
+      index: foreignFirst ? 0 : 1,
+      reason: 'device_conflict',
+    });
+    const remaining = foreignFirst ? second : third;
+    expect(result.certs.map((c) => b64(c.certSig))).toEqual([remaining.signature]);
+    expect(warn).not.toHaveBeenCalledWith({ code: 'W8', deviceId: first.object.deviceId, at: 1 });
+    const saved = await certificates.read();
+    expect(saved.find((c) => c.cert.deviceId === first.object.deviceId)?.cert.userId).toBe(
+      winner.userId,
+    );
+    expect(saved.map((c) => b64(c.certSig))).toContain(remaining.signature);
+    call
+      .mockResolvedValueOnce({ members: [bob] })
+      .mockResolvedValueOnce(answer)
+      .mockResolvedValueOnce(other);
+    const { lookup } = await remote.beginPull(spaceId, new MemoryLocalStore());
+    expect((await lookup.fetch(remaining.object.deviceId))?.author.userId).toBe(loser.userId);
+    expect((await lookup.fetch(first.object.deviceId))?.author.userId).toBe(winner.userId);
+  },
+);
+
+it('keeps the original admissions across a contact rotation and restart', async () => {
+  const { answer, trust, call, context, certificates, warn } = await setup();
+  await trust.pin('contact', { ...bob, umkPub: keys.umk.publicKey });
+  const other = { ...answer, ...bob, umkPub: b64(keys.umk.publicKey), devices: [shared, third] };
+  const start = () =>
+    createRemoteSync({ call }, trust, context, (warning) => {
+      warn(warning);
+    });
+  call.mockResolvedValueOnce(other);
+  await start().directory(bob.userId);
+  const held = await certificates.read();
+  expect(held).toHaveLength(2);
+  const next = C.generateUserKeys();
+  const rotation = {
+    ...bob,
+    oldUmkPub: keys.umk.publicKey,
+    newUmkPub: next.umk.publicKey,
+    newUekPub: next.uek.publicKey,
+  };
+  const sign = (key: typeof umk) => b64(C.signObject(C.umkRotationCodec, rotation, key.secretKey));
+  const rotated = {
+    ...other,
+    umkPub: b64(next.umk.publicKey),
+    rotations: [
+      {
+        object: {
+          ...bob,
+          oldUmkPub: other.umkPub,
+          newUmkPub: b64(next.umk.publicKey),
+          newUekPub: b64(next.uek.publicKey),
+        },
+        signatures: { old: sign(keys.umk), new: sign(next.umk) },
+      },
+    ],
+    devices: held.map(({ cert }) => ({
+      object: { ...cert, dskPub: b64(cert.dskPub) },
+      signature: b64(C.signObject(C.deviceCertCodec, cert, next.umk.secretKey)),
+    })),
+  };
+  call.mockResolvedValueOnce(rotated);
+  const result = await start().directory(bob.userId);
+  expect(result.rejected.filter((r) => r.kind === 'certificate' || r.kind === 'rotation')).toEqual(
+    [],
+  );
+  expect(result.warnings).toContainEqual({ code: 'W1', ...bob });
+  call
+    .mockResolvedValueOnce({ members: [bob] })
+    .mockResolvedValueOnce({ ...answer, devices: [] })
+    .mockResolvedValueOnce(rotated);
+  const { lookup } = await start().beginPull(spaceId, new MemoryLocalStore());
+  for (const { cert, certSig } of held)
+    expect((await lookup.fetch(cert.deviceId))?.certSig).toEqual(certSig);
+  expect(await certificates.read()).toEqual(held);
 });
