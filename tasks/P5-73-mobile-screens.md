@@ -2,7 +2,7 @@
 id: P5-73
 title: Render unstyled React Native screens behind the dev flag
 phase: 5′
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -59,7 +59,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `@moneta/sync-core`, `zod`, `expo`, `rea
 - [x] Verify a production export cannot reach dev actions and has no sensitive fixtures.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-73-mobile-screens.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-73-mobile-screens.md` passes.
 
 ## Out of scope
 
