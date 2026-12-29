@@ -2,7 +2,7 @@
 id: P5-54
 title: Link two software devices over the encrypted inbox
 phase: 5′
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -58,7 +58,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - [x] Swapped server, replayed message, corrupt relay, canceled confirmation and sixth device fail without certification.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-54-device-link.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-54-device-link.md` passes.
 
 ## Out of scope
 
