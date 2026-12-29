@@ -1,10 +1,11 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import * as C from '@moneta/crypto';
 import { AUTH_ENDPOINTS, KEYS_ENDPOINTS } from '@moneta/protocol';
 import { toBase64url, uuidv7 } from '@moneta/schema';
 import { it, expect } from 'vitest';
 import { createRecoveryClient, type RecoveryOptions } from '../../src/client/recovery.js';
 import { createRequestClient, type HttpRequest } from '../../src/client/request.js';
-import { linkDevices } from '../../src/client/device-link.js';
+import { offerDeviceLink, acceptDeviceLink } from '../../src/client/device-link.js';
 
 it('links two logged-in software stores through scoped opaque mailboxes', async () => {
   const initial = KEYS_ENDPOINTS.find((e) => e.id === 'keys.firstUpload')!;
@@ -47,13 +48,20 @@ it('links two logged-in software stores through scoped opaque mailboxes', async 
         expect(input.to).toEqual(
           ids.length === 4 ? { userId, deviceId: address } : { ephPubNew: address },
         );
-        queue.set(address, [{ messageId: bad }, { ...input, messageId }]);
+        queue.set(address, [
+          { messageId: bad },
+          {
+            ...input,
+            messageId,
+            fromDeviceId: input.to.ephPubNew ? published!.certificate.object.deviceId : undefined,
+          },
+        ]);
         return reply({ messageId });
       }
       const address: string = input.ephPubNew ?? published?.certificate.object.deviceId;
       if (url.endsWith('/list')) {
         if (input.ephPubNew) expect(address).toBe(offer);
-        return reply({ messages: queue.get(address) });
+        return reply({ messages: queue.get(address) ?? [] });
       }
       if (url.endsWith('/ack')) {
         expect(queue.delete(address)).toBe(true);
@@ -81,14 +89,17 @@ it('links two logged-in software stores through scoped opaque mailboxes', async 
   );
   old.session.provisional = false;
   const fresh = await device();
-  const result = await linkDevices(
-    { ...old, certificate: original.certificate, wrapped: old.saved[0]!.wrapped },
-    fresh,
-    async (qr) => {
-      offer = toBase64url(C.decodeLinkQr(qr).ephPubNew);
-      return true;
-    },
-  );
+  const signal = new AbortController().signal;
+  const controls = { signal, wait: () => delay(1), onOther: async () => {} };
+  const certificate = original.certificate,
+    wrapped = old.saved[0]!.wrapped;
+  const sender = { ...old, ...controls, certificate, wrapped };
+  let sending: Promise<void> | undefined;
+  const result = await offerDeviceLink({ ...fresh, ...controls }, (qr) => {
+    offer = toBase64url(C.decodeLinkQr(qr).ephPubNew);
+    sending = acceptDeviceLink(sender, qr, async () => true);
+  });
+  await sending;
   expect(result.certificate.object.dskPub).not.toBe(original.certificate.object.dskPub);
   expect(C.decodeUserSecrets(await fresh.keys.unwrap(fresh.saved[0]!.wrapped))).toEqual(
     original.keys,

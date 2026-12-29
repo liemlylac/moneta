@@ -2,7 +2,7 @@
 id: P5-54
 title: Link two software devices over the encrypted inbox
 phase: 5′
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -97,3 +97,19 @@ Skill checker only. Two web tests need sockets. Integrator runs the full gate.
 4. The user confirmation belongs to the certified device and comes before any key leaves it. Keep that test on the split version.
 
 `max_diff_lines` 400 -> 560 for the two halves and their tests.
+
+### 2026-12-29 — Codex — Executor (fix round)
+
+Split offer and acceptance. Only QR text crosses directly. The reply uses fromDeviceId for routing.
+Certified confirmation precedes transfer. Polling uses injected waits and a two-minute default deadline.
+Abort guards cover signing, sends and saves. Failed non-link dispatch stays queued without hiding replies.
+Bypassing confirmation, dispatch or same-key refusal each failed a test. Restored all three.
+Skill checker only. The integrator runs the full gate.
+
+### 2026-12-29 — Claude Opus 5.6 — Review 2: APPROVE
+
+All four findings are settled. The halves share only the QR text and the inbox. No key leaves the certified device before its user
+confirms; the cap is checked before the keys leave and again before signing. The new device checks the returned certificate, its own
+`dsk_pub` and the UEK binding through `resume`. Abort and deadline guard signing, sends and saves. Items of another type go to the
+callback and stay queued when it rejects.
+Integration duty (P5-58): `onOther` must store the item durably before it resolves, because the item is acknowledged right after.
