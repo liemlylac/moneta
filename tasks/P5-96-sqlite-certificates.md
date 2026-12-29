@@ -2,7 +2,7 @@
 id: P5-96
 title: Store admitted device certificates in SQLite
 phase: 5
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -58,7 +58,7 @@ Certificates a client admitted are still there after the app restarts, on every 
 - [x] A database file closed and reopened gives W2 when an answer omits a device admitted before
 - [x] A failing write leaves the earlier certificates unchanged
 - [x] A changed row is refused on read; an upgrade from the previous version keeps every row
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-96-sqlite-certificates.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-96-sqlite-certificates.md` passes
 
 ## Out of scope
 
