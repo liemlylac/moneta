@@ -53,6 +53,13 @@ instead of making a key.
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P5-95 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **The winning copy is refused later (its device was revoked, or it borrowed a keyring id) → the guard moves back to the highest
+  copy still accepted,** instead of leaving the record empty. A fresh client already ends there, so all clients agree and no data
+  is lost. Only a signed revocation or keyring change can cause it; every other lowering stays forbidden. Revisit if: a server
+  alone can make a client refuse a copy it had accepted.
+
 ### P5-28 — 2026-12-29 — small, decided by the orchestrator alone
 
 - **Where accepted device certificates are kept → a storage port that the client session supplies,** saved before use and verified again
