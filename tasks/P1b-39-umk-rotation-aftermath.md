@@ -2,7 +2,7 @@
 id: P1b-39
 title: Spec what a UMK rotation re-signs and how readers judge old keys
 phase: 1b
-status: blocked
+status: in-progress
 size: S
 risk: high
 tier: A
