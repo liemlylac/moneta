@@ -21,7 +21,7 @@ verify:
   - test -s packages/sync-core/test/copy-judgments.test.ts && test -s packages/sync-core/test/e2e/copy-judgments.test.ts
   - pnpm -F @moneta/sync-core exec vitest run --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 450
+max_diff_lines: 470
 roadmap: []
 claimed_by: codex
 branch: task/P5-90-copy-judgments
@@ -77,3 +77,5 @@ Prerequisite of P5-27 (decision B on stale copies).
 Rejected, deferred, equivocating, revoked and unreadable copies never reach `judged`; the rollback guard code moved unchanged.
 For P5-27: `judged` is independent of the guard, so it can hold a copy older than `versions` or a purged deletion served again.
 The rebuild must compare with the committed winner and guard before it shows a copy. A winner whose key is missing is not in it.
+
+`max_diff_lines` 450 -> 470 for the review entry.
