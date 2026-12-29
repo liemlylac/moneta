@@ -2,7 +2,7 @@
 id: P1b-39
 title: Spec what a UMK rotation re-signs and how readers judge old keys
 phase: 1b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -58,7 +58,7 @@ revocation is lost, and history stays verifiable for old, fresh and offline read
 - [x] Worked cases: thief revokes a good device before and after the rotation, a genuine revocation learned
       late, an interrupted publish, two rotations in a row, a fresh contact
 - [x] EC-70 and EC-71 are answered or restated
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-39-umk-rotation-aftermath.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-39-umk-rotation-aftermath.md` passes
 
 ## Out of scope
 
