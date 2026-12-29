@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/escrow.test.ts && test -s packages/sync-core/test/e2e/escrow.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/escrow.test.ts test/e2e/escrow.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 430
 roadmap: []
 claimed_by: codex
 branch: task/P5-53-escrow
@@ -97,3 +97,5 @@ The crypto follow-up this ticket waited for is P1b-42, now in `depends_on`. No o
 The code follows the spec; the device certificate is uploaded before a pending pair is confirmed. `keepPairId` is never sent, which
 is right here: `begin` refuses a new identity when a cloud value exists. A password change or a new setup on an account that has one
 must send it (P5-58 or the platform escrow ticket).
+
+`max_diff_lines` 400 -> 430: the source is 123 lines, the rest is tests.
