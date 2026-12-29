@@ -2,7 +2,7 @@
 id: P5-55
 title: Verify handle lookup, contact acceptance and SAS
 phase: 5′
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/contacts.test.ts && test -s packages/sync-core/test/e2e/contacts.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/contacts.test.ts test/e2e/contacts.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 700
 roadmap: []
 claimed_by: codex
 branch: task/P5-55-contacts
@@ -56,11 +56,11 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Acceptance criteria
 
-- [ ] Matching peers reach verified status.
-- [ ] Unaccepted or blocked contacts cannot invite.
+- [x] Matching peers reach verified status.
+- [x] Unaccepted or blocked contacts cannot invite.
 - [ ] Bad claim, commitment, changed key and canceled SAS preserve pins and cannot release a recipient.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-55-contacts.md` passes.
 
 ## Out of scope
@@ -70,7 +70,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Open questions
 
-_None._
+None. The diff limit is settled in the Log (2026-12-29 review).
 
 ## Questions (answered in the Log)
 
@@ -110,3 +110,34 @@ W5. After a W1 repin write the contact records too, otherwise a second rotation 
    "Both confirmations" in requirement 3 means each side confirms before it signs; a local cancel ends the exchange and signs nothing.
 2. (B). Rewrite only live contact records and use the current evidence rules; W1b may stay for a contact that was deleted and added
    again. Never restore a deletion. P5-92 changes the evidence rule. Revisit if: P5-92 cannot be done.
+
+### 2026-12-29 — Codex — Executor (blocked on diff limit)
+
+- Added internal catalogue-backed handle, request, acceptance, invite and SAS flows.
+  The integration supplies local acceptance, verified live contact winners and evidence-writing sync.
+  Delivery hints can veto an invite. They cannot grant local approval.
+- Applied both orchestrator decisions. A canceled or failed comparison holds invites on this client
+  until successful verification. W1b without a sealable pinned UEK stops before SAS.
+- Tests cover exact claims, binding, pins, delivery vetoes, both devices, bad reveal, cancellation,
+  supersession and signing. Exhaustive guard coverage and W1 rotation remain unproved.
+- Mutations caught and restored — username comparison, block check, one-shot confirmation,
+  stored commitment.
+- Final check failed only scope (622 lines before handoff, cap 400). Kept tests per skill.
+  Lint, formatting, typechecks and 908 sync-core tests passed, including 11 new tests.
+  CLI/mobile/web passed 65 tests, two web socket tests unavailable. Full gate not run.
+
+### 2026-12-29 — Claude Opus 5.6 — Review: CHANGES REQUESTED
+
+The claim, binding, pin, commitment and local confirmation checks are right. `max_diff_lines` 400 -> 700 (option A).
+
+1. **Blocking.** `keys.inboxList` has no cursor, so unacknowledged items of another type or from another device can fill the
+   returned page and hide the SAS message for good. Hand every item this session does not own to a required callback and
+   acknowledge it only after that resolves. If it rejects, leave it unacknowledged and still process the SAS items in the page.
+   P5-54 gets the same rule. Test both outcomes.
+2. **Blocking.** `poll` acknowledges a commitment or reveal before its reply is sent. If that send fails, the exchange is stuck and
+   the message is gone. Acknowledge after the reply is accepted, and keep the state such that the next `poll` can retry with the
+   same ephemeral key and transaction. Test a failed `epk_b` and a failed `epk_a` send.
+3. **Blocking.** The W1 path has no test, although the acceptance criteria name a changed key. Cover a valid rotation chain:
+   every live contact record is rewritten with the new key and `verified: false`, invites follow the current evidence, and a
+   later SAS verifies the new key. Also test that a key replaced without a chain leaves pin and records unchanged.
+4. Test that a revoked peer device cannot complete the exchange.
