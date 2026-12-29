@@ -2,7 +2,7 @@
 id: P5-28
 title: Drive isolated paginated sync and full resync
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 480
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-28-pull
 attempts: 0
 ---
 
