@@ -28,7 +28,7 @@ const entry = z.strictObject({
 const equal = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((v, i) => v === b[i]);
 
-function checked(batch: unknown, staged = new Map<string, AdmittedCert>()) {
+export function checkCertificates(batch: unknown, staged = new Map<string, AdmittedCert>()) {
   const parsed = z.array(entry).safeParse(batch);
   if (!parsed.success) throw new TrustStoreError('invalid');
   for (const item of parsed.data) {
@@ -48,17 +48,17 @@ function checked(batch: unknown, staged = new Map<string, AdmittedCert>()) {
 }
 
 export async function readCertificates(store: CertificateStore) {
-  return [...checked(await store.read()).values()];
+  return [...checkCertificates(await store.read()).values()];
 }
 
 export class MemoryCertificateStore implements CertificateStore {
   private held = new Map<string, AdmittedCert>();
 
   async read() {
-    return [...checked([...this.held.values()]).values()];
+    return [...checkCertificates([...this.held.values()]).values()];
   }
 
   async save(batch: readonly AdmittedCert[]) {
-    this.held = checked(batch, new Map(this.held));
+    this.held = checkCertificates(batch, new Map(this.held));
   }
 }

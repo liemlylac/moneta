@@ -2,7 +2,7 @@
 id: P5-96
 title: Store admitted device certificates in SQLite
 phase: 5
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -54,10 +54,10 @@ Certificates a client admitted are still there after the app restarts, on every 
 
 ## Acceptance criteria
 
-- [ ] Both implementations of the port pass the same shared cases
-- [ ] A database file closed and reopened gives W2 when an answer omits a device admitted before
-- [ ] A failing write leaves the earlier certificates unchanged
-- [ ] A changed row is refused on read; an upgrade from the previous version keeps every row
+- [x] Both implementations of the port pass the same shared cases
+- [x] A database file closed and reopened gives W2 when an answer omits a device admitted before
+- [x] A failing write leaves the earlier certificates unchanged
+- [x] A changed row is refused on read; an upgrade from the previous version keeps every row
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-96-sqlite-certificates.md` passes
 
 ## Out of scope
@@ -92,3 +92,19 @@ and outside allowed_paths. No implementation changes, tests or gate run.
 
 Export `checked` as `checkCertificates` from `certificate-store.ts`, now in `allowed_paths`; it stays internal to sync-core. Small and
 reversible, decided by the orchestrator alone. Implement the ticket.
+
+### 2026-12-29 — Codex — Executor
+
+Added STRICT trust_certificates in mirror v3 and included it in wipeUser and wipe.
+Used IF NOT EXISTS because the existing v1 downgrade fixture retains later tables.
+Reused trustRows for row versions and checkCertificates for stored rows and incoming batches.
+Shared port cases, late insert rollback, v2 data preservation and file restart W2 passed.
+Tests caught ignoring held conflicts, reinserting retries, sorting by device ID and returning
+empty reads. Restored all four changes and reran all 14 focused tests successfully.
+check.py passed with 1116 sync-core tests. Two web tests need sockets in the sandbox.
+Full gate left to the committer. No commit per user request.
+
+### 2026-12-29 — Claude Opus 5.6 — Review: APPROVE
+
+One transaction per save, stored rows are verified on every read, the upgrade keeps data and both wipes clear the table. For P5-58:
+one corrupt row refuses every read, so pulls stop until the user's local data is wiped and synced again; the session must offer that.
