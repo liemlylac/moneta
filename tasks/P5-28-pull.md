@@ -2,7 +2,7 @@
 id: P5-28
 title: Drive isolated paginated sync and full resync
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -66,7 +66,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - [x] Composed pipeline: with a revocation held in the `TrustStore`, a pulled, validly signed record above the cutoff is not applied to winners or derived state; one at the cutoff is.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-28-pull.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-28-pull.md` passes.
 
 ## Out of scope
 
