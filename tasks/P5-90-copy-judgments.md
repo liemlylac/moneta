@@ -2,7 +2,7 @@
 id: P5-90
 title: Return the judgment of every held copy
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -23,8 +23,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-90-copy-judgments
 attempts: 0
 ---
 
