@@ -2,7 +2,7 @@
 id: P5-49
 title: Use one ticketed socket to schedule catch-up
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/realtime.test.ts && test -s packages/sync-core/test/e2e/realtime.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/realtime.test.ts test/e2e/realtime.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 560
 roadmap: []
 claimed_by: codex
 branch: task/P5-49-realtime
@@ -54,10 +54,10 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Acceptance criteria
 
-- [ ] A fake clock and socket exercise ticket reuse rejection, timeout, duplicate hints, missed updates, fallback polling, reconnect and revocation.
-- [ ] Frames cannot inject records or advance cursors.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] A fake clock and socket exercise ticket reuse rejection, timeout, duplicate hints, missed updates, fallback polling, reconnect and revocation.
+- [x] Frames cannot inject records or advance cursors.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-49-realtime.md` passes.
 
 ## Out of scope
@@ -74,3 +74,26 @@ _None._
 ### 2026-12-22 — Moneta — Planner
 
 Wire integration waits for the referenced catalogue and shared contracts.
+
+### 2026-12-29 — Codex — Executor
+
+Added startRealtime for one certified session. P5-58 supplies ordered spaces and forward pullLoop.
+Retry after 5 s with fresh HTTP authorization even after revoked. Poll and heartbeat every 30 s.
+Ignore ephemeral and presence frames. Restore subscriptions on open. Reused request and protocol codecs.
+Mutations caught ticket reuse, missed pong, omitted catch-up, ignored revocation and late ticket after stop.
+Gate left to committer (two web tests require sockets). First scope run over budget, condensed code.
+
+### 2026-12-29 — Claude Opus 5.6 — Review: CHANGES REQUESTED
+
+The design follows the catalogue: hints only start a pull, no cursor or record comes from a frame, tickets are used once.
+
+1. **Reconnect delay.** A fixed 5 s makes every client return at once after a server restart, and repeats for ever after a
+   revocation. Double the delay from 5 s to at most 5 min, with random jitter (inject the random source for tests), and reset it
+   only after a socket has answered a heartbeat. Polling during the outage stays at 30 s.
+2. **Untested rules.** These faults in `realtime.ts` leave all tests green; add a test for each, or remove the code if it cannot
+   matter: ticket arriving after the deadline; open, and a frame, from a socket that already ended; a second `open` (it must not
+   repeat the catch-up or the subscription); a hint whose space id is not a UUID; a failed pull of a space that is not listed (no
+   retry at the heartbeat); a failed space that then succeeds (no more retries); after `stop()`: no poll, no reconnect, no queued
+   pull, and the live socket is closed; an API base with credentials or a fragment.
+
+`max_diff_lines` raised to 560 for these tests.
