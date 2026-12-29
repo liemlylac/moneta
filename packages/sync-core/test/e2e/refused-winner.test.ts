@@ -1,6 +1,7 @@
 import * as C from '@moneta/crypto';
 import { encodePushRecord } from '@moneta/protocol';
 import { expect, it } from 'vitest';
+import { MemoryCertificateStore } from '../../src/local/certificate-store.js';
 import { MemoryLocalStore } from '../../src/local/memory-store.js';
 import { pullLoop } from '../../src/sync/pull.js';
 import { MemoryDerivedStore } from '../../src/sync/projection.js';
@@ -100,9 +101,17 @@ it('EC-346 rejudges a member deletion when the deferred epoch becomes applicable
       });
       return decodePage({ records, nextSeq: seq, hasMore: pages.length > 0 }, spaceId);
     };
+    const certificates = new MemoryCertificateStore();
     const lookup = {
       held: async () => undefined,
-      fetch: async (id: string) => people.find((p) => p.w.deviceId === id)?.ctx,
+      async fetch(id: string) {
+        const ctx = people.find((p) => p.w.deviceId === id)?.ctx;
+        if (ctx)
+          await certificates.save([
+            { cert: ctx.cert, certSig: ctx.certSig, umkPub: ctx.author.umkPub },
+          ]);
+        return ctx;
+      },
     };
     const noop = () => undefined;
     await pullLoop({
@@ -113,7 +122,7 @@ it('EC-346 rejudges a member deletion when the deferred epoch becomes applicable
       self: alice.user,
       ownDevices: new Set([alice.w.deviceId]),
       uekSecret: alice.uek.secretKey,
-      certificates: { read: async () => [], save: async () => undefined },
+      certificates,
       openEvidence: async () => undefined,
       begin: async () => ({ spaceKind: 'ledger', serverMembers: undefined, lookup, pull }),
       now: () => 1,
