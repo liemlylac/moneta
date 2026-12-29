@@ -2,7 +2,7 @@
 id: P1b-47
 title: History-only device certificates after a UMK rotation
 phase: 1b
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -22,8 +22,8 @@ verify:
   - pnpm -F @moneta/crypto test
 max_diff_lines: 500
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P1b-47-device-history
 attempts: 0
 ---
 
