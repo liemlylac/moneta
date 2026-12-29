@@ -2,6 +2,8 @@ import type * as C from '@moneta/crypto';
 import * as S from '@moneta/schema';
 import { z } from 'zod';
 import type { LocalStore, SpaceData, StoredRecord } from '../local/local-store.js';
+import { compareCopies } from '../local/ordering.js';
+import type { ApplyResult } from './apply-records.js';
 import { sentAtWarning, type ClientWarning } from '../local/warnings.js';
 
 const Uint = z.number().int().nonnegative();
@@ -51,9 +53,18 @@ export interface DerivedStore {
 
 export class ViewError extends Error {
   override readonly name = 'ViewError';
-  constructor(readonly code: 'not_built' | 'key_mismatch') {
+  constructor(readonly code: 'not_built' | 'key_mismatch' | 'stale_revision') {
     super(`derived view: ${code}`);
   }
+}
+
+export function checkRevision(held: number | undefined, revision: number): void {
+  if (held !== undefined && revision < held) throw new ViewError('stale_revision');
+}
+
+export async function readCurrentView(spaceId: string, mirror: LocalStore, views: DerivedStore) {
+  const view = await views.read(spaceId);
+  return view?.revision === (await mirror.read(spaceId)).revision ? view : undefined;
 }
 
 const Members = z.array(S.Member);
@@ -78,16 +89,18 @@ export class MemoryDerivedStore implements DerivedStore {
   }
 
   async replaceSpace(spaceId: string, view: SpaceView): Promise<void> {
+    checkRevision(this.spaces.get(spaceId)?.revision, view.revision);
     this.spaces.set(spaceId, parseView(view));
   }
 
   async applyVerified(spaceId: string, update: ViewUpdate): Promise<void> {
     const held = this.spaces.get(spaceId);
     if (!held) throw new ViewError('not_built');
+    checkRevision(held.revision, update.revision);
     // Everything is validated before the held view is touched.
     const put = update.put.map((entry) => ViewEntry.parse(entry));
     const members = update.members ? Members.parse(update.members) : held.members;
-    const revision = Math.max(held.revision, Uint.parse(update.revision));
+    const revision = Uint.parse(update.revision);
     const records = new Map(held.records);
     for (const id of update.remove) records.delete(id);
     for (const entry of put) records.set(entry.recordId, entry);
@@ -110,23 +123,51 @@ export interface VerifiedChange {
 
 const INDEXED = new Set<string>(ViewEntry.shape.payload.options.map((o) => o.shape.kind.value));
 
-// Changes the mirror no longer holds as its verified winner are dropped.
-export function entriesOf(mirror: SpaceData, changes: readonly VerifiedChange[]): ViewEntry[] {
-  return changes.flatMap(({ record, author, inner }) => {
-    const winner = mirror.winners.get(record.recordId);
-    if (winner?.state !== 'verified') return [];
-    if (String(winner.record.signature) !== String(record.signature)) return [];
-    // Deletions and kinds that no view holds have no entry.
-    if (!INDEXED.has(inner.payload?.kind ?? '')) return [];
-    const { recordId, version, authorDeviceId } = winner.record;
-    const serverTime = Number.isSafeInteger(winner.updatedAt) ? winner.updatedAt : null;
-    const { userId, serverName } = author;
-    const entry = ViewEntry.parse({
-      ...{ recordId, version, authorDeviceId, author: { userId, serverName } },
-      ...{ seq: winner.seq, serverTime, payload: inner.payload },
-    });
-    return [entry];
-  });
+type Judgments = ApplyResult['judged'];
+
+// P5-90 orders verified copies highest first. Select before filtering deletions.
+export function entriesOf(
+  mirror: SpaceData,
+  changes: readonly VerifiedChange[],
+  judged?: Judgments,
+): ViewEntry[] {
+  const selected = new Map<string, VerifiedChange>();
+  for (const change of changes) {
+    const { recordId, signature } = change.record;
+    const winner = mirror.winners.get(recordId);
+    if (winner?.state === 'verified' && String(winner.record.signature) === String(signature))
+      selected.set(recordId, change);
+  }
+  const entries: ViewEntry[] = [];
+  for (const [recordId, winner] of mirror.winners) {
+    const copies = judged?.get(recordId);
+    const stale = winner.state === 'newer_format' || winner.state === 'pending_key';
+    const fallback = stale
+      ? copies?.find(({ record }) => compareCopies(record, winner.record) < 0)
+      : undefined;
+    const copy =
+      winner.state === 'verified'
+        ? (copies?.find(
+            ({ record }) => String(record.signature) === String(winner.record.signature),
+          ) ?? selected.get(recordId))
+        : fallback;
+    if (!copy || copy.inner.deleted || !INDEXED.has(copy.inner.payload?.kind ?? '')) continue;
+    const { version, authorDeviceId } = (fallback ?? winner).record;
+    const { userId, serverName } = copy.author;
+    const { seq, updatedAt } = fallback ?? winner;
+    entries.push(
+      ViewEntry.parse({
+        recordId,
+        version,
+        authorDeviceId,
+        author: { userId, serverName },
+        seq,
+        serverTime: Number.isSafeInteger(updatedAt) ? updatedAt : null,
+        payload: copy.inner.payload,
+      }),
+    );
+  }
+  return entries;
 }
 
 export function marksOf(mirror: SpaceData): Marks {
@@ -147,12 +188,13 @@ function stillHolds(entry: ViewEntry, winner: StoredRecord | undefined): boolean
   const { version, authorDeviceId } = winner.record;
   const sameCopy = version === entry.version && authorDeviceId === entry.authorDeviceId;
   if (sameCopy) return winner.state === 'verified';
-  return winner.state !== 'verified' && winner.state !== 'hidden';
+  return winner.state === 'superseded' || winner.state === 'skipped';
 }
 
 export interface VerifiedBatch {
   revision: number; // of the mirror commit that produced these changes
   changes: readonly VerifiedChange[];
+  judged?: Judgments; // full served evidence; omitted by incremental local writers
   members?: S.Member[] | undefined;
 }
 
@@ -160,18 +202,25 @@ export interface VerifiedBatch {
 export function createProjector(mirror: LocalStore, views: DerivedStore) {
   const tails = new Map<string, Promise<unknown>>();
 
-  async function apply(spaceId: string, { revision, changes, members }: VerifiedBatch) {
+  async function apply(spaceId: string, { revision, changes, judged, members }: VerifiedBatch) {
     try {
       const view = await views.read(spaceId);
       if (!view) throw new ViewError('not_built');
+      checkRevision(view.revision, revision);
       const committed = await mirror.read(spaceId);
+      if (judged && committed.revision !== revision) throw new ViewError('stale_revision');
       const remove = [...view.records.values()]
-        .filter((entry) => !stillHolds(entry, committed.winners.get(entry.recordId)))
+        .filter(
+          (entry) =>
+            (judged && committed.winners.get(entry.recordId)?.seq !== null) ||
+            !stillHolds(entry, committed.winners.get(entry.recordId)),
+        )
         .map((entry) => entry.recordId);
-      const put = entriesOf(committed, changes);
+      const put = entriesOf(committed, changes, judged);
       const update = { revision, put, remove, members, ...marksOf(committed) };
       await views.applyVerified(spaceId, update);
     } catch (error) {
+      if (error instanceof ViewError && error.code === 'stale_revision') throw error;
       await views.invalidate(spaceId);
       throw error;
     }

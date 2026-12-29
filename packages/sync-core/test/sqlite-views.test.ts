@@ -60,15 +60,14 @@ it('implements the port, indexes config and exact integers, and updates both FTS
   expect(await store.search(space, 'new')).toEqual([a]);
   expect(await store.search(other, 'old')).toEqual([a]);
   const members = db.db.prepare('SELECT * FROM members WHERE space_id = ?').all(space);
-  await store.applyVerified(space, {
-    revision: 1,
-    put: [],
-    remove: [],
-    ...{
-      newerFormat: built.newerFormat,
-      pendingGaps: built.pendingGaps,
-    },
-  });
+  const later = {
+    ...{ revision: 2, put: [], remove: [] },
+    ...{ newerFormat: built.newerFormat, pendingGaps: built.pendingGaps },
+  };
+  await expect(store.applyVerified(space, { ...later, revision: 1 })).rejects.toThrow(
+    'stale_revision',
+  );
+  await store.applyVerified(space, later);
   expect(await store.read(space)).toMatchObject({ revision: 2, members: built.members });
   expect(db.db.prepare('SELECT * FROM members WHERE space_id = ?').all(space)).toEqual(members);
   await store.invalidate(space);
