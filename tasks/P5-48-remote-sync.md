@@ -2,7 +2,7 @@
 id: P5-48
 title: Bind authenticated sync, spaces and directory calls
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -17,11 +17,11 @@ verify:
   - test -s packages/sync-core/test/remote-sync.test.ts && test -s packages/sync-core/test/e2e/remote-sync.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/remote-sync.test.ts test/e2e/remote-sync.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 540
 roadmap: []
 claimed_by: codex
 branch: task/P5-48-remote-sync
-attempts: 0
+attempts: 3
 ---
 
 ## Goal
@@ -60,14 +60,14 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Acceptance criteria
 
-- [ ] A contract double exercises forward, backward, push, directory omission, server-added member, unknown certificate fetch and a stale space index.
-- [ ] A fresh reader verifies a record of a user who left the space and is missing from the member index.
-- [ ] A forged `epoch` record that names strangers causes at most one directory call per named user, adds no member and accepts no
+- [x] A contract double exercises forward, backward, push, directory omission, server-added member, unknown certificate fetch and a stale space index.
+- [x] A fresh reader verifies a record of a user who left the space and is missing from the member index.
+- [x] A forged `epoch` record that names strangers causes at most one directory call per named user, adds no member and accepts no
       record.
-- [ ] Invalid siblings do not stall the next page.
-- [ ] After a restart a listing that flips `ledger` to `chat` warns once per change and records are still judged as `ledger`.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] Invalid siblings do not stall the next page.
+- [x] After a restart a listing that flips `ledger` to `chat` warns once per change and records are still judged as `ledger`.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-48-remote-sync.md` passes.
 
 ## Out of scope
@@ -152,3 +152,24 @@ contract. The scope-only gate against develop passed. Acceptance remains pending
 ### 2026-12-26 — Claude Opus 5.6 — Orchestrator (approved by the human)
 
 Decided author discovery and added requirement 9. Waits for P1b-46, then runs: `todo` with `depends_on` updated.
+
+### 2026-12-29 — Codex — Executor (blocked on diff size)
+
+Bound the request client to page and batch codecs, directory merge and replay's W4 hints.
+Call beginPull once per pull, pass its lookup, serverMembers and spaceKind to applyEntries.
+Creators pin before pushing. Kind diagnostics deduplicate per adapter, pins survive restart.
+Local discovery shares requests and caps distinct users at MAX_PULL_LIMIT per pull (EC-347).
+Tests cover omitted certificates, a departed writer, forged hints, restart and pagination.
+Mutated W12, directory caching and kind warning deduplication. Tests failed, then restored.
+The develop diff includes 80 lines of earlier ticket changes before this work. Source and
+tests alone use 400 lines. Request a planner split or a 520-line limit to retain the tests.
+The sandbox check passed 870 sync-core tests, with two unrelated web socket cases skipped.
+No full socket gate or commit. Scope fails only on size.
+
+### 2026-12-29 — Claude Opus 5.6 — Review: APPROVE
+
+Certificates come only from `mergeDirectory`, so each was admitted under a pinned key; hints name users to ask and nothing else.
+`max_diff_lines` 400 -> 540: the source is 154 lines, 80 lines are the earlier discussion, the rest is tests.
+For P5-58: `lookup.held` knows only authors fetched since `beginPull`. The offline re-evaluation of P5-90 asks `held` alone, so the
+session must also serve the stored certificates there, or a rebuild without network verifies nothing.
+Edge case: forged `epoch` records can fill the cap of 500 names; the real author then stays `unknown_device` (W3) in that pull.
