@@ -167,6 +167,7 @@ export function createContacts(p: Ports) {
     }
     if (transactionId) await send('commitment', crypto.sasCommitment(transactionId, epk));
     let commitment: Uint8Array | undefined;
+    let retryBody: string | undefined;
     let busy = false,
       closed = false;
     async function poll() {
@@ -218,10 +219,16 @@ export function createContacts(p: Ports) {
             await ack(messageId);
             continue;
           }
+          // A failed send may already have exposed our ephemeral public key.
+          const body = encode(msg.body);
+          retryBody ??= body;
+          if (retryBody !== body) closed = true;
+          check(!closed);
           transactionId = msg.transactionId;
           if (step === 'commitment') {
             await send('epk_b', epk);
             commitment = msg.body;
+            retryBody = undefined;
             await ack(messageId);
             return;
           }

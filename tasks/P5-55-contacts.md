@@ -2,7 +2,7 @@
 id: P5-55
 title: Verify handle lookup, contact acceptance and SAS
 phase: 5′
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/contacts.test.ts && test -s packages/sync-core/test/e2e/contacts.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/contacts.test.ts test/e2e/contacts.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 760
+max_diff_lines: 800
 roadmap: []
 claimed_by: codex
 branch: task/P5-55-contacts
@@ -164,3 +164,18 @@ Findings 1, 3 and 4 are settled. The retry of finding 2 opens a hole, caused by 
    invites stay held). Test both: a failed `epk_b` send followed by another commitment, and a failed `epk_a` send followed by another `epk_b`.
 
 `max_diff_lines` 700 -> 760 for the two tests.
+
+### 2026-12-29 — Codex — Executor (Review 2 fixes)
+
+- Remember the first valid SAS body before replying. A different body on retry permanently
+  closes the session without digits or a reply and keeps invites held.
+- Tested changed commitments and epk_b values after send failures, including replay of the
+  original after refusal. Caught and restored mutations that overwrote the first body,
+  allowed polling after refusal or retained the commitment when advancing to the reveal.
+- Skill check passed with 979 tests. Two web tests need sockets. Full gate left to the committer.
+
+### 2026-12-29 — Claude Opus 5.6 — Review 3: APPROVE
+
+The first valid body of each step is fixed before the reply leaves; a different one closes the session for good, in both roles, and
+the invite stays held. Read the whole flow again: no digits, signature or `verified` record without a matching local confirmation.
+Integration duty (P5-58): `handoff` must store the item durably before it resolves, as in P5-54. `max_diff_lines` 760 -> 800 for the log.

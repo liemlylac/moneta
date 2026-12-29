@@ -236,6 +236,36 @@ it('hands off the whole page and retries both replies before acknowledging', asy
   expect(match?.transactionId).toBe(tx);
   expect((await second())?.digits).toEqual(match?.digits);
 });
+it.each(['commitment', 'epk_b'] as const)(
+  'closes permanently on changed %s after send failure',
+  async (step) => {
+    const { a, b, alice, bob, first, second } = await setup();
+    if (step === 'epk_b') await second();
+    const [local, peer, api, poll] =
+      step === 'commitment' ? ([b, a, bob, second] as const) : ([a, b, alice, first] as const);
+    api.state.approved = true;
+    api.state.fail = true;
+    await expect(poll()).rejects.toThrow('offline');
+    api.state.fail = false;
+    const original = local.messages[0]!;
+    const { publicKey } = crypto.generateSasKeyPair();
+    const body = step === 'commitment' ? crypto.sasCommitment(tx, publicKey) : publicKey;
+    const ciphertext = await crypto.sealInboxMessage(
+      { type: 'sas', step, body, transactionId: tx },
+      peer.signer,
+      local.signer.cert,
+      local.recipient,
+      peer.store,
+    );
+    local.messages = [{ ...original, ciphertext: enc(ciphertext) }];
+    await expect(poll()).rejects.toThrow('contact_check_failed');
+    local.messages = [original];
+    await expect(poll()).rejects.toThrow('contact_check_failed');
+    expect(peer.messages).toEqual([]);
+    expect(api.writes).toHaveLength(1);
+    await expect(api.invite(peer.d.userId)).rejects.toThrow('contact_check_failed');
+  },
+);
 it('refuses consent after peer revocation', async () => {
   const { alice, b, shown } = await pair();
   const reason = 'retired' as const;
