@@ -2,7 +2,7 @@
 id: P2b-18
 title: Carry history certificates and revocations in rotation and directory
 phase: 2b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -87,3 +87,18 @@ Schemas, wire fields, OpenAPI and tests are right. Only the rotation paragraph o
 3. Say that a device never appears in both `devices` and `histories` of one body (`forbidden`).
 
 No schema or code change.
+
+### 2026-12-29 — Codex — Executor (fix round)
+
+Restored the atomic replacement list and documented blocking and removal before matching the
+remaining active set, earlier revocations and re-signing, and forbidden device/history overlap.
+Docs only, so no mutation tests. Restored pinned dependencies after a stalled pnpm retry.
+Scope failed before this log entry (723 lines vs 700, already over budget before the fix).
+Kept tests and review history intact. Full gate pending scope resolution and socket access.
+Schema and protocol suites (422 tests), Prettier and OpenAPI check via node --import tsx passed.
+
+### 2026-12-29 — Claude Opus 5.6 — Review 2: APPROVE
+
+The rotation paragraph again says what is replaced, when a revoked device leaves the active set, and which set `devices` must match.
+Schemas, wire fields and tests were checked in round 1 and did not change. Duty for the server ticket of rotations: apply the body in
+one transaction as written there.

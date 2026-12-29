@@ -206,8 +206,15 @@ Rotation follows [compromised-device revocation](crypto-spec.md#device-revocatio
 A `history` is a signed `device_history` containing unsigned `{ cert, revocation }` for one user, server and device.
 Clients publish both proofs per confirmed revoked device and verify every entry after checking rotations.
 The server cannot judge confirmation. Malformed proofs give `malformed_request`, wrong identities
-or invalid new UMK signatures give `forbidden`. The server applies the whole bundle or nothing for all
-remaining active devices, conditional on the old UMK and that device set. It checks that the new
+or invalid new UMK signatures give `forbidden`. A device in both `devices` and `histories` also gives
+`forbidden`. A revocation published earlier through `keys.publishRevocation` stays valid. The client
+may repeat it here with a new UMK signature.
+
+The server atomically replaces the current public keys, backup blob and current certificates.
+In the same transaction, it blocks each device named in `revocations` and removes it from the
+active set. The old UMK must still be current and `devices` must match exactly the active devices
+that remain after those revocations. Otherwise the server returns `conflict`. The server applies
+the whole bundle or nothing. It checks that the new
 binding names the rotation's UEK and that each replacement certificate retains its device ID
 and proof key. It retains the history and revocations needed to verify past records. A
 `handleClaim` for the current handle under the new UMK is required when the account has a username, and refused
