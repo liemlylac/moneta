@@ -138,3 +138,8 @@ was made because the required contract changes fall outside allowed_paths.
 ### 2026-12-26 — Claude Opus 5.6 — Orchestrator (approved by the human)
 
 Decided both open questions (B, B). Waits for the prerequisites P5-90 and P5-91, then runs: `todo` with `depends_on` updated.
+
+### 2026-12-29 — Claude Opus 5.6 — Orchestrator (hand-off)
+
+P5-90 and P5-91 are merged. Read their contracts and Logs first. The rebuild compares each `judged` entry with the winner and the
+guard that the mirror committed, and passes `judged` to the projector; a mismatch is drift and never publishes.
