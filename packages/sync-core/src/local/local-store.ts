@@ -1,3 +1,5 @@
+import * as C from '@moneta/crypto';
+import { toBase64url } from '@moneta/schema';
 import type { Counters, KeyringHead, RecordEnvelope } from '@moneta/crypto';
 import type { StubEnvelope, StubRef } from '@moneta/crypto';
 
@@ -102,6 +104,42 @@ const count = (n: number | null) => n === null || (Number.isSafeInteger(n) && n 
 const optionalId = (id: string | null) => id === null || UUID.test(id);
 const sameBytes = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((v, i) => v === b[i]);
+// Names one signed copy. The content hash keeps a tampered copy apart from the genuine one.
+export function signedKey(entry: C.RecordEnvelope | C.StubEnvelope): string {
+  const named = `${entry.recordId}/${String(entry.version)}/${toBase64url(entry.signature)}`;
+  try {
+    const link = 'ciphertext' in entry ? C.chainLinkOf(entry) : entry;
+    return `${named}/${C.keyringHeadOf(link).hash}`;
+  } catch (error) {
+    if (error instanceof C.RecordError) return named;
+    throw error;
+  }
+}
+
+function namesWinner(space: SpaceData, id: string) {
+  const guard = space.versions.get(id);
+  const record = space.winners.get(id)?.record;
+  return record &&
+    guard &&
+    guard.version === record.version &&
+    guard.authorDeviceId === record.authorDeviceId
+    ? record
+    : undefined;
+}
+
+export function refusedWinner(before: SpaceData, after: SpaceData, id: string) {
+  const record = namesWinner(before, id);
+  if (!record) return false;
+  const refusal = after.rejected.get(signedKey(record));
+  return (
+    refusal?.recordId === id &&
+    refusal.authorDeviceId === record.authorDeviceId &&
+    (refusal.reason === 'revoked_device' ||
+      refusal.reason === 'bad_payload' ||
+      refusal.reason === 'no_write_rights')
+  );
+}
+
 // Every adapter runs this before committing.
 export function checkCommit(spaceId: string, before: SpaceData, after: SpaceData): void {
   const copies = [
@@ -126,10 +164,12 @@ export function checkCommit(spaceId: string, before: SpaceData, after: SpaceData
     [...after.rejected.values()].every((r) => CODE.test(r.reason));
   if (!wellFormed) throw new LocalStoreError('malformed');
 
-  // Rollback guard, dev_seq chain and applied heads only ever move forward.
+  // Only a refused winner can release its own rollback guard.
   const kept =
     [...before.versions].every(
-      ([id, held]) => (after.versions.get(id)?.version ?? 0) >= held.version,
+      ([id, held]) =>
+        (after.versions.get(id)?.version ?? 0) >= held.version ||
+        (namesWinner(after, id) && refusedWinner(before, after, id)),
     ) &&
     [...before.counters].every(([id, held]) => {
       const next = after.counters.get(id);

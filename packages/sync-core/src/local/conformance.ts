@@ -1,6 +1,6 @@
 import type { RecordEnvelope, StubEnvelope } from '@moneta/crypto';
 import { describe, expect, it } from 'vitest';
-import { emptySpace, type Change, type LocalStore } from './local-store.js';
+import { signedKey, emptySpace, type Change, type LocalStore } from './local-store.js';
 import type { SpaceData, StoredRecord } from './local-store.js';
 
 export interface StoreUnderTest {
@@ -111,6 +111,55 @@ export function localStoreConformance(name: string, create: () => Promise<StoreU
       const attempt = store.transact(SPACE, (draft) => (scramble(draft), fail(draft)));
       await expect(attempt).rejects.toThrow(error);
       expect(await store.read(SPACE)).toEqual(filled());
+    });
+
+    it('requires both guards and the exact signed refusal for fallback', async () => {
+      const { store, reopen } = await create();
+      const old = envelope(SPACE, 2);
+      const lower = { version: 1, authorDeviceId: DEVICE };
+      const replace = (d: SpaceData, copy = old) => {
+        winner(d).record = envelope();
+        d.versions.set(RECORD, lower);
+        const ids = { recordId: RECORD, authorDeviceId: copy.authorDeviceId };
+        d.rejected.set(signedKey(copy), {
+          ...ids,
+          seq: 2,
+          reason: 'revoked_device',
+          receivedAt: 1,
+        });
+      };
+      await store.transact(SPACE, fill);
+      const refuse = async (change: (d: SpaceData) => unknown, copy = old) => {
+        const before = await store.read(SPACE);
+        const attempt = store.transact(SPACE, (d) => {
+          replace(d, copy);
+          change(d);
+        });
+        await expect(attempt).rejects.toThrow('guard_regression');
+        expect(await store.read(SPACE)).toEqual(before);
+      };
+      const hold = async (record: RecordEnvelope) => {
+        await store.transact(SPACE, (d) => {
+          winner(d).record = record;
+        });
+      };
+      await refuse(() => undefined, envelope());
+      const other = { ...old, authorDeviceId: OTHER };
+      await hold(other);
+      await refuse(() => undefined, other);
+      await hold(old);
+      await refuse(() => undefined, envelope(SPACE, 2, 1));
+      await refuse((d) => d.rejected.delete(signedKey(old)));
+      await refuse((d) => d.winners.delete(RECORD));
+      await refuse((d) => d.versions.delete(RECORD));
+      await refuse((d) => d.versions.set(RECORD, { ...lower, authorDeviceId: OTHER }));
+      await refuse((d) => Object.assign(winner(d), { record: old }));
+      await store.transact(SPACE, (d) => {
+        replace(d);
+      });
+      const restored = await (await reopen()).read(SPACE);
+      expect(winner(restored).record).toEqual(envelope());
+      expect(restored.versions.get(RECORD)).toEqual(lower);
     });
 
     it('refuses to lower a committed version or counter', async () => {

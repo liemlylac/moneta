@@ -1,5 +1,6 @@
 import * as C from '@moneta/crypto';
 import type { AuthorContext } from '../local/authorship.js';
+import { refusedWinner } from '../local/local-store.js';
 import type * as L from '../local/local-store.js';
 import { chooseWinner } from '../local/ordering.js';
 import type { readPayload } from './payload.js';
@@ -36,7 +37,8 @@ const stored = (row: Row, state: L.HeldState, held?: L.StoredRecord): L.StoredRe
 
 // Picks the winner of one record; `copies` are its accepted copies, the LWW maximum first.
 export function settle(
-  draft: Pick<L.SpaceData, 'winners' | 'versions'>,
+  before: L.SpaceData,
+  draft: L.SpaceData,
   recordId: string,
   copies: readonly Judged[],
 ) {
@@ -45,7 +47,8 @@ export function settle(
   if (!pick || !('checked' in pick.outcome)) return undefined;
   const { row, outcome } = pick;
   const held = draft.winners.get(recordId);
-  const guard = draft.versions.get(recordId);
+  const fallback = !held && complete && outcome.checked && refusedWinner(before, draft, recordId);
+  const guard = fallback ? undefined : draft.versions.get(recordId);
   const { spaceId, version, authorDeviceId } = row.entry;
   const choice = chooseWinner(row.entry, guard && { spaceId, recordId, ...guard });
   if (choice === 'older' || choice === 'losing') return undefined;

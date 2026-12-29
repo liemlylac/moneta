@@ -1,8 +1,9 @@
 import * as C from '@moneta/crypto';
-import { KeyringHead, toBase64url, UserRef } from '@moneta/schema';
+import { KeyringHead, UserRef } from '@moneta/schema';
 import { z } from 'zod';
 import { authenticateEntry, type AuthorLookup } from '../local/authorship.js';
 import { indexLinks } from '../local/chain.js';
+import { signedKey } from '../local/local-store.js';
 import type * as L from '../local/local-store.js';
 import { compareCopies } from '../local/ordering.js';
 import type { SpaceKind } from '../local/trust-store.js';
@@ -95,18 +96,6 @@ const millis = (text: string | null | undefined) => {
   return Number.isNaN(ms) ? null : ms;
 };
 const userOf = ({ userId, serverName }: C.UserRef) => ({ userId, serverName });
-// Names one signed copy. The content hash keeps a tampered copy apart from the genuine one.
-function signedKey(entry: C.RecordEnvelope | C.StubEnvelope): string {
-  const named = `${entry.recordId}/${String(entry.version)}/${toBase64url(entry.signature)}`;
-  try {
-    const link = 'ciphertext' in entry ? C.chainLinkOf(entry) : entry;
-    return `${named}/${C.keyringHeadOf(link).hash}`;
-  } catch (error) {
-    if (error instanceof C.RecordError) return named;
-    throw error;
-  }
-}
-
 type Copy = Pick<Raw, 'entry' | 'seq' | 'receivedAt'>;
 function reject(rejected: Map<string, L.Rejection>, copy: Copy, reason: string) {
   const { entry, receivedAt } = copy;
@@ -314,6 +303,7 @@ function judge(input: ApplyInput, replay: FormatHeldReplay, rows: readonly Row[]
 
 function decide(
   input: ApplyInput,
+  before: L.SpaceData,
   draft: L.SpaceData,
   replay: FormatHeldReplay,
   rows: readonly Row[],
@@ -360,7 +350,7 @@ function decide(
     copies.sort((a, b) => compareCopies(b.row.entry, a.row.entry));
     const verified = verifiedCopies(copies);
     if (verified.length) judged.set(recordId, verified);
-    const winner = settle(draft, recordId, copies);
+    const winner = settle(before, draft, recordId, copies);
     if (winner) winners.set(recordId, winner);
   }
   return { all, winners, judged };
@@ -523,7 +513,7 @@ export async function applyEntries(input: ApplyInput): Promise<ApplyResult> {
   // Without a published state nothing is judged: held copies stay, new ones wait.
   const published = replay.status === 'published';
   const { all, winners, judged } = published
-    ? decide(input, draft, replay, rows, offenders, chained)
+    ? decide(input, before, draft, replay, rows, offenders, chained)
     : {
         judged: new Map<string, VerifiedCopy[]>(),
         all: [] as Judged[],
