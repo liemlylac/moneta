@@ -40,6 +40,9 @@ const link = C.chainLinkOf(v1);
 const prevHash = C.recordHash(link, link.nonce, link.ciphertextHash);
 const edit = { ...header, version: 2, devSeq: header.devSeq + 1, prevHash };
 const v2 = await C.encryptRecord(edit, inner, g.ek, alice.w.store);
+const tombstone = { ...inner, deleted: true, payload: null };
+const deletion = await C.encryptRecord(edit, tombstone, g.ek, alice.w.store);
+const stores = () => ({ store: new MemoryLocalStore(), views: new P.MemoryDerivedStore() });
 const row = (record: C.RecordEnvelope, seq: number) => ({
   kind: 'row' as const,
   record,
@@ -59,18 +62,12 @@ const base = g.records.map((record, i) => row(record, i + 1));
 it.each(['future', 'deleted', 'tampered'])(
   'matches live projection after dropping views: %s',
   async (kind) => {
-    const store = new MemoryLocalStore(),
-      views = new P.MemoryDerivedStore();
+    const { store, views } = stores();
     const rebuild = createRebuilder(views, () => ({ ...input, store }));
     const bytes = C.recordSigningInput(2, C.recordAad(v2), v2.nonce, v2.ciphertext);
     const next =
       kind === 'deleted'
-        ? await C.encryptRecord(
-            edit,
-            { ...inner, deleted: true, payload: null },
-            g.ek,
-            alice.w.store,
-          )
+        ? deletion
         : kind === 'future'
           ? { ...v2, format: 2, signature: await alice.w.store.sign(bytes) }
           : { ...v2, ciphertext: new Uint8Array(v2.ciphertext.length) };
@@ -99,8 +96,7 @@ it.each(['future', 'deleted', 'tampered'])(
 );
 
 it('revisits held evidence on key arrival', async () => {
-  const store = new MemoryLocalStore(),
-    views = new P.MemoryDerivedStore();
+  const { store, views } = stores();
   let uekSecret = C.generateUserKeys().uek.secretKey;
   const rebuild = createRebuilder(views, () => ({ ...input, store, uekSecret }));
   await applyEntries({ ...input, store, uekSecret, entries: [...base, row(v1, 20)] });
@@ -116,8 +112,7 @@ it('revisits held evidence on key arrival', async () => {
 it.each(['guard', 'ahead', 'missing', 'bytes'])(
   'never publishes a mismatched committed snapshot: %s',
   async (drift) => {
-    const store = new MemoryLocalStore(),
-      views = new P.MemoryDerivedStore();
+    const { store, views } = stores();
     await applyEntries({ ...input, store, entries: [...base, row(v1, 20), row(v2, 21)] });
     const read = store.read.bind(store);
     let committed = false;
@@ -148,3 +143,42 @@ it.each(['guard', 'ahead', 'missing', 'bytes'])(
     expect(await views.read(spaceId)).toBeUndefined();
   },
 );
+
+it.each(['new', 'edit', 'delete', 'tampered'] as const)(
+  'rechecks an unserved own write: %s',
+  async (kind) => {
+    const { store, views } = stores();
+    const entries = kind === 'new' ? base : [...base, row(v1, 20)];
+    await applyEntries({ ...input, store, entries });
+    const tampered = { ...v2, signature: new Uint8Array(64) };
+    const record = { new: v1, edit: v2, delete: deletion, tampered }[kind];
+    const { version, authorDeviceId } = record;
+    await store.transact(spaceId, (draft) => {
+      if (kind !== 'new')
+        draft.evidence.push({ kind: 'record', record: v1, seq: 20, receivedAt: 1 });
+      const hints = { seq: null, updatedAt: null, deletedAt: null, receivedAt: 1 };
+      draft.winners.set(recordId, { record, state: 'verified', dirty: true, ...hints });
+      draft.versions.set(recordId, { version, authorDeviceId });
+    });
+    await createRebuilder(views, () => ({ ...input, store }))(spaceId);
+    const view = await P.readCurrentView(spaceId, store, views);
+    expect(view?.pendingGaps).toEqual(new Set(kind === 'tampered' ? [recordId] : []));
+    if (kind === 'delete' || kind === 'tampered') expect(view?.records.has(recordId)).toBe(false);
+    else expect(view?.records.get(recordId)).toMatchObject({ version, seq: null, payload });
+  },
+);
+
+it.each(['key', 'unpublished'])('marks an unreadable verified winner: %s', async (reason) => {
+  const { store, views } = stores();
+  await applyEntries({ ...input, store, entries: [...base, row(v1, 20)] });
+  const offline =
+    reason === 'key'
+      ? { uekSecret: C.generateUserKeys().uek.secretKey }
+      : { lookup: { ...lookup, held: async () => undefined } };
+  await createRebuilder(views, () => ({ ...input, store, ...offline }))(spaceId);
+  const view = await P.readCurrentView(spaceId, store, views);
+  expect((await store.read(spaceId)).winners.get(recordId)?.state).toBe('verified');
+  expect(view?.records.has(recordId)).toBe(false);
+  expect(view?.pendingGaps.has(recordId)).toBe(true);
+  if (reason === 'unpublished') expect(view?.members).toEqual([]);
+});

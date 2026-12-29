@@ -2,7 +2,7 @@
 id: P5-27
 title: Reverify the mirror and rebuild disposable views
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/rebuild.test.ts && test -s packages/sync-core/test/e2e/rebuild.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/rebuild.test.ts test/e2e/rebuild.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 520
+max_diff_lines: 560
 roadmap: []
 claimed_by: codex
 branch: task/P5-27-rebuild
@@ -175,3 +175,19 @@ The staging, revision checks, bounded retries and per-space isolation are right.
    unpublished replay.
 
 `max_diff_lines` 400 -> 520 for these cases and their tests.
+
+### 2026-12-29 — Codex — Executor (fix round)
+
+- Reauthenticate unserved own winners offline with replay membership and keys. Use null seq
+  even after dirty clears on receipt. Never substitute an older served copy.
+- Mark unreadable verified winners pending. Readable deletions and non-indexed kinds stay clear.
+- Tested new writes, edits, deletions, tampering, missing keys and unpublished replay.
+  Removing own reads, gap marking or verified deletion handling each failed tests, then restored.
+- Shared fixtures to meet the diff limit. Full gate and commit left to the integrator.
+
+### 2026-12-29 — Claude Opus 5.6 — Review 2: APPROVE
+
+Both findings are settled. Unsent own writes are authenticated and read again from the mirror with the replay's keys and membership;
+anything `verified` that cannot be read in this run is marked as a gap instead of vanishing. A tampered unsent write never shows, and
+an older served copy never replaces an unsent one. Rollback guards, bounded retries and the untouched other space were checked in round 1.
+`max_diff_lines` 520 -> 560 for the log.
