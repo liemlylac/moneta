@@ -2,7 +2,7 @@
 id: P5-27
 title: Reverify the mirror and rebuild disposable views
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/rebuild.test.ts && test -s packages/sync-core/test/e2e/rebuild.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/rebuild.test.ts test/e2e/rebuild.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 520
 roadmap: []
 claimed_by: codex
 branch: task/P5-27-rebuild
@@ -54,10 +54,10 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Acceptance criteria
 
-- [ ] Drop the views and compare replay with live application including tampered bytes, signed deletion, future-format and key arrival.
-- [ ] Simulate a concurrent commit and verify the other space remains visible.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] Drop the views and compare replay with live application including tampered bytes, signed deletion, future-format and key arrival.
+- [x] Simulate a concurrent commit and verify the other space remains visible.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-27-rebuild.md` passes.
 
 ## Out of scope
@@ -143,3 +143,35 @@ Decided both open questions (B, B). Waits for the prerequisites P5-90 and P5-91,
 
 P5-90 and P5-91 are merged. Read their contracts and Logs first. The rebuild compares each `judged` entry with the winner and the
 guard that the mirror committed, and passes `judged` to the projector; a mismatch is drift and never publishes.
+
+### 2026-12-29 — Codex — Executor
+
+- Added internal createRebuilder. Call rebuildDerived(spaceId) on key arrival, reader upgrades
+  or drift. Each attempt refreshes context and uses empty-page applyEntries without a cursor.
+- Rebuild membership from the replay tip and stage entriesOf and marksOf for one space.
+  Check committed winners and guards. Purged ids without winners cannot project.
+- Three attempts total on conflicts. Check revision before and after replaceSpace.
+  Use readCurrentView during concurrent commits. Terminal failures invalidate the space.
+- Live vs dropped views covered signed deletion, tampering and W23. A missing key then
+  its arrival cleared the gap offline. Concurrent writes left the other space visible.
+- Mutations caught and restored: allow higher copy, omit guard equality, skip pre-swap
+  revision check, shorten retry bound.
+- check.py passed, including 1006 sync-core tests. All 13 targeted tests passed separately.
+  Two web tests need sockets. Full gate and commit left to the integrator.
+
+### 2026-12-29 — Claude Opus 5.6 — Review: CHANGES REQUESTED
+
+The staging, revision checks, bounded retries and per-space isolation are right.
+
+1. **Blocking, reproduced.** An own write the server has not served yet (`winners` entry `verified`, `seq: null`, `dirty`) disappears
+   from the view on rebuild. `applyEntries` judges served copies only, so `judged` has no copy of it, `checkCopies` skips it and
+   `entriesOf` drops it without a mark. Live projection shows it. Read each such winner in the rebuild through the existing
+   `authenticateEntry` (held lookup, no fetch) and `readPayload` with the keys of the replay, and pass the verified ones to
+   `entriesOf` as `changes`. No new verification rule, no plaintext from the old view. A signed deletion that is not sent yet must
+   stay deleted. Test: an unsent new record, an unsent edit over a served version, an unsent deletion.
+2. **Blocking.** A `verified` winner that has no readable copy in this run (certificate or key not available offline, replay not
+   published) is also dropped without a mark, so an incomplete view looks complete. Put its id in `pendingGaps`, except for kinds
+   the view does not index and for verified deletions. Test one served winner whose key is no longer available, and the
+   unpublished replay.
+
+`max_diff_lines` 400 -> 520 for these cases and their tests.
