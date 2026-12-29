@@ -100,7 +100,7 @@ type Copy = Pick<Raw, 'entry' | 'seq' | 'receivedAt'>;
 function reject(rejected: Map<string, L.Rejection>, copy: Copy, reason: string) {
   const { entry, receivedAt } = copy;
   const key = signedKey(entry);
-  if (!rejected.has(key))
+  if (rejected.get(key)?.reason !== reason)
     rejected.set(key, { ...Hints.parse({ ...entry, seq: copy.seq }), reason, receivedAt });
 }
 
@@ -309,6 +309,7 @@ function decide(
   rows: readonly Row[],
   offenders: ReadonlySet<string>,
   chained: (row: Row) => boolean,
+  revoked: ReadonlySet<string>,
 ) {
   const { rank, judgeRow } = judge(input, replay, rows);
   const records = new Map<string, Judged[]>();
@@ -333,12 +334,21 @@ function decide(
   const ranked = [...rows].sort((a, b) => rank(a) - rank(b));
   const byRow = new Map(ranked.map((row) => [row, judgeOne(row)]));
   const all = rows.map((row) => byRow.get(row) as Judged);
+  const refused = new Set(revoked);
   for (const copy of all) {
     const { row, outcome } = copy;
     const { recordId } = row.entry;
     if (outcome.status === 'rejected') {
       if (row.source === 'winner') draft.winners.delete(recordId);
-      if (row.source !== 'evidence') reject(draft.rejected, row, outcome.reason);
+      refused.add(signedKey(row.entry));
+      const guard = before.versions.get(recordId);
+      if (
+        row.source !== 'evidence' ||
+        (!before.winners.has(recordId) &&
+          guard?.version === row.entry.version &&
+          guard.authorDeviceId === row.entry.authorDeviceId)
+      )
+        reject(draft.rejected, row, outcome.reason);
     } else if (outcome.status !== 'deferred') {
       draft.rejected.delete(signedKey(row.entry));
       records.set(recordId, [...(records.get(recordId) ?? []), copy]);
@@ -350,7 +360,7 @@ function decide(
     copies.sort((a, b) => compareCopies(b.row.entry, a.row.entry));
     const verified = verifiedCopies(copies);
     if (verified.length) judged.set(recordId, verified);
-    const winner = settle(before, draft, recordId, copies);
+    const winner = settle(before, draft, recordId, copies, refused);
     if (winner) winners.set(recordId, winner);
   }
   return { all, winners, judged };
@@ -513,7 +523,7 @@ export async function applyEntries(input: ApplyInput): Promise<ApplyResult> {
   // Without a published state nothing is judged: held copies stay, new ones wait.
   const published = replay.status === 'published';
   const { all, winners, judged } = published
-    ? decide(input, before, draft, replay, rows, offenders, chained)
+    ? decide(input, before, draft, replay, rows, offenders, chained, revoked)
     : {
         judged: new Map<string, VerifiedCopy[]>(),
         all: [] as Judged[],

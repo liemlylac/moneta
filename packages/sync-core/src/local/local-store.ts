@@ -116,9 +116,9 @@ export function signedKey(entry: C.RecordEnvelope | C.StubEnvelope): string {
   }
 }
 
-function namesWinner(space: SpaceData, id: string) {
+function namesCopy(space: SpaceData, id: string, record = space.winners.get(id)?.record) {
   const guard = space.versions.get(id);
-  const record = space.winners.get(id)?.record;
+
   return record &&
     guard &&
     guard.version === record.version &&
@@ -127,16 +127,32 @@ function namesWinner(space: SpaceData, id: string) {
     : undefined;
 }
 
-export function refusedWinner(before: SpaceData, after: SpaceData, id: string) {
-  const record = namesWinner(before, id);
-  if (!record) return false;
-  const refusal = after.rejected.get(signedKey(record));
-  return (
-    refusal?.recordId === id &&
-    refusal.authorDeviceId === record.authorDeviceId &&
-    (refusal.reason === 'revoked_device' ||
-      refusal.reason === 'bad_payload' ||
-      refusal.reason === 'no_write_rights')
+export function refusedWinner(
+  before: SpaceData,
+  after: SpaceData,
+  id: string,
+  current?: ReadonlySet<string>,
+) {
+  const refused = (record: C.RecordEnvelope) => {
+    const key = signedKey(record);
+    if (current && !current.has(key)) return false;
+    const refusal = after.rejected.get(key);
+    return (
+      refusal?.recordId === id &&
+      refusal.authorDeviceId === record.authorDeviceId &&
+      (refusal.reason === 'revoked_device' ||
+        refusal.reason === 'bad_payload' ||
+        refusal.reason === 'no_write_rights')
+    );
+  };
+  const winner = namesCopy(before, id);
+  if (before.winners.has(id)) return !!winner && refused(winner);
+  return before.evidence.some(
+    (e) =>
+      e.kind === 'record' &&
+      e.record.recordId === id &&
+      namesCopy(before, id, e.record) &&
+      refused(e.record),
   );
 }
 
@@ -169,7 +185,7 @@ export function checkCommit(spaceId: string, before: SpaceData, after: SpaceData
     [...before.versions].every(
       ([id, held]) =>
         (after.versions.get(id)?.version ?? 0) >= held.version ||
-        (namesWinner(after, id) && refusedWinner(before, after, id)),
+        (namesCopy(after, id) && refusedWinner(before, after, id)),
     ) &&
     [...before.counters].every(([id, held]) => {
       const next = after.counters.get(id);

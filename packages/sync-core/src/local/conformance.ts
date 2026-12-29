@@ -162,6 +162,60 @@ export function localStoreConformance(name: string, create: () => Promise<StoreU
       expect(restored.versions.get(RECORD)).toEqual(lower);
     });
 
+    it.each([
+      'revoked_device',
+      'bad_payload',
+      'no_write_rights',
+      'bad_signature',
+      'unknown_device',
+      'equivocation',
+    ])('checks full guard evidence for %s', async (reason) => {
+      const { store } = await create();
+      const record = envelope(SPACE, 2);
+      await store.transact(SPACE, (d) => {
+        fill(d);
+        d.winners.delete(RECORD);
+        d.evidence.push({ kind: 'record', record, seq: 2, receivedAt: 1 });
+      });
+      const before = await store.read(SPACE);
+      const attempt = store.transact(SPACE, (d) => {
+        d.rejected.set(signedKey(record), {
+          recordId: RECORD,
+          authorDeviceId: DEVICE,
+          seq: 2,
+          receivedAt: 1,
+          reason,
+        });
+        d.winners.set(RECORD, winner(filled()));
+        d.versions.set(RECORD, { version: 1, authorDeviceId: DEVICE });
+      });
+      if (['revoked_device', 'bad_payload', 'no_write_rights'].includes(reason)) {
+        await attempt;
+        expect(winner(await store.read(SPACE)).record).toEqual(envelope());
+      } else {
+        await expect(attempt).rejects.toThrow('guard_regression');
+        expect(await store.read(SPACE)).toEqual(before);
+      }
+    });
+
+    it('keeps the guard over refused evidence while another copy is the winner', async () => {
+      const { store } = await create();
+      const record = envelope(SPACE, 2);
+      await store.transact(SPACE, (d) => {
+        fill(d);
+        winner(d).record = envelope();
+        d.evidence.push({ kind: 'record', record, seq: 2, receivedAt: 1 });
+      });
+      const before = await store.read(SPACE);
+      const attempt = store.transact(SPACE, (d) => {
+        const ids = { recordId: RECORD, authorDeviceId: DEVICE };
+        d.rejected.set(signedKey(record), { ...ids, seq: 2, receivedAt: 1, reason: 'bad_payload' });
+        d.versions.set(RECORD, { version: 1, authorDeviceId: DEVICE });
+      });
+      await expect(attempt).rejects.toThrow('guard_regression');
+      expect(await store.read(SPACE)).toEqual(before);
+    });
+
     it('refuses to lower a committed version or counter', async () => {
       const { store } = await create();
       await store.transact(SPACE, fill);

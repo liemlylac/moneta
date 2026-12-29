@@ -2,7 +2,7 @@
 id: P5-95
 title: Fall back to the accepted version when the winning copy is refused
 phase: 5
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -98,3 +98,19 @@ The fallback is right when the refusal and the choice of the next copy happen in
    release a guard.
 
 `max_diff_lines` raised to 650 for these cases. This refines requirement 2: "the held winner" includes one refused in an earlier run.
+
+### 2026-12-29 — Codex — Executor (fix round)
+
+Sync now requires a current refusal and checks full evidence against the old guard when no winner remains.
+checkCommit checks the same signed copy and allowed reasons against the committed rejection.
+Covered unpublished replay, stale and expired refusals, another author's evidence, and a pending_key copy
+whose epoch arrives later. The stub fixture now also compacts the full winner retained on revocation.
+Shared adapter tests cover all six reasons from review. Tests caught removing the current-run check,
+disabling evidence fallback, and substituting bad_signature for bad_payload. Restored all three.
+Full skill check passed with 1,094 sync-core tests. Two web tests need sockets. Gate pending outside sandbox.
+
+### 2026-12-29 — Claude Opus 5.6 — Review 2: APPROVE
+
+All findings are fixed. A throwaway fuzz of 120 orders of arrival, revocation and outage always ended like a fresh client. Two rules
+that protect the guard had no test that reached them (another author's held evidence; refused evidence beside another winner); I
+added both and they are caught now. Production code unchanged. With only a stub of the refused copy left, the record stays empty.

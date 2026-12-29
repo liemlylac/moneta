@@ -41,17 +41,21 @@ export function settle(
   draft: L.SpaceData,
   recordId: string,
   copies: readonly Judged[],
+  refused: ReadonlySet<string>,
 ) {
   const complete = copies.find((c) => COMPLETE.has(c.outcome.status));
   const pick = complete ?? copies[0];
   if (!pick || !('checked' in pick.outcome)) return undefined;
   const { row, outcome } = pick;
   const held = draft.winners.get(recordId);
-  const fallback = !held && complete && outcome.checked && refusedWinner(before, draft, recordId);
-  const guard = fallback ? undefined : draft.versions.get(recordId);
+  const guard = draft.versions.get(recordId);
   const { spaceId, version, authorDeviceId } = row.entry;
-  const choice = chooseWinner(row.entry, guard && { spaceId, recordId, ...guard });
-  if (choice === 'older' || choice === 'losing') return undefined;
+  let choice = chooseWinner(row.entry, guard && { spaceId, recordId, ...guard });
+  if (choice === 'older' || choice === 'losing') {
+    if (held || !complete || !outcome.checked || !refusedWinner(before, draft, recordId, refused))
+      return undefined;
+    choice = 'wins';
+  }
   // A purged deletion replayed to us is not brought back.
   if (choice === 'equal' && !held && outcome.read?.inner.deleted) return undefined;
   // An unserved copy is not judged, so it is kept here against an equal one.
