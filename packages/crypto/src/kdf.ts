@@ -7,6 +7,7 @@ export const LABELS = [
   'moneta:backup:v2',
   'moneta:cross-sign:v2',
   'moneta:device-cert:v2',
+  'moneta:device-history:v2',
   'moneta:device-link-msg:v2',
   'moneta:device-link:v2',
   'moneta:device-revoke:v2',

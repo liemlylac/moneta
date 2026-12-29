@@ -3,10 +3,15 @@ import { NONCE_LENGTH, open, seal, TAG_LENGTH } from './aead.js';
 import { ES256_SIGNATURE_LENGTH, verifyEs256, type DeviceKeyStore } from './device-keystore.js';
 import { base64url } from './dpop.js';
 import { lp, pad, text, uint } from './encoding.js';
-import { deviceCertCodec, verifyObject, type DeviceCert, type UserRef } from './identity.js';
+import { verifyDeviceHistory, verifyLiveDeviceCert } from './device-history.js';
+import type { DeviceCert, UserRef } from './identity.js';
 import { label } from './kdf.js';
 import { parseInner, validInner } from './record-inner.js';
-import { withinRevocationCutoff, type RevocationIndex } from './revocation.js';
+import {
+  withinRevocationCutoff,
+  type DeviceRevocation,
+  type RevocationIndex,
+} from './revocation.js';
 
 export const MAX_VERSION = 2 ** 31 - 1;
 const MAX_SCHEMA_VERSION = 32_767;
@@ -145,6 +150,7 @@ export interface RecordAuthor extends UserRef {
 export interface AuthorContext {
   cert: DeviceCert;
   certSig: Uint8Array;
+  historyRevocation?: DeviceRevocation;
   author: RecordAuthor;
   revocation?: RevocationIndex;
 }
@@ -169,16 +175,19 @@ export interface NewerFormatRecord {
 export type RecordReading = VerifiedRecord | NewerFormatRecord;
 
 function verifyAuthorship(link: StubEnvelope, aad: Uint8Array, ctx: AuthorContext): void {
+  if (!(ctx.cert instanceof Object) || !(ctx.certSig instanceof Uint8Array))
+    throw new RecordError('bad_device_cert');
   const signed = signedFromHash(link.format, aad, link.nonce, link.ciphertextHash);
   if (!verifyEs256(ctx.cert.dskPub, signed, link.signature)) throw new RecordError('bad_signature');
 
-  const { cert, author } = ctx;
-  const certMatches =
-    cert.deviceId === link.authorDeviceId &&
-    cert.userId === author.userId &&
-    cert.serverName === author.serverName;
-  if (!certMatches || !verifyObject(deviceCertCodec, cert, ctx.certSig, author.umkPub).ok)
-    throw new RecordError('bad_device_cert');
+  const { author, historyRevocation } = ctx;
+  const expected = { ...author, deviceId: link.authorDeviceId };
+  if (historyRevocation !== undefined) {
+    if (!verifyDeviceHistory({ ...ctx, historyRevocation }, expected))
+      throw new RecordError('bad_device_cert');
+    const limit = historyRevocation.cutoffs.find((c) => c.spaceId === link.spaceId);
+    if (link.devSeq > (limit?.devSeq ?? 0)) throw new RecordError('revoked_device');
+  } else if (!verifyLiveDeviceCert(ctx, expected)) throw new RecordError('bad_device_cert');
 
   if (ctx.revocation && !withinRevocationCutoff(ctx.revocation, author, link.spaceId, link))
     throw new RecordError('revoked_device');
