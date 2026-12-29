@@ -53,6 +53,16 @@ instead of making a key.
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P1b-39 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **History of a revoked device after a key rotation → a history-only certificate** under the new master key that contains the revocation,
+  so a server cannot withhold one without the other. New label; code is a later crypto ticket. Revisit if: directory answers get too large.
+- **Several revocations of one device → the strictest cutoff wins;** a cutoff is never raised. Revisit if: users often revoke by mistake.
+- **A revocation the user disputes → never re-signed; the device enrols again** with a new key. New contacts do not see its old history
+  until the user confirms a cutoff. Revisit if: the lost history matters to users.
+- **A revocation only a second device holds → that device links again and the user confirms it.** Rotate again if a certificate without
+  the limit was already published.
+
 ### P5-55 — 2026-12-29 — small, decided by the orchestrator alone
 
 - **Both SAS confirmations → each user confirms on their own device,** as crypto-spec § SAS and QR says: a match proves both keys, no
