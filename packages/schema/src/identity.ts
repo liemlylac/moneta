@@ -44,6 +44,14 @@ export const DeviceRevocation = Identity.extend({
     ),
 });
 
+const DeviceHistory = z
+  .strictObject({ cert: DeviceCert, revocation: DeviceRevocation })
+  .refine(
+    ({ cert: c, revocation: r }) =>
+      c.userId === r.userId && c.serverName === r.serverName && c.deviceId === r.deviceId,
+    'history certificate and revocation must name the same device',
+  );
+
 export const UmkRotation = Identity.extend({
   oldUmkPub: PublicKey,
   newUmkPub: PublicKey,
@@ -58,6 +66,7 @@ export const SignedUekBinding = signed(UekBinding);
 export const SignedCrossSign = signed(CrossSign);
 export const SignedHandleClaim = signed(HandleClaim);
 export const SignedDeviceRevocation = signed(DeviceRevocation);
+export const SignedDeviceHistory = signed(DeviceHistory);
 export const SignedUmkRotation = z
   .object({
     object: UmkRotation,
@@ -107,6 +116,7 @@ export type SignedDeviceCert = z.infer<typeof SignedDeviceCert>;
 export type SignedUekBinding = z.infer<typeof SignedUekBinding>;
 export type SignedCrossSign = z.infer<typeof SignedCrossSign>;
 export type SignedHandleClaim = z.infer<typeof SignedHandleClaim>;
+export type SignedDeviceHistory = z.infer<typeof SignedDeviceHistory>;
 export type SignedDeviceRevocation = z.infer<typeof SignedDeviceRevocation>;
 export type SignedUmkRotation = z.infer<typeof SignedUmkRotation>;
 export type CrossSignPayload = z.infer<typeof CrossSignPayload>;
