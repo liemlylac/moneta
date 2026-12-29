@@ -155,6 +155,8 @@ export type CompromisedRotation = {
 
 // crypto-spec § Device revocation, compromised steps 1–2. The new recovery key and the new
 // epochs (steps 3–4) are written by the caller with recovery.ts and keyring-writer.ts.
+// The device being revoked gets a history certificate and a revocation only if the caller
+// includes it in confirmed.
 export function rotateCompromised(
   user: Pin,
   oldKeys: UserKeys,

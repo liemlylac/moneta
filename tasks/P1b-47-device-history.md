@@ -2,7 +2,7 @@
 id: P1b-47
 title: History-only device certificates after a UMK rotation
 phase: 1b
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -98,3 +98,12 @@ Encoding, cutoff rules, merging, the live-use refusal and the vectors are right;
    key and a signature that are not valid points: `bad_device_cert`.
 2. State in the comment on `rotateCompromised` that the device being revoked gets a history certificate and a revocation only when
    the caller lists it in `confirmed`. (Duty for P5-57.)
+
+### 2026-12-29 — Claude Opus 5.6 — Review 2: APPROVE
+
+Codex wrote the whole fix and then ran out of quota before its log entry and its final check; this entry replaces both. The label is in
+the registry, signing and verification go through `signObject` / `verifyObject`, invalid curve points give `bad_device_cert`, and the
+vectors are unchanged. The comment on `rotateCompromised` names the caller's duty. Checked here: 12/12 tests of the file and typecheck;
+the gate runs the rest.
+Duties: P5-57 lists the device it revokes in `confirmed`. Callers that activate a device or check a DPoP or ephemeral sender use
+`verifyLiveDeviceCert`. The directory's wire field for `device_history` still needs its own ticket before P5-57.

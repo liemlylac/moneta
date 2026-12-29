@@ -93,6 +93,15 @@ it('takes the lower limit, including zero for an absent space', () => {
   rejected(record, { ...ctx, ...absent }, 'revoked_device');
 });
 
+it('rejects invalid Ed25519 points in the author key and history signature', () => {
+  const invalid = new Uint8Array(32).fill(2);
+  expect(() => ed25519.Point.fromBytes(invalid, true)).toThrow();
+  rejected(record, { ...ctx, author: { ...author, umkPub: invalid } }, 'bad_device_cert');
+  const certSig = ctx.certSig.slice();
+  certSig.set(invalid);
+  rejected(record, { ...ctx, certSig }, 'bad_device_cert');
+});
+
 it('rejects stripped, foreign, mismatched and old proofs', () => {
   const { historyRevocation, ...stripped } = ctx;
   rejected(record, stripped, 'bad_device_cert');
