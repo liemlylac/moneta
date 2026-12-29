@@ -2,7 +2,7 @@
 id: P1b-38
 title: Spec and implement the sealed to-device inbox envelopes for SAS, QR verify and device link
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -62,7 +62,7 @@ type, so the server can neither read nor forge a SAS, verify or device-link mess
       ciphertext byte fails with a code; so does a revoked or uncertified sender
 - [x] e2e: a full SAS and a full device link run over an in-memory relay that only sees opaque bytes
 - [x] Unit tests cover every new export, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-38-inbox-envelopes.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-38-inbox-envelopes.md` passes
 
 ## Out of scope
 
