@@ -2,7 +2,7 @@
 id: P5-27
 title: Reverify the mirror and rebuild disposable views
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -58,7 +58,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [x] Simulate a concurrent commit and verify the other space remains visible.
 - [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-27-rebuild.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-27-rebuild.md` passes.
 
 ## Out of scope
 
