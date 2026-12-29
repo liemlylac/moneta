@@ -1,5 +1,6 @@
 import * as C from '@moneta/crypto';
 import type { AuthorContext } from '../local/authorship.js';
+import { refusedWinner } from '../local/local-store.js';
 import type * as L from '../local/local-store.js';
 import { chooseWinner } from '../local/ordering.js';
 import type { readPayload } from './payload.js';
@@ -36,9 +37,11 @@ const stored = (row: Row, state: L.HeldState, held?: L.StoredRecord): L.StoredRe
 
 // Picks the winner of one record; `copies` are its accepted copies, the LWW maximum first.
 export function settle(
-  draft: Pick<L.SpaceData, 'winners' | 'versions'>,
+  before: L.SpaceData,
+  draft: L.SpaceData,
   recordId: string,
   copies: readonly Judged[],
+  refused: ReadonlySet<string>,
 ) {
   const complete = copies.find((c) => COMPLETE.has(c.outcome.status));
   const pick = complete ?? copies[0];
@@ -47,8 +50,12 @@ export function settle(
   const held = draft.winners.get(recordId);
   const guard = draft.versions.get(recordId);
   const { spaceId, version, authorDeviceId } = row.entry;
-  const choice = chooseWinner(row.entry, guard && { spaceId, recordId, ...guard });
-  if (choice === 'older' || choice === 'losing') return undefined;
+  let choice = chooseWinner(row.entry, guard && { spaceId, recordId, ...guard });
+  if (choice === 'older' || choice === 'losing') {
+    if (held || !complete || !outcome.checked || !refusedWinner(before, draft, recordId, refused))
+      return undefined;
+    choice = 'wins';
+  }
   // A purged deletion replayed to us is not brought back.
   if (choice === 'equal' && !held && outcome.read?.inner.deleted) return undefined;
   // An unserved copy is not judged, so it is kept here against an equal one.
