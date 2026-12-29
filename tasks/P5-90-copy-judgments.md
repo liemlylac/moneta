@@ -2,7 +2,7 @@
 id: P5-90
 title: Return the judgment of every held copy
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -53,7 +53,7 @@ The verifier returns what it decided about every signed copy it holds, so a view
 - [x] A tampered, a non-member and a deferred copy are absent
 - [x] A second call with empty `entries` returns the same result and commits no change of a winner
 - [x] The e2e test runs against the SQLite mirror and reopens it
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-90-copy-judgments.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-90-copy-judgments.md` passes
 
 ## Out of scope
 
