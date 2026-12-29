@@ -15,7 +15,7 @@ export interface StoredRecord {
 }
 
 // Stubs and replaced verified copies. Distinct copies are all kept (equivocation evidence).
-export type Evidence = { seq: number; receivedAt: number } & (
+export type Evidence = { updatedAt?: number; seq: number; receivedAt: number } & (
   { kind: 'record'; record: RecordEnvelope } | { kind: 'stub'; stub: StubEnvelope }
 );
 
@@ -42,6 +42,7 @@ export interface QueuedCopy {
 
 // Held back until the predecessor or history it needs arrives.
 export interface Deferred {
+  updatedAt?: number;
   record: RecordEnvelope;
   seq: number;
   receivedAt: number;

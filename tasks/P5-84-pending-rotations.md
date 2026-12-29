@@ -38,10 +38,10 @@ Every derived obligation is stored, turned into a transition and retried until v
 ## Requirements
 
 1. `runObligations(spaceId)` persists new obligations before acting, builds the transition with `buildTransition` to the sealable recipients of P5-19, enqueues it through P5-29 and drains through an injected push port; older queued records are pushed first.
-2. Never build a second batch while one is unresolved. An obligation is done only when derivation over pulled, applied state says so; store `batchId` when building, and keep the done marker. After a refusal or lost race, redo per `redoAllowed`.
+2. Never build a second batch while one is unresolved. An obligation is done only when derivation over pulled, applied state says so; store `batchId` (the `record_id` of the built `epoch` record) before the enqueue, and keep the done marker. After a refusal or lost race, redo per `redoAllowed`.
 3. Honour writer blocks. A recipient that cannot be sealed (W1b, W2) keeps the obligation pending and visible; never seal to the old key and never drop the member.
 4. `prepareWrite(spaceId)` runs due own obligations before content is sealed when the transport is reachable; offline it returns without blocking (EC-161). Expose `ask_admin` items as a view.
-5. Await an injected `beforeEnqueue(obligation, batch)` (with the built records, whose `record_id`s name the mirror intent) before any transition is enqueued. Run only `rotate` and `remove` obligations; mirror intents belong to P5-82.
+5. Await an injected `beforeEnqueue(obligation, batch)` (with the built records, whose `record_id`s name the mirror intent) before any transition is enqueued. Run only `rotate`, `remove` and `role` obligations (`role` through `buildRoleChange`); mirror intents belong to P5-82.
 
 - Keep exports internal to sync-core until P5-58 publishes them through `src/index.ts`.
 - Validate inputs with Zod; cryptography only through `@moneta/crypto`; no keys, payloads or ciphertext in logs.
@@ -77,3 +77,7 @@ Findings 2 and 3: batch identity decides completion; a hook lets the session rec
 ### 2026-12-22 — Claude Opus 5.6 — Planner (plan review round 4)
 
 Edge case from the approving review written into the requirement.
+
+### 2026-12-26 — Claude Opus 5.6 — Planner
+
+Follows the P5-83 decisions on `batchId` and on uncovered role changes.

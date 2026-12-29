@@ -2,7 +2,7 @@
 id: P5-53
 title: Complete registration and restore through a software escrow fixture
 phase: 5′
-status: todo
+status: done
 size: M
 risk: high
 tier: A
@@ -17,10 +17,10 @@ verify:
   - test -s packages/sync-core/test/escrow.test.ts && test -s packages/sync-core/test/e2e/escrow.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/escrow.test.ts test/e2e/escrow.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 400
+max_diff_lines: 430
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-53-escrow
 attempts: 0
 ---
 
@@ -55,11 +55,11 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Acceptance criteria
 
-- [ ] Show restore with correct password on a second simulated device, distinct login and escrow credentials, wrong password, owner mismatch, lockout, forged sealed pepper and interrupted upload.
-- [ ] No paper key needed on restore.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-53-escrow.md` passes.
+- [x] Show restore with correct password on a second simulated device, distinct login and escrow credentials, wrong password, owner mismatch, lockout, forged sealed pepper and interrupted upload.
+- [x] No paper key needed on restore.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-53-escrow.md` passes.
 
 ## Out of scope
 
@@ -79,3 +79,23 @@ Wire integration waits for the referenced catalogue and shared contracts.
 ### 2026-12-23 — Claude — Planner
 
 The crypto follow-up this ticket waited for is P1b-42, now in `depends_on`. No open question remains.
+
+### 2026-12-29 — Codex — Executor
+
+- Internal memory fixture restricted to u_fixture at escrow.invalid with MemoryKeyStore.
+- Followed After login and P5-52 over requirement 3. Confirmation and first upload certify
+  the session before default escrow setup. Only the wrapped record and pair ID enter memory storage.
+- Reused P5-50, P5-52 and P1b-42. Real OPAQUE peer tests cover interrupted confirm,
+  pending and active restores, wrong password, lockout response and wrong-owner pepper.
+- Removing the owner or password guard, reversing pending status and changing the pepper
+  owner each failed tests. Restored all four.
+- Skill check passed, including 871 sync-core tests. Two web tests need sockets.
+  Full gate and commit left to the orchestrator.
+
+### 2026-12-29 — Claude Opus 5.6 — Review: APPROVE
+
+The code follows the spec; the device certificate is uploaded before a pending pair is confirmed. `keepPairId` is never sent, which
+is right here: `begin` refuses a new identity when a cloud value exists. A password change or a new setup on an account that has one
+must send it (P5-58 or the platform escrow ticket).
+
+`max_diff_lines` 400 -> 430: the source is 123 lines, the rest is tests.

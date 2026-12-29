@@ -51,9 +51,15 @@ export async function migrateMirror(db: SqlExecutor): Promise<void> {
   await db.transaction((run) => {
     run.exec('CREATE TABLE IF NOT EXISTS mirror_schema (version INTEGER PRIMARY KEY) STRICT');
     const applied = run.all('SELECT version FROM mirror_schema');
-    if (applied.length > 0) return;
-    run.exec(MIRROR_DDL_V1 + QUEUE_DDL + VERSION_DDL);
-    run.all('INSERT INTO mirror_schema VALUES (1)');
+    if (!applied.length) {
+      run.exec(MIRROR_DDL_V1 + QUEUE_DDL + VERSION_DDL);
+      run.all('INSERT INTO mirror_schema VALUES (1)');
+    }
+    if (run.all('SELECT version FROM mirror_schema WHERE version = 1').length) {
+      run.exec('ALTER TABLE signed_evidence ADD COLUMN updated_at INTEGER');
+      run.exec('ALTER TABLE records_deferred ADD COLUMN updated_at INTEGER');
+      run.exec('UPDATE mirror_schema SET version = 2');
+    }
   });
 }
 
@@ -98,7 +104,9 @@ const Winner = z.object({
   ...{ seq: nullableInt, updatedAt: nullableInt, deletedAt: nullableInt, receivedAt: int },
   ...{ dirty: int, state: z.enum(held) },
 });
-const Received = z.object({ seq: int, receivedAt: int });
+const Received = z
+  .object({ seq: int, receivedAt: int, updatedAt: nullableInt })
+  .transform(({ updatedAt, ...base }) => (updatedAt === null ? base : { ...base, updatedAt }));
 const Version = z.object({ recordId: text, version: int, authorDeviceId: text });
 const Rejected = z.object({
   ...{ rejectionId: text, seq: nullableInt, recordId: text.nullable() },
@@ -144,7 +152,7 @@ const TABLES: Table[] = [
         ...(e.kind === 'stub'
           ? { ...Stub.parse(e.stub), ciphertext: null }
           : { ...Envelope.parse(e.record), ciphertextHash: null }),
-        ...{ seq: e.seq, receivedAt: e.receivedAt },
+        ...{ seq: e.seq, receivedAt: e.receivedAt, updatedAt: e.updatedAt ?? null },
       })),
     load: (row, d) => {
       d.evidence.push(
@@ -157,9 +165,9 @@ const TABLES: Table[] = [
   {
     name: 'records_deferred',
     rows: (d) =>
-      d.deferred.map(({ record, seq, receivedAt }) => ({
+      d.deferred.map(({ record, seq, receivedAt, updatedAt }) => ({
         ...Envelope.parse(record),
-        ...{ seq, receivedAt },
+        ...{ seq, receivedAt, updatedAt: updatedAt ?? null },
       })),
     load: (row, d) => d.deferred.push({ record: Envelope.parse(row), ...Received.parse(row) }),
   },
