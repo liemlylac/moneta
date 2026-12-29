@@ -174,3 +174,7 @@ derives nothing for them (stored obligations stay). A rejected answer lists what
 
 Codex re-review of 977b0c2: CHANGES REQUESTED, 1 blocking: a second evidence entry of the own user could hide a revocation, so a
 retired obligation closed too early. A device now counts as unrevoked only when no own entry revokes it; tested in both orders.
+
+### 2026-12-29 — Codex — Re-review of 3b6cb02: APPROVE
+
+The duplicate-evidence finding is closed: using only the first or only the last own entry fails a test.
