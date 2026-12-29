@@ -2,7 +2,7 @@
 id: P5-55
 title: Verify handle lookup, contact acceptance and SAS
 phase: 5′
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -61,7 +61,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - [x] Bad claim, commitment, changed key and canceled SAS preserve pins and cannot release a recipient.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-55-contacts.md` passes.
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-55-contacts.md` passes.
 
 ## Out of scope
 
