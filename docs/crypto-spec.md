@@ -82,9 +82,18 @@ revocation_sig    = UMK.sign("moneta:device-revoke:v2" || lp(device_revocation))
   exportable form beyond `UMK`/`UEK` wrapped by its own `HWK`.
 - **`compromised`** (lost or stolen unlocked, malware suspected): `UMK` and `UEK` are shared by every
   device, so the thief may hold them. The user's client:
-  1. generates `UMK'` and `UEK'`; signs `umk_rotation = { user_id, server_name, old_umk_pub,
+  1. fetches the key directory and syncs its personal space first, then reconciles both with
+     locally held evidence as [below](#after-a-rotation). The user reviews each held revocation
+     (device, reason and cutoffs) and explicitly confirms each one to carry forward. Never copy
+     one automatically, since the stolen UMK could have signed it. The client then generates `UMK'` and `UEK'`; signs `umk_rotation = { user_id, server_name, old_umk_pub,
 new_umk_pub, new_uek_pub }` with **both** `UMK` and `UMK'` (same input, two signatures);
-  2. re-signs device certs for the remaining devices with `UMK'`, publishes `UEK'` signed by `UMK'`;
+  2. signs the new revocation and re-signs each confirmed revocation with `UMK'`. It signs the
+     binding of `UEK'` and reissues certificates as below. It re-signs its own still-verified
+     `cross_sign` subjects under `UMK'` for the personal space, preserving the exact contact keys.
+     It durably saves the whole signed bundle, protected replacement keys and pending personal
+     writes locally before publishing anything. Publish the rotation, UEK binding, certificates
+     and revocations as one all-or-nothing directory update. Also write the rotation, revocations
+     and cross-signatures to the personal space. Resume interrupted work from the saved bytes;
   3. generates a new recovery key (shown and confirmed again), rewrites `backup_blob` and the escrow;
   4. for every space where the user is admin, starts a new epoch sealed to the members' current
      UEKs (including `UEK'`); in other spaces, an admin's client that sees the rotation starts one
@@ -94,6 +103,51 @@ new_umk_pub, new_uek_pub }` with **both** `UMK` and `UMK'` (same input, two sign
     notice; the contact drops from _verified_ to _pinned_ until re-verified (SAS / QR);
   - two conflicting rotations, or a rotation not signed by the pinned `UMK`: a blocking warning that
     asks for re-verification before anything is sealed to `UEK'`.
+
+#### After a rotation
+
+**Admission.** For each user and server, judge rotations in a directory answer or pull before
+its certificates and revocations, regardless of arrival order. Admit new certificates and
+revocations only under the current pinned UMK (own UMK for oneself). Once a valid dual-signed
+rotation from the pin is held, refuse new evidence of either kind under the replaced key,
+even while W1b blocks repinning. Report each rejected revocation to the caller. An already
+accepted certificate remains usable for the history it covered, subject to all held limits.
+An offline reader cannot tell when a signature was made or detect a wholly hidden rotation.
+
+Persist each admitted revocation with its admitting UMK across repins and restarts. Recheck it
+with that key on load (failure means corrupt storage), never use that association to admit new
+evidence. For each device take the minimum cutoff per space over all admitted revocations,
+counting an absent space as zero. `compromised` dominates `retired`. Thus 5 and 8 in either order
+leave records 6–8 rejected. W2 compares the directory's evidence against held device, reason
+and limits, ignoring signature and timestamp. An equivalent re-signature or stricter evidence
+suffices. Missing or weaker evidence blocks sealing. Retain disputed signed entries in the
+directory for this comparison alone, without granting their signer fresh authority.
+
+**Certificate issuance.** Re-sign ordinary certificates only for remaining active devices.
+For a disputed revocation keep enforcing the held limits locally, never re-sign the disputed
+entry and issue neither kind of certificate for that identity pending confirmation. Retire it
+and enrol again with a new DSK and device ID. Fresh readers cannot verify that history until
+the user confirms a cutoff.
+
+For each confirmed revoked device issue only a `device_history` certificate. On every rotation
+reuse the original verified device fields and bind the strictest confirmed limits and reason
+in one embedded revocation. Publish the ordinary signed revocations too. With C and R the
+canonical encodings of the unsigned `device_cert` and `device_revocation` objects respectively:
+
+```
+device_history = { cert: device_cert, revocation: device_revocation }
+history_sig    = UMK'.sign(lp("moneta:device-history:v2", lp(C, R)))
+```
+
+**Reading history.** Validate both nested objects and require matching user, server and device
+throughout, including the expected author. Verify the single history signature under the
+current pin. Use the certified DSK only for historical records and stubs, including offline
+[genesis](#genesis) checks, never for DPoP, device activation or ephemeral events. All normal
+record checks still apply. Enforce the embedded cutoff even without a separate revocation,
+taking the minimum with held limits. Accept through the cutoff inclusive. Above it reject
+with `revoked_device` (W3). Without a usable certificate (including a stripped or mismatched
+proof), reject with `bad_device_cert` (W3). Never substitute a newly presented old certificate.
+A first-time reader cannot detect a withheld later tightening.
 
 ### Cross-signing other users
 
@@ -1042,14 +1096,15 @@ request and response bodies) maps spec fields this way; the Zod schemas implemen
 
 ### Signed objects
 
-| Object              | Label                     | Fields, in order                                                                                                         | Signed by           |
-| ------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------- |
-| `device_cert`       | `moneta:device-cert:v2`   | `user_id`, `server_name`, `device_id`, `dsk_pub` (p256), `security_level` (enum), `created_at` (time)                    | UMK                 |
-| `uek_binding`       | `moneta:uek:v2`           | `user_id`, `server_name`, `uek_pub`                                                                                      | UMK                 |
-| `device_revocation` | `moneta:device-revoke:v2` | `user_id`, `server_name`, `device_id`, `reason` (enum), `revoked_at` (time), `cutoffs` (list of `{ space_id, dev_seq }`) | UMK                 |
-| `umk_rotation`      | `moneta:umk-rotate:v2`    | `user_id`, `server_name`, `old_umk_pub`, `new_umk_pub`, `new_uek_pub`                                                    | old UMK and new UMK |
-| `cross_sign`        | `moneta:cross-sign:v2`    | subject `user_id`, `server_name`, `umk_pub`                                                                              | the signer's UMK    |
-| `handle_claim`      | `moneta:handle:v2`        | `user_id`, `username` (normalised text), `server_name`, `issued_at` (time)                                               | UMK                 |
+| Object              | Label                      | Fields, in order                                                                                                         | Signed by           |
+| ------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| `device_cert`       | `moneta:device-cert:v2`    | `user_id`, `server_name`, `device_id`, `dsk_pub` (p256), `security_level` (enum), `created_at` (time)                    | UMK                 |
+| `device_history`    | `moneta:device-history:v2` | `cert` (encoded device_cert), `revocation` (encoded device_revocation)                                                   | UMK                 |
+| `uek_binding`       | `moneta:uek:v2`            | `user_id`, `server_name`, `uek_pub`                                                                                      | UMK                 |
+| `device_revocation` | `moneta:device-revoke:v2`  | `user_id`, `server_name`, `device_id`, `reason` (enum), `revoked_at` (time), `cutoffs` (list of `{ space_id, dev_seq }`) | UMK                 |
+| `umk_rotation`      | `moneta:umk-rotate:v2`     | `user_id`, `server_name`, `old_umk_pub`, `new_umk_pub`, `new_uek_pub`                                                    | old UMK and new UMK |
+| `cross_sign`        | `moneta:cross-sign:v2`     | subject `user_id`, `server_name`, `umk_pub`                                                                              | the signer's UMK    |
+| `handle_claim`      | `moneta:handle:v2`         | `user_id`, `username` (normalised text), `server_name`, `issued_at` (time)                                               | UMK                 |
 
 Records, keyring bundles, files and ephemeral events use the formulas in their sections, with the
 types above (`epoch`, `version`, `dev_seq`, `schema_version`, `format` as `uint`).

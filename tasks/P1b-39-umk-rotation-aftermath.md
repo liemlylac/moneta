@@ -2,7 +2,7 @@
 id: P1b-39
 title: Spec what a UMK rotation re-signs and how readers judge old keys
 phase: 1b
-status: in-progress
+status: review
 size: S
 risk: high
 tier: A
@@ -54,10 +54,10 @@ revocation is lost, and history stays verifiable for old, fresh and offline read
 
 ## Acceptance criteria
 
-- [ ] Each rule names the warning or error a reader shows when a server withholds or reorders one part
-- [ ] Worked cases: thief revokes a good device before and after the rotation, a genuine revocation learned
+- [x] Each rule names the warning or error a reader shows when a server withholds or reorders one part
+- [x] Worked cases: thief revokes a good device before and after the rotation, a genuine revocation learned
       late, an interrupted publish, two rotations in a row, a fresh contact
-- [ ] EC-70 and EC-71 are answered or restated
+- [x] EC-70 and EC-71 are answered or restated
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-39-umk-rotation-aftermath.md` passes
 
 ## Out of scope
@@ -158,3 +158,23 @@ In each case A is the stricter option, and nothing has been released.
 
 Write the spec now. The new label and encoding are added to crypto-spec as text; code and new vectors are a separate crypto ticket,
 and `vectors-v2.json` does not change. Name what that ticket must implement at the end of your Log entry.
+
+### 2026-12-29 — Codex — Executor (resumed)
+
+Applied the four planner decisions in the crypto, device and reader specs. EC-70 separates
+held evidence from new admissions, including during W1b. EC-71 keeps the strictest limits.
+Re-sign only still-verified contact keys. A missing binding stops sealing with a key mismatch.
+Worked through disputed and late evidence, interrupted publication, sequential rotations
+and first contact. The alternative reference encoding remains above for comparison.
+Skill check passed (scope, Prettier and both verify commands), as did git diff --check.
+Docs only, no executable branches to mutate or package changes. Full gate left to committer.
+Follow-up crypto ticket must implement the device_history codec, label, signing, nested identity
+validation, bounded record/stub and genesis verification, exclusion from live authentication,
+rotation issuance and new positive and negative vectors without changing existing vectors.
+
+### 2026-12-29 — Claude Opus 5.6 — Review: APPROVE
+
+Read the whole diff against requirements 1–5, the four decisions and P5-19 § Decisions. The history signature follows the general rule
+`lp(label, enc(object))`; its nested encodings are length-prefixed and no existing label or encoding changes. The W1 / W1b cases match
+`evaluateUmkRotations` (an A reader shown C holds two unapplied rotations: blocked). The minimum cutoff matches `buildRevocationIndex`.
+Not covered here: where a directory answer carries `device_history` (client-api and `@moneta/protocol`). The follow-up ticket owns it.
