@@ -2,7 +2,7 @@
 id: P5-28
 title: Drive isolated paginated sync and full resync
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/pull.test.ts && test -s packages/sync-core/test/e2e/pull.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/pull.test.ts test/e2e/pull.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 480
+max_diff_lines: 780
 roadmap: []
 claimed_by: codex
 branch: task/P5-28-pull
@@ -60,12 +60,12 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Acceptance criteria
 
-- [ ] Signed multi-page tests show malformed entries advance to nextSeq, malformed pages never advance, persistent damage raises W5, restart after interruption is safe, chat does not skip history and another space completes.
-- [ ] After a full resync a server serving an older version of a held record is still rejected, and held pins and revocations are still present.
-- [ ] A crash between mirror commit and ingest still yields the revocation in the store after restart.
-- [ ] Composed pipeline: with a revocation held in the `TrustStore`, a pulled, validly signed record above the cutoff is not applied to winners or derived state; one at the cutoff is.
+- [x] Signed multi-page tests show malformed entries advance to nextSeq, malformed pages never advance, persistent damage raises W5, restart after interruption is safe, chat does not skip history and another space completes.
+- [x] After a full resync a server serving an older version of a held record is still rejected, and held pins and revocations are still present.
+- [x] A crash between mirror commit and ingest still yields the revocation in the store after restart.
+- [x] Composed pipeline: with a revocation held in the `TrustStore`, a pulled, validly signed record above the cutoff is not applied to winners or derived state; one at the cutoff is.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-28-pull.md` passes.
 
 ## Out of scope
@@ -130,3 +130,32 @@ If the whole scope does not fit in 480 lines, finish the pull loop with its test
 
 The Codex quota ran out while the first draft of `pull.ts` was being written. The draft is committed as it was: not typechecked, not
 tested, not reviewed. Continue from it, or replace it.
+
+### 2026-12-29 — Codex — Executor
+
+Finished per-space pulls, bounded retry/full passes, durable certificates, projection and personal replay.
+Caller serializes account pulls, retains chat before and W1b. Personal pages replay contacts and rotations first, revocations at pass end.
+Mutations caught wrong nextSeq, chat cursor reuse, skipped restart ingestion, stale cached cutoffs and missing full-pass W5.
+Split proposed for maintenance snapshot pins (EC-328), deferred keyring ordering (EC-346) and remaining guard tests. Gate left to committer.
+
+### 2026-12-29 — Claude Opus 5.6 — Review: CHANGES REQUESTED
+
+I read the loop against sync-protocol, P5-19, P5-27, P5-48 and P5-92 and found no wrong behaviour. The tests do not hold it in place:
+18 deliberate faults in `pull.ts` all passed the 13 tests (three control faults were caught). `max_diff_lines` 480 -> 780 for the tests.
+
+1. **Blocking.** Add tests that fail for each of these faults:
+   - trust: `cache.clear()` after a fetch removed; revocations of an earlier personal page ingested before the contacts and rotations of
+     a later one; `ingest` on restart treating an interrupted pass as finished; `openEvidence` not passed (a contact deleted in a later
+     batch keeps W1b); `rejected` reasons not reported;
+   - full pass: `fullResync` set on a page that is not the last; `syncedAt` not cleared during a full pass, or during a personal one;
+     the cursor lowered by a full pass whose server ends earlier;
+   - chat: an incomplete newest page with older history left starts a full pass; a stale chat still starts with `before`; `before` not
+     cleared when the full pass starts; the end of history with `nextSeq` 0; a malformed last entry in a backward page;
+   - failures: a changed or missing space kind; `key_mismatch` swallowed by a rebuild; a transport error (offline, 401) retried as a
+     bad page.
+   If a fault turns out to be unreachable, remove the code instead of testing it, and say so.
+2. `lookup.fetch` saves only the certificate it was asked for. The other certificates that the same directory answer admitted are lost
+   on restart, and with them W2 for those devices. Save every admitted certificate of that author, or say in the Log which port
+   prevents it so that P5-58 takes it over.
+
+The split is accepted: pinned ids for maintenance (EC-328) and the deferred keyring order with real pulls (EC-346) go to P5-93.
