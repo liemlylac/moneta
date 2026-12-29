@@ -2,7 +2,7 @@
 id: P5-94
 title: Keep every admitted device certificate across restarts
 phase: 5
-status: review
+status: in-progress
 size: S
 risk: high
 tier: A
