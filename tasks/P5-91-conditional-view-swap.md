@@ -2,7 +2,7 @@
 id: P5-91
 title: Derive stale rows from evidence and swap views by revision
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-91-conditional-view-swap
 attempts: 0
 ---
 
