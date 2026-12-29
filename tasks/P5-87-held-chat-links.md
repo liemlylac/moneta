@@ -110,3 +110,9 @@ Two web tests need sockets; full gate and commit await the runner outside this s
 ### 2026-12-26 — Claude Opus 5.6 — Orchestrator (autonomous decision)
 
 Raised `max_diff_lines` from 900 to 960: the change was 22 lines over, about 370 lines are source and the rest is tests. Splitting would separate the code from its tests.
+
+### 2026-12-29 — Claude Opus 5.6 — Review of 16c9021: APPROVE after added tests
+
+The code follows spaces.md rule 8. Breaking 19 checks left 7 unnoticed. The orchestrator added tests for the 4 that matter
+(epoch of the author's admin role, older admin stub, key class, chat kinds); each now fails one. The other 3 repeat a check made
+by the store or the resolver. No source change. Edge case for P5-82: a newer admin version that cannot be read is not seen by the repair.
