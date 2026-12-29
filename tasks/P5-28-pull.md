@@ -2,7 +2,7 @@
 id: P5-28
 title: Drive isolated paginated sync and full resync
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -64,7 +64,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - [x] After a full resync a server serving an older version of a held record is still rejected, and held pins and revocations are still present.
 - [x] A crash between mirror commit and ingest still yields the revocation in the store after restart.
 - [x] Composed pipeline: with a revocation held in the `TrustStore`, a pulled, validly signed record above the cutoff is not applied to winners or derived state; one at the cutoff is.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-28-pull.md` passes.
 
@@ -153,9 +153,30 @@ I read the loop against sync-protocol, P5-19, P5-27, P5-48 and P5-92 and found n
      cleared when the full pass starts; the end of history with `nextSeq` 0; a malformed last entry in a backward page;
    - failures: a changed or missing space kind; `key_mismatch` swallowed by a rebuild; a transport error (offline, 401) retried as a
      bad page.
-   If a fault turns out to be unreachable, remove the code instead of testing it, and say so.
+     If a fault turns out to be unreachable, remove the code instead of testing it, and say so.
 2. `lookup.fetch` saves only the certificate it was asked for. The other certificates that the same directory answer admitted are lost
    on restart, and with them W2 for those devices. Save every admitted certificate of that author, or say in the Log which port
    prevents it so that P5-58 takes it over.
 
 The split is accepted: pinned ids for maintenance (EC-328) and the deferred keyring order with real pulls (EC-346) go to P5-93.
+
+### 2026-12-29 — Codex — Executor (fix round 1)
+
+Added 14 regression cases for trust replay, interrupted and short full passes, backward chat and error propagation.
+Signed personal tests observe contact admission before the author's revocation, including after restart.
+For deletion, the mirror receives a predecessor stub while the trust store holds the original contact.
+Mutations caught stale author cache, early and restarted revocations, omitted openEvidence and rejection reporting,
+premature W5, lost cursor/freshness guards, chat fallback and zero sentinel errors, missing kind checks,
+swallowed key mismatch and transport retries. Restored pull.ts. All 27 pull tests passed.
+P5-58 hand-off (finding 2): createRemoteSync.beginPull keeps admitted certificates in a private map.
+AuthorLookup.held/fetch return one device by ID. DirectoryContext.heldCerts is read-only input.
+P5-58 needs the remote adapter to expose all admitted certificates or await a durable batch save on merge.
+Until then unrequested devices can lose W2 on restart. No port change within this ticket's scope.
+Two web tests need sockets. Gate left to the committer.
+
+### 2026-12-29 — Claude Opus 5.6 — Review 2: APPROVE
+
+I ran the 18 faults again: 17 are caught. The last one, a backward page with an unreadable last row and a cursor that is not below its
+rows, was a missing test; I added it (tests only) and it catches the fault. `pull.ts` did not change in this round.
+Finding 2 is accepted as a duty of P5-58: the lookup port returns one device at a time, so `remote-sync` must hand over every admitted
+certificate. Until then W2 can be missed after a restart for devices whose records were never read.

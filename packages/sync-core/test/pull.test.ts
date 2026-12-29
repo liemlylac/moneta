@@ -2,7 +2,8 @@ import type { ProgressEvent } from '../src/presentation/progress.js';
 import { expect, it, vi } from 'vitest';
 import { MemoryLocalStore } from '../src/local/memory-store.js';
 import { MemoryTrustStore } from '../src/local/trust-store.js';
-import { MemoryDerivedStore } from '../src/sync/projection.js';
+import { RequestError } from '../src/client/request.js';
+import { MemoryDerivedStore, ViewError } from '../src/sync/projection.js';
 import { pullLoop } from '../src/sync/pull.js';
 import { decodePage } from '../src/sync/wire-pages.js';
 const spaceId = '01890a5d-ac96-774b-bcce-b302499b0000';
@@ -79,3 +80,75 @@ it('keeps chat history separate from forward catch-up', async () => {
   ]);
   expect((await o.store.read(spaceId)).cursor).toBe(11);
 });
+
+it('requires a pinned, matching kind before pulling', async () => {
+  const o = setup([]);
+  await expect(pullLoop(o)).rejects.toMatchObject({ failure: 'invalid_request' });
+  await o.trust.pinSpaceKind(spaceId, 'chat');
+  await expect(pullLoop(o)).rejects.toMatchObject({ failure: 'invalid_response' });
+  expect(o.pull).not.toHaveBeenCalled();
+  expect((await o.store.read(spaceId)).revision).toBe(0);
+});
+it.each([
+  new RequestError('sync.pull', 'transport'),
+  new RequestError('sync.pull', 'server', { status: 401 }),
+])('propagates %s without page retries', async (error) => {
+  const o = setup([]);
+  o.pull.mockRejectedValueOnce(error);
+  await expect(o.run()).rejects.toBe(error);
+  expect(o.pull).toHaveBeenCalledTimes(1);
+  expect((await o.store.read(spaceId)).revision).toBe(0);
+});
+it('surfaces a view key mismatch after mirror commit', async () => {
+  const o = setup([page(1, false, 1), page(2, false, 2)]);
+  await o.run();
+  const error = new ViewError('key_mismatch');
+  vi.spyOn(o.views, 'applyVerified').mockRejectedValueOnce(error);
+  await expect(o.run()).rejects.toBe(error);
+  expect((await o.store.read(spaceId)).cursor).toBe(2);
+  expect(await o.views.read(spaceId)).toBeUndefined();
+});
+it('continues past a malformed backward tail and accepts zero at history end', async () => {
+  const tail = { records: [{ seq: 10 }, null], nextSeq: 8, hasMore: true };
+  const o = setup([tail, page(10, false), page(0, false), page(10, false)], true);
+  const first = await o.run();
+  expect(first.before).toBe(8);
+  expect((await o.run(first.before)).before).toBeUndefined();
+  expect(o.pull.mock.calls).toEqual([
+    [{ before: Number.MAX_SAFE_INTEGER, limit: 50 }],
+    [{ since: 10, limit: 500 }],
+    [{ before: 8, limit: 50 }],
+    [{ since: 10, limit: 500 }],
+  ]);
+  expect((await o.store.read(spaceId)).rejected.size).toBe(2);
+});
+it.each([true, false])('drops chat before on full pass, stale %s', async (stale) => {
+  const o = setup([...(stale ? [] : [null, null]), page(3, true, 3), page(4, false, 4)], true);
+  await o.store.transact(spaceId, (d) => {
+    d.cursor = 12;
+    d.syncedAt = stale ? null : 4;
+  });
+  o.progress.mockImplementation((e) => {
+    if (e.type === 'checked') throw Error('stop');
+  });
+  await expect(o.run(9)).rejects.toThrow('stop');
+  expect(o.pull.mock.calls).toEqual([
+    ...(stale ? [] : Array(2).fill([{ before: 9, limit: 50 }])),
+    [{ since: 0, limit: 500 }],
+  ]);
+  expect(await o.store.read(spaceId)).toMatchObject({ cursor: 12, syncedAt: null });
+  o.progress.mockReset();
+  await o.run(9);
+  expect(o.pull).toHaveBeenLastCalledWith({ since: 0, limit: 500 });
+  expect(await o.store.read(spaceId)).toMatchObject({ cursor: 12, syncedAt: 5 });
+});
+it.each([10, 11, 0])(
+  'refuses a backward page whose cursor %i is not below its rows',
+  async (next) => {
+    const bad = { records: [{ seq: 10 }, null], nextSeq: next, hasMore: true };
+    const o = setup([bad, bad, null, null], true);
+    expect(await o.run()).toEqual({ complete: false, before: undefined });
+    expect(o.pull).toHaveBeenCalledTimes(4);
+    expect((await o.store.read(spaceId)).revision).toBe(0);
+  },
+);
