@@ -2,7 +2,7 @@
 id: P2b-18
 title: Carry history certificates and revocations in rotation and directory
 phase: 2b
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -53,7 +53,7 @@ A client can publish the whole bundle of a compromised rotation in one request, 
 - [x] Parse tests: valid, unknown key, mismatched user, server and device, malformed signature, absent lists
 - [x] A bundle built by `rotateCompromised` round-trips through the schemas and still verifies
 - [x] Existing protocol and schema tests pass unchanged
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-18-device-history-wire.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P2b-18-device-history-wire.md` passes
 
 ## Out of scope
 
