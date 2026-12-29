@@ -2,7 +2,7 @@
 id: P1b-47
 title: History-only device certificates after a UMK rotation
 phase: 1b
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
