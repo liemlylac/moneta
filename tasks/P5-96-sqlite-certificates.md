@@ -2,13 +2,14 @@
 id: P5-96
 title: Store admitted device certificates in SQLite
 phase: 5
-status: in-progress
+status: todo
 size: S
 risk: high
 tier: A
 human_review: required
 depends_on: [P5-36, P5-94]
 allowed_paths:
+  - packages/sync-core/src/local/certificate-store.ts
   - packages/sync-core/src/sync/sqlite-certificates.ts
   - packages/sync-core/src/sync/sqlite-mirror.ts
   - packages/sync-core/test/sqlite-certificates.test.ts
@@ -48,7 +49,7 @@ Certificates a client admitted are still there after the app restarts, on every 
 2. Implement `CertificateStore` on `SqlExecutor`. `save` reads, checks and writes the batch in one transaction: all or none, an
    exact retry changes nothing, a different certificate for a held device is refused. `read` validates what is stored.
 3. The table belongs to the signed-in user and is removed where the trust tables of that user are removed.
-4. Do not repeat the checks of `certificate-store.ts`. If it must export a helper, set `blocked` and name it.
+4. Do not repeat the checks of `certificate-store.ts`: export its `checked` as `checkCertificates` and use it. Change nothing else there.
 5. Existing tests change only where they name the schema version or list the tables; no assertion is dropped or weakened.
 
 ## Acceptance criteria
@@ -65,10 +66,29 @@ Certificates a client admitted are still there after the app restarts, on every 
 
 ## Open questions
 
-_None._
+How should the adapter reuse the synchronous checks required by requirements 2 and 4?
+
+- (A) Recommended. Allow `packages/sync-core/src/local/certificate-store.ts` and export its
+  existing `checked` function as `checkCertificates`. Inside the transaction, validate stored
+  rows, then stage the batch against that map before inserting new devices.
+- (B) Have a prerequisite ticket expose a synchronous wrapper around `checked` that takes
+  stored rows and a batch and returns only new entries. Keep this ticket's scope unchanged.
 
 ## Log
 
 ### 2026-12-29 — Claude Opus 5.6 — Planner
 
 P5-94 left the SQLite adapter out. It does not depend on P5-29.
+
+### 2026-12-29 — Codex — Executor
+
+Blocked at contract check per requirement 4. SqlExecutor requires synchronous work.
+The Node test driver commits as soon as the callback returns, before a returned promise settles.
+MemoryCertificateStore.save and readCertificates are async. Neither can propagate a validation
+failure as a synchronous throw inside the transaction. The shared synchronous helper is private
+and outside allowed_paths. No implementation changes, tests or gate run.
+
+### 2026-12-29 — Claude Opus 5.6 — Review: CHANGES REQUESTED (decision)
+
+Export `checked` as `checkCertificates` from `certificate-store.ts`, now in `allowed_paths`; it stays internal to sync-core. Small and
+reversible, decided by the orchestrator alone. Implement the ticket.
