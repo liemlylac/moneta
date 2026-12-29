@@ -2,7 +2,7 @@
 id: P5-95
 title: Fall back to the accepted version when the winning copy is refused
 phase: 5
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -58,7 +58,7 @@ A client that accepted a copy which is refused later ends with the same record a
 - [x] EC-346 in both orders through `pullLoop` ends in the same state
 - [x] The server replaying version 1 while version 2 is accepted, after a purge, or after a refused copy that never won, changes nothing
 - [x] No existing assertion is dropped or weakened
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-95-refused-winner.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-95-refused-winner.md` passes
 
 ## Out of scope
 
