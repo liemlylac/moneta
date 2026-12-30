@@ -2,7 +2,7 @@
 id: P3-38b
 title: Postgres adapter for Spaces and the atomic transition step
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -24,8 +24,8 @@ verify:
 max_diff_lines: 400
 roadmap:
   - 3b Storage ports + `in-memory` adapter + conformance suite (D23)
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-38b-postgres-adapter-spaces-commit
 attempts: 0
 ---
 
