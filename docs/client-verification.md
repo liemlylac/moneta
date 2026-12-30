@@ -64,7 +64,11 @@ sync.
    a record with a `format` newer than the client supports at an epoch above the newest it applied:
    it is held as `newer_format` (step 5) and its membership is checked when it is re-run after the
    upgrade ([crypto-spec § Record format](crypto-spec.md#record-format)).
-   Unknown certificate → fetch it once, then `invalid` (`unknown_device`). A revoked device's record
+   For an unknown certificate, make one [directory](client-api.md#directory-and-backup) search
+   across the client's own account, all users named by the space's `epoch`
+   records (including former members) and the listed members. These names are hints only.
+   Query each user at most once per pull and stop at the first certificate that passes the
+   directory checks for that device. If still unknown → `invalid` (`unknown_device`). A revoked device's record
    is valid only at or below the revocation's `dev_seq` cutoff for that space
    ([crypto-spec § Device revocation](crypto-spec.md#device-revocation)); above it → `invalid`
    (`revoked_device`).
@@ -74,7 +78,8 @@ sync.
    duplicate with different content. Lower than held → dropped silently (an old copy, not an
    attack). Same `(author_device_id, dev_seq)` with a different hash, or a `prev_hash` that is not the
    `record_hash` of that device's held `dev_seq − 1` → `invalid` (`equivocation`),
-   which also flags the author device. `format` plays no part in ordering.
+   which also flags the author device. `format` plays no part in ordering. For colliding ids see
+   the [withdrawal rule](crypto-spec.md#keyring-and-epochs).
 5. **Decrypt** with `EK_epoch`, then `HK_epoch`. A `format` newer than the client supports →
    `newer_format`, not decrypted ([crypto-spec § Record format](crypto-spec.md#record-format)). A
    record no applied key opens, at an epoch where the client holds a transition it did not apply,
@@ -87,7 +92,8 @@ sync.
    and both fail → `invalid` (`bad_ciphertext`).
 6. **Payload.** Inner JSON parses against its schema (decrypted data is still untrusted);
    `seen` / `keyringHead` update the space accounting. Fail → `invalid` (`bad_payload`).
-7. **Apply** to the derived tables. Only `verified` records get here.
+7. **Apply** to the derived tables. Only `verified` records get here. For stale rows see
+   [Record format](crypto-spec.md#record-format).
 
 A record that would replace a held, verified row is checked completely before the row changes; a
 failure leaves the verified row in place.

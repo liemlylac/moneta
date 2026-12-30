@@ -9,6 +9,9 @@ online, choose, and record the choice under **Decided without the human** (`docs
 § Autonomous decisions). Only business questions (what the product allows or means to a user, e.g. a
 negative budget) are asked. Small technical choices are made at once, without an agent review.
 
+**Extended (human, 2026-12-30).** Claude also decides security questions, weighed ones and diff size limits included, and records them
+below. Only business questions are asked.
+
 ## Open
 
 ### Phase 5 external prerequisites — 2026-12-22
@@ -43,6 +46,11 @@ instead of making a key.
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+### P5-29 — 2026-12-30 — small, decided by the orchestrator alone
+
+- **Diff size limit → raised from 400 to 1050.** `queue.ts` is one unit of 399 lines, reviewed with its 512 lines of tests; a split would
+  leave half a queue that cannot be tested.
 
 ### P5-95 — 2026-12-29 — small, decided by the orchestrator alone
 

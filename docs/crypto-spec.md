@@ -498,9 +498,11 @@ schema_version, format, nonce, SHA-256(ciphertext), signature)` — about 200 by
    **Closing checkpoint.** It keeps the evidence of a removed user's writes. Right after a device
    applies a transition that removes a user, and before any other write in that space, it writes one
    extra `checkpoint` record, with a new `record_id`, never updated afterwards. When its push is
-   refused and redone (rule 8), it keeps the same removed devices in `seen`. Its `seen` still lists
-   the devices of the users that transition removes, at the highest `dev_seq` the device holds. Its
-   `floors` leave those devices out. The device that wrote the transition always writes it; another
+   refused and redone (rule 8), it keeps the same removed devices in `seen`. For each user the transition
+   removes, `seen` includes every device for which the writer holds verified evidence in this space,
+   revoked or not, at its highest verified `dev_seq`. Rule 4 still excludes revoked devices of current
+   members. The closing checkpoint's `floors` leave removed users' devices out.
+   The device that wrote the transition always writes it; another
    device only if it holds a higher `dev_seq` for one of those devices than every closing checkpoint
    it holds. Its `seen` is bounded by the devices of the members before the removal and of the members
    after it. Readers need no extra rule: every held record's `seen` counts, so a withheld last write
@@ -635,8 +637,12 @@ ships only as a coordinated upgrade (EDGE-CASES EC-36).
   [client-verification W23](client-verification.md#warning-catalogue). Its `seen` and
   `keyringHead` stay unread, as for a hidden record. After an app upgrade the client re-runs every
   `newer_format` record from `records_enc` through the pipeline, with no re-pull.
-- While a record's LWW winner is `newer_format`, its older derived row is marked stale with the
-  W23 badge and balances that include it are unconfirmed.
+- While the LWW winner is unreadable, the stale derived row comes from the highest verified
+  readable copy below it in LWW order. Live application and rebuild use only the held evidence,
+  regardless of arrival order. There is no stale row if no such copy exists, if the highest
+  readable copy is a verified deletion or if the winner is deleted or `hidden`. For a
+  `newer_format` winner the stale row carries the W23 badge and balances that include it are
+  unconfirmed.
 - A `newer_format` record at an epoch above the newest one the client applied may be a transition
   (a `remove` included). While it holds one, the client writes nothing in that space (writer
   rule 5, W23 blocking on write) and holds every decision on a transition into that epoch whose
@@ -705,6 +711,14 @@ K_pub      = HKDF(space_id, "moneta:keyring-public:v2")             // public by
   or deletion is invalid ([client-verification W10](client-verification.md#warning-catalogue)); a
   client that never held version 1 then sees that transition as incomplete (W5). The server refuses
   a `version` > 1 of a record it accepted in a transition batch.
+
+  If a `record_id` collides, a later version follows its own device's held version 1 (row or
+  stub). If that device wrote several, a keyring copy takes precedence. If it wrote none that
+  the reader holds, the later version follows an ordinary version 1 the reader opened, if any.
+  Otherwise the rules above still apply (W10 over a keyring row, unknown kind for a stub).
+  Reassess when a missing version 1 arrives. An accepted keyring record keeps its id even
+  against an ordinary copy: only a valid withdrawal is allowed over it.
+
 - **Revoke = new epoch** for future writes: new `EK`/`HK` sealed to the remaining members. Old records
   keep their epoch; remaining members keep old keys. Cost O(members), not O(records), and no large
   transaction. Re-encrypting history is optional and lazy.
