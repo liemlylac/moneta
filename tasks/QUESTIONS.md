@@ -11,15 +11,6 @@ negative budget) are asked. Small technical choices are made at once, without an
 
 ## Open
 
-### P5-29, devices in the closing checkpoint — 2026-12-26 — deferred by the human
-
-The human will answer later. Until then do not decide it and do not launch P5-29. The approved rule leaves out a device revoked
-before the removal, but after a restart the client cannot tell which came first.
-
-- **(A) List every device of the removed user, revoked ones included** (recommended). No new stored state, more evidence; may show an
-  extra badge. Changes P5-29 and requirement 3 of P5-89.
-- **(B) Keep the approved rule.** Needs a ticket first that stores the revocation state when a removal is applied.
-
 ### Phase 5 external prerequisites — 2026-12-22
 
 These are provisioning and scheduling dependencies. They require no change to the approved security rules.
@@ -52,6 +43,11 @@ instead of making a key.
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+### P5-29, devices in the closing checkpoint — 2026-12-30 — answered by the human
+
+- **(A) List every device of the removed user, revoked ones included.** No new stored state; an extra badge may show. Replaces the
+  approved rule that left out devices revoked before the removal. Changes P5-29 and requirement 3 of P5-89.
 
 ### P5-83 — 2026-12-30 — small, decided by the orchestrator alone
 
