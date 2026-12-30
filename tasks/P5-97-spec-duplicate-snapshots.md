@@ -2,7 +2,7 @@
 id: P5-97
 title: Spec which of two live opening snapshots an admin keeps
 phase: 5
-status: in-progress
+status: todo
 size: S
 risk: high
 tier: A
@@ -35,7 +35,11 @@ A second opening snapshot with false amounts never becomes the confirmed one bec
    - version 1 is eligible only when it is written by the device that wrote the admitting `epoch` record, at `dev_seq` = that record's
      `dev_seq` + i, where i is the place (from 1) of the member among the from-join members that transition admits, sorted by the
      canonical order the spec already uses for members. A version 1 at any other place is ineligible, whatever it says;
-   - a later version stays eligible as today (a room admin with full history), so a purged version 1 stub changes nothing;
+   - a later version is eligible when its author, in the state at its epoch, is a room admin with full history, or is the admitting
+     inviter and still a room admin. It needs no check of the place, so a refused, deleted or purged version 1 changes nothing. A
+     demoted inviter can write neither;
+   - such a version is written when version 1 was refused (the inviter, from its confirmed view), when the snapshot was deleted while K
+     is still a from-join member, and after K's `UEK` changed and was verified, besides today's triggers;
    - the inviter writes these snapshots before anything else. A transition that admits a from-join member removes nobody, so no
      closing checkpoint competes for the place; the client uses two transitions.
 2. Ineligible records are not live: they never enter the view and never make it unconfirmed. Drop the cleanup rule. If two eligible
@@ -43,7 +47,7 @@ A second opening snapshot with false amounts never becomes the confirmed one bec
 3. Attack your own text before you finish: all cases in the Log below, a deleted genuine snapshot, a refused and redone version 1, a
    crash between the transition and the snapshot, a re-invited member, a UMK rotation of K. If one ends confirmed with a wrong amount,
    or an honest inviter can no longer repair K, set `blocked`.
-4. Change no other rule, no signed field and no payload.
+4. Requirement 1 may change who signs a later version and when. Change no other rule, no signed field and no payload.
 
 ## Acceptance criteria
 
@@ -113,3 +117,35 @@ EC-323 had to be decided before P5-35. Decided under the rule of 2026-12-30; Cod
 - **Claude:** a fixed place needs no evidence about other records: a reader checks one signed `dev_seq` against the admitting record.
   The writer already takes the admitting `epoch` record as the parent of version 1 (Log of P1b-40).
 - **Decided:** the fixed place (requirements 1 to 3 rewritten again).
+
+### 2026-12-30 — Codex — Executor — blocked
+
+- A confirmed from-join admin A is the only admin. A admits K at epoch e, then another
+  rotation by A's second device lands before the separately pushed snapshot (crypto-spec
+  § Epoch transitions ends the batch at the epoch record). Version 1 at the fixed position
+  gets a refused stub. Sync § Signed offline retries 4 requires version 2 at a fresh sequence.
+  A lacks full history, so cannot repair this admission. A new version 1 misses the position.
+- A crash before sealing can resume at the unused position if admission state survives.
+  A sealed copy retries unchanged. Neither resolves the refusal above.
+- Lower-id L at another position is ignored even with different seals or a false cut.
+  Two admins delete nothing. A winning deletion of H leaves no live snapshot, never promotes L.
+  Two later admin versions on distinct ids leave K unconfirmed. Re-invite changes admission.
+  If K loses the old UEK on UMK rotation, rule 6 fails alone and only 4/5 trigger repair.
+- (A, recommend) Require a full-history admin for admission and continued repair. Permit that
+  admin to restore the same id at a later version after refusal or deletion and reseal on
+  rule 6 failure after verifying K's new UEK. This changes existing authority and triggers.
+- (B) Keep current signer rules and require removal and fresh admission for unrecoverable
+  cases, explicitly accepting a new history boundary. Neither change is authorized by item 4.
+- Vector diff against develop passed. No spec edit, code tests, mutations or gate.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator (security decision 3, both views)
+
+- **Codex (ChatGPT):** a from-join inviter cannot redo a refused version 1, and a new `UEK` of K alone triggers no repair. Both gaps are
+  older than this ticket. It proposes that only a full-history admin may admit, or a new admission.
+- **Claude:** a wallet whose only admin joined from-join could then invite nobody from-join. The inviter was trusted for version 1 with
+  the same amounts, so trusting it for later ones while it is still an admin adds no power; a demoted one loses it.
+- **Decided:** extend the later-version signer and the triggers (requirements 1 and 4). A room admin can still make a record that leaves K
+  unconfirmed on purpose; admins can already do that.
+
+Set `blocked` again only for a case that ends confirmed with a wrong amount or that no honest admin can repair. Record smaller doubts in
+the Log and finish the text.
