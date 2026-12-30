@@ -2,7 +2,7 @@
 id: P5-102
 title: Spec later versions of a refused withdrawal
 phase: 5
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
 max_diff_lines: 200
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-102-spec-withdrawal-retry
 attempts: 0
 ---
 
