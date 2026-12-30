@@ -2,7 +2,7 @@
 id: P1b-38
 title: Spec and implement the sealed to-device inbox envelopes for SAS, QR verify and device link
 phase: 1b
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -20,7 +20,7 @@ verify:
   - test -s packages/crypto/test/inbox.test.ts && test -s packages/crypto/test/e2e/inbox.test.ts
   - pnpm -F @moneta/crypto exec vitest run --passWithNoTests=false
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json packages/crypto/test/vectors.json
-max_diff_lines: 800
+max_diff_lines: 900
 roadmap: []
 claimed_by: codex
 branch: task/P1b-38-inbox-envelopes
@@ -70,8 +70,7 @@ type, so the server can neither read nor forge a SAS, verify or device-link mess
 
 ## Open questions
 
-**Diff size (2026-12-30).** The regression tests the review asked for take the diff to 866 lines, over `max_diff_lines: 800`. The human decides:
-(A) raise the limit to fit (recommended: the excess is mostly tests); (B) keep it and split the ticket.
+_None._
 
 ## Log
 
@@ -104,3 +103,7 @@ Raised `max_diff_lines` from 520 to 800: the ticket holds the spec text, the cod
 ### 2026-12-30 — Claude Opus 5.6 — Orchestrator
 
 Collected Codex's fix round. The gate reports one failure, the diff size (866 > 800). Set `blocked`; not reviewed yet.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator
+
+The human approved raising `max_diff_lines` to 900 for the regression tests. Ready for review.
