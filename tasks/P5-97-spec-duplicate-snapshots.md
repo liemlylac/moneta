@@ -2,7 +2,7 @@
 id: P5-97
 title: Spec which of two live opening snapshots an admin keeps
 phase: 5
-status: in-progress
+status: todo
 size: S
 risk: high
 tier: A
@@ -31,16 +31,18 @@ A second opening snapshot with false amounts never becomes the confirmed one bec
 
 ## Requirements
 
-1. Replace the rule "deletes all but the lowest id" with a choice every reader makes alike:
-   - version 1 is written by the device that wrote the admitting `epoch` record, after that record, so its `dev_seq` is higher;
-   - among the opening snapshots of one admission, the **first** is the one whose version 1 (row or stub) has the lowest `dev_seq`.
-     Only the first counts. The others are ignored: they never enter the view and never make it unconfirmed;
-   - a gap in that device's chain between the admitting record and that version 1 leaves the view unconfirmed. State what holds when
-     version 1 of a record was purged while a later version by an admin is live.
-2. A full-history room admin may delete the records that are not the first. All admins pick the same ones, so no order of their
-   deletions removes the first. Deleting the first itself stays possible for an admin on purpose and leaves K unconfirmed.
-3. Attack your own text before you finish, with the cases of the Log below, a withheld version 1, a re-invited member and a stub of
-   another record kind that K cannot open. If one of them ends confirmed with a wrong amount or blocks K for ever, set `blocked`.
+1. Replace the rule "deletes all but the lowest id" with a fixed position:
+   - version 1 is eligible only when it is written by the device that wrote the admitting `epoch` record, at `dev_seq` = that record's
+     `dev_seq` + i, where i is the place (from 1) of the member among the from-join members that transition admits, sorted by the
+     canonical order the spec already uses for members. A version 1 at any other place is ineligible, whatever it says;
+   - a later version stays eligible as today (a room admin with full history), so a purged version 1 stub changes nothing;
+   - the inviter writes these snapshots before anything else. A transition that admits a from-join member removes nobody, so no
+     closing checkpoint competes for the place; the client uses two transitions.
+2. Ineligible records are not live: they never enter the view and never make it unconfirmed. Drop the cleanup rule. If two eligible
+   records can still be live, name how and keep the view unconfirmed.
+3. Attack your own text before you finish: all cases in the Log below, a deleted genuine snapshot, a refused and redone version 1, a
+   crash between the transition and the snapshot, a re-invited member, a UMK rotation of K. If one ends confirmed with a wrong amount,
+   or an honest inviter can no longer repair K, set `blocked`.
 4. Change no other rule, no signed field and no payload.
 
 ## Acceptance criteria
@@ -86,3 +88,28 @@ EC-323 had to be decided before P5-35. Decided under the rule of 2026-12-30; Cod
 - **Claude:** both proposals leave a way to keep K unconfirmed for ever with an invented `cut`. The signed `dev_seq` already orders the
   records of the admitting device, so the first one can be named without comparing amounts, and a later false record cannot displace it.
 - **Decided:** the first by `dev_seq` (requirements 1 to 3 rewritten). The inviter stays trusted for the first version 1, as today.
+
+### 2026-12-30 — Codex — Executor — blocked
+
+- With complete evidence, H precedes lower-id L on the admitting device. Both admins delete
+  only L, in either order. L's differing seals and invented cut never affect H. A re-invite
+  uses the new admissionHash and historyFrom. A withheld link before L prevents confirmation.
+- Counterexample for a fresh K even without purge. After the admitting epoch the device writes
+  H then L. An admin deliberately deletes H. Its winning deletion has null payload
+  (packages/crypto/src/history.ts, buildEdit), and the version 1 stub has no ciphertext
+  (crypto-spec rule 2). Neither identifies H's kind or admission. L seals 900 instead of 100.
+- If K skips H, L can confirm 900. If K waits, consider the same sequence with H an unrelated
+  deleted record and L the genuine first snapshot. No missing link, no stub on top, no way
+  to open H or learn its kind, so K waits forever. A returning member cannot infer admission
+  from the record id either. A retained local copy cannot help a fresh reader.
+- After 90 days even a live admin update of H can lose its version 1 stub (crypto-spec rule 7).
+  The update identifies the admission but cannot prove the original dev_seq. A purge floor
+  cannot order H against L. Waiting for the purged link is permanent.
+- Requirement 3 triggered. No spec edit, mutations, code tests or gate. Vector diff passed.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator (security decision 2, both views)
+
+- **Codex (ChatGPT):** "the first" cannot be known once it was deleted or purged. Correct. It proposes to keep evidence for the first id.
+- **Claude:** a fixed place needs no evidence about other records: a reader checks one signed `dev_seq` against the admitting record.
+  The writer already takes the admitting `epoch` record as the parent of version 1 (Log of P1b-40).
+- **Decided:** the fixed place (requirements 1 to 3 rewritten again).
