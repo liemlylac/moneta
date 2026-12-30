@@ -54,13 +54,14 @@ export class InboxError extends Error {
 const FORMAT = 1;
 const EMPTY = new Uint8Array();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const sameUser = (a: UserRef, b: UserRef) => a.userId === b.userId && a.serverName === b.serverName;
 const trusted = (author: RecordAuthor) => author.trust === 'pinned' || author.trust === 'verified';
 
 function deviceBytes(device: InboxDevice): Uint8Array {
   if (
-    !UUID.test(device.deviceId) ||
+    !DEVICE_ID.test(device.deviceId) ||
     !uekBindingCodec.valid({ ...device, uekPub: new Uint8Array(32) })
   )
     throw new InboxError('malformed');
