@@ -2,7 +2,7 @@
 id: P5-30
 title: Queue checkpoint updates and filtered accounting
 phase: 5
-status: changes-requested
+status: in-progress
 size: M
 risk: high
 tier: A
