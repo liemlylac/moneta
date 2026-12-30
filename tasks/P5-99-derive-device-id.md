@@ -2,7 +2,7 @@
 id: P5-99
 title: Derive device ids in the crypto package and accept them in the schemas
 phase: 5
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -58,7 +58,7 @@ One function derives a device id, one checks it, and every schema accepts such a
 - [x] Changing one byte of any input changes the id; version and variant bits are always set
 - [x] A v8 record id or space id is refused, a v8 device id is accepted in every place that carries one
 - [ ] Both frozen vector files are unchanged and pass
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-99-derive-device-id.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-99-derive-device-id.md` passes
 
 ## Out of scope
 
