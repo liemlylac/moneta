@@ -107,3 +107,8 @@ Collected Codex's fix round. The gate reports one failure, the diff size (866 > 
 ### 2026-12-30 — Claude Opus 5.6 — Orchestrator
 
 The human approved raising `max_diff_lines` to 900 for the regression tests. Ready for review.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator
+
+Fixed the two test gaps of the re-review: a foreign certificate under the sender's own pin, and a foreign UEK binding signed by the
+recipient's UMK. Removing `sameUser(sender, author)`, `sameUser(sender, cert)` or `sameUser(keys.binding, recipient)` now fails a test.

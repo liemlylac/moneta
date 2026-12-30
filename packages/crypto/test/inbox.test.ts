@@ -218,14 +218,11 @@ describe('signed inbox envelopes', () => {
         author: { ...author.author, ...otherUser, umkPub: otherUmk.publicKey },
         certSig: signObject(deviceCertCodec, cert, otherUmk.secretKey),
       },
-      (() => {
-        const umk = generateUserKeys().umk;
-        return {
-          cert: anotherUsersCert,
-          certSig: signObject(deviceCertCodec, anotherUsersCert, umk.secretKey),
-          author: { ...otherUser, umkPub: umk.publicKey, trust: 'pinned' as const },
-        };
-      })(),
+      {
+        ...author,
+        cert: anotherUsersCert,
+        certSig: signObject(deviceCertCodec, anotherUsersCert, a.umk.secretKey),
+      },
     ];
     for (const ctx of validContexts) {
       await expect(
@@ -285,7 +282,6 @@ describe('signed inbox envelopes', () => {
   });
 
   it('rejects a valid UEK binding signed for another user', async () => {
-    const other = generateUserKeys();
     const otherBinding = { ...binding, userId: 'u_carol', serverName: 'c.example' };
     await expect(
       sealInboxMessage(
@@ -295,7 +291,7 @@ describe('signed inbox envelopes', () => {
         {
           ...recipient,
           binding: otherBinding,
-          bindingSig: signObject(uekBindingCodec, otherBinding, other.umk.secretKey),
+          bindingSig: signObject(uekBindingCodec, otherBinding, b.umk.secretKey),
         },
         store,
       ),
