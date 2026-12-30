@@ -5,6 +5,7 @@ export * from './device-keystore.js';
 export * from './identity.js';
 export * from './server-key.js';
 export * from './records.js';
+export { epochMemberHints } from './epoch-hints.js';
 export * from './hpke.js';
 export * from './sas.js';
 export * from './inbox.js';

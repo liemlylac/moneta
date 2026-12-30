@@ -1,3 +1,4 @@
+import { editKeyClass } from './history.js';
 import type { UserRef } from './identity.js';
 import type { DevSeqMap } from './integrity.js';
 import * as K from './keyring.js';
@@ -28,7 +29,13 @@ export type WriteInput = {
   floors?: DevSeqMap; // as given to replay / admitJoiner
 };
 
-export type RewriteRecord = { epoch: number; keyring: boolean; losing?: K.EpochPayload };
+export type RewriteRecord = {
+  epoch: number;
+  originEpoch: number | undefined;
+  kind: string;
+  keyring: boolean;
+  losing?: K.EpochPayload;
+};
 export type RewriteTarget =
   | { kind: 'withdraw' }
   | { kind: 'wait'; code: 'W18' }
@@ -208,6 +215,8 @@ function evaluate(input: WriteInput): { blocks: WriteBlock[]; badges: WriteBadge
 export const writeBlocks = (input: WriteInput): WriteBlock[] => evaluate(input).blocks;
 export const writeBadges = (input: WriteInput): WriteBadge[] => evaluate(input).badges;
 
+const EK_ONLY = new Set(['opening_snapshot', 'linked_chat', 'checkpoint']);
+
 // crypto-spec § Concurrent transitions, re-write bullet; D18 for the key class.
 export function rewriteTarget(
   record: RewriteRecord,
@@ -226,11 +235,11 @@ export function rewriteTarget(
   }
   const members = [...tip.state.members];
   if (members.some(([m]) => removed.has(m))) return { kind: 'wait', code: 'W18' };
-  const preJoin = members.some(
-    ([, m]) => m.historyFrom !== undefined && m.historyFrom >= record.epoch,
-  );
-  if (preJoin && !tip.bundle?.hk) return { kind: 'wait', code: 'W18' };
-  return { kind: 'rewrite', epoch: tip.state.epoch, keyClass: preJoin ? 'hk' : 'ek' };
+  const keyClass = EK_ONLY.has(record.kind)
+    ? 'ek'
+    : editKeyClass(tip.state, record.originEpoch, true);
+  if (keyClass === 'hk' && !tip.bundle?.hk) return { kind: 'wait', code: 'W18' };
+  return { kind: 'rewrite', epoch: tip.state.epoch, keyClass };
 }
 
 // Once after a refusal, then at most once per newly applied epoch; otherwise W12 holds.

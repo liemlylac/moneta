@@ -6,11 +6,14 @@ import { logEvent } from '../../telemetry/log-event.js';
 import { StorageError, UnavailableError } from '../errors.js';
 import type { Storage, StorageHandle, StorageOptions } from '../storage.js';
 import { createPool, defaultTimeouts, roleConfig, withDeadline } from './client.js';
+import { createDevices } from './devices.js';
 import { toStorageError } from './errors.js';
+import { createKeys } from './keys.js';
 import { createLookups } from './lookups.js';
 import { clientConfig, runMigrations } from './migrate.js';
 import { createOutbox } from './outbox.js';
 import { createServerMeta } from './server-meta.js';
+import { createUsers } from './users.js';
 
 const migrationsFolder = fileURLToPath(new URL('../../../drizzle', import.meta.url));
 const OUTDATED =
@@ -32,7 +35,7 @@ async function assertSchema(pool: pg.Pool): Promise<void> {
   if (Number(applied) !== expected) throw new UnavailableError(OUTDATED);
 }
 
-// P3-37b and P3-38 replace these.
+// P3-37c and P3-38 replace these.
 const missingPort = () =>
   new Proxy(
     {},
@@ -69,9 +72,9 @@ export async function createPostgresStorage(
     outbox: createOutbox(pool),
     records: missingPort(),
     spaces: missingPort(),
-    users: missingPort(),
-    devices: missingPort(),
-    keys: missingPort(),
+    users: createUsers(pool),
+    devices: createDevices(pool),
+    keys: createKeys(pool),
     userSpaces: missingPort(),
     inbox: missingPort(),
     media: missingPort(),
