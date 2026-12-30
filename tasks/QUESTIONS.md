@@ -11,6 +11,15 @@ negative budget) are asked. Small technical choices are made at once, without an
 
 ## Open
 
+### P5-29, devices in the closing checkpoint — 2026-12-26 — deferred by the human
+
+The human will answer later. Until then do not decide it and do not launch P5-29. The approved rule leaves out a device revoked
+before the removal, but after a restart the client cannot tell which came first.
+
+- **(A) List every device of the removed user, revoked ones included** (recommended). No new stored state, more evidence; may show an
+  extra badge. Changes P5-29 and requirement 3 of P5-89.
+- **(B) Keep the approved rule.** Needs a ticket first that stores the revocation state when a removal is applied.
+
 ### Phase 5 external prerequisites — 2026-12-22
 
 These are provisioning and scheduling dependencies. They require no change to the approved security rules.
@@ -29,22 +38,61 @@ A fresh Claude agent that did not write the code may review a `risk: high` ticke
 checks before the merge, and the review says "stand-in, same vendor". Temporary: back to a different vendor once Codex has
 quota again (2026-12-29).
 
+### P5-44, random numbers on mobile — 2026-12-27 — weighed, waits for Claude agents
+
+React Native has no `crypto.getRandomValues`, which `@moneta/crypto` needs to make keys. Until this is decided the mobile app throws
+instead of making a key.
+
+- **(A) `react-native-get-random-values`** (MIT). Version 2.1.0 falls back to `Math.random` in the old remote debugger, so it needs a
+  guard that refuses that mode.
+- **(B) `expo-crypto`** (MIT), only to install the platform source. ESLint bans it today under INVARIANT #2, so the rule needs an
+  exception.
+
 ## Decided without the human
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+### P5-43 — 2026-12-27 — small, decided by the orchestrator alone
+
+- **Expo setup → the blank TypeScript template's shape on SDK 58,** packages installed by the orchestrator.
+- **Random number source → moved out to P5-44,** because the shell makes no key.
+- **`apps/mobile/metro.config.ts` → added to `allowed_paths`,** Metro cannot resolve the workspace sources without it.
+
+### P5-83 — 2026-12-26 — small, decided by the orchestrator alone
+
+- **Which key rotations force a new epoch → only those the directory code already trusts,** exposed as one more result field.
+- **An uncovered role change → written again with a rotation,** as the spec says.
+- **The batch of an obligation → named by its signed `epoch` record,** so it is found again after a resync.
 
 ### P1b-45, P5-27, P5-29, P5-48 — 2026-12-26 — proposed by the orchestrator, approved by the human
 
 Compared with Actual Budget, Anytype, Keybase, Matrix (MSC4147) and Bitcoin Core before the approval.
 
 - **P1b-45, id collision → narrowed (A).** A later version follows its own device's version 1, else an ordinary readable one, else
-  `W10` as today. Revisit if: a new record format is made anyway; then sign the hash of the preceding copy, as Anytype does.
+  `W10` as today. Added by the orchestrator alone: an accepted keyring record keeps its id against an ordinary decoy
+  (`apply-records.ts`), as an existing test demands. Revisit if: a new record format is made anyway; then sign the hash of the preceding copy, as Anytype does.
 - **P5-27, stale rows and publication → (B), (B).** Stale rows come from the signed evidence alone; the store refuses a view with an
   older revision. Work split into P5-90 and P5-91.
 - **P5-29, closing checkpoint → (A), the queue owns it** and blocks other writes until it is committed.
 - **P5-48, unknown author → the `epoch` records name the users to ask,** those who left included. No new endpoint. Needs P1b-46;
   the spec text for all four is P5-89.
+
+### P5-51 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Old sign-in attempt that ends late → `adoptSession` takes an optional freshness check** and runs it right before it replaces the
+  session, so only the newest attempt is saved. Other callers do not change.
+- **Redirect URI with a query → refused by the client,** although the protocol permits it. Revisit if: a client needs one.
+
+### P5-83 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Which transition closes an obligation → one signed by this very device,** whose id the caller passes, with the stored batch id
+  and a later epoch. Another admin's transition with the same id must not close it. Revisit if: devices of one user share obligations.
+
+### P3-41 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Outbound scope → (A), `outbound/allowlist.ts` and `outbound/client.ts` join the ticket's paths,** only for the new purpose; its
+  path comes from the configured DSN. INVARIANT #26 needs the real client. Revisit if: the change touches another purpose.
 
 ### P1b-46 — 2026-12-26 — small, decided by the orchestrator alone
 
