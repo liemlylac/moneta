@@ -9,6 +9,7 @@ import type {
   OutboxWriter,
 } from '../ports/outbox.js';
 import { assertInteger, query, type Queryable } from './client.js';
+import { isRetryable, toStorageError } from './errors.js';
 
 const tables = {
   space: { table: 'space_outbox', partition: 'space_id' },
@@ -29,18 +30,22 @@ const listPendingStatement = `select kind, key from (
   ) partitions order by oldest limit $2`;
 
 /** Give it the transaction of the authoritative write. */
-export function createOutboxWriter(db: Queryable): OutboxWriter {
+export function createOutboxWriter(db: Queryable, retryTransaction = false): OutboxWriter {
   return {
     async append(partition, event) {
       const id: OutboxId = { ...partition, localId: uuidv7() };
       const { table, partition: column } = tables[partition.kind];
-      await query(
-        db,
-        `insert into ${table} (${column}, local_id, kind, payload) values ($1, $2, $3, $4)`,
-        // pg would send an array payload as a Postgres array.
-        [partition.key, id.localId, event.kind, JSON.stringify(event.payload)],
-        1,
-      );
+      // pg would send an array payload as a Postgres array.
+      const values = [partition.key, id.localId, event.kind, JSON.stringify(event.payload)];
+      try {
+        await db.query(
+          `insert into ${table} (${column}, local_id, kind, payload) values ($1, $2, $3, $4)`,
+          values,
+        );
+      } catch (error) {
+        if (retryTransaction && isRetryable(error)) throw error;
+        throw toStorageError(error);
+      }
       return id;
     },
   };

@@ -11,15 +11,6 @@ negative budget) are asked. Small technical choices are made at once, without an
 
 ## Open
 
-### P5-29, devices in the closing checkpoint — 2026-12-26 — deferred by the human
-
-The human will answer later. Until then do not decide it and do not launch P5-29. The approved rule leaves out a device revoked
-before the removal, but after a restart the client cannot tell which came first.
-
-- **(A) List every device of the removed user, revoked ones included** (recommended). No new stored state, more evidence; may show an
-  extra badge. Changes P5-29 and requirement 3 of P5-89.
-- **(B) Keep the approved rule.** Needs a ticket first that stores the revocation state when a removal is applied.
-
 ### Phase 5 external prerequisites — 2026-12-22
 
 These are provisioning and scheduling dependencies. They require no change to the approved security rules.
@@ -53,6 +44,18 @@ instead of making a key.
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P5-29, devices in the closing checkpoint — 2026-12-30 — answered by the human
+
+- **(A) List every device of the removed user, revoked ones included.** No new stored state; an extra badge may show. Replaces the
+  approved rule that left out devices revoked before the removal. Changes P5-29 and requirement 3 of P5-89.
+
+### P5-83 — 2026-12-30 — small, decided by the orchestrator alone
+
+- **A key rotation lost by a crash right after the repin → derived again from held evidence.** A held rotation into the currently
+  trusted pin counts, because the pinned key signed it. No new `TrustStore` field; the worst case is one extra key rotation.
+  Revisit if: these extra rotations become frequent.
+- **Diff size limits → raised by the human** for P5-83 (1160), P1b-38 (900) and P5-87 (1060).
+
 ### P5-43 — 2026-12-27 — small, decided by the orchestrator alone
 
 - **Expo setup → the blank TypeScript template's shape on SDK 58,** packages installed by the orchestrator.
@@ -77,6 +80,22 @@ Compared with Actual Budget, Anytype, Keybase, Matrix (MSC4147) and Bitcoin Core
 - **P5-29, closing checkpoint → (A), the queue owns it** and blocks other writes until it is committed.
 - **P5-48, unknown author → the `epoch` records name the users to ask,** those who left included. No new endpoint. Needs P1b-46;
   the spec text for all four is P5-89.
+
+### P5-51 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Old sign-in attempt that ends late → `adoptSession` takes an optional freshness check** and runs it right before it replaces the
+  session, so only the newest attempt is saved. Other callers do not change.
+- **Redirect URI with a query → refused by the client,** although the protocol permits it. Revisit if: a client needs one.
+
+### P5-83 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Which transition closes an obligation → one signed by this very device,** whose id the caller passes, with the stored batch id
+  and a later epoch. Another admin's transition with the same id must not close it. Revisit if: devices of one user share obligations.
+
+### P3-41 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Outbound scope → (A), `outbound/allowlist.ts` and `outbound/client.ts` join the ticket's paths,** only for the new purpose; its
+  path comes from the configured DSN. INVARIANT #26 needs the real client. Revisit if: the change touches another purpose.
 
 ### P1b-46 — 2026-12-26 — small, decided by the orchestrator alone
 

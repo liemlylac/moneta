@@ -465,15 +465,22 @@ schema_version, format, nonce, SHA-256(ciphertext), signature)` — about 200 by
    that does. A client that held a badged stub on top (rule 3) keeps the badge after purge; a fresh
    client derives nothing from a purged stub (a gap above the floor is W5).
 8. **Counters persist.** A device stores its `dev_seq` and last `record_hash` per space with its
-   keys. A sealed record is never discarded: its push is retried until the server stores it as a row
-   or, refused, as a stub (rule 2), and is never re-pushed after that; the author then writes its
-   next version: a refused ordinary record is redone under the same `record_id` at the next
-   version, or deleted by a signed deletion version; a refused transition is redone as a new one
+   keys. Every sealed copy and its chain fields are immutable, even before its first push. The
+   author retains and submits it unchanged until receipted as a row or a stub (rule 2); it never
+   re-pushes an acknowledged copy, even after a losing pull. Only unsealed intent may be re-encrypted
+   before submission. Writer rule 5 blocks sealing new links; it does not block unchanged delivery
+   of links already sealed, subject to server authorization. The detailed receipt and conflict
+   rules are in [sync-protocol § Signed offline retries](sync-protocol.md#signed-offline-retries).
+   Following receipt of a refused stub, a refused ordinary record is redone under the same
+   `record_id` at the next version, or deleted by a signed deletion version; a refused transition is
+   redone as a new one if still valid and authorized
    ([§ Concurrent transitions](#concurrent-transitions)) and each of its records is withdrawn
-   ([§ Keyring and epochs](#keyring-and-epochs)), so the chain has no holes and no refused stub
-   stays on top. Discarding one means writing a signed deletion version, never dropping it. A device
-   that loses them (wiped, restored from backup) registers as a new device rather than reuse its
-   `device_id`.
+   ([§ Keyring and epochs](#keyring-and-epochs)). A redo is a new signed link under the newest
+   applied epoch, subject to rule 5, using the next unused `dev_seq` and the actual last sealed
+   `record_hash` as `prev_hash`. An accepted LWW loser needs no redo merely because it lost.
+   Discarding sealed intent means writing a signed deletion version after receipt, never dropping
+   its chain link. A device that loses its counters (wiped, restored from backup) registers as a new
+   device rather than reuse its `device_id`.
 
 Residual risk, accepted for v1: a server that isolates a member completely (that member never
 receives any record written after the revocation) can keep them writing under the old epoch until
@@ -729,7 +736,9 @@ its surviving change, a demotion that would leave no admin being **skipped**; th
   exactly its members with their roles, one bundle each. Otherwise the whole transition is ignored
   ([client-verification W10](client-verification.md#warning-catalogue)). Except the author check
   ([below](#concurrent-transitions)), only a complete transition, held fully as rows, is judged
-  invalid (W10, and W19 where it applies).
+  invalid (W10, and W19 where it applies). A transition that relies on a purge floor to establish
+  completeness is never judged invalid: if validation fails, it stays pending (W5 after a full
+  resync).
 - `member_list` equality is set equality keyed by `(userId, serverName)`: `role` compared exactly,
   an absent `historyFrom` meaning full history; a duplicate key makes the list invalid.
 - The joiner of an `add` receives `EK_{e+1}` from the `epoch` record. An `all` joiner receives older
@@ -788,9 +797,10 @@ Several transitions may compete for one `e+1` ([sync-protocol § Push](sync-prot
 applied.
 
 - **Lowest `seq` wins.** The client takes candidates in the server `seq` order of their `epoch`
-  records: one whose author is not an admin in the state at `e` is skipped at once (W10); an
-  incomplete one holds the decision (pending; W5 after a full resync); a complete, invalid one is
-  skipped (W10); the first complete, valid one, once every lower-`seq` candidate is skipped, is
+  records: one whose author is not an admin in the state at `e` is skipped at once (W10), with or
+  without a purge floor; an incomplete one holds the decision (pending; W5 after a full resync); a
+  complete, invalid one is skipped (W10), unless the purge-floor rule above keeps it pending; the
+  first complete, valid one, once every lower-`seq` candidate is skipped, is
   **applied** and stays final. An honest server delivers in `seq` order and gives a batch one atomic
   `seq` range, so every client (online, offline or fresh) applies the same one.
 - **Exception.** This is the only replay rule that reads `seq`: a narrow exception to signed fields
@@ -1057,6 +1067,38 @@ link message    = XChaCha20-Poly1305(link_key, nonce, msg,
 ```
 
 ### SAS and QR
+
+**Inbox envelopes.** The `ciphertext` of every inbox row starts with format byte `0x01`.
+For `sas` and `verify`, use the following encoding (all labels and fields use § Encodings):
+
+```
+sender    = lp(user_id, server_name, device_id)
+recipient = lp(user_id, server_name, device_id)
+input     = lp("moneta:inbox-sign:v2", type, sender, recipient, transaction_id, step, body)
+signature = DSK.sign(input)
+info      = lp("moneta:inbox-seal:v2", type, recipient)
+enc, ct   = HPKE.Seal(pk = UEK_pub(recipient), info, aad = empty,
+                     pt = lp(sender, transaction_id, step, body, signature))
+ciphertext = 0x01 || enc (32 bytes) || ct
+```
+
+`type` and `step` are enums. For `sas`, steps are `commitment`, `epk_b`, `epk_a`, in
+that order; each body is 32 raw bytes. For `verify`, the step is `secret` and the body is
+16 raw bytes. `transaction_id` is a UUIDv7. The sender checks the recipient's UEK binding
+against its pinned or verified UMK before sealing. The receiver reconstructs the recipient
+from its own identity, checks the sender device against the inbox address, resolves the
+sender's certificate and known UMK, rejects revoked devices (no cutoff applies), and verifies
+all signed fields before exposing the body. An initial SAS commitment may introduce a new
+transaction ID; subsequent steps and verify messages must match the local exchange. The
+client tracks expected steps and ignores duplicates for a completed step.
+
+For `link`, the first old-to-new message is `0x01 || eph_pub_old (32 bytes) || sealed`;
+subsequent messages in either direction are `0x01 || sealed`. Here `sealed` is the existing
+LinkChannel message (`nonce (24 bytes) || ciphertext || tag (16 bytes)`), authenticated by the
+QR-derived channel key, direction and counter. The receiver uses the first public key to
+establish the channel and accepts it only when that first message authenticates. No device
+signature is required for link messages. The application selects the first-message format from
+its link state, and uses the established channel for the remaining messages.
 
 **SAS**, over the to-device inbox; `A` starts and picks `transaction_id` (UUIDv7):
 

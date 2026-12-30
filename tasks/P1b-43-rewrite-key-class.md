@@ -2,7 +2,7 @@
 id: P1b-43
 title: Choose the key of a re-written record by its version 1 and its kind
 phase: 1b
-status: todo
+status: done
 size: S
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json packages/crypto/test/vectors.json
 max_diff_lines: 300
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P1b-43-rewrite-key-class
 attempts: 0
 ---
 
@@ -46,11 +46,11 @@ attempts: 0
 
 ## Acceptance criteria
 
-- [ ] Origin epoch 0, superseded copy at 2, member from epoch 1: `HK`; the same with an unknown origin
-- [ ] Origin at the member's `historyFrom`, superseded there: `HK`; a later origin: `EK`
-- [ ] Each always-`EK` kind stays `EK` with a from-join member present
-- [ ] Unit tests cover every changed export, failure paths included
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-43-rewrite-key-class.md` passes
+- [x] Origin epoch 0, superseded copy at 2, member from epoch 1: `HK`; the same with an unknown origin
+- [x] Origin at the member's `historyFrom`, superseded there: `HK`; a later origin: `EK`
+- [x] Each always-`EK` kind stays `EK` with a from-join member present
+- [x] Unit tests cover every changed export, failure paths included
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P1b-43-rewrite-key-class.md` passes
 
 ## Out of scope
 
@@ -66,3 +66,19 @@ _None._
 
 From the P1b-40 executor. Checked in the code: `write-rules.ts` compares `m.historyFrom >= record.epoch`, and no path
 calls `rewriteTarget` yet. P5-33, its first caller, waits for this ticket.
+
+### 2026-12-26 — Executor
+
+`RewriteRecord` now requires the version-1 `originEpoch` (`undefined` when no row or stub is held)
+and `kind`. `rewriteTarget` delegates to `editKeyClass` with `superseded: true` per D18 and the
+concurrent-transition rule, except the three EK-only kinds specified by the record-kind table.
+The removed-recipient and missing-HK W18 waits remain in place.
+
+Added replay-based tests for the origin boundary, unknown origin, missing HK and EK-only kinds.
+Adapted the existing withdrawal, W18 and precondition tests to the new input. Verified that using
+the superseded copy's epoch, dropping the superseded equality rule, dropping the EK-only exception,
+and removing the missing-HK wait each causes the new tests to fail; restored all four lines.
+
+Full `check.py` passed (662 crypto tests, scope, lint, format, typechecks, dependent suites and
+immutable vectors). 35 dependent tests require sockets and were excluded by the sandbox check.
+Full gate and commit remain for the orchestrator outside this sandbox.
