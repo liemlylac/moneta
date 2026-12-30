@@ -2,7 +2,7 @@
 id: P5-29
 title: Persist signed writes with counters and offline intent
 phase: 5
-status: blocked
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -116,3 +116,19 @@ integrity rule 6; do not edit `docs/`.
 - Full skill check passed lint, formatting, typechecks and 1,149 sync-core tests. Two web tests need
   sockets. Scope failed only on size (758 lines before this log vs 400). Kept all tests and the
   original limit pending approval for 850 or a split. No commit or standalone gate run.
+
+### 2026-12-30 — Claude Sonnet 5.6 — Review: CHANGES REQUESTED
+
+Reviewed Codex's first version merged with develop.
+
+1. **Blocking.** `queue.ts` `inspect`: any held copy (winner, evidence or deferred) that no longer authenticates, other than
+   `revoked_device`, throws `unverified_history`, so one such copy stops every write in the space for good. `applyEntries` keeps
+   copies whose author can no longer be looked up, so this state is reachable and a server can cause it (INVARIANT #27).
+   Reproduced with an evidence copy that does not verify. Fix: leave that copy out (of `seen`, floors and replay) and go on; stay
+   closed only where going on would reuse an own counter. Add the test with an unknown author and with a bad copy.
+2. **Blocking, test gaps.** Each of these changes leaves all queue tests green; add a test that fails for each:
+   the `link.devSeq > counter.devSeq` check (a rolled-back counter reuses `dev_seq`); `keyring.has(payload.kind)` and
+   `keyring.has(previous.kind)`; `previous.kind !== payload.kind`; `current.record.version !== parent.version`;
+   `current.state !== 'verified'`; `record.authorDeviceId !== deviceId`; the own entry in `seen` on a first pull-free write;
+   the `equivocation` skip; `replay.status !== 'published'`; the `editKeyClass` choice (history key for a from-join space);
+   the `higher` branch (another admin removed the member).
