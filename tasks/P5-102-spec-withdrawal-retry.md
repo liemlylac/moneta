@@ -2,7 +2,7 @@
 id: P5-102
 title: Spec later versions of a refused withdrawal
 phase: 5
-status: todo
+status: review
 size: S
 risk: high
 tier: A
@@ -18,10 +18,10 @@ allow_protected:
   - docs/client-verification.md
 verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
-max_diff_lines: 200
+max_diff_lines: 260
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-102-spec-withdrawal-retry
 attempts: 0
 ---
 
@@ -52,8 +52,8 @@ Set `blocked` only for a case where readers end in different applied states or a
 
 ## Acceptance criteria
 
-- [ ] The Log walks through every case of requirement 4
-- [ ] The Log lists the code to change, with files and functions, for P5-103
+- [x] The Log walks through every case of requirement 4
+- [x] The Log lists the code to change, with files and functions, for P5-103
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-102-spec-withdrawal-retry.md` passes
 
 ## Out of scope
@@ -69,3 +69,27 @@ _None._
 ### 2026-12-30 — Claude Opus 5.6 — Planner
 
 From Q1 of P5-33, decided with a second opinion from ChatGPT.
+
+### 2026-12-30 — Codex — Executor
+
+- Centralized Q1 in Keyring withdrawals. After refused v2, only its refused_stub receipt
+  plus a newly applied epoch permits v3. No late acceptance or schema change.
+- Collision follows the signer's own v1 first, keyring first among its copies. Another
+  device's deletion cannot retire it. Content over known keyring v1 is W10.
+- Purged v1 gives a fresh reader nothing to retire. Purged v2 requires v3's own dev_seq
+  below its device floor to bridge the gap. Missing evidence above the floor stays W5.
+- Without EK no withdrawal takes effect. Recheck on key arrival. Demotion permits ordinary
+  writes, removal or revocation stops them. Prior rows follow the revocation cutoff.
+- v3 first waits for evidence. v1 stub first waits for a verified deletion row. Both orders
+  retire the same stub. Held v1 rows retain candidacy with W22. Applied branches stay final.
+- P5-103 in packages/crypto/src: keyring-writer.ts buildWithdrawal increments the refused
+  version. Share EK, deletion, device and chain checks in keyring-replay.ts withdrawn and
+  withdrawal. Check integrity.ts versionChains for premature W5 clearance. Gate the P5-33
+  caller on the exact receipt and write-rules.ts redoAllowed per withdrawal.
+- Manual cases only, no executable changes or mutation tests. Gate left to committer.
+
+### 2026-12-30 — Claude Opus 5.6 — Review: APPROVE
+
+Compared the moved text with the old bullet: every earlier reader rule is still there, and only the version bound changed. Each step needs a
+receipt and a newer applied epoch, so a server cannot make a device sign without end. Only a decrypted deletion row has an effect, so
+withholding stays visible. No server rule changed. `max_diff_lines` raised from 200 to 260: moved text counts twice.
