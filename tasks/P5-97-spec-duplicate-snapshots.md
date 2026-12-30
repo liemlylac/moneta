@@ -2,7 +2,7 @@
 id: P5-97
 title: Spec which of two live opening snapshots an admin keeps
 phase: 5
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -53,7 +53,7 @@ A second opening snapshot with false amounts never becomes the confirmed one bec
 
 - [x] The rule is written once, in the section named above
 - [x] The Log walks through: a demoted inviter's false record with a lower id; two admins at once; a false record that names a false `cut`
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-97-spec-duplicate-snapshots.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-97-spec-duplicate-snapshots.md` passes
 
 ## Out of scope
 
