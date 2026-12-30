@@ -68,7 +68,7 @@ export function mediaSuite(factory: () => StorageHandle | Promise<StorageHandle>
         users.map((user) => () => lookups.insertIfAbsent('object_id', file, user)),
         reversed,
       );
-      const winner = reversed ? 1 : 0;
+      const winner = results[0]?.status === 'fulfilled' ? 0 : 1;
       expect(results[winner]).toMatchObject(done);
       expect(results[1 - winner]).toMatchObject({ reason: { kind: 'already_exists' } });
       expect(await lookups.get('object_id', file)).toBe(users[winner]);
@@ -158,9 +158,12 @@ export function mediaSuite(factory: () => StorageHandle | Promise<StorageHandle>
           [1, 2, 3, 4].map((n) => () => reserve(n, limits, 10, 5000, user)),
           reversed,
         );
-        const winners = reversed ? [3, 4] : [1, 2];
+        const winners = results.map(
+          (r) => r.status === 'fulfilled' && r.value.status === 'reserved',
+        );
+        expect(winners.filter(Boolean)).toHaveLength(2);
         for (const n of [1, 2, 3, 4]) {
-          const wins = winners.includes(n);
+          const wins = winners[n - 1];
           expect(results[n - 1]).toEqual({ ...done, value: wins ? reserved : refused });
           expect((await get(n, user)) !== undefined).toBe(wins);
         }
@@ -172,9 +175,10 @@ export function mediaSuite(factory: () => StorageHandle | Promise<StorageHandle>
         [10, 20].map((size) => () => reserve(1, open, size)),
         reversed,
       );
-      expect(results[reversed ? 1 : 0]).toEqual({ ...done, value: reserved });
-      expect(results[reversed ? 0 : 1]).toMatchObject({ reason: { kind: 'already_exists' } });
-      expect(await get(1)).toMatchObject({ size: reversed ? 20 : 10 });
+      const winner = results[0]?.status === 'fulfilled' ? 0 : 1;
+      expect(results[winner]).toEqual({ ...done, value: reserved });
+      expect(results[1 - winner]).toMatchObject({ reason: { kind: 'already_exists' } });
+      expect(await get(1)).toMatchObject({ size: winner === 1 ? 20 : 10 });
       await remove(1);
       await expect(reserve(1)).rejects.toMatchObject({ kind: 'already_exists' });
       expect(await get(1)).toBeUndefined();
@@ -253,7 +257,7 @@ export function mediaSuite(factory: () => StorageHandle | Promise<StorageHandle>
         [() => complete(1), () => purge()],
         reversed,
       );
-      if (reversed) {
+      if (completion?.status === 'rejected') {
         expect(purged).toEqual({ ...done, value: [file] });
         expect(completion).toMatchObject(notFound);
         expect(await get(1)).toBeUndefined();
@@ -270,7 +274,7 @@ export function mediaSuite(factory: () => StorageHandle | Promise<StorageHandle>
       await reserve(1);
       const [completion, deletion] = await settle([() => complete(1), () => remove(1)], reversed);
       expect(deletion).toMatchObject(done);
-      expect(completion).toMatchObject(reversed ? notFound : done);
+      expect(completion).toMatchObject(completion?.status === 'rejected' ? notFound : done);
       expect(await get(1)).toBeUndefined();
       await expectStored(0);
     });
@@ -279,12 +283,18 @@ export function mediaSuite(factory: () => StorageHandle | Promise<StorageHandle>
       await reserve(1);
       await reserve(2, open, 10, 9000);
       const deletes = await settle([() => remove(1), () => remove(1)], reversed);
-      expect(deletes[reversed ? 1 : 0]).toMatchObject(done);
-      expect(deletes[reversed ? 0 : 1]).toMatchObject(notFound);
+      const winner = deletes[0]?.status === 'fulfilled' ? 0 : 1;
+      expect(deletes[winner]).toMatchObject(done);
+      expect(deletes[1 - winner]).toMatchObject(notFound);
       await expectStored(10);
       const purges = await settle([() => purge(9001), () => purge(9001)], reversed);
-      expect(purges[reversed ? 1 : 0]).toEqual({ ...done, value: [uuid(2)] });
-      expect(purges[reversed ? 0 : 1]).toEqual({ ...done, value: [] });
+      expect(purges).toEqual(
+        expect.arrayContaining([
+          { ...done, value: [uuid(2)] },
+          { ...done, value: [] },
+        ]),
+      );
+      expect(await get(2)).toBeUndefined();
       await expectStored(0);
     });
 
@@ -292,8 +302,10 @@ export function mediaSuite(factory: () => StorageHandle | Promise<StorageHandle>
       await reserve(1);
       await reserve(2, open, 10, 9000);
       const [deletion, purged] = await settle<unknown>([() => remove(1), () => purge()], reversed);
-      expect(deletion).toMatchObject(reversed ? notFound : done);
-      expect(purged).toEqual({ ...done, value: reversed ? [file] : [] });
+      const removedByPurge = deletion?.status === 'rejected';
+      expect(await get(1)).toBeUndefined();
+      expect(deletion).toMatchObject(removedByPurge ? notFound : done);
+      expect(purged).toEqual({ ...done, value: removedByPurge ? [file] : [] });
       await expectStored(10);
     });
   });

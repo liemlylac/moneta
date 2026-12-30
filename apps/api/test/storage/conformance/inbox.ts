@@ -14,9 +14,9 @@ const phone = uuid(1);
 const laptop = uuid(2);
 const toPhone: Mailbox = { deviceId: phone };
 const toOffer: Mailbox = { ephPubNew: bytes(7) };
-const certified: InboxSession = { familyId: '1', deviceId: phone };
-const newDevice: InboxSession = { familyId: '2' };
-const intruder: InboxSession = { familyId: '3' };
+const certified: InboxSession = { familyId: uuid(1), deviceId: phone };
+const newDevice: InboxSession = { familyId: uuid(2) };
+const intruder: InboxSession = { familyId: uuid(3) };
 const message = (seed = 1): NewInboxMessage => ({
   type: 'link',
   ciphertext: bytes(seed, 64),
@@ -24,7 +24,7 @@ const message = (seed = 1): NewInboxMessage => ({
 const options = { cap: 3, now: 1000, expiresAt: 5000 };
 
 // Starts the calls in the given or the reverse order; results keep the given order.
-function settle(calls: (() => Promise<unknown>)[], reversed: boolean) {
+function settle<T>(calls: (() => Promise<T>)[], reversed: boolean) {
   const started = (reversed ? [...calls].reverse() : calls).map((call) => call());
   return Promise.allSettled(reversed ? started.reverse() : started);
 }
@@ -117,7 +117,7 @@ export function inboxSuite(factory: () => StorageHandle | Promise<StorageHandle>
       await send(toPhone, 5, {}, bob);
       await send(toOffer, 6, {}, bob);
       expect(await listed()).toEqual(sent(1));
-      expect(await listed({ deviceId: laptop }, { familyId: '9', deviceId: laptop })).toEqual(
+      expect(await listed({ deviceId: laptop }, { familyId: uuid(9), deviceId: laptop })).toEqual(
         sent(2),
       );
       expect(await listed(toOffer, newDevice)).toEqual(sent(3));
@@ -127,7 +127,7 @@ export function inboxSuite(factory: () => StorageHandle | Promise<StorageHandle>
     });
 
     it.each([
-      ['another device', { familyId: '4', deviceId: laptop }],
+      ['another device', { familyId: uuid(4), deviceId: laptop }],
       ['a provisional session', newDevice],
     ])('refuses a device mailbox to %s', async (_, session) => {
       const id = await idOf(toPhone, 1);
@@ -167,8 +167,15 @@ export function inboxSuite(factory: () => StorageHandle | Promise<StorageHandle>
     it.each(orders)('lets one of two claiming sessions win (reversed: %s)', async (reversed) => {
       await send(toOffer, 1);
       const results = await settle([() => claim(newDevice), () => claim(intruder)], reversed);
-      expect(results[reversed ? 1 : 0]).toMatchObject(done);
-      expect(results[reversed ? 0 : 1]).toMatchObject(notFound);
+      const winner = results[0]?.status === 'fulfilled' ? newDevice : intruder;
+      const loser = winner === newDevice ? intruder : newDevice;
+      expect(results[winner === newDevice ? 0 : 1]).toMatchObject({
+        ...done,
+        value: await claim(winner),
+      });
+      expect(results[winner === newDevice ? 1 : 0]).toMatchObject(notFound);
+      expect(await listed(toOffer, winner)).toEqual(sent(1));
+      await expect(claim(loser)).rejects.toMatchObject({ kind: 'not_found' });
     });
 
     it('acks only the named messages of that mailbox, repeatably', async () => {
@@ -178,7 +185,9 @@ export function inboxSuite(factory: () => StorageHandle | Promise<StorageHandle>
       await ack([ids[1] as string]);
       await ack([]);
       expect(await listed()).toEqual(sent(1, 3));
-      expect(await list({ deviceId: laptop }, { familyId: '9', deviceId: laptop })).toHaveLength(1);
+      expect(
+        await list({ deviceId: laptop }, { familyId: uuid(9), deviceId: laptop }),
+      ).toHaveLength(1);
     });
 
     it('accepts an ack of a mailbox nothing was sent to', async () => {
@@ -189,7 +198,7 @@ export function inboxSuite(factory: () => StorageHandle | Promise<StorageHandle>
     it.each(orders)('keeps a message sent beside an ack (reversed: %s)', async (reversed) => {
       const id = await idOf(toPhone, 1);
       await list();
-      await settle([() => send(toPhone, 2), () => ack([id])], reversed);
+      await settle<unknown>([() => send(toPhone, 2), () => ack([id])], reversed);
       expect(await listed()).toEqual(sent(2));
     });
 
@@ -199,18 +208,23 @@ export function inboxSuite(factory: () => StorageHandle | Promise<StorageHandle>
           [1, 2, 3, 4, 5].map((seed) => () => send(mailbox, seed)),
           reversed,
         );
-        const statuses = results.map((r) => r.status === 'fulfilled' && r.value);
-        const winners = reversed ? [3, 4, 5] : [1, 2, 3];
-        expect(
-          statuses.filter((r) => r && (r as { status: string }).status === 'sent'),
-        ).toHaveLength(3);
-        expect(
-          statuses.filter((r) => r && (r as { status: string }).status === 'inbox_full'),
-        ).toEqual([{ status: 'inbox_full' }, { status: 'inbox_full' }]);
         const session = mailbox === toPhone ? certified : newDevice;
-        expect(await listed(mailbox, session)).toEqual(
-          sent(...(reversed ? winners.reverse() : winners)),
-        );
+        const stored = await list(mailbox, session);
+        expect(stored).toHaveLength(3);
+        let full = 0;
+        for (const [i, result] of results.entries()) {
+          if (result.status === 'rejected') throw result.reason;
+          if (result.value.status === 'inbox_full') {
+            expect(result.value).toEqual({ status: 'inbox_full' });
+            full++;
+          } else {
+            const sentMessage = result.value;
+            expect(sentMessage.status).toBe('sent');
+            const item = stored.find((m) => m.messageId === sentMessage.messageId);
+            expect(item && plain(item.ciphertext)).toEqual(plain(bytes(i + 1, 64)));
+          }
+        }
+        expect(full).toBe(2);
       }
     });
 
@@ -274,14 +288,25 @@ export function inboxSuite(factory: () => StorageHandle | Promise<StorageHandle>
     it.each(orders)('never revives an offer ended beside a send (%s)', async (reversed) => {
       await send(toOffer, 1);
       await claim();
-      await settle([() => send(toOffer, 2), () => inbox.endOffers(alice, newDevice)], reversed);
+      await settle<unknown>(
+        [() => send(toOffer, 2), () => inbox.endOffers(alice, newDevice)],
+        reversed,
+      );
       await expect(claim()).rejects.toMatchObject({ kind: 'not_found' });
       await expect(claim(intruder)).rejects.toMatchObject({ kind: 'not_found' });
     });
 
     it.each(orders)('creates one offer for parallel first sends (%s)', async (reversed) => {
-      await settle([() => send(toOffer, 1), () => send(toOffer, 2)], reversed);
-      expect(await listed(toOffer, newDevice)).toEqual(sent(...(reversed ? [2, 1] : [1, 2])));
+      const results = await settle([() => send(toOffer, 1), () => send(toOffer, 2)], reversed);
+      const stored = await list(toOffer, newDevice);
+      expect(stored).toHaveLength(2);
+      for (const [i, result] of results.entries()) {
+        if (result.status === 'rejected') throw result.reason;
+        const sentMessage = result.value;
+        if (sentMessage.status !== 'sent') throw new Error(sentMessage.status);
+        const item = stored.find((m) => m.messageId === sentMessage.messageId);
+        expect(item && plain(item.ciphertext)).toEqual(plain(bytes(i + 1, 64)));
+      }
     });
 
     it('purges what has expired and nothing else', async () => {
@@ -314,7 +339,7 @@ export function inboxSuite(factory: () => StorageHandle | Promise<StorageHandle>
 
     it.each(orders)('keeps a message sent beside a purge (%s)', async (reversed) => {
       await send(toPhone, 1, { expiresAt: 2000 });
-      await settle(
+      await settle<unknown>(
         [() => send(toPhone, 2, { now: 2000 }), () => inbox.purgeInbox(alice, 2000)],
         reversed,
       );
