@@ -22,6 +22,7 @@ depends_on:
   - P5-88
   - P5-94
   - P5-96
+  - P5-100
 allowed_paths:
   - packages/sync-core/src/index.ts
   - packages/sync-core/src/client/client-session.ts

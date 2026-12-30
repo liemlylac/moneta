@@ -207,7 +207,9 @@ certificate is signed by the UMK, so it is accepted.
 A provisional session ends 1 hour after its login, and at every password change or reset. The user
 then logs in again.
 
-**First certificate.** The server accepts it only if it verifies under the account's current UMK,
+**First certificate.** Once the session supplies `user_id`, the client can
+[derive the device ID](crypto-spec.md#device-id) from the existing proof key. The server
+accepts the certificate only if it verifies under the account's current UMK,
 names this user and this server, carries this session's DPoP key as `dsk_pub`, neither its
 `device_id` nor its key was revoked or deactivated, and neither is registered already (the identical
 repeat below excepted). The session is then an ordinary one. A revoked or deactivated key is refused

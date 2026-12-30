@@ -68,7 +68,9 @@ sync.
    across the client's own account, all users named by the space's `epoch`
    records (including former members) and the listed members. These names are hints only.
    Query each user at most once per pull and stop at the first certificate that passes the
-   directory checks for that device. If still unknown → `invalid` (`unknown_device`). A revoked device's record
+   directory checks for that device, including [device ID admission](crypto-spec.md#device-id).
+   A rejected certificate neither ends the search nor triggers W8.
+   If still unknown → `invalid` (`unknown_device`). A revoked device's record
    is valid only at or below the revocation's `dev_seq` cutoff for that space
    ([crypto-spec § Device revocation](crypto-spec.md#device-revocation)); above it → `invalid`
    (`revoked_device`).
