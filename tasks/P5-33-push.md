@@ -2,7 +2,7 @@
 id: P5-33
 title: Drain durable batches and limit redos per applied epoch
 phase: 5
-status: in-progress
+status: todo
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/push.test.ts && test -s packages/sync-core/test/e2e/push.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/push.test.ts test/e2e/push.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 480
+max_diff_lines: 900
 roadmap: []
 claimed_by: codex
 branch: task/P5-33-push
@@ -50,6 +50,8 @@ Drain durable batches and limit redos per applied epoch.
 7. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 8. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
 9. The redo of a refused closing checkpoint keeps the removed devices of the original in `seen` (crypto-spec § Integrity rule 6, P5-29).
+10. A version 2 withdrawal that itself gets `refused_stub` is never redone and never followed by a version 3, also after a new epoch or a
+    restart. Keep its receipt, its chain link and W12; it must not block later queued copies.
 
 ### npm dependencies
 
@@ -70,7 +72,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 
 ## Open questions
 
-_None._
+_None._ (Q1 answered in the Log, 2026-12-30.)
 
 ## Log
 
@@ -81,3 +83,19 @@ Wire integration waits for the referenced catalogue and shared contracts.
 ### 2026-12-26 — Claude Opus 5.6 — Planner
 
 Requirement 9 from the P5-29 decision approved by the human.
+
+### 2026-12-30 — Codex — Executor
+
+Blocked during contract review on Q1. P5-32 covers all signed deletions. P1b-29 S-1
+requires every refused record to get a successor. Neither specifies this exception.
+Checked buildWithdrawal, keyring-replay withdrawn/withdrawal and storage copy identity.
+No implementation or tests changed. No executable checks or gate run.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator (security decision, both views)
+
+- **Codex (ChatGPT), Q1:** option A. End the redo at a refused version 2 and keep W12. B changes the signed-record rules.
+- **Claude:** A for the client. Version 3 stays W10, so no reader has to learn a new form. A alone leaves readers with W5 after an honest
+  race (another admin rotates before the withdrawal arrives), so the server rule needs a look as well. That is separate: the client
+  behaves the same either way.
+- **Decided:** A, as requirement 10. The server side gets its own spec ticket. `max_diff_lines` raised from 480 to 900: P5-29 showed that
+  tests for these paths take more than half of the diff.
