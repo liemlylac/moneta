@@ -2,7 +2,7 @@
 id: P5-89
 title: Spec the rules for id collisions, stale rows and author discovery
 phase: 5
-status: review
+status: done
 size: S
 risk: high
 tier: A
