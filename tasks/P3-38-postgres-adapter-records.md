@@ -2,7 +2,7 @@
 id: P3-38
 title: Postgres adapter for Records, run against the records conformance suite
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - pnpm lint
 max_diff_lines: 650
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-38-postgres-adapter-records
 attempts: 0
 ---
 
