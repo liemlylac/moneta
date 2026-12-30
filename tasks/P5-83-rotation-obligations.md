@@ -2,7 +2,7 @@
 id: P5-83
 title: Derive required new epochs from verified state
 phase: 5
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -18,7 +18,7 @@ verify:
   - test -s packages/sync-core/test/obligations.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/obligations.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 1060
+max_diff_lines: 1160
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-83-rotation-obligations
@@ -77,8 +77,7 @@ A pure function that lists every transition this client must write or ask for.
 
 ## Open questions
 
-**Diff size (2026-12-30).** The fix round 4 tests take the diff over `max_diff_lines: 1060`. A human decides:
-(A) raise the limit to 1160 (recommended: the excess is regression tests and Log entries); (B) keep it and split the ticket.
+_None._
 
 ## Decisions
 
@@ -180,3 +179,7 @@ too) keep their device revoked, and a revoked device closes no rotation, its own
 The limit is unchanged and the gate fails on diff size; see Open questions.
 Limit of fix 2: a repin onto a verified key returns the transition in that merge only. P5-84 should store the
 obligations from that result; after a crash in between, or a repin made outside `mergeDirectory`, it is not listed again.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator
+
+The human approved raising `max_diff_lines` to 1160 for the regression tests. Ready for review.
