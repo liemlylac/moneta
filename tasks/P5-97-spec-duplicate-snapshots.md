@@ -2,7 +2,7 @@
 id: P5-97
 title: Spec which of two live opening snapshots an admin keeps
 phase: 5
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -15,8 +15,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
 max_diff_lines: 80
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-97-spec-duplicate-snapshots
 attempts: 0
 ---
 
