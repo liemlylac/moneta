@@ -140,12 +140,11 @@ export function linkRepair(input: {
     return undefined;
   const same = (copy: LinkCopy['entry']) =>
     copy.spaceId === held.entry.spaceId && copy.recordId === held.entry.recordId;
-  const winner = winners([held, ...records.filter((r) => same(r.entry) && verified(r))]).get(
-    held.entry.recordId,
-  );
+  const verifiedRecords = records.filter((r) => same(r.entry) && verified(r));
+  const winner = winners([held, ...verifiedRecords]).get(held.entry.recordId);
   if (!winner || admin(wallet, winner.ctx.author)) return undefined;
   if (
-    stubs.some(
+    [...verifiedRecords, ...stubs].some(
       ({ entry, ctx }) =>
         same(entry) && compareCopies(entry, held.entry) > 0 && admin(wallet, ctx.author),
     )
@@ -223,19 +222,27 @@ export async function effectiveChatLinks(input: Input): Promise<{
   const repairs: Repair[] = [];
   const recovered = new Set<string>();
   let removals = current;
+  const adminCopies = winners(all.filter((copy) => admin(wallet, copy.ctx.author)));
+  for (const winner of linkCopies) {
+    const { recordId } = winner.entry;
+    const copy = adminCopies.get(recordId);
+    if (!copy || (!held.has(recordId) && copy !== winner)) continue;
+    const link =
+      copy === winner ? current : resolveChatLink({ walletId, wallet, records: [copy], chats });
+    const trusted = link.chats.some((chat) => chat.trusted && chat.recordIds.includes(recordId));
+    const old = next.get(recordId);
+    const order = old ? compareCopies(copy.entry, old) : 1;
+    if (trusted && order >= 0) {
+      next.set(recordId, copy.entry);
+      held.set(recordId, copy);
+    } else if (old && (order > 0 || (order === 0 && deletion(copy)))) {
+      next.delete(recordId);
+      held.delete(recordId);
+    }
+  }
   for (const copy of linkCopies) {
     const { recordId } = copy.entry;
-    if (admin(wallet, copy.ctx.author)) {
-      const trusted = current.chats.some(
-        (chat) => chat.trusted && chat.recordIds.includes(recordId),
-      );
-      if (trusted) next.set(recordId, copy.entry);
-      else {
-        const old = next.get(recordId);
-        if (old && (deletion(copy) || compareCopies(copy.entry, old) > 0)) next.delete(recordId);
-      }
-      continue;
-    }
+    if (admin(wallet, copy.ctx.author)) continue;
     const before = held.get(recordId);
     if (!before) continue;
     const prior = historical.find(

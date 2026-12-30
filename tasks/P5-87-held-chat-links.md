@@ -19,7 +19,7 @@ allow_protected: [docs/spaces.md]
 verify:
   - pnpm -F @moneta/sync-core exec vitest run test/held-links.test.ts test/held-chat-link.test.ts test/e2e/held-chat-link.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 960
+max_diff_lines: 1060
 roadmap: []
 claimed_by: codex
 branch: task/P5-87-held-chat-links
@@ -64,7 +64,7 @@ Read before starting:
 - [x] A held row whose author was never an admin, or that no longer verifies, is not used and is reported
 - [x] A device without a held row: the three cases of the decision
 - [x] Unit tests for every export, failure paths included; an e2e test from signed spaces to the result
-- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-87-held-chat-links.md` passes
+- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-87-held-chat-links.md` passes
 
 ## Out of scope
 
@@ -116,3 +116,23 @@ Raised `max_diff_lines` from 900 to 960: the change was 22 lines over, about 370
 The code follows spaces.md rule 8. Breaking 19 checks left 7 unnoticed. The orchestrator added tests for the 4 that matter
 (epoch of the author's admin role, older admin stub, key class, chat kinds); each now fails one. The other 3 repeat a check made
 by the store or the resolver. No source change. Edge case for P5-82: a newer admin version that cannot be read is not seen by the repair.
+
+### 2026-12-30 — Executor (review fix)
+
+Folded the newest verified wallet-admin copy into each existing held link before handling a member winner.
+Admin deletion retires the row; a trusted replacement controls removals and repair. Repair refuses a newer
+verified admin copy or authenticated stub. Older copies cannot retire or replace a newer held row.
+Added both requested regression cases and all four coverage gaps. Mutations killed: ignoring admin losers,
+ignoring full admin copies in repair, blocking on older stubs, dropping older untrusted rows, removing the
+verified filter, and ignoring merged trust. The first three non-blocking edge cases remain out of scope.
+check.py: eslint, prettier, typecheck and tests passed (917 sync-core, 33 CLI, 4 mobile, 28 web).
+Two web tests require sockets. Scope failed only on cumulative diff size (1017 > planner limit 960);
+kept requested tests and the planner's limit for review. Full gate and commit pending outside sandbox.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator
+
+Collected Codex's fix round. The gate reports one failure, the diff size (1027 > 960). Set `blocked`; not reviewed yet.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator
+
+The human approved raising `max_diff_lines` to 1060 for the regression tests. Ready for review.
