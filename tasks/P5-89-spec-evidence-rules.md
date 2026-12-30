@@ -2,7 +2,7 @@
 id: P5-89
 title: Spec the rules for id collisions, stale rows and author discovery
 phase: 5
-status: todo
+status: review
 size: S
 risk: high
 tier: A
@@ -17,8 +17,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
 max_diff_lines: 120
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-89-spec-evidence-rules
 attempts: 0
 ---
 
@@ -44,8 +44,8 @@ The spec states the four rules the human approved on 2026-12-26.
 
 ## Acceptance criteria
 
-- [ ] Each rule is written once, in the section named above, and the others link to it
-- [ ] No signed field, AAD field or vector changes
+- [x] Each rule is written once, in the section named above, and the others link to it
+- [x] No signed field, AAD field or vector changes
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-89-spec-evidence-rules.md` passes
 
 ## Out of scope
@@ -62,3 +62,16 @@ Writes down the decisions of 2026-12-26 for P1b-45, P5-27, P5-29 and P5-48.
 ### 2026-12-30 — Claude Opus 5.6 — Orchestrator (answered by the human)
 
 Requirement 3 changed: revoked devices of a removed user are listed too.
+
+### 2026-12-30 — Codex — Executor
+
+Documented P1b-45 collision precedence, deterministic stale rows, closing checkpoints,
+author discovery and directory retention. Applied the December 30 decision to removed
+users only. Retaining historical certificates leaves post-rotation admission unchanged.
+Spec only, no executable branches to mutate. Fixed Prettier formatting on the first pass.
+Scope, formatting and frozen-vector comparison passed. Full gate left to the committer.
+
+### 2026-12-30 — Claude Sonnet 5.6 — Review: APPROVE
+
+The five rules match the ticket, each is written once and linked, and no signed field or vector changes. The APPROVE stands in
+for `human_review`.

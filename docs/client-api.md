@@ -190,6 +190,11 @@ a mismatch. See [What the client does](identity-and-auth.md#sessions-without-a-d
 when no keys are reported. The client rejects a backup that fails authenticated decryption and
 tells the user that restore failed.
 
+For [record verification](client-verification.md#record-pipeline), the server keeps a user's
+directory, including every certificate, rotation and revocation, as long as any space holds a
+record by one of that user's devices, even after account closure. Retention does not change
+[certificate admission after rotation](crypto-spec.md#after-a-rotation).
+
 Directory lookup is by known local `userId`, available to any certified account and subject to
 `key_queries`. Clients check identifiers and signatures against the pinned UMK, or first pin per
 the [identity rules](identity-and-auth.md#identity), and verify both signatures at each rotation.
