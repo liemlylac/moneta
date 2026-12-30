@@ -53,6 +53,13 @@ instead of making a key.
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P5-83 — 2026-12-30 — small, decided by the orchestrator alone
+
+- **A key rotation lost by a crash right after the repin → derived again from held evidence.** A held rotation into the currently
+  trusted pin counts, because the pinned key signed it. No new `TrustStore` field; the worst case is one extra key rotation.
+  Revisit if: these extra rotations become frequent.
+- **Diff size limits → raised by the human** for P5-83 (1160), P1b-38 (900) and P5-87 (1060).
+
 ### P5-43 — 2026-12-27 — small, decided by the orchestrator alone
 
 - **Expo setup → the blank TypeScript template's shape on SDK 58,** packages installed by the orchestrator.
