@@ -2,7 +2,7 @@
 id: P3-38
 title: Postgres adapter for Records, run against the records conformance suite
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
