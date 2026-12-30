@@ -95,10 +95,7 @@ async function inspect(s: Session, data: SpaceData) {
     if (known.has(id) || data.rejected.get(id)?.reason === 'equivocation') continue;
     known.add(id);
     const result = await authenticateEntry(entry, s.lookup);
-    if (result.status !== 'authenticated') {
-      if (result.reason === 'revoked_device') continue;
-      return fail('unverified_history');
-    }
+    if (result.status !== 'authenticated') continue;
     const { link, ctx } = result;
     contexts.set(link.authorDeviceId, ctx);
     if (C.isRevoked(ctx.revocation, link.authorDeviceId)) revoked.add(link.authorDeviceId);

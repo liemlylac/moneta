@@ -1,6 +1,7 @@
 import * as C from '@moneta/crypto';
 import { expect, it, vi } from 'vitest';
 import { MemoryLocalStore } from '../src/local/memory-store.js';
+import * as permission from '../src/sync/write-permission.js';
 import { applyEntries } from '../src/sync/apply-records.js';
 const id = (n: number) => `01890a5d-ac96-774b-bcce-b302499b000${String(n)}`;
 async function person(name: string, n: number) {
@@ -149,6 +150,12 @@ it('rolls back a batch and retries from its original counter', async () => {
   await expect(enqueueSigned(s, { batch: wrongSeen })).rejects.toMatchObject({
     code: 'invalid_local',
   });
+  const foreign = batch.records
+    .slice(0, 1)
+    .map((record) => ({ ...record, authorDeviceId: b.w.deviceId }));
+  await expect(enqueueSigned(s, { batch: { ...batch, records: foreign } })).rejects.toMatchObject({
+    code: 'invalid_chain',
+  });
   const real = s.store.transact.bind(s.store);
   vi.spyOn(s.store, 'transact').mockImplementationOnce((id, fn, rev) =>
     real(
@@ -214,4 +221,135 @@ it('seals a linked chat under the applied EK without keeping plaintext intent', 
   const [change] = await enqueueSigned(s, { payload: link });
   expect(change).toMatchObject({ keyClass: 'ek', inner: { payload: link } });
   expect(JSON.stringify((await read()).queue)).not.toContain(link.chatSpaceId);
+});
+
+it('ignores unknown authors, bad signatures in held evidence', async () => {
+  const { s, g, a } = await setup();
+  const other = await person('bob', 2);
+  const rejected = await C.buildTransition(
+    a.w,
+    {
+      spaceId,
+      state: g.state,
+      ek: g.ek,
+      counters: g.counters,
+      seen: {},
+      parent: C.chainLinkOf(g.records.at(-1) as C.RecordEnvelope),
+      recipients: [a.recipient],
+    },
+    {},
+  );
+  const record = rejected.records.at(-1) as C.RecordEnvelope;
+  await s.store.transact(spaceId, (d) => {
+    const item = { kind: 'record' as const, record, seq: 20, receivedAt: 1 };
+    d.evidence.push(
+      { ...item, seq: 21, record: { ...record, authorDeviceId: other.w.deviceId } },
+      { ...item, seq: 22, record: { ...record, signature: new Uint8Array(64) } },
+    );
+  });
+  const lookup = async (device: string) => (device === s.deviceId ? s.lookup.held() : undefined);
+  const [change] = await enqueueSigned(
+    { ...s, lookup: { held: lookup, fetch: lookup } },
+    { payload: { kind: 'checkpoint', floors: {} } },
+  );
+  expect(change?.inner).toMatchObject({
+    seen: { [s.deviceId]: g.counters.devSeq },
+    payload: { kind: 'checkpoint', floors: { [s.deviceId]: g.counters.devSeq } },
+  });
+});
+
+it('refuses a valid but rolled-back chain prefix', async () => {
+  const { s, g, read, write } = await setup(false);
+  const link = C.chainLinkOf(g.records[0] as C.RecordEnvelope);
+  await s.store.transact(spaceId, (d) =>
+    d.counters.set(s.deviceId, {
+      devSeq: link.devSeq,
+      prevHash: C.recordHash(link, link.nonce, link.ciphertextHash),
+    }),
+  );
+  const before = await read();
+  await expect(write()).rejects.toMatchObject({ code: 'new_device_required' });
+  expect(await read()).toEqual(before);
+});
+
+it('checks parent state, version and kind independently and reserves keyring writes', async () => {
+  const { s, a, g, read, write } = await setup();
+  const [change] = await write();
+  if (!change) throw Error();
+  const parent = head(change.record);
+  const before = await read();
+  await expect(write({ ...parent, version: 2 })).rejects.toMatchObject({ code: 'stale_parent' });
+  await expect(
+    enqueueSigned(s, { parent, payload: { kind: 'checkpoint', floors: {} } }),
+  ).rejects.toMatchObject({ code: 'stale_parent' });
+  await expect(
+    enqueueSigned(s, { payload: { ...a.user, kind: 'membership', action: 'add', role: 'admin' } }),
+  ).rejects.toMatchObject({ code: 'invalid_intent' });
+  await expect(
+    enqueueSigned(s, { parent: head(g.records.at(-1) as C.RecordEnvelope), payload: null }),
+  ).rejects.toMatchObject({ code: 'stale_parent' });
+  expect(await read()).toEqual(before);
+  await s.store.transact(spaceId, (d) => {
+    const row = d.winners.get(parent.recordId);
+    if (row) row.state = 'hidden';
+  });
+  const hidden = await read();
+  await expect(write(parent)).rejects.toMatchObject({ code: 'stale_parent' });
+  expect(await read()).toEqual(hidden);
+});
+
+it('rejects held replay even with the applied tip and keys', async () => {
+  const { read, write } = await setup();
+  const before = await read();
+  const replay = permission.replayWithFormatHold;
+  const spy = vi
+    .spyOn(permission, 'replayWithFormatHold')
+    .mockImplementationOnce((input) => ({ ...replay(input), status: 'held' }));
+  try {
+    await expect(write()).rejects.toMatchObject({ code: 'unapplied' });
+  } finally {
+    spy.mockRestore();
+  }
+  expect(await read()).toEqual(before);
+});
+
+it('includes the local counter before pulling its predecessor', async () => {
+  const { s, g, write } = await setup();
+  const devSeq = g.counters.devSeq + 1;
+  await s.store.transact(spaceId, (d) =>
+    d.counters.set(s.deviceId, { devSeq, prevHash: new Uint8Array(32).fill(1) }),
+  );
+  const [change] = await write();
+  expect(change?.inner.seen).toEqual({ [s.deviceId]: devSeq });
+});
+
+it('edits a pre-join category with the history key', async () => {
+  const { s, g, a, write, read } = await setup();
+  const [first] = await write();
+  if (!first) throw Error();
+  const b = await person('bob', 2);
+  const batch = await C.buildTransition(
+    a.w,
+    {
+      spaceId,
+      state: g.state,
+      ek: g.ek,
+      counters: (await read()).counters.get(s.deviceId) as C.Counters,
+      seen: {},
+      parent: C.chainLinkOf(g.records.at(-1) as C.RecordEnvelope),
+      recipients: [a.recipient, b.recipient],
+    },
+    { adds: [{ ...b.user, role: 'member', history: 'from-join' }] },
+  );
+  await applyEntries({
+    ...s,
+    entries: [first.record, ...batch.records].map((record, i) => ({
+      kind: 'row',
+      record,
+      hints: { seq: 10 + i, updatedAt: '', deletedAt: null },
+    })),
+  });
+  await s.store.transact(spaceId, (d) => d.counters.set(s.deviceId, batch.counters));
+  const [edit] = await write(head(first.record));
+  expect(edit?.keyClass).toBe('hk');
 });

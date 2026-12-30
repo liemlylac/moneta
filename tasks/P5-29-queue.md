@@ -2,7 +2,7 @@
 id: P5-29
 title: Persist signed writes with counters and offline intent
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -132,3 +132,20 @@ Reviewed Codex's first version merged with develop.
    `current.state !== 'verified'`; `record.authorDeviceId !== deviceId`; the own entry in `seen` on a first pull-free write;
    the `equivocation` skip; `replay.status !== 'published'`; the `editKeyClass` choice (history key for a from-join space);
    the `higher` branch (another admin removed the member).
+
+### 2026-12-30 — Codex — Fix round 1
+
+- Skip unauthenticated held copies before building replay, floors or seen. Verified local links
+  still guard against counter rollback. Added unknown-author and bad-signature evidence together.
+- Confirmed each of the twelve review mutations fails independently, then restored the code.
+  Covered rollback, both keyring guards, parent kind/version/state, batch author, own seen,
+  equivocation, held replay, history-key edits and another admin's removal.
+- Full skill check passed lint, formatting, typechecks and 1,174 sync-core tests. Two web tests
+  need sockets. Scope failed only on size (969 vs 400 before this entry). Human decision pending.
+  Kept all tests. Exhaustive branch coverage remains unproved. No standalone gate or commit.
+
+### 2026-12-30 — Claude Sonnet 5.6 — Re-review: APPROVE, merge waits for the size limit
+
+Finding 1 is fixed and the listed mutations now fail a test. Two further defensive checks have no test (`data.versions.has` for a
+new record, the own-author check on the preview); neither blocks. All checks pass except the diff size: about 911 lines of code and
+tests against 400. The human has not yet raised the limit.
