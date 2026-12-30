@@ -2,7 +2,7 @@
 id: P5-97
 title: Spec which of two live opening snapshots an admin keeps
 phase: 5
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
