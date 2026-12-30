@@ -347,8 +347,10 @@ export function createRequestClient(options: RequestClientOptions) {
   }
 
   /** Takes the session of a login or registration answer; `null` ends the session. */
-  async function adoptSession(session: Session | null): Promise<void> {
+  async function adoptSession(session: Session | null, assertFresh?: () => void): Promise<void> {
     const next = session === null ? null : await accept(session, 'adoptSession');
+    // Nothing may await between this check and the replacement.
+    assertFresh?.();
     await replaceSession(next, 'adoptSession');
   }
 
