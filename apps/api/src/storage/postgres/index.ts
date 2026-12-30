@@ -8,12 +8,15 @@ import type { Storage, StorageHandle, StorageOptions } from '../storage.js';
 import { createPool, defaultTimeouts, roleConfig, withDeadline } from './client.js';
 import { createDevices } from './devices.js';
 import { toStorageError } from './errors.js';
+import { createInbox } from './inbox.js';
 import { createKeys } from './keys.js';
+import { createMedia } from './media.js';
 import { createLookups } from './lookups.js';
 import { clientConfig, runMigrations } from './migrate.js';
 import { createOutbox } from './outbox.js';
 import { createRecords } from './records.js';
 import { createServerMeta } from './server-meta.js';
+import { createUserSpaces } from './user-spaces.js';
 import { createUsers } from './users.js';
 
 const migrationsFolder = fileURLToPath(new URL('../../../drizzle', import.meta.url));
@@ -36,7 +39,7 @@ async function assertSchema(pool: pg.Pool): Promise<void> {
   if (Number(applied) !== expected) throw new UnavailableError(OUTDATED);
 }
 
-// P3-37c and P3-38b replace these.
+// P3-38b replaces this.
 const missingPort = () =>
   new Proxy(
     {},
@@ -76,9 +79,9 @@ export async function createPostgresStorage(
     users: createUsers(pool),
     devices: createDevices(pool),
     keys: createKeys(pool),
-    userSpaces: missingPort(),
-    inbox: missingPort(),
-    media: missingPort(),
+    userSpaces: createUserSpaces(pool),
+    inbox: createInbox(pool),
+    media: createMedia(pool),
   };
   return { storage, close };
 }

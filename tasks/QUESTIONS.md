@@ -10,7 +10,8 @@ online, choose, and record the choice under **Decided without the human** (`docs
 negative budget) are asked. Small technical choices are made at once, without an agent review.
 
 **Extended (human, 2026-12-30).** Claude also decides security questions, weighed ones and diff size limits included, and records them
-below. Only business questions are asked.
+below. Only business questions are asked. On a security question Claude first gets the view of ChatGPT (through Codex, read-only) and
+records both views.
 
 ## Open
 
@@ -46,6 +47,22 @@ instead of making a key.
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+### P5-98 (EC-365), two users with one device id — 2026-12-30 — security, both views
+
+- **ChatGPT:** derive the id from server, user and device key, checked by every client. A key alone does not bind the owner; trying several
+  certificates leaves chains and floors ambiguous; uniqueness on the server is a promise clients cannot check.
+- **Claude:** first leaned to trying the certificate whose key verifies; agrees that floors, chains and tie-breaks use the bare id.
+- **Decided: derive it.** No users exist, so it costs only code and fixtures. The frozen vectors stay valid because the check is at admission.
+
+### P5-95, the guard after a refused winner — 2026-12-30 — security, both views, decision kept
+
+- **ChatGPT:** never lower the guard; show the older copy as provisional until someone writes a version above the guard.
+- **Claude:** a client that never saw the refused version 2 writes an honest version 2. With a guard that stays, clients that saw the
+  refused one reject it for ever, so honest clients differ and an edit is lost. The lowered guard is the highest copy still valid, so
+  a replay below it is still refused, and the refused copy stays refused.
+- **Decided: keep the lowered guard.** Accepted from ChatGPT: a client that kept version 1 can show more than a fresh one that only gets
+  a stub. Revisit if: a refused copy can become valid again.
 
 ### P5-29 — 2026-12-30 — small, decided by the orchestrator alone
 
