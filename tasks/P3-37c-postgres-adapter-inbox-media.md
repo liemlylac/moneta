@@ -2,7 +2,7 @@
 id: P3-37c
 title: Postgres adapter for UserSpaces, Inbox and Media
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
