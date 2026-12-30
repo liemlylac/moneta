@@ -2,7 +2,7 @@
 id: P5-89
 title: Spec the rules for id collisions, stale rows and author discovery
 phase: 5
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -17,8 +17,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
 max_diff_lines: 120
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-89-spec-evidence-rules
 attempts: 0
 ---
 
