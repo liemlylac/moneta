@@ -2,7 +2,7 @@
 id: P5-102
 title: Spec later versions of a refused withdrawal
 phase: 5
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -54,7 +54,7 @@ Set `blocked` only for a case where readers end in different applied states or a
 
 - [x] The Log walks through every case of requirement 4
 - [x] The Log lists the code to change, with files and functions, for P5-103
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-102-spec-withdrawal-retry.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-102-spec-withdrawal-retry.md` passes
 
 ## Out of scope
 
