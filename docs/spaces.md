@@ -198,12 +198,25 @@ Terms, for one from-join member K:
   it. Every other copy is hidden from K, keys kept from an earlier membership included.
 - A copy is **within `cut`** when its `dev_seq` is at most `cut[author_device_id]` (absent = 0).
 
-**Records and signers.** There is one `opening_snapshot` record per from-join member and admission.
-It is **live** while its winning copy is an eligible version. A version is **eligible** when it is
-verified, all of its admission equals the one K verified and applied, and its author, in the state at
-the version's epoch, is: for version 1, the admitting inviter; for a later version, a room admin with
-full history. Two live records leave the view unconfirmed; a full-history room admin's client deletes
-all but the lowest id (canonical text, bytewise).
+**Records and signers.** An `opening_snapshot` is **live** only if its winning copy is an eligible,
+undeleted version. It must be verified, match the entire admission K verified and applied, and meet
+the following rule for its version:
+
+- Version 1 must come from the device that wrote the admitting `epoch` record, at that record's
+  `dev_seq` plus K's one-based position among just the from-join members admitted by that transition.
+  Sort them by `(userId, serverName)`, ascending, comparing each field bytewise on canonical text.
+  The inviter must still be a room admin in the state at the version's epoch.
+- For any later version the author must be a room admin in the state at that version's epoch and
+  either have full history or be the admitting inviter. No position check applies, even if version 1
+  was refused, deleted or purged.
+
+The inviting device writes these first versions in order before anything else after the transition.
+A transition admitting a from-join member removes nobody. Use two transitions so a closing checkpoint
+never takes a reserved position.
+
+Ineligible snapshots contribute nothing to the view and do not by themselves prevent confirmation.
+Two distinct ids can each have an eligible later version, or one can have an eligible version 1
+and another an eligible later version. Multiple live ids leave the view unconfirmed in any order.
 
 **Contents.** The snapshot covers every `transaction`, `category`, `wallet_meta` and `budget` record
 whose winning copy at `cut` is hidden from K.
@@ -238,10 +251,15 @@ unconfirmed. With `configStale: true` the config alone shows as unconfirmed.
 5. No winning copy K opens of a listed id lies beyond `cut`.
 6. `coveredIdsComplete` is `true`, and K opens its sealed `balances`.
 
-**Later versions.** When rule 4 or 5 fails, a full-history room admin's client writes the next
-version under the current `EK`, also when no amount changed. It waits a random short delay. It first
-pulls, has no W5 or W23 and has an empty push queue. Its `cut` is at least the winner's in every
-entry. It writes none if it cannot seal to K (INVARIANT #13).
+**Later versions.** An eligible later-version signer writes the next version of the same record
+under the current `EK` when rule 4 or 5 fails, when the snapshot is deleted while K remains a
+from-join member of that admission, or when K's `UEK` changes and the new key is verified, even
+if no amount changed. If version 1 was refused, the inviter writes the next version from its
+confirmed view. A from-join inviter always needs a confirmed view to write.
+
+The writer waits a random short delay. It first pulls, has no W5 or W23 and has an empty push
+queue. Its `cut` is at least the winner's in every entry when the winner carries a `cut`. It writes
+none if it cannot seal to K (INVARIANT #13).
 
 **Record limit.** A later version whose `config` no longer fits the caps or `limits.max_record_size`
 keeps the last `config`, sets `configStale: true` and still writes the balances. If `coveredIds` does
@@ -258,14 +276,14 @@ There is no `balance_adjustment` record.
 **Examples** (minor units; F has full history, K is from-join). The result depends only on the copies
 held, so arrival order changes only how long K is unconfirmed.
 
-| Step                                                    | F   | K                              |
-| ------------------------------------------------------- | --- | ------------------------------ |
-| Admission: hidden transaction P = 100, budget 50        | 100 | 100, budget 50 (version 1)     |
-| Same-epoch +20, arriving before version 1               | 120 | unconfirmed, then 120          |
-| Two eligible record ids, either order                   | 120 | unconfirmed; after cleanup 120 |
-| Hidden edits of P to 110 and 130; 130 wins              | 150 | unconfirmed; next version 150  |
-| Hidden budget edit to 60, or old-epoch write found late | F's | unconfirmed; next version F's  |
-| Deletion of P                                           | 20  | unconfirmed; next version 20   |
+| Step                                                    | F   | K                             |
+| ------------------------------------------------------- | --- | ----------------------------- |
+| Admission: hidden transaction P = 100, budget 50        | 100 | 100, budget 50 (version 1)    |
+| Same-epoch +20, arriving before version 1               | 120 | unconfirmed, then 120         |
+| Two eligible record ids, either order                   | 120 | unconfirmed                   |
+| Hidden edits of P to 110 and 130; 130 wins              | 150 | unconfirmed; next version 150 |
+| Hidden budget edit to 60, or old-epoch write found late | F's | unconfirmed; next version F's |
+| Deletion of P                                           | 20  | unconfirmed; next version 20  |
 
 Replay of a record that comes back. K reads R = 130 and +20, both created after K's join: F and K
 show 150. L joins from-join, so a note edit of R goes under `HK`. K is unconfirmed; the next version
