@@ -20,7 +20,7 @@ verify:
   - test -s packages/crypto/test/inbox.test.ts && test -s packages/crypto/test/e2e/inbox.test.ts
   - pnpm -F @moneta/crypto exec vitest run --passWithNoTests=false
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json packages/crypto/test/vectors.json
-max_diff_lines: 820
+max_diff_lines: 900
 roadmap: []
 claimed_by: codex
 branch: task/P1b-38-inbox-envelopes
@@ -107,3 +107,16 @@ user, foreign UEK binding, transaction introduced by a later step). The orchestr
 No source change.
 
 `max_diff_lines` 800 -> 820 for the added tests.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator
+
+Collected Codex's fix round. The gate reports one failure, the diff size (866 > 800). Set `blocked`; not reviewed yet.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator
+
+The human approved raising `max_diff_lines` to 900 for the regression tests. Ready for review.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator
+
+Fixed the two test gaps of the re-review: a foreign certificate under the sender's own pin, and a foreign UEK binding signed by the
+recipient's UMK. Removing `sameUser(sender, author)`, `sameUser(sender, cert)` or `sameUser(keys.binding, recipient)` now fails a test.

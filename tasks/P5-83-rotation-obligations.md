@@ -18,7 +18,7 @@ verify:
   - test -s packages/sync-core/test/obligations.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/obligations.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 1060
+max_diff_lines: 1160
 roadmap: []
 claimed_by: Claude Sonnet 5.6
 branch: task/P5-83-rotation-obligations
@@ -87,6 +87,7 @@ _None._
    additive `trustedRotations`, computed again from the held signed evidence, so earlier ones are there after a restart. A rotation
    with two valid signatures but no link to the pinned UMK never counts. Do not write a second judgment, and do not change an
    existing one; `deriveObligations` gets the list as input.
+   Amended 2026-12-30: a held rotation whose new key is the currently trusted pin counts too, because that key signed it.
 2. **Uncovered role change.** The action is `role`: crypto-spec § Roles and leaving says it is written again with a new rotation, so
    P5-84 calls `buildRoleChange`. It is done when an applied transition above it gives the target that role, or the target or this
    user's admin role is gone.
@@ -178,3 +179,21 @@ retired obligation closed too early. A device now counts as unrevoked only when 
 ### 2026-12-29 — Codex — Re-review of 3b6cb02: APPROVE
 
 The duplicate-evidence finding is closed: using only the first or only the last own entry fails a test.
+
+### 2026-12-30 — Claude Sonnet 5.6 — Executor (fix round 4, blocked on diff size)
+
+Fixed the three blocking findings, with regression tests; breaking each guard makes one fail.
+1: `trustedRotations` needs a pin equal to the presented key. 2: a repin keeps the transition it accepted, also when a
+concurrent merge did the repin. 3: all own indexes combine, stored retired / compromised obligations (any space, done
+too) keep their device revoked, and a revoked device closes no rotation, its own batch included.
+The limit is unchanged and the gate fails on diff size; see Open questions.
+Limit of fix 2: a repin onto a verified key returns the transition in that merge only. P5-84 should store the
+obligations from that result; after a crash in between, or a repin made outside `mergeDirectory`, it is not listed again.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator
+
+The human approved raising `max_diff_lines` to 1160 for the regression tests. Ready for review.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator (fix round 5, small decision)
+
+A lost merge result lost the rotation: now derived from held evidence (decision 1), not from a new `TrustStore` field.

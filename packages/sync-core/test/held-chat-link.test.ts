@@ -275,3 +275,83 @@ it('refuses a held row from an epoch where its author was no longer an admin', a
   expect(result.removals.chats).toEqual([]);
   expect(result.warnings).toMatchObject([{ code: 'W3', recordIds: [RECORD] }]);
 });
+
+it.each([null, OTHER])('applies an admin change to %s before a later member winner', async (to) => {
+  const { store, run } = setup();
+  await run();
+  const changed = copy(2, alice, to);
+  const member = copy(3, bob);
+  const result = await run({ records: [member, changed] });
+  expect(result.adds.chats).toEqual([]);
+  expect(result.removals.chats).toEqual(
+    to ? [{ chatId: to, trusted: true, recordIds: [RECORD] }] : [],
+  );
+  expect(result.repairs).toEqual(to ? [{ recordId: RECORD, chatSpaceId: to, version: 4 }] : []);
+  expect((await store.read(WALLET)).rows).toEqual(to ? [changed.entry] : []);
+  expect(result.warnings).not.toContainEqual({
+    code: 'W24',
+    form: 'link_changed',
+    spaceId: WALLET,
+    chatId: CHAT,
+  });
+  if (to)
+    expect(result.warnings).toContainEqual({
+      code: 'W24',
+      form: 'link_changed',
+      spaceId: WALLET,
+      chatId: to,
+    });
+});
+
+it('keeps a newer held row over an older untrusted admin copy', async () => {
+  const { store, run } = setup();
+  const newer = copy(2);
+  await run({ records: [newer] });
+  const demoted = state(2, [bob], [alice, carol]);
+  const result = await run({
+    wallet: demoted,
+    walletStates: [before, wallet, demoted],
+    records: [copy(1, bob, OTHER), copy(3, carol, OTHER)],
+    reverify: () => Promise.resolve(newer),
+  });
+  expect(result.removals.chats).toEqual([{ chatId: CHAT, trusted: true, recordIds: [RECORD] }]);
+  expect((await store.read(WALLET)).rows).toEqual([newer.entry]);
+});
+
+it('combines trust when a current link and a held link name the same chat', async () => {
+  const { run } = setup();
+  await run();
+  const both = state(2, [alice, bob], [carol]);
+  const result = await run({
+    wallet: both,
+    walletStates: [before, wallet, both],
+    records: [copy(2, carol, OTHER), copy(1, bob, CHAT, id(5))],
+    chats: new Map([
+      [
+        CHAT,
+        { state: state(2, [bob], [alice]), kinds: ['message'], usedAsWalletOrPersonal: false },
+      ],
+    ]),
+  });
+  expect(result.adds.status).toBe('trusted');
+  expect(result.removals.status).toBe('untrusted');
+  expect(result.removals.chats).toEqual([
+    { chatId: CHAT, trusted: false, recordIds: [id(5), RECORD] },
+  ]);
+});
+
+it('repair ignores older admin stubs and copies that are not verified', () => {
+  const { input } = setup();
+  const held = copy(2);
+  const member = copy(3, bob);
+  const unverified: Copy = { ...copy(4, alice, OTHER), reading: { status: 'pending_key' } };
+  const params = { ...input, held, records: [member], stubs: [stub(copy(1))] };
+  expect(linkRepair(params)).toEqual({ recordId: RECORD, chatSpaceId: CHAT, version: 4 });
+  expect(linkRepair({ ...params, records: [member, unverified] })).toEqual({
+    recordId: RECORD,
+    chatSpaceId: CHAT,
+    version: 5,
+  });
+  for (const to of [null, OTHER])
+    expect(linkRepair({ ...params, records: [copy(4, bob), copy(3, alice, to)] })).toBeUndefined();
+});

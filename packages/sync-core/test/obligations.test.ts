@@ -227,6 +227,44 @@ describe('retired', () => {
     const own = view([applied(0, both, PHONE)]);
     expect(derive(own, ev, [keep(first())]).done).toEqual([]);
   });
+
+  it('combines every own index, in either order', () => {
+    const indexes = [evidence(me), evidence(me, [], [[LAPTOP, 'retired']])];
+    for (const extra of [indexes, [...indexes].reverse()])
+      expect(after(LAPTOP, extra).done).toEqual([]);
+  });
+
+  it.each(['retired', 'compromised'] as const)(
+    'remembers a stored %s own device when the index is stale',
+    (reason) => {
+      const revoked = one(view(), [evidence(me, [], [[LAPTOP, reason]])]);
+      const v = view([applied(0), applied(1, both, LAPTOP)]);
+      const known = (over: Partial<Obligation>) =>
+        derive(v, [...ev, evidence(me)], [keep(first()), keep(revoked, over)]).done;
+      // Done, or stored for another space: the device stays revoked.
+      expect(known({})).not.toContain(first().id);
+      expect(known({ done: true })).toEqual([]);
+      const elsewhere = revoked.id.replace(SPACE, uuid(901));
+      expect(known({ spaceId: uuid(901), id: elsewhere })).toEqual([]);
+      // Another user's device with the same id changes nothing.
+      const theirs = revoked.id.replace(at(me), at(eve));
+      expect(known({ id: theirs, subjectUser: eve })).toContain(first().id);
+    },
+  );
+
+  it.each(['retired', 'compromised'] as const)(
+    'lets a %s device close no rotation with its own batch',
+    (reason) => {
+      const asked = one(view(), [evidence(bob, [7])]);
+      const sent = keep(asked, { batchId: uuid(101) });
+      const v = view([applied(0), applied(1, both, PHONE)]);
+      expect(derive(v, [evidence(me)], [sent]).done).toEqual([asked.id]);
+      const revoked = [evidence(me), evidence(me, [], [[PHONE, reason]])];
+      expect(derive(v, revoked, [sent]).done).toEqual([]);
+      const stored = keep(one(view(), [revoked[1] as UserEvidence]), { done: true });
+      expect(derive(v, [evidence(me)], [sent, stored]).done).toEqual([]);
+    },
+  );
 });
 
 describe('periodic', () => {
