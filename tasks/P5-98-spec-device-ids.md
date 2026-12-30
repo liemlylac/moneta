@@ -2,7 +2,7 @@
 id: P5-98
 title: Spec device ids derived from the user and the device key
 phase: 5
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -55,7 +55,7 @@ Nobody can publish a certificate that carries another user's device id (EC-365).
 - [x] Each rule is written once and linked from the others
 - [x] The Log lists every flow that creates a device id, with the point where key and user id are known
 - [x] The Log lists the code that must change, with files, for the follow-up tickets
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-98-spec-device-ids.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-98-spec-device-ids.md` passes
 
 ## Out of scope
 
