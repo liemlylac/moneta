@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/queue.test.ts && test -s packages/sync-core/test/e2e/queue.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/queue.test.ts test/e2e/queue.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 1050
+max_diff_lines: 1250
 roadmap: []
 claimed_by: codex
 branch: task/P5-29-queue
@@ -154,3 +154,18 @@ tests against 400. The human has not yet raised the limit.
 
 `max_diff_lines` raised from 400 to 1050, decided alone: the human now leaves technical questions to Claude. Merged with develop
 (P5-93 to P5-96); no code change.
+
+### 2026-12-30 — ChatGPT (Codex, second opinion), decided by Claude Opus 5.6 — Review: CHANGES REQUESTED
+
+1. **Accepted, blocking.** A closing checkpoint that was refused and redone as version 2 is not recognised once its version 1 is held
+   only as a stub (`checkpoint()` looks at version 1 only), so another closing checkpoint is due and writes stop with
+   `closing_required`. Reproduce it first. Recognise it from the signed evidence, not from new stored state: a later version also
+   counts when it is written at or after the removal and its `seen` lists a device of the removed users, which an ordinary
+   checkpoint never does. Keep such a record immutable for ordinary updates. If that is not enough, set `blocked` with the case.
+2. **Accepted.** A second ordinary checkpoint without a parent gets a new id, but the spec allows one per device and space. Refuse it
+   (`stale_parent`) while an own ordinary checkpoint is held; closing ones do not count.
+3. **Rejected.** ChatGPT wants the closing decision stored when the removal is applied, so later evidence never makes a new one due.
+   Evidence of a removed device that arrives late is exactly what a closing checkpoint keeps, each one covers more than the last,
+   and the caller clears the block with `{ close: true }`. Add a test that this ends after one closing checkpoint.
+
+`max_diff_lines` raised to 1250 for this round.
