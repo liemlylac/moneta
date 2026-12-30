@@ -2,7 +2,7 @@
 id: P1b-38
 title: Spec and implement the sealed to-device inbox envelopes for SAS, QR verify and device link
 phase: 1b
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -70,7 +70,8 @@ type, so the server can neither read nor forge a SAS, verify or device-link mess
 
 ## Open questions
 
-_None._
+**Diff size (2026-12-30).** The regression tests the review asked for take the diff to 866 lines, over `max_diff_lines: 800`. The human decides:
+(A) raise the limit to fit (recommended: the excess is mostly tests); (B) keep it and split the ticket.
 
 ## Log
 
@@ -99,3 +100,7 @@ From P2b-05b Q1 and Q2 (small decisions, `tasks/QUESTIONS.md`).
 ### 2026-12-26 — Claude Opus 5.6 — Orchestrator (autonomous decision)
 
 Raised `max_diff_lines` from 520 to 800: the ticket holds the spec text, the code and its tests, which belong in one review. Back to `review`; the full gate ran outside the sandbox.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator
+
+Collected Codex's fix round. The gate reports one failure, the diff size (866 > 800). Set `blocked`; not reviewed yet.
