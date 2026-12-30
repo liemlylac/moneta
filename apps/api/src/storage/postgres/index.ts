@@ -12,6 +12,7 @@ import { createKeys } from './keys.js';
 import { createLookups } from './lookups.js';
 import { clientConfig, runMigrations } from './migrate.js';
 import { createOutbox } from './outbox.js';
+import { createRecords } from './records.js';
 import { createServerMeta } from './server-meta.js';
 import { createUsers } from './users.js';
 
@@ -35,7 +36,7 @@ async function assertSchema(pool: pg.Pool): Promise<void> {
   if (Number(applied) !== expected) throw new UnavailableError(OUTDATED);
 }
 
-// P3-37c and P3-38 replace these.
+// P3-37c and P3-38b replace these.
 const missingPort = () =>
   new Proxy(
     {},
@@ -70,7 +71,7 @@ export async function createPostgresStorage(
     serverMeta: createServerMeta(pool),
     lookups: createLookups(pool),
     outbox: createOutbox(pool),
-    records: missingPort(),
+    records: createRecords(pool),
     spaces: missingPort(),
     users: createUsers(pool),
     devices: createDevices(pool),
