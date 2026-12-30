@@ -2,7 +2,7 @@
 id: P5-29
 title: Persist signed writes with counters and offline intent
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-29-queue
 attempts: 0
 ---
 
@@ -61,7 +61,8 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 - [ ] Concurrent writes chain exactly once.
 - [ ] Crash and retry never reuse an exposed counter.
 - [ ] Test bad local signatures, offline visibility after commit, attempted overwrite, lost counters, deletion and a failed atomic batch.
-- [ ] A removed user's device and a revoked device are absent from `seen`.
+- [ ] A removed user's device and a revoked device are absent from `seen`; a closing checkpoint lists every device of the removed
+      users with verified evidence, revoked or not (human, 2026-12-30).
 - [ ] A crash while persisting a transition batch leaves none of it and no advanced counter.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
@@ -92,3 +93,10 @@ Edge case: member-only `seen`. Keyring batches are needed by P5-84.
   under an old epoch, with no warning. Build both in one step here, and test that a removal added after the replay blocks.
 - The decision is a snapshot. Hold a per-space lock around replay, `writeIfAllowed` and the enqueue, and sign only with
   the epoch and key of the approved state.
+
+### 2026-12-30 — Claude — Orchestrator (answered by the human)
+
+Closing checkpoint: the answer is (A). Its `seen` lists every device of the removed users for which the writer holds verified
+evidence, revoked or not. Requirement 9 still applies to every other checkpoint: revoked devices of current members stay out.
+The answer is recorded on origin/develop (c8bfa0d), which this branch does not contain. It overrides the older spec text of
+integrity rule 6; do not edit `docs/`.
