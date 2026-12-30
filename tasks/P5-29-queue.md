@@ -2,7 +2,7 @@
 id: P5-29
 title: Persist signed writes with counters and offline intent
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
