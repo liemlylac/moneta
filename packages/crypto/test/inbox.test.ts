@@ -198,6 +198,77 @@ describe('signed inbox envelopes', () => {
       ).rejects.toMatchObject({ code });
   });
 
+  it('rejects valid certificates and revocations belonging to another identity', async () => {
+    const bytes = await seal();
+    const sameUserOtherDevice = {
+      ...cert,
+      deviceId: '01890a5d-ac96-774b-bcce-b302099a8053',
+    };
+    const otherUser = { userId: 'u_carol', serverName: 'c.example' };
+    const anotherUsersCert = { ...cert, ...otherUser };
+    const otherUmk = generateUserKeys().umk;
+    const validContexts: AuthorContext[] = [
+      {
+        ...author,
+        cert: sameUserOtherDevice,
+        certSig: signObject(deviceCertCodec, sameUserOtherDevice, a.umk.secretKey),
+      },
+      {
+        ...author,
+        author: { ...author.author, ...otherUser, umkPub: otherUmk.publicKey },
+        certSig: signObject(deviceCertCodec, cert, otherUmk.secretKey),
+      },
+      (() => {
+        const umk = generateUserKeys().umk;
+        return {
+          cert: anotherUsersCert,
+          certSig: signObject(deviceCertCodec, anotherUsersCert, umk.secretKey),
+          author: { ...otherUser, umkPub: umk.publicKey, trust: 'pinned' as const },
+        };
+      })(),
+    ];
+    for (const ctx of validContexts) {
+      await expect(
+        openInboxMessage(bytes, expected, to, b.uek.secretKey, async () => ctx),
+      ).rejects.toMatchObject({ code: 'bad_device_cert' });
+    }
+
+    await expect(
+      openInboxMessage(bytes, expected, to, b.uek.secretKey, async () => ({
+        ...author,
+        revocation: {
+          user: otherUser,
+          devices: new Map(),
+        },
+      })),
+    ).rejects.toMatchObject({ code: 'revoked_device' });
+  });
+
+  it('requires a transaction for non-commitment SAS and verify steps', async () => {
+    const cases = [
+      { type: 'sas' as const, step: 'epk_b' as const, body: new Uint8Array(32) },
+      { type: 'verify' as const, step: 'secret' as const, body: new Uint8Array(16) },
+    ];
+    for (const message of cases) {
+      const bytes = await sealInboxMessage(
+        { ...message, transactionId: tx },
+        author,
+        to,
+        recipient,
+        store,
+      );
+      await expect(
+        openInboxMessage(
+          bytes,
+          { ...message, fromDeviceId: from.deviceId },
+          to,
+          b.uek.secretKey,
+          resolve,
+        ),
+      ).rejects.toMatchObject({ code: 'bad_binding' });
+    }
+  });
+
   it('checks the UEK binding against the trusted recipient before sealing', async () => {
     for (const change of [
       { bindingSig: flip(recipient.bindingSig, 0) },
@@ -211,6 +282,24 @@ describe('signed inbox envelopes', () => {
     await expect(
       sealInboxMessage(msg, author, to, recipient, new MemoryKeyStore()),
     ).rejects.toMatchObject({ code: 'bad_signature' });
+  });
+
+  it('rejects a valid UEK binding signed for another user', async () => {
+    const other = generateUserKeys();
+    const otherBinding = { ...binding, userId: 'u_carol', serverName: 'c.example' };
+    await expect(
+      sealInboxMessage(
+        msg,
+        author,
+        to,
+        {
+          ...recipient,
+          binding: otherBinding,
+          bindingSig: signObject(uekBindingCodec, otherBinding, other.umk.secretKey),
+        },
+        store,
+      ),
+    ).rejects.toMatchObject({ code: 'bad_uek' });
   });
 
   it('rejects HPKE plaintext with invalid signature or framing', async () => {
@@ -227,6 +316,20 @@ describe('signed inbox envelopes', () => {
     await expect(
       sealInboxMessage({ ...msg, body: empty }, author, to, recipient, store),
     ).rejects.toMatchObject({ code: 'malformed' });
+    for (const length of [31, 33])
+      await expect(
+        sealInboxMessage({ ...msg, body: new Uint8Array(length) }, author, to, recipient, store),
+      ).rejects.toMatchObject({ code: 'malformed' });
+    for (const length of [15, 17])
+      await expect(
+        sealInboxMessage(
+          { type: 'verify', step: 'secret', transactionId: tx, body: new Uint8Array(length) },
+          author,
+          to,
+          recipient,
+          store,
+        ),
+      ).rejects.toMatchObject({ code: 'malformed' });
   });
 });
 
