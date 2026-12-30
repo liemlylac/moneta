@@ -231,6 +231,8 @@ The data model, keys and sync for chat exist since Phases 1b–5 (spaces); this 
 - [ ] Budgets + a local notification when a limit is exceeded
 - [ ] Reports and charts (SQL over `tx`)
 - [ ] Recurring transactions
+- [ ] Debt book: money lent and borrowed per person, with repayments (from the UI design;
+      human, 2026-12-31). Data model not designed yet
 - [ ] Receipt images, lazily loaded
 - [ ] CSV / bank statement import, deduplicated on the client
 
