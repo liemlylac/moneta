@@ -2,7 +2,7 @@
 id: P1b-38
 title: Spec and implement the sealed to-device inbox envelopes for SAS, QR verify and device link
 phase: 1b
-status: review
+status: done
 size: M
 risk: high
 tier: A

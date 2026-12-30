@@ -2,7 +2,7 @@
 id: P5-87
 title: Keep the last trusted wallet chat link and act on it after a non-admin change
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
