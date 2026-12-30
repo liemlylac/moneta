@@ -2,7 +2,7 @@
 id: P5-98
 title: Spec device ids derived from the user and the device key
 phase: 5
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -22,8 +22,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
 max_diff_lines: 140
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-98-spec-device-ids
 attempts: 0
 ---
 
