@@ -64,9 +64,9 @@ beforeEach(async () => {
 
 let signedA: unknown;
 const openEvidence = () => Promise.resolve(signedA);
-// The own UMK cross-signs A, so the judgement is anchored there.
-const verifyA = async () => {
-  const object = { ...bob, umkPub: A.umk.publicKey };
+// The own UMK cross-signs a key (A unless told), so the judgement is anchored there.
+const verify = async (keys = A) => {
+  const object = { ...bob, umkPub: keys.umk.publicKey };
   const signature = b64(signObject(crossSignCodec, object, own.umk.secretKey));
   const payload = { kind: 'cross_sign', object: { ...bob, umkPub: b64(object.umkPub) }, signature };
   signedA = payload;
@@ -120,15 +120,56 @@ it('lists nothing while a rotation back to the pinned UMK raises W1b', async () 
 
 it('lists no once blocked cycle after the anchor moved past it', async () => {
   await merge(directory(B, { rotations: [rotation(B, C), rotation(C, B)] }));
-  await verifyA();
+  await verify();
   const served = directory(A, { rotations: [rotation(B, A)] });
   for (const answer of [served, directory(A), {}]) expect(await newKeys(answer)).toEqual([]);
 });
 
 it('leaves an unlinked rotation out even when the judgement passes', async () => {
-  await verifyA();
+  await verify();
   const [D, E] = [generateUserKeys(), generateUserKeys()];
   const result = await merge(directory(A, { rotations: [rotation(D, E)] }));
   expect(result.warnings.map((w) => w.code)).not.toContain('W1b');
   expect(result.trustedRotations).toEqual([]);
+});
+
+it.each([
+  ['is malformed', () => ({})],
+  ['is signed by another key', () => binding(C)],
+  ['names another UEK', () => binding(B, bob, C.uek.publicKey)],
+])('lists nothing for a first use whose binding %s', async (_name, uekBinding) => {
+  store = new MemoryTrustStore();
+  await store.pin('own', { ...me, umkPub: own.umk.publicKey });
+  const served = directory(B, { rotations: [rotation(A, B)], uekBinding: uekBinding() });
+  expect(await newKeys(served)).toEqual([]);
+  expect(await store.getPin('contact', bob)).toBeUndefined();
+});
+
+it('keeps the accepted rotation through a repin onto a verified key', async () => {
+  await verify(B);
+  const result = await merge(directory(B, { rotations: [rotation(A, B)] }));
+  expect(result.warnings.map((w) => w.code)).toEqual(['W1']);
+  expect(result.recipient).toBeDefined();
+  expect(result.trustedRotations.map((s) => s.rotation.newUmkPub)).toEqual([B.umk.publicKey]);
+});
+
+it('keeps it too when a concurrent merge did the repin', async () => {
+  await verify(B);
+  const served = directory(B, { rotations: [rotation(A, B)] });
+  const both = await Promise.all([newKeys(served), newKeys(served)]);
+  expect(both).toEqual([[hexOf(B)], [hexOf(B)]]);
+});
+
+it('lists a rotation once, and none for a repin that raises W1b', async () => {
+  expect(await newKeys(directory(B, { rotations: [rotation(A, B)] }))).toEqual([hexOf(B)]);
+  store = new MemoryTrustStore();
+  await store.pin('own', { ...me, umkPub: own.umk.publicKey });
+  await store.pin('contact', { ...bob, umkPub: A.umk.publicKey });
+  const repin = store.repin.bind(store);
+  // A rival rotation lands together with the repin.
+  store.repin = async (...args) => {
+    await repin(...args);
+    await merge({ ...directory(C, { rotations: [rotation(B, C), rotation(B, A)] }) });
+  };
+  expect(await newKeys(directory(B, { rotations: [rotation(A, B)] }))).toEqual([]);
 });

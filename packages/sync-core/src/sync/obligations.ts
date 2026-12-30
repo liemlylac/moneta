@@ -220,11 +220,15 @@ export function deriveObligations(
     });
   }
 
-  // Without the own user's index nothing shows that a device is not revoked.
-  const ownEvidence = evidence.find(
+  // Without an own index nothing shows that a device is not revoked. Stored revocations stay
+  // known even when every index passed now is stale.
+  const ownIndexes = evidence.filter(
     (u) => memberKey(u) === me && memberKey(u.revocations.user) === me,
   );
-  const revokedOwn = ownEvidence?.revocations.devices;
+  const revokedOwn = new Set(ownIndexes.flatMap(revocationsOf).map(([deviceId]) => deviceId));
+  for (const o of stored)
+    if ((o.trigger === 'retired' || o.trigger === 'compromised') && ownObligation(o))
+      if (o.subjectUser && memberKey(o.subjectUser) === me) revokedOwn.add(lastPart(o.id));
   const satisfied = (o: Candidate) => {
     const key = o.subjectUser ? memberKey(o.subjectUser) : '';
     switch (o.trigger) {
@@ -232,6 +236,7 @@ export function deriveObligations(
         return !members.has(key) || addedAt(key) > o.observedEpoch;
       case 'umk_rotation':
       case 'compromised':
+        if (revokedOwn.has(input.deviceId)) return false;
         return chain.some(
           ({ state, record }) =>
             record.recordId === o.batchId &&
@@ -241,7 +246,8 @@ export function deriveObligations(
       case 'retired':
         return chain.some(({ state, record: { authorDeviceId: device } }) => {
           const later = state.epoch > o.observedEpoch;
-          return later && view.ownDevices.has(device) && revokedOwn?.has(device) === false;
+          const trusted = ownIndexes.length > 0 && !revokedOwn.has(device);
+          return later && view.ownDevices.has(device) && trusted;
         });
       case 'periodic':
         return observedEpoch > o.observedEpoch;

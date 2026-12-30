@@ -2,7 +2,7 @@
 id: P5-83
 title: Derive required new epochs from verified state
 phase: 5
-status: review
+status: blocked
 size: M
 risk: high
 tier: A
@@ -77,7 +77,8 @@ A pure function that lists every transition this client must write or ask for.
 
 ## Open questions
 
-_None._
+**Diff size (2026-12-30).** The fix round 4 tests take the diff over `max_diff_lines: 1060`. A human decides:
+(A) raise the limit to 1160 (recommended: the excess is regression tests and Log entries); (B) keep it and split the ticket.
 
 ## Decisions
 
@@ -169,3 +170,13 @@ walk is gone. `max_diff_lines` raised 1000 -> 1060 for the tests.
 P5-84 must pass the own user's evidence entry, also with no revocations: without it a retired trigger never completes.
 Reading: once the pin itself is verified, rotations into it are no longer judged, so a client that never saw them before
 derives nothing for them (stored obligations stay). A rejected answer lists what the held evidence alone supports.
+
+### 2026-12-30 — Claude Sonnet 5.6 — Executor (fix round 4, blocked on diff size)
+
+Fixed the three blocking findings, with regression tests; breaking each guard makes one fail.
+1: `trustedRotations` needs a pin equal to the presented key. 2: a repin keeps the transition it accepted, also when a
+concurrent merge did the repin. 3: all own indexes combine, stored retired / compromised obligations (any space, done
+too) keep their device revoked, and a revoked device closes no rotation, its own batch included.
+The limit is unchanged and the gate fails on diff size; see Open questions.
+Limit of fix 2: a repin onto a verified key returns the transition in that merge only. P5-84 should store the
+obligations from that result; after a crash in between, or a repin made outside `mergeDirectory`, it is not listed again.

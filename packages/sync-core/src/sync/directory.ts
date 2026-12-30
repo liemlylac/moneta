@@ -474,8 +474,8 @@ export async function mergeDirectory(
   }
   const state = () => trustState(store, context.ownUser, user, context.openEvidence);
   const before = await state();
-  const judged: Verdict = badRotation
-    ? { status: 'blocked', reason: 'invalid_rotation' }
+  const judged: Judged = badRotation
+    ? { status: 'blocked', reason: 'invalid_rotation', accepted: [] }
     : judgeKeys(scope, before.pin, presented, before.rotations, before);
   const bound = (rotations: readonly SignedRotation[], report: Reject) =>
     boundUek(answer.uekBinding, user, presented.umkPub, rotations, report);
@@ -552,8 +552,15 @@ export async function mergeDirectory(
 
   const sealable = verdict.status !== 'blocked' && !outdated;
   const recipient = sealable && holds && uekPub ? { ...contact, uekPub } : undefined;
-  // A blocked judgement (W1b) vouches for no rotation.
-  const trustedRotations = verdict.status === 'blocked' ? [] : settled.accepted;
+  // A repin onto a verified key moves the anchor past the transition it just accepted.
+  const accepted = new Map(
+    [...judged.accepted, ...settled.accepted].map((s) => [
+      hex(umkRotationCodec.encode(s.rotation)),
+      s,
+    ]),
+  );
+  // Neither a blocked judgement (W1b) nor an answer that left no pin vouches for a rotation.
+  const trustedRotations = holds && verdict.status !== 'blocked' ? [...accepted.values()] : [];
   return { recipient, certs, revocations: index, warnings, rejected, trustedRotations };
 }
 
