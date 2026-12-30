@@ -13,8 +13,13 @@ import type {
 } from '../ports/records.js';
 import { query } from './client.js';
 import { isRetryable, toStorageError } from './errors.js';
+import { acceptsEpoch, transitionSchema } from '../memory/spaces.js';
+import type { CommitStep } from '../ports/spaces.js';
+import { createOutboxWriter } from './outbox.js';
+import { applyTransition, readSpace } from './spaces.js';
 import { transaction, type Run, type Transaction } from './users.js';
 
+type OnStep = (step: CommitStep) => void | Promise<void>;
 const counter = z.int().nonnegative();
 const common = { envelope: PushRecord.omit({ deleted: true }), deleted: z.boolean() };
 const batchSchema = z.strictObject({
@@ -26,7 +31,7 @@ const batchSchema = z.strictObject({
     })
     .optional(),
   requireAll: z.boolean().optional(),
-  transition: z.undefined().optional(),
+  transition: z.unknown().optional(),
   items: z.array(
     z.discriminatedUnion('store', [
       z.strictObject({ ...common, store: z.literal('normal'), immutable: z.boolean().optional() }),
@@ -153,6 +158,7 @@ function plan(
   state: Awaited<ReturnType<typeof load>>,
   items: readonly RecordCommitItem[],
   first: number,
+  transition: boolean,
 ) {
   const { copies, winners, devices, reasons, immutable } = state;
   const now = new Date().toISOString();
@@ -165,8 +171,16 @@ function plan(
     const e = item.envelope;
     const k = key(e);
     const old = copies.get(k);
-    if (old)
-      return old.authorDeviceId === e.authorDeviceId && old.nonce === e.nonce ? old : undefined;
+    const mark = () => {
+      if (immutable.has(e.recordId)) return;
+      immutable.add(e.recordId);
+      marks.push([e.spaceId, e.recordId]);
+    };
+    if (old) {
+      if (old.authorDeviceId !== e.authorDeviceId || old.nonce !== e.nonce) return undefined;
+      if (transition) mark();
+      return old;
+    }
     if (devices.has(device(e)) || (e.version > 1 && immutable.has(e.recordId))) return undefined;
     devices.add(device(e));
     const row = {
@@ -181,10 +195,7 @@ function plan(
       refusals.push([e.spaceId, e.recordId, e.version, e.authorDeviceId, item.reason, now]);
       stubs.set(row.seq, stub(row, now));
     } else {
-      if (item.immutable && !immutable.has(e.recordId)) {
-        immutable.add(e.recordId);
-        marks.push([e.spaceId, e.recordId]);
-      }
+      if (transition || item.immutable) mark();
       const current = rows.get(e.recordId) ?? winners.get(e.recordId);
       if (
         current &&
@@ -259,11 +270,17 @@ class Rollback extends Error {
   }
 }
 
-async function publish({ run, client }: Transaction, id: SpaceId, p: ReturnType<typeof plan>) {
+async function publish(
+  { run, client }: Transaction,
+  id: SpaceId,
+  p: ReturnType<typeof plan>,
+  onStep?: OnStep,
+) {
   await run('update spaces set next_seq=next_seq+$2 where space_id=$1 returning next_seq', [
     id,
     p.count,
   ]);
+  await onStep?.('seq_allocated');
   if (p.rows.size) {
     const { sql, params } = values(
       [...p.rows.values()].map((e) => [
@@ -315,6 +332,7 @@ async function commit(
   tx: Transaction,
   id: SpaceId,
   batch: z.infer<typeof batchSchema>,
+  onStep?: OnStep,
 ): Promise<RecordCommitResult> {
   const { run } = tx;
   const { create, expectedRevision, items } = batch;
@@ -338,13 +356,42 @@ async function commit(
     throw new NotFoundError();
   }
   const revision = created ? 0 : counter.parse(Number(space.revision));
-  const p = plan(await load(run, id, items), items, counter.parse(Number(space.next_seq)));
+  const p = plan(
+    await load(run, id, items),
+    items,
+    counter.parse(Number(space.next_seq)),
+    batch.transition !== undefined,
+  );
   if (p.retry) return { status: 'committed', results: p.results(false) };
   if (expectedRevision !== revision) return { status: 'stale', revision };
+  const results = p.results(true);
+  const previous =
+    batch.transition !== undefined && !created ? await readSpace(run, id) : undefined;
+  let applied;
+  if (batch.transition !== undefined) {
+    const parsed = transitionSchema.safeParse(batch.transition);
+    if (!parsed.success) throw new UnavailableError('invalid space transition');
+    const next = parsed.data;
+    z.array(z.literal(next.epoch))
+      .min(1)
+      .parse(items.map((i) => i.envelope.epoch));
+    if (
+      !acceptsEpoch(previous, next.epoch) ||
+      results.some((r) => r.outcome === 'refused' || r.outcome === 'refused_stub')
+    )
+      throw new Rollback({ status: 'rejected', results: p.results(false) });
+    if (next.epoch !== previous?.epoch) applied = next;
+  }
   if ((batch.requireAll && p.conflicts) || (created && !p.rows.size))
     throw new Rollback({ status: 'rejected', results: p.results(false) });
-  if (p.count) await publish(tx, id, p);
-  return { status: 'committed', results: p.results(true) };
+  if (p.count) await publish(tx, id, p, onStep);
+  await onStep?.('items_stored');
+  const events = applied ? await applyTransition(run, id, previous, applied) : [];
+  await onStep?.('transition_applied');
+  await onStep?.('before_outbox');
+  const writer = createOutboxWriter(tx.client, true);
+  for (const event of events) await writer.append({ kind: 'space', key: id }, event);
+  return { status: 'committed', results };
 }
 
 const batchSize = 500;
@@ -368,16 +415,14 @@ async function purge(run: Run, id: SpaceId, cutoff: Date) {
   return (rows.rowCount ?? 0) + counter.parse(stubs.rows[0]?.n);
 }
 
-export function createRecords(pool: pg.Pool): Records {
+export function createRecords(pool: pg.Pool, onStep?: OnStep): Records {
   return {
     async commit(id, batch) {
-      if (batch.transition !== undefined)
-        throw new UnavailableError('space transitions not implemented');
       const parsed = batchSchema
         .refine((b) => b.items.every((i) => i.envelope.spaceId === id))
         .parse(batch);
       try {
-        return await transaction(pool, (tx) => commit(tx, id, parsed));
+        return await transaction(pool, (tx) => commit(tx, id, parsed, onStep));
       } catch (error) {
         if (error instanceof Rollback) return error.result;
         throw error;
