@@ -2,7 +2,7 @@
 id: P5-29
 title: Persist signed writes with counters and offline intent
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -58,14 +58,14 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Acceptance criteria
 
-- [ ] Concurrent writes chain exactly once.
-- [ ] Crash and retry never reuse an exposed counter.
-- [ ] Test bad local signatures, offline visibility after commit, attempted overwrite, lost counters, deletion and a failed atomic batch.
-- [ ] A removed user's device and a revoked device are absent from `seen`; a closing checkpoint lists every device of the removed
+- [x] Concurrent writes chain exactly once.
+- [x] Crash and retry never reuse an exposed counter.
+- [x] Test bad local signatures, offline visibility after commit, attempted overwrite, lost counters, deletion and a failed atomic batch.
+- [x] A removed user's device and a revoked device are absent from `seen`; a closing checkpoint lists every device of the removed
       users with verified evidence, revoked or not (human, 2026-12-30).
-- [ ] A crash while persisting a transition batch leaves none of it and no advanced counter.
+- [x] A crash while persisting a transition batch leaves none of it and no advanced counter.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-29-queue.md` passes.
 
 ## Out of scope
@@ -100,3 +100,19 @@ Closing checkpoint: the answer is (A). Its `seen` lists every device of the remo
 evidence, revoked or not. Requirement 9 still applies to every other checkpoint: revoked devices of current members stay out.
 The answer is recorded on origin/develop (c8bfa0d), which this branch does not contain. It overrides the older spec text of
 integrity rule 6; do not edit `docs/`.
+
+### 2026-12-30 — Codex — Executor
+
+- Added internal `enqueueSigned` with a per-store space lock, exact signed parent, explicit counter,
+  same-snapshot replay and permission, disposable applyEntries preview and revision-checked commit.
+  Local ordering in the preview never publishes pins. Prebuilt transitions use the epoch record ID
+  as batch ID. Linked chat intent is sealed under EK. No network drain or plaintext intent store.
+- A missing counter requires another device. Call with `{ close: true }` after a removal. Other
+  requests fail with `closing_required` while due. Rule A includes revoked removed devices only
+  in closing seen. Infer closures from signed first-version checkpoints and applied heads.
+- Tests killed mutations removing revision CAS, counter persistence, revocation filtering,
+  removed-device evidence and closing immutability. Eight queue tests pass, including a real pull
+  during signing. Exhaustive branch coverage remains unproved.
+- Full skill check passed lint, formatting, typechecks and 1,149 sync-core tests. Two web tests need
+  sockets. Scope failed only on size (758 lines before this log vs 400). Kept all tests and the
+  original limit pending approval for 850 or a split. No commit or standalone gate run.
