@@ -10,7 +10,8 @@ online, choose, and record the choice under **Decided without the human** (`docs
 negative budget) are asked. Small technical choices are made at once, without an agent review.
 
 **Extended (human, 2026-12-30).** Claude also decides security questions, weighed ones and diff size limits included, and records them
-below. Only business questions are asked.
+below. Only business questions are asked. On a security question Claude first gets the view of ChatGPT (through Codex, read-only) and
+records both views.
 
 ## Open
 
