@@ -130,10 +130,9 @@ describe('createPostgresStorage', () => {
     expect(output()).not.toContain('nobody_such');
   });
 
-  it('rejects the ports of later tickets and closes only once', async () => {
+  it('closes only once', async () => {
     const handle = await start(await database());
     const { storage } = handle;
-    await expect(storage.spaces.get(space.key)).rejects.toThrow('not implemented');
     await handle.close();
     await handle.close();
     await expect(storage.serverMeta.getServerName()).rejects.toBeInstanceOf(UnavailableError);
