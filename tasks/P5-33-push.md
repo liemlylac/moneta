@@ -2,7 +2,7 @@
 id: P5-33
 title: Drain durable batches and limit redos per applied epoch
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -19,8 +19,8 @@ verify:
   - pnpm -F @moneta/sync-core typecheck
 max_diff_lines: 480
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-33-push
 attempts: 0
 ---
 
