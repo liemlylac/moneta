@@ -353,3 +353,15 @@ it('edits a pre-join category with the history key', async () => {
   const [edit] = await write(head(first.record));
   expect(edit?.keyClass).toBe('hk');
 });
+
+it('requires the ordinary checkpoint parent even after an update', async () => {
+  const { s, read } = await setup();
+  const request = { payload: { kind: 'checkpoint' as const, floors: {} } };
+  const [first] = await enqueueSigned(s, request);
+  if (!first) throw Error();
+  const [updated] = await enqueueSigned(s, { ...request, parent: head(first.record) });
+  expect(updated?.record).toMatchObject({ recordId: first.record.recordId, version: 2 });
+  const before = await read();
+  await expect(enqueueSigned(s, request)).rejects.toMatchObject({ code: 'stale_parent' });
+  expect(await read()).toEqual(before);
+});

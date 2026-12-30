@@ -149,9 +149,64 @@ it.each([true, false])(
     await expect(enqueueSigned(s, { close: true })).rejects.toMatchObject({
       code: 'no_closing_due',
     });
+    // A refused closing write was redone, leaving only a signed stub for v1.
+    const hash = (record: C.RecordEnvelope) => {
+      const link = C.chainLinkOf(record);
+      return C.recordHash(link, link.nonce, link.ciphertextHash);
+    };
+    const { record } = close;
+    const redo = await C.encryptRecord(
+      {
+        ...header,
+        recordId: record.recordId,
+        epoch: record.epoch,
+        version: 2,
+        authorDeviceId: deviceId,
+        devSeq: record.devSeq + 1,
+        prevHash: hash(record),
+      },
+      { ...close.inner, seen: { ...close.inner.seen, [deviceId]: record.devSeq } },
+      remove.ek,
+      signer,
+    );
+    await store.transact(spaceId, (d) => {
+      const winner = d.winners.get(record.recordId);
+      const queued = d.queue.find((q) => q.record.recordId === record.recordId);
+      if (!winner || !queued) throw Error();
+      winner.record = queued.record = redo;
+      d.evidence.push({ kind: 'stub', stub: C.stubOf(record), seq: ++seq, receivedAt: 2 });
+      d.versions.set(record.recordId, { version: 2, authorDeviceId: deviceId });
+      d.counters.set(deviceId, { devSeq: redo.devSeq, prevHash: hash(redo) });
+    });
     revoked = false;
     const [next] = await enqueueSigned(s, { payload });
-    expect(next?.inner.seen).toEqual({ ...active, [deviceId]: local.devSeq + 1 });
+    expect(next?.inner.seen).toEqual({ ...active, [deviceId]: redo.devSeq });
     expect(next?.record.epoch).toBe(2);
+    await expect(
+      enqueueSigned(s, {
+        parent: C.keyringHeadOf(C.chainLinkOf(redo)),
+        payload: null,
+      }),
+    ).rejects.toMatchObject({ code: 'stale_parent' });
+    const checkpoint = { payload: { kind: 'checkpoint' as const, floors: {} } };
+    const [regular] = await enqueueSigned(s, checkpoint);
+    expect(regular?.inner.seen).not.toHaveProperty(carol.w.deviceId);
+    const late = await C.encryptRecord(
+      { ...header, ...own, recordId: id(7), devSeq: 2, prevHash: hash(spend) },
+      inner,
+      invite.ek,
+      carol.w.store,
+    );
+    await store.transact(spaceId, (d) => {
+      d.evidence.push({ kind: 'record', record: late, seq: ++seq, receivedAt: 3 });
+    });
+    await expect(enqueueSigned(s, { payload })).rejects.toMatchObject({ code: 'closing_required' });
+    const [extra] = await enqueueSigned(s, { close: true });
+    expect(extra?.inner.seen[carol.w.deviceId]).toBe(2);
+    await expect(enqueueSigned(s, { close: true })).rejects.toMatchObject({
+      code: 'no_closing_due',
+    });
+    await expect(enqueueSigned(s, { payload })).resolves.toHaveLength(1);
+    await expect(enqueueSigned(s, checkpoint)).rejects.toMatchObject({ code: 'stale_parent' });
   },
 );

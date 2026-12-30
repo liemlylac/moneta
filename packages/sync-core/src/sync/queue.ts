@@ -160,7 +160,7 @@ function checkpoint(view: Awaited<ReturnType<typeof inspect>>, s: Session) {
   const checkpoints = links
     .flatMap(({ link }) => {
       const inner = opened.get(C.keyringHeadOf(link).hash);
-      return inner?.payload?.kind === 'checkpoint' && link.version === 1 ? [{ link, inner }] : [];
+      return inner?.payload?.kind === 'checkpoint' ? [{ link, inner }] : [];
     })
     .sort((a, b) => a.link.devSeq - b.link.devSeq);
   const immutable = new Set<string>();
@@ -177,23 +177,25 @@ function checkpoint(view: Awaited<ReturnType<typeof inspect>>, s: Session) {
         !immutable.has(link.recordId) &&
         inner.keyringHead?.hash === replay.pins.get(link.epoch)?.hash,
     );
-    const own = matching.find(
-      ({ link, inner }) =>
-        link.authorDeviceId === s.deviceId &&
-        (at.record.authorDeviceId === s.deviceId ||
-          Object.keys(extra).some((id) => inner.seen[id])),
-    );
-    if (own) {
-      immutable.add(own.link.recordId);
-      continue;
+    const own = matching.filter(({ link }) => link.authorDeviceId === s.deviceId);
+    // The remover's first close can have no evidence. A redo needs signed
+    // evidence to distinguish it from an ordinary checkpoint update.
+    const first = own[0]?.link;
+    const remover = at.record.authorDeviceId === s.deviceId;
+    if (remover && first?.version === 1) immutable.add(first.recordId);
+    for (const { link, inner } of own) {
+      if (Object.keys(extra).some((id) => inner.seen[id])) immutable.add(link.recordId);
     }
     const higher = Object.entries(extra).some(([id, n]) =>
       matching.every(({ inner }) => (inner.seen[id] ?? 0) < n),
     );
-    if (at.record.authorDeviceId === s.deviceId || higher)
+    if ((remover && !own.some(({ link }) => immutable.has(link.recordId))) || higher)
       return { seen: { ...seen, ...extra }, floors, closing: true, immutable };
   }
-  return { seen, floors, closing: false, immutable };
+  const ordinary = checkpoints.some(
+    ({ link }) => link.authorDeviceId === s.deviceId && !immutable.has(link.recordId),
+  );
+  return { seen, floors, closing: false, immutable, ordinary };
 }
 
 async function enqueue(s: Session, intent: Intent) {
@@ -217,7 +219,7 @@ async function enqueue(s: Session, intent: Intent) {
     )
   )
     return fail('new_device_required');
-  const { seen, floors, closing, immutable } = checkpoint(view, s);
+  const { seen, floors, closing, immutable, ordinary } = checkpoint(view, s);
   if (counter.devSeq) seen[deviceId] = counter.devSeq;
   const batch = 'batch' in intent ? intent.batch : undefined;
   const request = 'payload' in intent ? Intent.parse(intent) : undefined;
@@ -244,7 +246,10 @@ async function enqueue(s: Session, intent: Intent) {
   if (!batch && ((!payload && !parent) || (payload && keyring.has(payload.kind))))
     return fail('invalid_intent');
 
-  if (payload?.kind === 'checkpoint') payload = { kind: 'checkpoint', floors };
+  if (payload?.kind === 'checkpoint') {
+    if (!parent && ordinary) return fail('stale_parent');
+    payload = { kind: 'checkpoint', floors };
+  }
   const permission = {
     ...s,
     entries,

@@ -2,7 +2,7 @@
 id: P5-29
 title: Persist signed writes with counters and offline intent
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -169,3 +169,21 @@ tests against 400. The human has not yet raised the limit.
    and the caller clears the block with `{ close: true }`. Add a test that this ends after one closing checkpoint.
 
 `max_diff_lines` raised to 1250 for this round.
+
+### 2026-12-30 — Codex — Executor, fix round 2
+
+- Reproduced closing_required after a signed v2 redo with only a v1 stub for both removal
+  authors. Also reproduced a second parentless ordinary checkpoint getting a fresh ID.
+- Recognise later closures by pinned head, epoch and signed seen covering a removed device.
+  Keep those IDs immutable. Require a parent for an existing own ordinary checkpoint.
+- Compare late evidence against all matching checkpoints even after an own close. Verified
+  one further close covers the higher sequence and ordinary writes resume.
+- Tests caught mutations ignoring later closures for another admin's removal, skipping higher
+  evidence after an own close and allowing a duplicate ordinary checkpoint. Restored all three.
+- Full skill check passed including 1,175 sync-core tests. Two web tests need sockets.
+  Exhaustive guard coverage remains unproved. No standalone gate or commit.
+
+### 2026-12-30 — Claude Opus 5.6 — Review: APPROVE
+
+Both accepted findings are fixed from signed evidence alone, and late evidence ends after one more closing checkpoint. Left as is: a
+remover that had nothing to list and lost version 1 to a purge writes one more closing checkpoint.
