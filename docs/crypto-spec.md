@@ -559,7 +559,7 @@ schema_version, format, nonce, SHA-256(ciphertext), signature)` — about 200 by
    `record_id` at the next version, or deleted by a signed deletion version; a refused transition is
    redone as a new one if still valid and authorized
    ([§ Concurrent transitions](#concurrent-transitions)) and each of its records is withdrawn
-   ([§ Keyring and epochs](#keyring-and-epochs)). A redo is a new signed link under the newest
+   ([Keyring withdrawals](#keyring-withdrawals)). A redo is a new signed link under the newest
    applied epoch, subject to rule 5, using the next unused `dev_seq` and the actual last sealed
    `record_hash` as `prev_hash`. An accepted LWW loser needs no redo merely because it lost.
    Discarding sealed intent means writing a signed deletion version after receipt, never dropping
@@ -723,34 +723,59 @@ K_pub      = HKDF(space_id, "moneta:keyring-public:v2")             // public by
 - Keyring payloads carry a `kind` discriminator: `membership` | `epoch` | `key_share` |
   `member_list`. `enc` and `ct` are base64url without padding ([§ JSON forms](#json-forms)); `role`
   is `admin` | `member`.
-- Keyring records are signed like any record and written once: `version` 1, never deleted, with
-  one exception: the **withdrawal** of a refused one, a signed deletion at `version` 2 from the
-  version-1 copy's device, an ordinary record under the newest epoch its author applied
-  ([§ Integrity](#integrity-against-a-withholding-server) rule 8). A withdrawal is not itself a
-  transition, changes no state and is not a W14 record. It acts only on a version-1 record the
-  reader holds as a stub: it clears that stub's W5, and that stub's transition is never a
-  candidate. A withdrawal of a record the reader holds as a row changes nothing (candidacy, state,
-  applied branch) and raises [client-verification W22](client-verification.md#warning-catalogue),
-  which names the author device and the server; no write block. A withdrawn covered role change
-  matters only through its transition's candidacy; held only as a withdrawn stub, it adds nothing to
-  the state at `e+1`. A held record whose `keyringHead` names a
-  withdrawn `epoch` record counts as naming one the client lacks (rule 5, W5b naming that record's
-  author device). Any other higher `version`
-  or deletion is invalid ([client-verification W10](client-verification.md#warning-catalogue)); a
-  client that never held version 1 then sees that transition as incomplete (W5). The server refuses
-  a `version` > 1 of a record it accepted in a transition batch.
-
-  If a `record_id` collides, a later version follows its own device's held version 1 (row or
-  stub). If that device wrote several, a keyring copy takes precedence. If it wrote none that
-  the reader holds, the later version follows an ordinary version 1 the reader opened, if any.
-  Otherwise the rules above still apply (W10 over a keyring row, unknown kind for a stub).
-  Reassess when a missing version 1 arrives. An accepted keyring record keeps its id even
-  against an ordinary copy: only a valid withdrawal is allowed over it.
-
+- Keyring records are signed like any record and written once at `version` 1. The only exception
+  is [withdrawal of a refused record](#keyring-withdrawals).
 - **Revoke = new epoch** for future writes: new `EK`/`HK` sealed to the remaining members. Old records
   keep their epoch; remaining members keep old keys. Cost O(members), not O(records), and no large
   transaction. Re-encrypting history is optional and lazy.
 - A new member receives the epoch keys their history setting allows ([D18](spaces.md#history-visibility)).
+
+### Keyring withdrawals
+
+**Writer.** For each record of a refused transition, its version-1 device writes a signed
+deletion at version 2 under the same `space_id` and `record_id`. If that withdrawal is itself
+refused, write version _n + 1_ only after applying a newer epoch than the one used for
+withdrawal _n_. Each step requires a matching `refused_stub` receipt for the immediately
+preceding copy ([Signed offline retries](sync-protocol.md#signed-offline-retries)). A pulled
+stub alone never suffices. Hold W12 while a refusal cannot be resolved.
+
+Each withdrawal is an ordinary write under the newest applied `EK`, with a fresh chain link
+([Integrity](#integrity-against-a-withholding-server) rules 5 and 8). A demoted member with
+write rights can still withdraw. A removed user or revoked device cannot write. Redoing the
+transition itself follows [Concurrent transitions](#concurrent-transitions) separately.
+The server applies the usual [push rules](sync-protocol.md#push), including epoch checks and
+refusal of higher versions over records accepted in a transition batch.
+
+**Reader.** Require a verified **row** at version 2 or higher from the version-1 device in
+the same space and record, opened under its epoch's `EK` as `deleted: true`, `payload: null`.
+Check ordinary write authority at that epoch and the device revocation cutoff. Readers need
+no refusal receipt. A stub or server deletion hint proves no deletion. Without the key, keep
+the ordinary [decryption verdict](client-verification.md#record-pipeline) and give the
+copy no withdrawal effect. A higher copy alone cannot clear the unresolved keyring stub's
+W5 or badge. Reassess as keys and versions arrive, in either order.
+
+[Integrity](#integrity-against-a-withholding-server) rules 3 and 7 apply throughout. A refused
+version-2 stub can supply version 3's predecessor. If purged, the gap needs the usual floor
+exception for version 3's own `dev_seq`. A floor cannot supply a missing version 1's kind or
+author. With no matching version 1 held, retire nothing. Missing evidence above the floor
+remains W5 after full resync. Any other edit or deletion of a known keyring record is W10,
+including a higher version carrying content.
+
+- With version 1 held only as a stub, the withdrawal clears its stub warning and excludes
+  its transition from candidacy. A withdrawn covered role change adds nothing at `e+1`.
+  A `keyringHead` naming a withdrawn `epoch` still names a missing record (rule 5, W5b
+  naming its author device). Other gaps and stubs on top retain their own warnings.
+- With version 1 held as a row, even if it arrives later, preserve its candidacy and show
+  [W22](client-verification.md#warning-catalogue) naming the device and server, without a
+  write block. A withdrawal is never a transition or W14 record and never changes state
+  or reverses an applied branch.
+
+If a `record_id` collides, a later version follows its own device's held version 1 (row or
+stub). If that device wrote several, a keyring copy takes precedence. If it wrote none that
+the reader holds, the later version follows an ordinary version 1 the reader opened, if any.
+Otherwise the rules above still apply (W10 over a keyring row, unknown kind for a stub).
+Reassess when a missing version 1 arrives. An accepted keyring record keeps its id even
+against an ordinary copy: only a valid withdrawal is allowed over it.
 
 ### Sealed opening balances
 
