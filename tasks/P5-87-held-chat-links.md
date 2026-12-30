@@ -2,7 +2,7 @@
 id: P5-87
 title: Keep the last trusted wallet chat link and act on it after a non-admin change
 phase: 5
-status: blocked
+status: review
 size: M
 risk: high
 tier: A
@@ -19,7 +19,7 @@ allow_protected: [docs/spaces.md]
 verify:
   - pnpm -F @moneta/sync-core exec vitest run test/held-links.test.ts test/held-chat-link.test.ts test/e2e/held-chat-link.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 960
+max_diff_lines: 1060
 roadmap: []
 claimed_by: codex
 branch: task/P5-87-held-chat-links
@@ -72,8 +72,7 @@ Read before starting:
 
 ## Open questions
 
-**Diff size (2026-12-30).** The regression tests the review asked for take the diff to 1027 lines, over `max_diff_lines: 960`. The human decides:
-(A) raise the limit to fit (recommended: the excess is mostly tests); (B) keep it and split the ticket.
+_None._
 
 ## Decisions
 
@@ -127,3 +126,7 @@ kept requested tests and the planner's limit for review. Full gate and commit pe
 ### 2026-12-30 — Claude Opus 5.6 — Orchestrator
 
 Collected Codex's fix round. The gate reports one failure, the diff size (1027 > 960). Set `blocked`; not reviewed yet.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator
+
+The human approved raising `max_diff_lines` to 1060 for the regression tests. Ready for review.
