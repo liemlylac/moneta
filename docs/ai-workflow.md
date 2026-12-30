@@ -278,9 +278,10 @@ session, not only to an agent's private memory.
    stops with a ready-to-paste message for a new session. It leaves no background job or timer running.
 2. **Push after merge** (2026-12-30). After a merge into `develop` is checked, run `git push origin develop`; code kept on one
    machine can be lost. Never force-push. `main` stays with the human.
-3. **Codex models** (2026-12-31), to save quota. Execute with `gpt-6-luna`; if its completion rate is low, switch to
-   `gpt-6.2-sol` at low effort. Review with `gpt-6.2-sol` at medium effort. Always pass the model and effort explicitly, and record
-   each ticket in `tasks/MODEL-SCORES.md`.
+3. **Codex models** (2026-12-31), to save quota. Execute with `gpt-6-luna` at medium effort. A heavy ticket goes to
+   `gpt-6.2-sol` at low effort: size L, or `risk: high` touching crypto, auth, sync or the server schema (Claude's reading of
+   "heavy"). If luna's completion rate is low, use sol low for the rest too. Review with `gpt-6.2-sol` at medium effort. Always
+   pass the model and effort explicitly, and record each ticket in `tasks/MODEL-SCORES.md`.
 4. **Independent tickets** (2026-12-29). Hand out together only tickets that do not depend on each other or share files; keep
    review quick.
 5. **Who decides** (2026-12-30). Claude decides technical and security questions, diff size limits included, and records them in

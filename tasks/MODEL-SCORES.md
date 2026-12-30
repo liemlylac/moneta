@@ -2,7 +2,8 @@
 
 Rule (human, 2026-12-31):
 
-- Execute with `gpt-6-luna` (effort medium). If its completion rate is low, switch to `gpt-6.2-sol` (effort low).
+- Execute with `gpt-6-luna` (effort medium); heavy tickets with `gpt-6.2-sol` (effort low). What counts as heavy:
+  `docs/ai-workflow.md` § Orchestrator rules. If luna's completion rate is low, use sol low for the rest too.
 - Review with `gpt-6.2-sol` (effort medium).
 
 A ticket **passes first time** when its gate and review pass with no fix round and no code fix by Claude. A block caused by the
