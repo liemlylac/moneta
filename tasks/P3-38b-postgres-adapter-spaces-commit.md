@@ -2,7 +2,7 @@
 id: P3-38b
 title: Postgres adapter for Spaces and the atomic transition step
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
