@@ -2,7 +2,7 @@
 id: P5-99
 title: Derive device ids in the crypto package and accept them in the schemas
 phase: 5
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -28,8 +28,8 @@ verify:
   - pnpm typecheck
 max_diff_lines: 400
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-99-derive-device-id
 attempts: 0
 ---
 
