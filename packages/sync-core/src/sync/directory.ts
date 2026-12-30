@@ -69,12 +69,12 @@ export interface DirectoryResult {
   revocations: RevocationIndex;
   warnings: ClientWarning[];
   rejected: Rejection[];
-  trustedRotations: readonly SignedRotation[]; // as the anchor judgement accepted them
+  trustedRotations: readonly SignedRotation[]; // computed from held evidence alone, so a retry finds them
 }
 
 type BlockReason = RotationBlock | 'own_key_changed' | 'unverified_key';
 type Verdict = Exclude<RotationVerdict, { status: 'blocked' }> | Blocked;
-// `accepted`: the held rotations this judgement relied on, none when it blocks.
+// `accepted`: held rotations this judgement relied on or that lead into the presented key.
 type Judged = Verdict & { accepted: readonly SignedRotation[] };
 type Blocked = { status: 'blocked'; reason: BlockReason };
 type CurrentKey = { umkPub: Uint8Array; replaced: boolean };
@@ -288,7 +288,10 @@ function judgeKeys(
   // The own UMK changes through device link or recovery, never on a directory answer.
   if (scope === 'own' && verdict.status === 'keys_changed')
     return { status: 'blocked', reason: 'own_key_changed', accepted: [] };
-  return { ...verdict, accepted: verdict.status === 'blocked' ? [] : relevant };
+  if (verdict.status === 'blocked') return { ...verdict, accepted: [] };
+  // An anchor on the presented key itself leaves the rotation into it out of `relevant`.
+  const intoPresented = (s: SignedRotation) => equal(s.rotation.newUmkPub, presented.umkPub);
+  return { ...verdict, accepted: held.filter((s) => relevant.includes(s) || intoPresented(s)) };
 }
 
 async function trustState(
@@ -552,15 +555,8 @@ export async function mergeDirectory(
 
   const sealable = verdict.status !== 'blocked' && !outdated;
   const recipient = sealable && holds && uekPub ? { ...contact, uekPub } : undefined;
-  // A repin onto a verified key moves the anchor past the transition it just accepted.
-  const accepted = new Map(
-    [...judged.accepted, ...settled.accepted].map((s) => [
-      hex(umkRotationCodec.encode(s.rotation)),
-      s,
-    ]),
-  );
   // Neither a blocked judgement (W1b) nor an answer that left no pin vouches for a rotation.
-  const trustedRotations = holds && verdict.status !== 'blocked' ? [...accepted.values()] : [];
+  const trustedRotations = holds && verdict.status !== 'blocked' ? settled.accepted : [];
   return { recipient, certs, revocations: index, warnings, rejected, trustedRotations };
 }
 

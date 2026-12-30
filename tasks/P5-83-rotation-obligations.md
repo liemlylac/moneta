@@ -87,6 +87,7 @@ _None._
    additive `trustedRotations`, computed again from the held signed evidence, so earlier ones are there after a restart. A rotation
    with two valid signatures but no link to the pinned UMK never counts. Do not write a second judgment, and do not change an
    existing one; `deriveObligations` gets the list as input.
+   Amended 2026-12-30: a held rotation whose new key is the currently trusted pin counts too, because that key signed it.
 2. **Uncovered role change.** The action is `role`: crypto-spec § Roles and leaving says it is written again with a new rotation, so
    P5-84 calls `buildRoleChange`. It is done when an applied transition above it gives the target that role, or the target or this
    user's admin role is gone.
@@ -183,3 +184,7 @@ obligations from that result; after a crash in between, or a repin made outside 
 ### 2026-12-30 — Claude Opus 5.6 — Orchestrator
 
 The human approved raising `max_diff_lines` to 1160 for the regression tests. Ready for review.
+
+### 2026-12-30 — Claude Opus 5.6 — Orchestrator (fix round 5, small decision)
+
+A lost merge result lost the rotation: now derived from held evidence (decision 1), not from a new `TrustStore` field.

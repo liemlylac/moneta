@@ -118,11 +118,12 @@ it('lists nothing while a rotation back to the pinned UMK raises W1b', async () 
   expect(await newKeys({})).toEqual([]);
 });
 
-it('lists no once blocked cycle after the anchor moved past it', async () => {
+it('lists the rotation the pinned key signed, not a once blocked cycle behind it', async () => {
   await merge(directory(B, { rotations: [rotation(B, C), rotation(C, B)] }));
   await verify();
   const served = directory(A, { rotations: [rotation(B, A)] });
-  for (const answer of [served, directory(A), {}]) expect(await newKeys(answer)).toEqual([]);
+  for (const answer of [served, directory(A), {}])
+    expect(await newKeys(answer)).toEqual([hexOf(A)]);
 });
 
 it('leaves an unlinked rotation out even when the judgement passes', async () => {
@@ -151,6 +152,30 @@ it('keeps the accepted rotation through a repin onto a verified key', async () =
   expect(result.warnings.map((w) => w.code)).toEqual(['W1']);
   expect(result.recipient).toBeDefined();
   expect(result.trustedRotations.map((s) => s.rotation.newUmkPub)).toEqual([B.umk.publicKey]);
+});
+
+it('lists it again when the first result was lost', async () => {
+  await verify(B);
+  const served = directory(B, { rotations: [rotation(A, B)] });
+  for (const answer of [served, served, directory(B), {}])
+    expect(await newKeys(answer)).toEqual([hexOf(B)]);
+});
+
+it('lists it on the retry of a merge that failed right after the repin', async () => {
+  await verify(B);
+  const served = directory(B, { rotations: [rotation(A, B)] });
+  const signed = store.signed.bind(store);
+  const repin = store.repin.bind(store);
+  store.repin = async (...args) => {
+    await repin(...args);
+    store.signed = () => Promise.reject(new Error('disk'));
+  };
+  await expect(merge(served)).rejects.toThrow('disk');
+  Object.assign(store, { signed, repin });
+  expect((await store.getPin('contact', bob))?.umkPub).toEqual(B.umk.publicKey);
+  const retry = await merge(served);
+  expect(retry.recipient).toBeDefined();
+  expect(retry.trustedRotations.map((s) => s.rotation.newUmkPub)).toEqual([B.umk.publicKey]);
 });
 
 it('keeps it too when a concurrent merge did the repin', async () => {
