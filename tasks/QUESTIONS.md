@@ -78,6 +78,17 @@ Compared with Actual Budget, Anytype, Keybase, Matrix (MSC4147) and Bitcoin Core
 - **P5-48, unknown author → the `epoch` records name the users to ask,** those who left included. No new endpoint. Needs P1b-46;
   the spec text for all four is P5-89.
 
+### P5-51 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Old sign-in attempt that ends late → `adoptSession` takes an optional freshness check** and runs it right before it replaces the
+  session, so only the newest attempt is saved. Other callers do not change.
+- **Redirect URI with a query → refused by the client,** although the protocol permits it. Revisit if: a client needs one.
+
+### P5-83 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Which transition closes an obligation → one signed by this very device,** whose id the caller passes, with the stored batch id
+  and a later epoch. Another admin's transition with the same id must not close it. Revisit if: devices of one user share obligations.
+
 ### P3-41 — 2026-12-29 — small, decided by the orchestrator alone
 
 - **Outbound scope → (A), `outbound/allowlist.ts` and `outbound/client.ts` join the ticket's paths,** only for the new purpose; its
