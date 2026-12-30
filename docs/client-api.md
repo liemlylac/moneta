@@ -133,7 +133,8 @@ failed sign-in, and checks the returned session binding before using it.
 
 Role `generic`. `Device` is `{ certificate, status, lastActiveAt? }` with a signed `device_cert`,
 `status: "active" | "deactivated" | "revoked"`, and `lastActiveAt` a `time` hint. `deviceId` is
-the UUIDv7 from the certificate.
+the [derived ID](crypto-spec.md#device-id) from the certificate. A mismatch is an invalid
+certificate (`forbidden`) at `devices.register`, `keys.firstUpload` and `keys.publishRotation`.
 
 | ID                   | Method and path                       | Auth                                       | Request           | Response                | Additional errors                                                                                     |
 | -------------------- | ------------------------------------- | ------------------------------------------ | ----------------- | ----------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -162,6 +163,8 @@ apply signed evidence, show W8 for a newly verified own certificate and offer to
 revoking a deactivated device as described in the identity spec.
 
 ## Keys
+
+Clients apply [certificate admission](crypto-spec.md#device-id) to directory entries.
 
 Role `keys`. `certificate`, `uekBinding`, `revocation`, `rotation` and `handleClaim` are the
 [signed objects](crypto-spec.md#signed-objects) `device_cert`, `uek_binding`, `device_revocation`,

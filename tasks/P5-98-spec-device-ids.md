@@ -2,7 +2,7 @@
 id: P5-98
 title: Spec device ids derived from the user and the device key
 phase: 5
-status: todo
+status: review
 size: S
 risk: high
 tier: A
@@ -22,8 +22,8 @@ verify:
   - git diff --exit-code develop -- packages/crypto/test/vectors-v2.json
 max_diff_lines: 140
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-98-spec-device-ids
 attempts: 0
 ---
 
@@ -52,9 +52,9 @@ Nobody can publish a certificate that carries another user's device id (EC-365).
 
 ## Acceptance criteria
 
-- [ ] Each rule is written once and linked from the others
-- [ ] The Log lists every flow that creates a device id, with the point where key and user id are known
-- [ ] The Log lists the code that must change, with files, for the follow-up tickets
+- [x] Each rule is written once and linked from the others
+- [x] The Log lists every flow that creates a device id, with the point where key and user id are known
+- [x] The Log lists the code that must change, with files, for the follow-up tickets
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-98-spec-device-ids.md` passes
 
 ## Out of scope
@@ -70,3 +70,30 @@ _None._
 ### 2026-12-30 — Claude Opus 5.6 — Planner
 
 Decided with a second opinion from ChatGPT, see `tasks/QUESTIONS.md`.
+
+### 2026-12-30 — Codex — Executor
+
+Specified UUIDv8 derivation and admission in crypto-spec, linked from API, auth and verification.
+Chose `device_id_mismatch` for certificate rejection. Existing API and record errors stand.
+No flow needs the ID early. The DPoP DSK precedes registration and login (including SSO).
+Direct registration supplies userId at session issuance, pending registration at subsequent login.
+First upload and recovery (phrase or escrow) have the session userId and proof key before signing.
+Link uses the logged-in owner's userId and the new DSK received over the channel before signing.
+Re-enrolment uses these same paths. Resume and UMK rotation retain the ID.
+Follow-ups (paths relative to each package's src unless noted):
+
+- crypto: identity.ts, index.ts (derive, export, add separate known answers), inbox.ts (device UUID).
+- schema: identity.ts, envelope.ts. Regenerate spec/client-api.v1.openapi.json and affected schemas.
+- sync-core: client/{recovery,device-link}.ts, sync/directory.ts, local/certificate-store.ts for creation and admission.
+  Separate device validation from record IDs in sync/{apply-records,obligations}.ts.
+- apps/cli/src/dispatch.ts, apps/demo/src/flow.ts and affected fixtures need derived IDs or updated validation.
+- API: check before storage calls in future handlers for protocol/{devices,keys}.ts,
+  ahead of apps/api/src/storage/{memory,postgres}/{devices,keys}.ts.
+
+Docs only, no executable branches to mutate. Frozen vectors unchanged. Full gate left to committer.
+
+### 2026-12-30 — Claude Opus 5.6 — Review: APPROVE
+
+Bytes and bit positions are exact, the rule is written once, and admission stays apart from the frozen codecs. An owner who makes two own
+keys share an id only hits the existing conflict rule. A device can pick a low id to win ties, as it could before. The code follows in
+its own tickets.
