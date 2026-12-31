@@ -17,6 +17,7 @@ allowed_paths:
   - apps/api/src/outbound/allowlist.ts
   - apps/api/src/outbound/client.ts
   - apps/api/src/boot.ts
+  - apps/api/src/errors/error.filter.ts
   - apps/api/test/telemetry-error-reporting.test.ts
   - apps/api/test/boot-error-reporting.test.ts
   - apps/api/test/config/core-sections.test.ts
@@ -110,6 +111,13 @@ _None._
 fixed envelope path. For this purpose the path comes from the configured DSN, never from the caller. The rules after the
 allow-list stay unchanged for every purpose.
 
+2026-12-31, orchestrator, on the review of a560369:
+
+- **Finding 1 accepted.** `error.filter.ts` is in scope: it reports the exception where it already logs an `internal_error`, headers
+  already sent included. Expected client errors (4xx) are never reported. Process crashes in `main.ts` stay out of scope.
+- **Finding 2 declined.** Requirement 3 keeps file and function names. Frames are parsed only after the exact `name: message` header is
+  removed and a stack that does not start with it is dropped, so they hold code locations, not error text.
+
 ## Log
 
 ### 2026-12-22 — Claude — Planner (review round 1)
@@ -157,3 +165,7 @@ Mutation checks caught parsing the full stack, using the raw message or name, ac
 caller's path, and omitting the drop counter. Restored all five mutations. Stack-header, cyclic-cause and deep-cause tests cover traversal.
 Final ticket check passed scope, eslint, prettier, typecheck and 1084 API tests; 33 socket tests
 were skipped by the sandbox. The full gate and commit remain for the orchestrator.
+
+### 2026-12-31 — Claude Opus 5.6 — Orchestrator
+
+Review of a560369: finding 1 accepted with `error.filter.ts` added to the scope, finding 2 declined (§ Decisions).
