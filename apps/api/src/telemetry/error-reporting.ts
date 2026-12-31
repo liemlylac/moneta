@@ -19,12 +19,14 @@ import { describeError } from './messages.js';
 
 const parseStack = createStackParser(nodeStackLineParser());
 let reportingEnabled = false;
+let reportingMetrics: MetricsRegistry | undefined;
 
 export function reportException(error: unknown): void {
   if (!reportingEnabled) return;
   try {
     captureException(error);
   } catch {
+    reportingMetrics?.increment('error_reports_dropped_total');
     return;
   }
 }
@@ -72,6 +74,7 @@ export function initErrorReporting(
 ) {
   const { dsn, environment } = config.observability.error_reporting;
   reportingEnabled = dsn !== null;
+  reportingMetrics = metrics;
   if (dsn === null) return;
   const endpoint = errorReportingEndpoint(dsn);
   if (!endpoint) return;

@@ -2,7 +2,7 @@
 id: P3-41
 title: Error reporting through OutboundClient with a custom Sentry-compatible transport
 phase: 3
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -31,7 +31,7 @@ verify:
   - pnpm -F @moneta/api --fail-if-no-match test
   - pnpm -F @moneta/api --fail-if-no-match typecheck
   - pnpm lint
-max_diff_lines: 540
+max_diff_lines: 620
 roadmap: []
 claimed_by: codex
 branch: task/P3-41-error-reporting-via-outbound
@@ -179,3 +179,14 @@ no DSN neither report is sent. Finding 2 remains unchanged per the orchestrator 
 Raised `max_diff_lines` to 520 for the newly approved filter integration and its real-flow tests.
 Ticket check passed typecheck and 1085 API tests (33 socket tests skipped by sandbox); scope check
 passes at the adjusted limit. No commit or gate run in this sandbox.
+
+### 2026-12-31 — Codex — Fix round 2
+
+Counted a synchronous `reportException` capture failure in `error_reports_dropped_total` and tested
+that it does not throw. Added boot coverage for the headers-sent filter path, and verified that a
+DSN-less boot disables reporting even while the previous SDK client remains bound. Raised
+`max_diff_lines` from 540 to 620 as allowed by the orchestrator; the current diff is 560 lines.
+Ticket check passed: scope, eslint, prettier, typecheck and 1086 API tests; 33 socket tests were
+skipped by the sandbox. The drop-counter assertion fails if `reportException` loses its catch-path
+increment; the boot assertions fail if the headers-sent report or DSN-less disable is removed. No
+gate run or commit in this sandbox.

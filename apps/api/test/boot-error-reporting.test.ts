@@ -54,6 +54,15 @@ function sendError(status: number) {
   ).send(new Error('private'), status, {} as never);
 }
 
+function sendAfterHeadersSent() {
+  const destroy = vi.fn();
+  new ErrorFilter(
+    { isHeadersSent: () => true, setHeader: () => undefined, reply: () => undefined } as never,
+    { error: () => undefined },
+  ).send(new Error('private'), 500, { writableEnded: false, destroy } as never);
+  expect(destroy).toHaveBeenCalledOnce();
+}
+
 it('initialises reporting with the boot-created outbound client', async () => {
   const request = vi.spyOn(OutboundClient.prototype, 'request').mockResolvedValue({
     status: 200,
@@ -64,6 +73,7 @@ it('initialises reporting with the boot-created outbound client', async () => {
   await startServer('https://public@report.example/42');
   sendError(500);
   sendError(400);
+  sendAfterHeadersSent();
   await getClient()?.flush(1000);
   expect(request).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -71,11 +81,13 @@ it('initialises reporting with the boot-created outbound client', async () => {
       expectedPath: '/api/42/envelope/',
     }),
   );
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledTimes(2);
 });
 
-it('does not report client errors or errors when reporting is disabled', async () => {
+it('does not report client errors or errors when a DSN-less init follows an enabled client', async () => {
   const request = vi.spyOn(OutboundClient.prototype, 'request');
+  await startServer('https://public@report.example/42');
+  expect(getClient()).toBeDefined();
   await startServer();
   sendError(400);
   sendError(500);

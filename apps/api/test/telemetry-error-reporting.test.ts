@@ -5,7 +5,7 @@ import { monetaConfigSchema } from '../src/config/schema.js';
 import { createMetricsRegistry } from '../src/metrics/counters.js';
 import { OutboundClient } from '../src/outbound/client.js';
 import { errorReportingEndpoint, withDerivedHosts } from '../src/outbound/purposes.js';
-import { initErrorReporting } from '../src/telemetry/error-reporting.js';
+import { initErrorReporting, reportException } from '../src/telemetry/error-reporting.js';
 
 const dsn = 'https://public@report.example:8443/42';
 const config = (value: string | null = dsn) =>
@@ -140,6 +140,20 @@ it('drops raw events without an original error and counts the drop', async () =>
   client?.captureMessage('private');
   await client?.flush(1000);
   expect(request).not.toHaveBeenCalled();
+  expect(metrics.snapshot()).toEqual([
+    { name: 'error_reports_dropped_total', labels: {}, value: 1 },
+  ]);
+});
+
+it('counts a synchronous SDK capture failure without throwing', () => {
+  const metrics = createMetricsRegistry();
+  const client = initErrorReporting(config(), { request: vi.fn() }, metrics);
+  vi.spyOn(client!, 'captureException').mockImplementation(() => {
+    throw new Error('capture failed');
+  });
+  expect(() => {
+    reportException(new Error('private'));
+  }).not.toThrow();
   expect(metrics.snapshot()).toEqual([
     { name: 'error_reports_dropped_total', labels: {}, value: 1 },
   ]);
