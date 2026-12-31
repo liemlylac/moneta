@@ -2,7 +2,7 @@
 id: P5-101
 title: Apply the fixed place and the signer rule to opening snapshots
 phase: 5
-status: todo
+status: in-progress
 size: S
 risk: high
 tier: A
@@ -24,8 +24,8 @@ verify:
   - pnpm typecheck
 max_diff_lines: 450
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-101-snapshot-eligibility
 attempts: 0
 ---
 
