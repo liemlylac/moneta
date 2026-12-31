@@ -41,7 +41,7 @@ const SURFACE: [object, string][] = [
   [rules, 'redoAllowed rewriteTarget writeBadges writeBlocks'],
   [
     history,
-    'HistoryError acceptOpeningSnapshot balanceOf buildEdit buildOpeningSnapshot buildSnapshotUpdate buildUpgrade editKeyClass openBalances openKeyShare purgeHint snapshotContents snapshotCut snapshotOutdated walletView',
+    'HistoryError acceptOpeningSnapshot balanceOf buildEdit buildOpeningSnapshot buildSnapshotUpdate buildUpgrade editKeyClass fromJoinPosition openBalances openKeyShare purgeHint snapshotContents snapshotCut snapshotOutdated walletView',
   ],
   [
     revocation,
