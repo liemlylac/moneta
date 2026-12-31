@@ -393,6 +393,24 @@ describe('worked examples (spaces.md § Snapshot selection and cutoff)', { timeo
     expect(world.see(KIM)).toMatchObject({ ...confirmed, usd: 150n });
   });
 
+  it('ignores a lower-id later snapshot from a demoted inviter and keeps the genuine balance', async () => {
+    const { world } = await joined();
+    const [genuine] = world.live(KIM) as [H.LiveSnapshot];
+    await world.role(B, F.user, 'member');
+    const demotedState = last(world.states);
+    const lowerId: H.SnapshotRecord = {
+      ...genuine,
+      recordId: rid(0),
+      version: genuine.version + 1,
+      state: demotedState,
+      author: F.user,
+    };
+    expect(world.see(KIM, world.records, { snapshots: [lowerId, genuine] })).toMatchObject({
+      ...confirmed,
+      usd: 100n,
+    });
+  });
+
   // EC-288: a fresh device keeps the old amount only if the deletion can be purged.
   it('never purges a deletion while a from-join member exists', async () => {
     const { world } = await joined({ hidden: false });
@@ -549,7 +567,7 @@ describe('acceptOpeningSnapshot', () => {
     expect(accepts({ version: 1, devSeq: 6, state: demoted })).toBe(false);
     expect(accepts({ version: 1, devSeq: 6, author: B.user })).toBe(false);
     expect(accepts({ version: 1, devSeq: 5 })).toBe(false);
-    expect(accepts({ version: 1, authorDeviceId: B.w.deviceId })).toBe(false);
+    expect(accepts({ version: 1, devSeq: 6, authorDeviceId: B.w.deviceId })).toBe(false);
     expect(accepts({ version: 2, author: KIM.user, state: admins })).toBe(false);
     expect(
       accepts({ version: 2, author: F.user, state: state(2, [{ ...F.user, role: 'member' }]) }),
@@ -578,6 +596,22 @@ describe('acceptOpeningSnapshot', () => {
     const ids = [T20, P, BUDGET].map((recordId) => ({ ...record, recordId }));
     const live = H.acceptOpeningSnapshot(admission, ids);
     expect(live.map((r) => r.recordId)).toEqual([P, BUDGET, T20]);
+  });
+
+  it('assigns separate reserved positions to two from-join members admitted together', async () => {
+    const world = await World.create();
+    await world.change(F, {
+      adds: [
+        { ...KIM.user, role: 'member', history: 'from-join' },
+        { ...L.user, role: 'member', history: 'from-join' },
+      ],
+    });
+    const kimAdmission = world.admission(KIM);
+    const leeAdmission = world.admission(L);
+    expect([kimAdmission.position, leeAdmission.position].sort()).toEqual([1, 2]);
+    expect(kimAdmission.devSeq + kimAdmission.position).not.toBe(
+      leeAdmission.devSeq + leeAdmission.position,
+    );
   });
 });
 
@@ -799,10 +833,30 @@ describe('snapshot writers', () => {
       input,
     );
     expect(repaired.records[0]?.version).toBe(2);
+    const repairedSnapshots = world.snapshots(refusedAdmission.historyFrom, [
+      ...world.records,
+      ...repaired.records,
+    ]);
+    expect(H.acceptOpeningSnapshot(refusedAdmission, repairedSnapshots)).toMatchObject([
+      { recordId: winner.recordId, version: 2, author: KIM.user },
+    ]);
 
     await world.role(F, KIM.user, 'member');
     await refuses('not_admin', () =>
       H.buildSnapshotUpdate(KIM.w, world.view(KIM), winner, refusedAdmission, input),
+    );
+  });
+
+  it('refuses an update whose admission hash differs from the accepted snapshot', async () => {
+    const { world } = await joined();
+    const [winner] = world.live(KIM) as [H.LiveSnapshot];
+    const admission = world.admission(KIM);
+    const changedAdmission = { ...admission, admissionHash: 'different-hash' };
+    await refuses('not_from_join', () =>
+      H.buildSnapshotUpdate(F.w, world.view(F), winner, changedAdmission, {
+        ...world.content(KIM),
+        ...idle,
+      }),
     );
   });
 
