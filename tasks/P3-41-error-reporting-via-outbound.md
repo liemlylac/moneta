@@ -2,7 +2,7 @@
 id: P3-41
 title: Error reporting through OutboundClient with a custom Sentry-compatible transport
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -190,3 +190,8 @@ Ticket check passed: scope, eslint, prettier, typecheck and 1086 API tests; 33 s
 skipped by the sandbox. The drop-counter assertion fails if `reportException` loses its catch-path
 increment; the boot assertions fail if the headers-sent report or DSN-less disable is removed. No
 gate run or commit in this sandbox.
+
+### 2026-12-31 — Claude Opus 5.6 — Orchestrator
+
+Round 3 approved by Codex (gpt-6.2-sol) at 3e06740, diff read and gate rerun on current `develop`, merged. One earlier gate run failed on
+an uncaught socket error in the proxy test (EC-374).
