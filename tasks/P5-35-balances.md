@@ -2,7 +2,7 @@
 id: P5-35
 title: Derive wallet balances and history updates
 phase: 5
-status: in-progress
+status: blocked
 size: M
 risk: high
 tier: A
@@ -67,7 +67,32 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-_None._
+1. **Verified hidden winners and stubs.** `spaces.md` § Snapshot selection and cutoff requires LWW
+   over rows and stubs with verified write rights, and removes an older readable copy when a hidden
+   copy wins. `crypto-spec.md` § Records rule 2 expressly checks a standalone stub without checking
+   membership; rule 3 says accepted and refused stubs cannot be distinguished. `apply-records.ts`
+   passes only rows to `decide`, `settle` prefers a complete readable copy over a higher hidden
+   copy, and `ApplyResult.judged` exposes only readable verified copies. The evidence store does not
+   carry the missing judgments. (A, recommended) settle the distinction and expose verified copy
+   eligibility and key class from the apply path in a dependency ticket; keep unresolved top stubs
+   unconfirmed via W5. (B) let balances derive a separate winner from raw evidence; this needs an
+   explicit rule authorizing which stubs and hidden copies may displace a verified row, and risks
+   disagreement with the derived view. Which contract should balance derivation use?
+2. **Repair after a deleted or refused opening snapshot.** The same spec requires the eligible
+   admin to restore the same id at the next version, even when version 1 was refused or purged;
+   a deletion has no cut. `buildSnapshotUpdate` requires a `LiveSnapshot` payload, uses that payload
+   for the admission, monotone cut and fallback config, and cannot take a deleted winner without
+   inventing a payload. (A, recommended) extend the crypto writer contract to accept the verified
+   admission and verified deleted/refused target independently, with explicit rules for absent
+   previous cut/config. (B) authorize a separately specified repair builder with equivalent signer,
+   admission, recipient and size checks. Which signing path is approved?
+3. **From-join inviter's later writes.** The spec requires a confirmed own view for every write by
+   such an inviter. `buildSnapshotUpdate` allows an inviter but has no own-view input and uses the
+   target's payload for fallback config; sealed balances are addressed to the target and full-history
+   members. (A, recommended) specify the computation from the inviter's confirmed view for later
+   versions, including hidden changes the inviter cannot open, and enforce the precondition in the
+   writer contract. (B) restrict later writes to full-history admins except a separately specified
+   inviter repair path. Which data and signing rule should apply?
 
 ## Log
 
@@ -80,3 +105,10 @@ Software scope only. Dependencies refer to the working v2 plan.
 Requirements 3 and 4 still name adjustments: follow the versioned snapshots of P1b-40 instead. Before this ticket starts, a
 spec ticket settles EC-323 (which of two live snapshots an admin deletes). Close EC-317 and EC-324 here with tests.
 The full-history reader that compares a snapshot and flags a mismatch has no function yet: write it here.
+
+### 2026-12-31 — Codex — Executor
+
+Contract check blocked before implementation. The current crypto snapshot primitives and sync
+copy judgments do not expose all the verification/signing inputs required by the approved spec.
+See Open questions for the three decisions and proposed dependency changes. No source or tests
+changed, no acceptance boxes ticked, and no gate run. No commit.
