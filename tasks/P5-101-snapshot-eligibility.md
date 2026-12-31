@@ -2,7 +2,7 @@
 id: P5-101
 title: Apply the fixed place and the signer rule to opening snapshots
 phase: 5
-status: in-progress
+status: blocked
 size: S
 risk: high
 tier: A
@@ -64,10 +64,25 @@ attempts: 0
 
 ## Open questions
 
-_None._
+1. The position helper must be available through the package root (AGENTS.md package export rule).
+   `packages/crypto/src/index.ts` and the pinned export list in `packages/crypto/test/crypto-surface.test.ts`
+   are outside allowed_paths. (A) Authorize both files (recommended). (B) Keep the helper internal to
+   history.ts, which would violate the package export rule for its downstream consumers.
+2. `buildSnapshotUpdate` receives only the previous record id/version/payload and the current epoch view.
+   Neither identifies the verified admitting inviter once the epoch advances. The spec requires a verified
+   admission match and an eligible signer, including an inviter retry after refusal. (A) Pass the verified
+   admission explicitly and authorize the existing caller in `packages/schema/test/snapshot-versions.test.ts`
+   (recommended). (B) Keep the existing signature and refuse from-join repairs without verified admission,
+   which cannot satisfy the required repair case. The current payload alone cannot establish eligibility.
 
 ## Log
 
 ### 2026-12-30 — Claude Opus 5.6 — Planner
 
 Code of P5-97 in the crypto package; P5-35 builds on it.
+
+### 2026-12-31 — Executor — Contract check
+
+- Read the ticket, P5-97 handoff, snapshot selection spec, history and keyring writer contracts, and callers.
+- Blocked before code changes on the package export scope and missing verified admission in the update builder.
+- No tests or gate run. No commit or push.
