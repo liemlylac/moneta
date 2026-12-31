@@ -2,7 +2,7 @@
 id: P3-41
 title: Error reporting through OutboundClient with a custom Sentry-compatible transport
 phase: 3
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
