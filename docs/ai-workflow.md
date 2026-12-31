@@ -291,6 +291,9 @@ session, not only to an agent's private memory.
    [Money App](https://claude.ai/code/artifact/4eabded7-726d-4ce9-bd40-aa1cdde41640); Codex cannot open it, so put what a ticket
    needs into the ticket. Report finished UI work as screenshots of several screens combined into few images, text still readable;
    one report may cover 2–3 or more tickets.
+7. **Plain-language reports** (2026-12-31). Report progress in words the human understands: name what the work does ("calculating
+   wallet balances"), not ticket ids; an id may follow the description when needed. Cover every area of the project: how far each
+   got, what is stuck, what comes next.
 
 ---
 
