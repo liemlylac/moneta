@@ -48,6 +48,12 @@ instead of making a key.
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P5-101, scope of the snapshot signer rule — 2026-12-31 — small
+
+- **Q1:** the position helper is exported from the package root; the export-list test may name it.
+- **Q2:** `buildSnapshotUpdate` takes the verified admission as an argument. Once the epoch advances, neither the view nor the payload
+  names the admitting inviter, so the old signature could not apply the signer rule of `docs/spaces.md`. Codex recommended the same.
+
 ### P5-33 Q1, a withdrawal that is itself refused — 2026-12-30 — security, both views
 
 - **Case:** admin A withdraws a refused transition at version 2; admin B rotates first, so the server refuses the withdrawal too. No later
