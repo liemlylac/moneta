@@ -326,12 +326,19 @@ export function snapshotOutdated(
   };
 }
 
-export type VerifiedAdmission = Admission & { inviter: UserRef };
+export type VerifiedAdmission = Admission & {
+  inviter: UserRef;
+  authorDeviceId: string;
+  devSeq: number;
+  position: number;
+};
 export type SnapshotRecord = {
   recordId: string;
   version: number;
   epoch: number;
   author: UserRef;
+  authorDeviceId: string;
+  devSeq: number;
   state: K.KeyringState; // at the version's epoch
   payload?: OpeningSnapshotPayload | null; // absent: a stub or not opened
 };
@@ -342,7 +349,22 @@ const fullAdmin = (state: K.KeyringState, user: UserRef) => {
   return member?.role === 'admin' && member.historyFrom === undefined;
 };
 
-// The live records of one admission, lowest id first: that one stays, admins delete the others.
+export function fromJoinPosition(members: readonly UserRef[], member: UserRef): number {
+  const compare = (a: string, b: string) => {
+    const left = new TextEncoder().encode(a);
+    const right = new TextEncoder().encode(b);
+    for (let i = 0; i < Math.min(left.length, right.length); i += 1) {
+      if (left[i] !== right[i]) return (left[i] ?? 0) - (right[i] ?? 0);
+    }
+    return left.length - right.length;
+  };
+  const ordered = [...members].sort(
+    (a, b) => compare(a.userId, b.userId) || compare(a.serverName, b.serverName),
+  );
+  const index = ordered.findIndex((candidate) => K.memberKey(candidate) === K.memberKey(member));
+  return index < 0 ? 0 : index + 1;
+}
+
 export function acceptOpeningSnapshot(
   admission: VerifiedAdmission,
   records: readonly SnapshotRecord[],
@@ -355,9 +377,14 @@ export function acceptOpeningSnapshot(
       p.historyFrom === admission.historyFrom &&
       p.admissionHash === admission.admissionHash;
     if (!bound) return false;
+    const inviterAdmin = memberOf(r.state, admission.inviter)?.role === 'admin';
     return r.version === 1
-      ? K.memberKey(r.author) === K.memberKey(admission.inviter)
-      : fullAdmin(r.state, r.author);
+      ? r.authorDeviceId === admission.authorDeviceId &&
+          r.devSeq === admission.devSeq + admission.position &&
+          K.memberKey(r.author) === K.memberKey(admission.inviter) &&
+          inviterAdmin
+      : fullAdmin(r.state, r.author) ||
+          (K.memberKey(r.author) === K.memberKey(admission.inviter) && inviterAdmin);
   };
   return records.filter(eligible).sort(byRecordId);
 }
@@ -502,7 +529,18 @@ export async function buildOpeningSnapshot(
   if (fromJoin && !(input.own?.balanceConfirmed && input.own.configConfirmed))
     fail('unconfirmed_view');
   const admissionHash = R.keyringHeadOf(view.parent).hash;
-  const admission = { ...member, historyFrom: epoch, admissionHash };
+  const fromJoinMembers = [...view.state.members.values()].filter((m) => m.historyFrom === epoch);
+  const position = fromJoinPosition(fromJoinMembers, member);
+  if (position === 0) fail('not_from_join');
+  if (view.counters.devSeq + 1 !== view.parent.devSeq + position) fail('not_inviter');
+  const admission = {
+    ...member,
+    historyFrom: epoch,
+    admissionHash,
+    authorDeviceId: view.parent.authorDeviceId,
+    devSeq: view.parent.devSeq,
+    position,
+  };
   return writeSnapshot(writer, view, admission, { recordId: uuidv7(), version: 1 }, input);
 }
 
@@ -511,12 +549,24 @@ export async function buildSnapshotUpdate(
   writer: W.Writer,
   view: W.KeyringView,
   winner: Pick<LiveSnapshot, 'recordId' | 'version' | 'payload'>,
+  admission: VerifiedAdmission,
   input: SnapshotInput & { warnings: readonly string[]; pendingPushes: number },
 ): Promise<W.Built> {
   requireAdmin(view.state, writer.user);
-  if (!fullAdmin(view.state, writer.user)) fail('from_join_admin');
   const { recordId, version, payload } = winner;
+  if (
+    K.memberKey(payload) !== K.memberKey(admission) ||
+    payload.historyFrom !== admission.historyFrom ||
+    payload.admissionHash !== admission.admissionHash
+  )
+    fail('not_from_join');
   if (memberOf(view.state, payload)?.historyFrom !== payload.historyFrom) fail('not_from_join');
+  const inviterAdmin = memberOf(view.state, admission.inviter)?.role === 'admin';
+  if (
+    !fullAdmin(view.state, writer.user) &&
+    !(inviterAdmin && K.memberKey(writer.user) === K.memberKey(admission.inviter))
+  )
+    fail('from_join_admin');
   if (input.pendingPushes !== 0 || input.warnings.some((w) => w === 'W5' || w === 'W23'))
     fail('blocked_sync');
   if (Object.entries(payload.cut).some(([d, n]) => (input.cut[d] ?? 0) < n)) fail('cut_regression');

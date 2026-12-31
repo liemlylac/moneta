@@ -48,6 +48,7 @@ export type { WriteBadge, WriteBlock, WriteBlockCode, WriteInput } from './write
 export { acceptOpeningSnapshot, balanceOf, buildEdit, buildOpeningSnapshot } from './history.js';
 export { buildSnapshotUpdate, openBalances, purgeHint, walletView } from './history.js';
 export { snapshotContents, snapshotCut, snapshotOutdated } from './history.js';
+export { fromJoinPosition } from './history.js';
 export { buildUpgrade, editKeyClass, HistoryError, openKeyShare } from './history.js';
 export type { Admission, Budget, Category, Edit, HeldSeq, HistoryErrorCode } from './history.js';
 export type { HistoryView, LiveSnapshot, Money, OpeningSnapshotPayload } from './history.js';

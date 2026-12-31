@@ -67,9 +67,19 @@ it('accepts what both writers in packages/crypto write, and the balances they se
   };
 
   const first = read(await c.buildOpeningSnapshot(ann.w, next, kim.user, input));
+  const transitionRecord = invite.records.at(-1)!;
+  const admission: c.VerifiedAdmission = {
+    ...kim.user,
+    historyFrom: 1,
+    admissionHash: c.keyringHeadOf(c.chainLinkOf(transitionRecord)).hash,
+    inviter: ann.user,
+    authorDeviceId: transitionRecord.authorDeviceId,
+    devSeq: transitionRecord.devSeq,
+    position: c.fromJoinPosition([kim.user], kim.user),
+  };
   const later = { ...next, counters: { devSeq: 9, prevHash: c.GENESIS_PREV_HASH } };
   const update = { ...input, warnings: [], pendingPushes: 0 };
-  const second = read(await c.buildSnapshotUpdate(ann.w, later, first, update));
+  const second = read(await c.buildSnapshotUpdate(ann.w, later, first, admission, update));
   expect(second.version).toBe(2);
   expect(second.payload).toMatchObject({ historyFrom: 1, configStale: false });
 });
