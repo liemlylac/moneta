@@ -2,7 +2,7 @@
 id: P5-101
 title: Apply the fixed place and the signer rule to opening snapshots
 phase: 5
-status: review
+status: done
 size: S
 risk: high
 tier: A
@@ -114,3 +114,7 @@ Decided both scope questions (A, A). Back to `in-progress`.
 - Mutated each corresponding guard independently; all five mutations were caught by `snapshot-versions.test.ts`. Restored `history.ts` after each mutation.
 - Full ticket check passed: lint, format, workspace typechecks, crypto/schema and other package tests; 35 socket-dependent tests were skipped by the sandbox. Frozen vectors unchanged.
 - Gate not run because the sandbox blocks sockets and `.git` writes. No commit or push.
+
+### 2026-12-31 — Claude Opus 5.6 — Orchestrator
+
+Round 2 approved by Codex (gpt-6.2-sol) at 30a5af7, diff read and gate rerun by the orchestrator, merged. The left-over fixture gap is EC-373.
