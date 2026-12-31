@@ -10,13 +10,14 @@ import { ConfigError, ConfigModule, loadConfig, type MonetaConfig } from './conf
 import { createMetricsRegistry } from './metrics/counters.js';
 import { MetricsModule } from './metrics/metrics.module.js';
 import { registerRequestCounter } from './metrics/request-counter.js';
-import { OutboundModule } from './outbound/index.js';
+import { OUTBOUND_CLIENT, OutboundClient, OutboundModule } from './outbound/index.js';
 import { RequestContextModule } from './request-context/request-context.module.js';
 import { buildRoleModules } from './roles/build-role-modules.js';
 import { ServerKeyModule } from './server-key/server-key.module.js';
 import { loadServerKey } from './server-key/server-key.js';
 import { serverNameLockCheck } from './server-name-lock/server-name-lock.js';
 import { createStorage, StorageModule, type Storage } from './storage/index.js';
+import { initErrorReporting } from './telemetry/error-reporting.js';
 import { logEvent } from './telemetry/log-event.js';
 import { installLogSink, MonetaLogger } from './telemetry/moneta-logger.js';
 
@@ -107,6 +108,7 @@ export async function boot(argv: string[]): Promise<RunningServer> {
         ...roles,
       ],
     });
+    initErrorReporting(config, app.get<OutboundClient>(OUTBOUND_CLIENT), registry);
     registerRequestCounter(app, registry);
     const server = await listen(app, config);
     return { ...server, close: () => server.close().finally(() => handle.close()) };
