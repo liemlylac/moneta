@@ -1,4 +1,5 @@
 import { createSentryOptions, type SentryEventLike } from '@moneta/observability';
+import { captureException } from '@sentry/core';
 import {
   createTransport,
   createStackParser,
@@ -17,6 +18,16 @@ import { errorReportingEndpoint } from '../outbound/purposes.js';
 import { describeError } from './messages.js';
 
 const parseStack = createStackParser(nodeStackLineParser());
+let reportingEnabled = false;
+
+export function reportException(error: unknown): void {
+  if (!reportingEnabled) return;
+  try {
+    captureException(error);
+  } catch {
+    return;
+  }
+}
 
 function exceptionValues(error: unknown): Exception[] {
   const values: Exception[] = [];
@@ -60,6 +71,7 @@ export function initErrorReporting(
   metrics: MetricsRegistry,
 ) {
   const { dsn, environment } = config.observability.error_reporting;
+  reportingEnabled = dsn !== null;
   if (dsn === null) return;
   const endpoint = errorReportingEndpoint(dsn);
   if (!endpoint) return;

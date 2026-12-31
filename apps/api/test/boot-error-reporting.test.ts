@@ -1,9 +1,10 @@
-import { captureException, getClient } from '@sentry/core';
+import { getClient } from '@sentry/core';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { boot } from '../src/boot.js';
 import { OutboundClient } from '../src/outbound/client.js';
+import { ErrorFilter } from '../src/errors/error.filter.js';
 import { fixture, prepare } from './config/fixtures/files.js';
 
 vi.mock('../src/app.js', async (load) => {
@@ -29,7 +30,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('initialises reporting with the boot-created outbound client', async () => {
+async function startServer(dsn?: string) {
   const { dir, paths } = await prepare([fixture('minimal.yaml')], onTestFinished);
   const file = join(dir, 'instance.yaml');
   await writeFile(
@@ -38,18 +39,31 @@ it('initialises reporting with the boot-created outbound client', async () => {
       server: { signing_key_path: join(dir, 'signing.key') },
       storage: { driver: 'memory' },
       instance: { listen: { port: 8000, bind: ['127.0.0.1'] } },
-      observability: { error_reporting: { dsn: 'https://public@report.example/42' } },
+      ...(dsn ? { observability: { error_reporting: { dsn } } } : {}),
     }),
   );
+  const server = await boot([...paths, file].flatMap((path) => ['--config', path]));
+  onTestFinished(() => server.close());
+  return server;
+}
+
+function sendError(status: number) {
+  new ErrorFilter(
+    { isHeadersSent: () => false, setHeader: () => undefined, reply: () => undefined } as never,
+    { error: () => undefined },
+  ).send(new Error('private'), status, {} as never);
+}
+
+it('initialises reporting with the boot-created outbound client', async () => {
   const request = vi.spyOn(OutboundClient.prototype, 'request').mockResolvedValue({
     status: 200,
     headers: {},
     body: Buffer.alloc(0),
     redirected: false,
   });
-  const server = await boot([...paths, file].flatMap((path) => ['--config', path]));
-  onTestFinished(() => server.close());
-  captureException(new Error('private'));
+  await startServer('https://public@report.example/42');
+  sendError(500);
+  sendError(400);
   await getClient()?.flush(1000);
   expect(request).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -57,4 +71,14 @@ it('initialises reporting with the boot-created outbound client', async () => {
       expectedPath: '/api/42/envelope/',
     }),
   );
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('does not report client errors or errors when reporting is disabled', async () => {
+  const request = vi.spyOn(OutboundClient.prototype, 'request');
+  await startServer();
+  sendError(400);
+  sendError(500);
+  await getClient()?.flush(1000);
+  expect(request).not.toHaveBeenCalled();
 });
