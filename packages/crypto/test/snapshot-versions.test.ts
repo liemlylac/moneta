@@ -82,6 +82,12 @@ class World {
     this.applied(by, await W.buildTransition(by.w, this.view(by), change));
   }
 
+  async role(by: Person, target: UserRef, role: K.Role) {
+    const change = await W.buildRoleChange(by.w, this.view(by), target, role);
+    this.push(by, change.role);
+    this.applied(by, change.transition);
+  }
+
   join(p: Person, history: 'all' | 'from-join', role: K.Role = 'member', by = F) {
     return this.change(by, { adds: [{ ...p.user, role, history }] });
   }
@@ -150,13 +156,28 @@ class World {
   }
 
   admission(member: Person, inviter = F): H.VerifiedAdmission {
-    const historyFrom = last(this.states).members.get(K.memberKey(member.user))?.historyFrom;
+    const historyFrom = [...this.states]
+      .reverse()
+      .map((state) => state.members.get(K.memberKey(member.user))?.historyFrom)
+      .find((value) => value !== undefined);
     const record = this.records.find(
       (r) => r.epoch === historyFrom && this.read(r, 0).payload !== undefined && isEpoch(r),
     ) as R.RecordEnvelope;
     const admissionHash = R.keyringHeadOf(R.chainLinkOf(record)).hash;
     const at = { historyFrom: historyFrom as number, admissionHash };
-    return { ...member.user, ...at, inviter: inviter.user };
+    return {
+      ...member.user,
+      ...at,
+      inviter: inviter.user,
+      authorDeviceId: record.authorDeviceId,
+      devSeq: record.devSeq,
+      position: H.fromJoinPosition(
+        [...(this.states[historyFrom as number]?.members.values() ?? [])].filter(
+          (m) => m.historyFrom === historyFrom,
+        ),
+        member.user,
+      ),
+    };
   }
 
   snapshots(from: number, received = this.records): H.SnapshotRecord[] {
@@ -186,7 +207,10 @@ class World {
   async repair(member: Person, by = F, over: object = {}) {
     const [winner] = this.live(member) as [H.LiveSnapshot];
     const input = { ...this.content(member), ...idle, ...over };
-    return this.push(by, await H.buildSnapshotUpdate(by.w, this.view(by), winner, input));
+    return this.push(
+      by,
+      await H.buildSnapshotUpdate(by.w, this.view(by), winner, this.admission(member), input),
+    );
   }
 
   see(member: Person, received = this.records, over: Partial<H.ViewInput> = {}) {
@@ -275,19 +299,25 @@ describe('worked examples (spaces.md § Snapshot selection and cutoff)', { timeo
   it('two eligible ids are unconfirmed in either order; after cleanup 120', async () => {
     const { world, v1 } = await joined();
     await world.write(F, T20, tx(20));
-    const second = await world.first(KIM);
-    for (const order of [
-      [...world.records],
-      [...world.records.filter((r) => !v1.includes(r)), ...v1],
-    ])
-      expect(world.see(KIM, order)).toMatchObject(unconfirmed('two_snapshots'));
-    const live = world.live(KIM);
-    expect(live.map((r) => r.recordId)).toEqual([v1[0]?.recordId, second[0]?.recordId].sort());
-    const [, surplus] = live as [H.LiveSnapshot, H.LiveSnapshot];
-    const id = { kind: 'opening_snapshot', originEpoch: undefined };
-    await world.write(B, surplus.recordId, null, id);
-    expect(world.live(KIM).map((r) => r.recordId)).toEqual([live[0]?.recordId]);
+    await expect(world.first(KIM)).rejects.toMatchObject({ code: 'not_inviter' });
+    expect(world.live(KIM).map((r) => r.recordId)).toEqual([v1[0]?.recordId]);
     expect(world.see(KIM)).toMatchObject({ ...confirmed, usd: 120n });
+    const admission = world.admission(KIM);
+    const [firstSnapshot] = world.snapshots(1);
+    const secondId = { ...firstSnapshot!, recordId: NEWEST, version: 2 };
+    for (const order of [
+      [...world.snapshots(1), secondId],
+      [secondId, ...world.snapshots(1)],
+    ]) {
+      expect(
+        H.acceptOpeningSnapshot(admission, order)
+          .map((r) => r.recordId)
+          .sort(),
+      ).toEqual([v1[0]?.recordId, secondId.recordId].sort());
+      const view = world.see(KIM, world.records, { snapshots: order });
+      expect(view.balanceConfirmed).toBe(false);
+      expect(view.issues).toContain('two_snapshots');
+    }
   });
 
   it('two concurrent hidden edits, 130 winning: unconfirmed, then 150', async () => {
@@ -489,18 +519,41 @@ describe('acceptOpeningSnapshot', () => {
     { ...B.user, role: 'member' },
     { ...KIM.user, role: 'admin', historyFrom: 2 },
   ]);
-  const admission = { ...KIM.user, historyFrom: 2, admissionHash: 'h', inviter: F.user };
+  const admission = {
+    ...KIM.user,
+    historyFrom: 2,
+    admissionHash: 'h',
+    inviter: F.user,
+    authorDeviceId: F.w.deviceId,
+    devSeq: 4,
+    position: 2,
+  };
   const payload = { ...KIM.user, historyFrom: 2, admissionHash: 'h' } as H.OpeningSnapshotPayload;
-  const record = { recordId: P, version: 2, epoch: 2, author: F.user, state: admins, payload };
+  const record = {
+    recordId: P,
+    version: 2,
+    epoch: 2,
+    author: F.user,
+    authorDeviceId: F.w.deviceId,
+    devSeq: 8,
+    state: admins,
+    payload,
+  };
   const accepts = (over: Partial<H.SnapshotRecord>) =>
     H.acceptOpeningSnapshot(admission, [{ ...record, ...over }]).length === 1;
 
-  it('takes a full-history admin, and version 1 from the inviter alone', () => {
+  it('takes eligible later signers and the inviter device at its reserved position', () => {
     expect(accepts({})).toBe(true);
-    expect(accepts({ version: 1 })).toBe(true);
+    expect(accepts({ version: 1, devSeq: 6 })).toBe(true);
     const demoted = state(2, [{ ...F.user, role: 'member' }]);
-    expect(accepts({ version: 1, state: demoted })).toBe(true);
-    expect(accepts({ version: 1, author: B.user })).toBe(false);
+    expect(accepts({ version: 1, devSeq: 6, state: demoted })).toBe(false);
+    expect(accepts({ version: 1, devSeq: 6, author: B.user })).toBe(false);
+    expect(accepts({ version: 1, devSeq: 5 })).toBe(false);
+    expect(accepts({ version: 1, authorDeviceId: B.w.deviceId })).toBe(false);
+    expect(accepts({ version: 2, author: KIM.user, state: admins })).toBe(false);
+    expect(
+      accepts({ version: 2, author: F.user, state: state(2, [{ ...F.user, role: 'member' }]) }),
+    ).toBe(false);
   });
 
   it.each<[string, Partial<H.SnapshotRecord>]>([
@@ -720,6 +773,39 @@ describe('snapshot writers', () => {
     await refuses('not_admin', () => world.repair(KIM, M));
   });
 
+  it('lets a from-join inviter repair a refused first version only while still a room admin', async () => {
+    const world = await World.create();
+    await world.write(F, P, tx(100));
+    await world.join(KIM, 'from-join', 'admin');
+    await world.first(KIM);
+    await world.join(L, 'from-join', 'member', KIM);
+    const own = { balanceConfirmed: true, configConfirmed: true };
+    await world.first(L, KIM, { own });
+    const admission = world.admission(L, KIM);
+    const winner = world.snapshots(admission.historyFrom)[0] as H.LiveSnapshot;
+    expect(winner).toMatchObject({
+      authorDeviceId: admission.authorDeviceId,
+      devSeq: admission.devSeq + admission.position,
+      author: KIM.user,
+    });
+    const refusedAdmission = { ...admission, position: admission.position + 1 };
+    expect(H.acceptOpeningSnapshot(refusedAdmission, [winner])).toEqual([]);
+    const input = { ...world.content(L), ...idle };
+    const repaired = await H.buildSnapshotUpdate(
+      KIM.w,
+      world.view(KIM),
+      winner,
+      refusedAdmission,
+      input,
+    );
+    expect(repaired.records[0]?.version).toBe(2);
+
+    await world.role(F, KIM.user, 'member');
+    await refuses('not_admin', () =>
+      H.buildSnapshotUpdate(KIM.w, world.view(KIM), winner, refusedAdmission, input),
+    );
+  });
+
   it.each<[string, object]>([
     ['W5', { warnings: ['W5'] }],
     ['W23', { warnings: ['W23'] }],
@@ -742,9 +828,13 @@ describe('snapshot writers', () => {
     const [winner] = world.live(KIM) as [H.LiveSnapshot];
     const input = { ...world.content(KIM), ...idle };
     const stale = { ...winner, payload: { ...winner.payload, historyFrom: 1 } };
-    await refuses('not_from_join', () => H.buildSnapshotUpdate(F.w, world.view(F), stale, input));
+    await refuses('not_from_join', () =>
+      H.buildSnapshotUpdate(F.w, world.view(F), stale, world.admission(KIM), input),
+    );
     await world.change(F, { removes: [KIM.user] });
-    await refuses('not_from_join', () => H.buildSnapshotUpdate(F.w, world.view(F), winner, input));
+    await refuses('not_from_join', () =>
+      H.buildSnapshotUpdate(F.w, world.view(F), winner, world.admission(KIM), input),
+    );
   });
 
   it('seals only to a pinned, signed UEK: refuses the member, skips another', async () => {
@@ -760,11 +850,17 @@ describe('snapshot writers', () => {
     });
     for (const change of [{ trust: 'untrusted' as const }, { uekPub: L.uek.publicKey }])
       await refuses('untrusted_recipient', () =>
-        H.buildSnapshotUpdate(F.w, without(KIM, change), winner, input),
+        H.buildSnapshotUpdate(F.w, without(KIM, change), winner, world.admission(KIM), input),
       );
     world.push(
       F,
-      await H.buildSnapshotUpdate(F.w, without(B, { trust: 'untrusted' }), winner, input),
+      await H.buildSnapshotUpdate(
+        F.w,
+        without(B, { trust: 'untrusted' }),
+        winner,
+        world.admission(KIM),
+        input,
+      ),
     );
     const sealed = world.live(KIM)[0]?.payload.sealedBalances.map((e) => e.userId);
     expect(sealed).toEqual([KIM.user.userId, F.user.userId]);
