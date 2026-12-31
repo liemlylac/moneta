@@ -113,3 +113,7 @@ routing (port, start, exchange) and browser sign-up fields: each fails a test.
 
 Codex re-review of 7bf56d8: one untested guard. Added a test for an attempt overtaken inside each provider, and moved the check
 after the key read to just before each port opens. Removing any of the four guards around the ports fails a test.
+
+### 2026-12-29 — Codex — Re-review of d2dab38: APPROVE
+
+The coverage gap is closed: removing each of the four freshness checks fails a test. No new findings.

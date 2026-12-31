@@ -133,7 +133,8 @@ failed sign-in, and checks the returned session binding before using it.
 
 Role `generic`. `Device` is `{ certificate, status, lastActiveAt? }` with a signed `device_cert`,
 `status: "active" | "deactivated" | "revoked"`, and `lastActiveAt` a `time` hint. `deviceId` is
-the UUIDv7 from the certificate.
+the [derived ID](crypto-spec.md#device-id) from the certificate. A mismatch is an invalid
+certificate (`forbidden`) at `devices.register`, `keys.firstUpload` and `keys.publishRotation`.
 
 | ID                   | Method and path                       | Auth                                       | Request           | Response                | Additional errors                                                                                     |
 | -------------------- | ------------------------------------- | ------------------------------------------ | ----------------- | ----------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -163,10 +164,12 @@ revoking a deactivated device as described in the identity spec.
 
 ## Keys
 
+Clients apply [certificate admission](crypto-spec.md#device-id) to directory entries.
+
 Role `keys`. `certificate`, `uekBinding`, `revocation`, `rotation` and `handleClaim` are the
 [signed objects](crypto-spec.md#signed-objects) `device_cert`, `uek_binding`, `device_revocation`,
 `umk_rotation` and `handle_claim`, respectively. A `Directory` is
-`{ userId, serverName, umkPub, uekBinding, devices: certificate[], revocations: revocation[], rotations: rotation[], handleClaim? }`.
+`{ userId, serverName, umkPub, uekBinding, devices: certificate[], histories?: history[], revocations: revocation[], rotations: rotation[], handleClaim? }`.
 `umkPub` is Ed25519 (32 bytes); `backupBlob` is the 113-byte versioned encrypted blob.
 
 ### Directory and backup
@@ -190,6 +193,11 @@ a mismatch. See [What the client does](identity-and-auth.md#sessions-without-a-d
 when no keys are reported. The client rejects a backup that fails authenticated decryption and
 tells the user that restore failed.
 
+For [record verification](client-verification.md#record-pipeline), the server keeps a user's
+directory, including every certificate, rotation and revocation, as long as any space holds a
+record by one of that user's devices, even after account closure. Retention does not change
+[certificate admission after rotation](crypto-spec.md#after-a-rotation).
+
 Directory lookup is by known local `userId`, available to any certified account and subject to
 `key_queries`. Clients check identifiers and signatures against the pinned UMK, or first pin per
 the [identity rules](identity-and-auth.md#identity), and verify both signatures at each rotation.
@@ -201,10 +209,20 @@ Cross-signatures between users live in their encrypted personal spaces.
 
 Revocation must name the path device and verify under the user's UMK. Publishing it stores the
 revocation and blocks the device in one user-partition update. Identical repeats succeed.
-Rotation follows [compromised-device revocation](crypto-spec.md#device-revocation). The client publishes
-the compromised device's revocation first, so that device is no longer in the active set. The server
-atomically replaces the current public keys, backup blob and current certificates for all
-remaining active devices, conditional on the old UMK and that device set. It checks that the new
+Rotation follows [compromised-device revocation](crypto-spec.md#device-revocation). Also accepted are
+`histories?: history[]` and `revocations?: revocation[]`. Absent lists mean none.
+A `history` is a signed `device_history` containing unsigned `{ cert, revocation }` for one user, server and device.
+Clients publish both proofs per confirmed revoked device and verify every entry after checking rotations.
+The server cannot judge confirmation. Malformed proofs give `malformed_request`, wrong identities
+or invalid new UMK signatures give `forbidden`. A device in both `devices` and `histories` also gives
+`forbidden`. A revocation published earlier through `keys.publishRevocation` stays valid. The client
+may repeat it here with a new UMK signature.
+
+The server atomically replaces the current public keys, backup blob and current certificates.
+In the same transaction, it blocks each device named in `revocations` and removes it from the
+active set. The old UMK must still be current and `devices` must match exactly the active devices
+that remain after those revocations. Otherwise the server returns `conflict`. The server applies
+the whole bundle or nothing. It checks that the new
 binding names the rotation's UEK and that each replacement certificate retains its device ID
 and proof key. It retains the history and revocations needed to verify past records. A
 `handleClaim` for the current handle under the new UMK is required when the account has a username, and refused

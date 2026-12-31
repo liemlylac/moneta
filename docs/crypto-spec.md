@@ -61,6 +61,33 @@ user in the device list. A record, ephemeral event sender or DPoP key without a 
 to the author's UMK is rejected by clients; the one exception for DPoP at the server is a
 [provisional session](identity-and-auth.md#sessions-without-a-device-certificate).
 
+### Device ID
+
+Each device has one DSK. Before signing the certificate, derive its UUIDv8 from the
+[encoded fields](#field-types) using [lp](#composition). The first field is the literal
+ASCII string shown, the next two are canonical text and the last is the 65-byte uncompressed
+SEC1 public key. Prefix each separately with its four-byte big-endian byte length.
+
+```
+h = SHA-256(lp("moneta:device-id:v1", server_name, user_id, dsk_pub))
+b = h[0..15]                       // first 16 bytes in digest order, indexed from zero
+b[6] = (b[6] & 0x0f) | 0x80        // bits 48–51 = 1000 (most significant bit first)
+b[8] = (b[8] & 0x3f) | 0x80        // bits 64–65 = 10
+```
+
+Render the bytes in order as lowercase hex in groups of 8-4-4-4-12 digits separated by hyphens.
+The field layout, AAD and [certificate signature](#device-certificate) stay unchanged. A new DSK
+means a new device. A UMK rotation re-signs the same ID for a retained key.
+
+**Admission.** Before storing or using any certificate (including one inside `device_history`),
+each client independently recomputes the ID for the expected server and owner and the certified
+DSK. Reject a mismatch as `device_id_mismatch`, even with a valid signature. The server applies
+the same check before registering or replacing a certificate. Clients never rely on that check.
+
+The 122 remaining digest bits give about 2^122 trials to match a chosen honest device ID.
+A birthday collision in about 2^61 trials lets an attacker make two of their own keys share
+an ID. Neither key thereby acquires an honest device's ID or signing authority.
+
 ### Device revocation
 
 Revocation is cryptographic, not only a server-side `jkt` block: a malicious server could keep serving a revoked device's certificate and records.
@@ -82,9 +109,18 @@ revocation_sig    = UMK.sign("moneta:device-revoke:v2" || lp(device_revocation))
   exportable form beyond `UMK`/`UEK` wrapped by its own `HWK`.
 - **`compromised`** (lost or stolen unlocked, malware suspected): `UMK` and `UEK` are shared by every
   device, so the thief may hold them. The user's client:
-  1. generates `UMK'` and `UEK'`; signs `umk_rotation = { user_id, server_name, old_umk_pub,
+  1. fetches the key directory and syncs its personal space first, then reconciles both with
+     locally held evidence as [below](#after-a-rotation). The user reviews each held revocation
+     (device, reason and cutoffs) and explicitly confirms each one to carry forward. Never copy
+     one automatically, since the stolen UMK could have signed it. The client then generates `UMK'` and `UEK'`; signs `umk_rotation = { user_id, server_name, old_umk_pub,
 new_umk_pub, new_uek_pub }` with **both** `UMK` and `UMK'` (same input, two signatures);
-  2. re-signs device certs for the remaining devices with `UMK'`, publishes `UEK'` signed by `UMK'`;
+  2. signs the new revocation and re-signs each confirmed revocation with `UMK'`. It signs the
+     binding of `UEK'` and reissues certificates as below. It re-signs its own still-verified
+     `cross_sign` subjects under `UMK'` for the personal space, preserving the exact contact keys.
+     It durably saves the whole signed bundle, protected replacement keys and pending personal
+     writes locally before publishing anything. Publish the rotation, UEK binding, certificates
+     and revocations as one all-or-nothing directory update. Also write the rotation, revocations
+     and cross-signatures to the personal space. Resume interrupted work from the saved bytes;
   3. generates a new recovery key (shown and confirmed again), rewrites `backup_blob` and the escrow;
   4. for every space where the user is admin, starts a new epoch sealed to the members' current
      UEKs (including `UEK'`); in other spaces, an admin's client that sees the rotation starts one
@@ -94,6 +130,52 @@ new_umk_pub, new_uek_pub }` with **both** `UMK` and `UMK'` (same input, two sign
     notice; the contact drops from _verified_ to _pinned_ until re-verified (SAS / QR);
   - two conflicting rotations, or a rotation not signed by the pinned `UMK`: a blocking warning that
     asks for re-verification before anything is sealed to `UEK'`.
+
+#### After a rotation
+
+**Admission.** For each user and server, judge rotations in a directory answer or pull before
+its certificates and revocations, regardless of arrival order. Admit new certificates and
+revocations only under the current pinned UMK (own UMK for oneself). Once a valid dual-signed
+rotation from the pin is held, refuse new evidence of either kind under the replaced key,
+even while W1b blocks repinning. Report each rejected revocation to the caller. An already
+accepted certificate remains usable for the history it covered, subject to all held limits.
+An offline reader cannot tell when a signature was made or detect a wholly hidden rotation.
+
+Persist each admitted revocation with its admitting UMK across repins and restarts. Recheck it
+with that key on load (failure means corrupt storage), never use that association to admit new
+evidence. For each device take the minimum cutoff per space over all admitted revocations,
+counting an absent space as zero. `compromised` dominates `retired`. Thus 5 and 8 in either order
+leave records 6–8 rejected. W2 compares the directory's evidence against held device, reason
+and limits, ignoring signature and timestamp. An equivalent re-signature or stricter evidence
+suffices. Missing or weaker evidence blocks sealing. Retain disputed signed entries in the
+directory for this comparison alone, without granting their signer fresh authority.
+
+**Certificate issuance.** Under the [device ID rule](#device-id), re-sign ordinary certificates only
+for remaining active devices.
+For a disputed revocation keep enforcing the held limits locally, never re-sign the disputed
+entry and issue neither kind of certificate for that identity pending confirmation. Retire it
+and enrol again with a new DSK and device ID. Fresh readers cannot verify that history until
+the user confirms a cutoff.
+
+For each confirmed revoked device issue only a `device_history` certificate. On every rotation
+reuse the original verified device fields and bind the strictest confirmed limits and reason
+in one embedded revocation. Publish the ordinary signed revocations too. With C and R the
+canonical encodings of the unsigned `device_cert` and `device_revocation` objects respectively:
+
+```
+device_history = { cert: device_cert, revocation: device_revocation }
+history_sig    = UMK'.sign(lp("moneta:device-history:v2", lp(C, R)))
+```
+
+**Reading history.** Validate both nested objects and require matching user, server and device
+throughout, including the expected author. Verify the single history signature under the
+current pin. Use the certified DSK only for historical records and stubs, including offline
+[genesis](#genesis) checks, never for DPoP, device activation or ephemeral events. All normal
+record checks still apply. Enforce the embedded cutoff even without a separate revocation,
+taking the minimum with held limits. Accept through the cutoff inclusive. Above it reject
+with `revoked_device` (W3). Without a usable certificate (including a stripped or mismatched
+proof), reject with `bad_device_cert` (W3). Never substitute a newly presented old certificate.
+A first-time reader cannot detect a withheld later tightening.
 
 ### Cross-signing other users
 
@@ -444,9 +526,11 @@ schema_version, format, nonce, SHA-256(ciphertext), signature)` — about 200 by
    **Closing checkpoint.** It keeps the evidence of a removed user's writes. Right after a device
    applies a transition that removes a user, and before any other write in that space, it writes one
    extra `checkpoint` record, with a new `record_id`, never updated afterwards. When its push is
-   refused and redone (rule 8), it keeps the same removed devices in `seen`. Its `seen` still lists
-   the devices of the users that transition removes, at the highest `dev_seq` the device holds. Its
-   `floors` leave those devices out. The device that wrote the transition always writes it; another
+   refused and redone (rule 8), it keeps the same removed devices in `seen`. For each user the transition
+   removes, `seen` includes every device for which the writer holds verified evidence in this space,
+   revoked or not, at its highest verified `dev_seq`. Rule 4 still excludes revoked devices of current
+   members. The closing checkpoint's `floors` leave removed users' devices out.
+   The device that wrote the transition always writes it; another
    device only if it holds a higher `dev_seq` for one of those devices than every closing checkpoint
    it holds. Its `seen` is bounded by the devices of the members before the removal and of the members
    after it. Readers need no extra rule: every held record's `seen` counts, so a withheld last write
@@ -475,7 +559,7 @@ schema_version, format, nonce, SHA-256(ciphertext), signature)` — about 200 by
    `record_id` at the next version, or deleted by a signed deletion version; a refused transition is
    redone as a new one if still valid and authorized
    ([§ Concurrent transitions](#concurrent-transitions)) and each of its records is withdrawn
-   ([§ Keyring and epochs](#keyring-and-epochs)). A redo is a new signed link under the newest
+   ([Keyring withdrawals](#keyring-withdrawals)). A redo is a new signed link under the newest
    applied epoch, subject to rule 5, using the next unused `dev_seq` and the actual last sealed
    `record_hash` as `prev_hash`. An accepted LWW loser needs no redo merely because it lost.
    Discarding sealed intent means writing a signed deletion version after receipt, never dropping
@@ -581,8 +665,12 @@ ships only as a coordinated upgrade (EDGE-CASES EC-36).
   [client-verification W23](client-verification.md#warning-catalogue). Its `seen` and
   `keyringHead` stay unread, as for a hidden record. After an app upgrade the client re-runs every
   `newer_format` record from `records_enc` through the pipeline, with no re-pull.
-- While a record's LWW winner is `newer_format`, its older derived row is marked stale with the
-  W23 badge and balances that include it are unconfirmed.
+- While the LWW winner is unreadable, the stale derived row comes from the highest verified
+  readable copy below it in LWW order. Live application and rebuild use only the held evidence,
+  regardless of arrival order. There is no stale row if no such copy exists, if the highest
+  readable copy is a verified deletion or if the winner is deleted or `hidden`. For a
+  `newer_format` winner the stale row carries the W23 badge and balances that include it are
+  unconfirmed.
 - A `newer_format` record at an epoch above the newest one the client applied may be a transition
   (a `remove` included). While it holds one, the client writes nothing in that space (writer
   rule 5, W23 blocking on write) and holds every decision on a transition into that epoch whose
@@ -635,26 +723,59 @@ K_pub      = HKDF(space_id, "moneta:keyring-public:v2")             // public by
 - Keyring payloads carry a `kind` discriminator: `membership` | `epoch` | `key_share` |
   `member_list`. `enc` and `ct` are base64url without padding ([§ JSON forms](#json-forms)); `role`
   is `admin` | `member`.
-- Keyring records are signed like any record and written once: `version` 1, never deleted, with
-  one exception: the **withdrawal** of a refused one, a signed deletion at `version` 2 from the
-  version-1 copy's device, an ordinary record under the newest epoch its author applied
-  ([§ Integrity](#integrity-against-a-withholding-server) rule 8). A withdrawal is not itself a
-  transition, changes no state and is not a W14 record. It acts only on a version-1 record the
-  reader holds as a stub: it clears that stub's W5, and that stub's transition is never a
-  candidate. A withdrawal of a record the reader holds as a row changes nothing (candidacy, state,
-  applied branch) and raises [client-verification W22](client-verification.md#warning-catalogue),
-  which names the author device and the server; no write block. A withdrawn covered role change
-  matters only through its transition's candidacy; held only as a withdrawn stub, it adds nothing to
-  the state at `e+1`. A held record whose `keyringHead` names a
-  withdrawn `epoch` record counts as naming one the client lacks (rule 5, W5b naming that record's
-  author device). Any other higher `version`
-  or deletion is invalid ([client-verification W10](client-verification.md#warning-catalogue)); a
-  client that never held version 1 then sees that transition as incomplete (W5). The server refuses
-  a `version` > 1 of a record it accepted in a transition batch.
+- Keyring records are signed like any record and written once at `version` 1. The only exception
+  is [withdrawal of a refused record](#keyring-withdrawals).
 - **Revoke = new epoch** for future writes: new `EK`/`HK` sealed to the remaining members. Old records
   keep their epoch; remaining members keep old keys. Cost O(members), not O(records), and no large
   transaction. Re-encrypting history is optional and lazy.
 - A new member receives the epoch keys their history setting allows ([D18](spaces.md#history-visibility)).
+
+### Keyring withdrawals
+
+**Writer.** For each record of a refused transition, its version-1 device writes a signed
+deletion at version 2 under the same `space_id` and `record_id`. If that withdrawal is itself
+refused, write version _n + 1_ only after applying a newer epoch than the one used for
+withdrawal _n_. Each step requires a matching `refused_stub` receipt for the immediately
+preceding copy ([Signed offline retries](sync-protocol.md#signed-offline-retries)). A pulled
+stub alone never suffices. Hold W12 while a refusal cannot be resolved.
+
+Each withdrawal is an ordinary write under the newest applied `EK`, with a fresh chain link
+([Integrity](#integrity-against-a-withholding-server) rules 5 and 8). A demoted member with
+write rights can still withdraw. A removed user or revoked device cannot write. Redoing the
+transition itself follows [Concurrent transitions](#concurrent-transitions) separately.
+The server applies the usual [push rules](sync-protocol.md#push), including epoch checks and
+refusal of higher versions over records accepted in a transition batch.
+
+**Reader.** Require a verified **row** at version 2 or higher from the version-1 device in
+the same space and record, opened under its epoch's `EK` as `deleted: true`, `payload: null`.
+Check ordinary write authority at that epoch and the device revocation cutoff. Readers need
+no refusal receipt. A stub or server deletion hint proves no deletion. Without the key, keep
+the ordinary [decryption verdict](client-verification.md#record-pipeline) and give the
+copy no withdrawal effect. A higher copy alone cannot clear the unresolved keyring stub's
+W5 or badge. Reassess as keys and versions arrive, in either order.
+
+[Integrity](#integrity-against-a-withholding-server) rules 3 and 7 apply throughout. A refused
+version-2 stub can supply version 3's predecessor. If purged, the gap needs the usual floor
+exception for version 3's own `dev_seq`. A floor cannot supply a missing version 1's kind or
+author. With no matching version 1 held, retire nothing. Missing evidence above the floor
+remains W5 after full resync. Any other edit or deletion of a known keyring record is W10,
+including a higher version carrying content.
+
+- With version 1 held only as a stub, the withdrawal clears its stub warning and excludes
+  its transition from candidacy. A withdrawn covered role change adds nothing at `e+1`.
+  A `keyringHead` naming a withdrawn `epoch` still names a missing record (rule 5, W5b
+  naming its author device). Other gaps and stubs on top retain their own warnings.
+- With version 1 held as a row, even if it arrives later, preserve its candidacy and show
+  [W22](client-verification.md#warning-catalogue) naming the device and server, without a
+  write block. A withdrawal is never a transition or W14 record and never changes state
+  or reverses an applied branch.
+
+If a `record_id` collides, a later version follows its own device's held version 1 (row or
+stub). If that device wrote several, a keyring copy takes precedence. If it wrote none that
+the reader holds, the later version follows an ordinary version 1 the reader opened, if any.
+Otherwise the rules above still apply (W10 over a keyring row, unknown kind for a stub).
+Reassess when a missing version 1 arrives. An accepted keyring record keeps its id even
+against an ordinary copy: only a valid withdrawal is allowed over it.
 
 ### Sealed opening balances
 
@@ -977,7 +1098,7 @@ Normative. `vectors-v2.json` covers each object below and freezes it at the end 
 | `es256`       | Signature 64 bytes, raw `r ‖ s` (32 bytes each, big-endian)                                            |
 | `key`, `hash` | 32 raw bytes (`prev_hash`, `record_hash`, commitments)                                                 |
 
-- `device_id` is a UUIDv7 generated by the device when its certificate is created.
+- `device_id` uses the [device ID derivation](#device-id).
 - ES256: key stores that return DER convert to raw. Verifiers accept both low and high `s` (hardware
   does not normalise), so nothing may deduplicate, index or hash on signature bytes.
 
@@ -1042,14 +1163,15 @@ request and response bodies) maps spec fields this way; the Zod schemas implemen
 
 ### Signed objects
 
-| Object              | Label                     | Fields, in order                                                                                                         | Signed by           |
-| ------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------- |
-| `device_cert`       | `moneta:device-cert:v2`   | `user_id`, `server_name`, `device_id`, `dsk_pub` (p256), `security_level` (enum), `created_at` (time)                    | UMK                 |
-| `uek_binding`       | `moneta:uek:v2`           | `user_id`, `server_name`, `uek_pub`                                                                                      | UMK                 |
-| `device_revocation` | `moneta:device-revoke:v2` | `user_id`, `server_name`, `device_id`, `reason` (enum), `revoked_at` (time), `cutoffs` (list of `{ space_id, dev_seq }`) | UMK                 |
-| `umk_rotation`      | `moneta:umk-rotate:v2`    | `user_id`, `server_name`, `old_umk_pub`, `new_umk_pub`, `new_uek_pub`                                                    | old UMK and new UMK |
-| `cross_sign`        | `moneta:cross-sign:v2`    | subject `user_id`, `server_name`, `umk_pub`                                                                              | the signer's UMK    |
-| `handle_claim`      | `moneta:handle:v2`        | `user_id`, `username` (normalised text), `server_name`, `issued_at` (time)                                               | UMK                 |
+| Object              | Label                      | Fields, in order                                                                                                         | Signed by           |
+| ------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| `device_cert`       | `moneta:device-cert:v2`    | `user_id`, `server_name`, `device_id`, `dsk_pub` (p256), `security_level` (enum), `created_at` (time)                    | UMK                 |
+| `device_history`    | `moneta:device-history:v2` | `cert` (encoded device_cert), `revocation` (encoded device_revocation)                                                   | UMK                 |
+| `uek_binding`       | `moneta:uek:v2`            | `user_id`, `server_name`, `uek_pub`                                                                                      | UMK                 |
+| `device_revocation` | `moneta:device-revoke:v2`  | `user_id`, `server_name`, `device_id`, `reason` (enum), `revoked_at` (time), `cutoffs` (list of `{ space_id, dev_seq }`) | UMK                 |
+| `umk_rotation`      | `moneta:umk-rotate:v2`     | `user_id`, `server_name`, `old_umk_pub`, `new_umk_pub`, `new_uek_pub`                                                    | old UMK and new UMK |
+| `cross_sign`        | `moneta:cross-sign:v2`     | subject `user_id`, `server_name`, `umk_pub`                                                                              | the signer's UMK    |
+| `handle_claim`      | `moneta:handle:v2`         | `user_id`, `username` (normalised text), `server_name`, `issued_at` (time)                                               | UMK                 |
 
 Records, keyring bundles, files and ephemeral events use the formulas in their sections, with the
 types above (`epoch`, `version`, `dev_seq`, `schema_version`, `format` as `uint`).
@@ -1137,6 +1259,9 @@ the secret matches; without it the verification is one-way (the scanner verifies
   retires it together with the v1 code — no user data exists.
 - `packages/crypto/test/vectors-v2.json` is created in Phase 1b and is **immutable from the end of
   Phase 1b**. A failing vector means a breaking change for existing user data — stop and report.
+- Keep the frozen UUIDv7 device IDs. These vectors exercise codecs and signature checks.
+  [Device ID admission](#device-id) is separate. The implementation ticket adds separate
+  known-answer vectors for derivation.
 - `vectors-v2.json` includes records and stubs with `format = 1` in `signed` and `record_hash`,
   a record with an unknown `format` (`newer_format`) and a record whose next version has a lower
   `format` (accepted, ordered by LWW).

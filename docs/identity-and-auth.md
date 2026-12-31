@@ -207,7 +207,9 @@ certificate is signed by the UMK, so it is accepted.
 A provisional session ends 1 hour after its login, and at every password change or reset. The user
 then logs in again.
 
-**First certificate.** The server accepts it only if it verifies under the account's current UMK,
+**First certificate.** Once the session supplies `user_id`, the client can
+[derive the device ID](crypto-spec.md#device-id) from the existing proof key. The server
+accepts the certificate only if it verifies under the account's current UMK,
 names this user and this server, carries this session's DPoP key as `dsk_pub`, neither its
 `device_id` nor its key was revoked or deactivated, and neither is registered already (the identical
 repeat below excepted). The session is then an ordinary one. A revoked or deactivated key is refused
@@ -280,7 +282,7 @@ D8. Every authenticated call carries a DPoP proof (RFC 9449) signed by the devic
 - Each device has a `device_id`, a `DSK`, a device certificate signed by the UMK and a
   `security_level` (`strongbox`, `secure-enclave`, `tee`, `os-keychain`, `software`).
 - The device list shows every device with its security level and last activity; any device can
-  revoke another, which frees its slot. The certificate stays in the key directory beside the
+  revoke another, which frees its slot. Until UMK rotation the certificate stays in the key directory beside the
   revocation, so records up to the cutoffs still verify.
 - **At most 5 active devices per user.** A client that sees five refuses to sign a sixth device
   certificate until one is revoked. The server applies the configured cap, which may be lower. A device
@@ -292,6 +294,20 @@ D8. Every authenticated call carries a DPoP proof (RFC 9449) signed by the devic
   device alive. The user picks **retired** (sold, wiped)
   or **compromised** (lost unlocked, stolen); compromised rotates `UMK`/`UEK`, issues a new recovery
   key and starts new epochs ([crypto-spec § Device revocation](crypto-spec.md#device-revocation)).
+
+### Other own devices after compromise
+
+Keep local evidence when linking again to a trusted updated device or restoring the new
+recovery backup. Check that the restored UMK and UEK public keys match the accepted rotation
+and the new UMK's signed UEK binding. If missing or inconsistent, stop setup, report the
+key mismatch and upload nothing. A reissued certificate alone transfers no secrets.
+
+Suppose only the returning device admitted a genuine revocation before going offline. Its
+local cutoff still applies and omission from the directory raises W2. Show it to the user
+for confirmation before re-signing and publishing under the current UMK with bounded history
+([After a rotation](crypto-spec.md#after-a-rotation)). If an unrestricted certificate already
+escaped under that UMK, rotate again and issue only bounded history under the next key.
+Readers still on the intermediate key can be shown that unrestricted certificate alone.
 
 ## Attestation
 

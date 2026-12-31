@@ -6,6 +6,9 @@ import { Username } from './username.js';
 const UuidV7 = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+const DeviceId = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 const Uint = z.number().int().nonnegative();
 const PublicKey = base64urlBytes(32);
 const Signature = base64urlBytes(64);
@@ -18,7 +21,7 @@ const CanonicalServerName = ServerName.refine((name) => {
 const Identity = z.object({ userId: UserId, serverName: CanonicalServerName }).strict();
 
 export const DeviceCert = Identity.extend({
-  deviceId: UuidV7,
+  deviceId: DeviceId,
   dskPub: base64urlBytes(65).refine((value) => fromBase64url(value)?.[0] === 4),
   securityLevel: z.enum(['strongbox', 'secure-enclave', 'tee', 'os-keychain', 'software']),
   createdAt: Uint,
@@ -33,7 +36,7 @@ export const HandleClaim = Identity.extend({
 
 const Cutoff = z.object({ spaceId: UuidV7, devSeq: Uint }).strict();
 export const DeviceRevocation = Identity.extend({
-  deviceId: UuidV7,
+  deviceId: DeviceId,
   reason: z.enum(['retired', 'compromised']),
   revokedAt: Uint,
   cutoffs: z
@@ -43,6 +46,14 @@ export const DeviceRevocation = Identity.extend({
       'duplicate cutoff spaceId',
     ),
 });
+
+const DeviceHistory = z
+  .strictObject({ cert: DeviceCert, revocation: DeviceRevocation })
+  .refine(
+    ({ cert: c, revocation: r }) =>
+      c.userId === r.userId && c.serverName === r.serverName && c.deviceId === r.deviceId,
+    'history certificate and revocation must name the same device',
+  );
 
 export const UmkRotation = Identity.extend({
   oldUmkPub: PublicKey,
@@ -58,6 +69,7 @@ export const SignedUekBinding = signed(UekBinding);
 export const SignedCrossSign = signed(CrossSign);
 export const SignedHandleClaim = signed(HandleClaim);
 export const SignedDeviceRevocation = signed(DeviceRevocation);
+export const SignedDeviceHistory = signed(DeviceHistory);
 export const SignedUmkRotation = z
   .object({
     object: UmkRotation,
@@ -107,6 +119,7 @@ export type SignedDeviceCert = z.infer<typeof SignedDeviceCert>;
 export type SignedUekBinding = z.infer<typeof SignedUekBinding>;
 export type SignedCrossSign = z.infer<typeof SignedCrossSign>;
 export type SignedHandleClaim = z.infer<typeof SignedHandleClaim>;
+export type SignedDeviceHistory = z.infer<typeof SignedDeviceHistory>;
 export type SignedDeviceRevocation = z.infer<typeof SignedDeviceRevocation>;
 export type SignedUmkRotation = z.infer<typeof SignedUmkRotation>;
 export type CrossSignPayload = z.infer<typeof CrossSignPayload>;

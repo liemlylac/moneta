@@ -9,6 +9,10 @@ online, choose, and record the choice under **Decided without the human** (`docs
 § Autonomous decisions). Only business questions (what the product allows or means to a user, e.g. a
 negative budget) are asked. Small technical choices are made at once, without an agent review.
 
+**Extended (human, 2026-12-30).** Claude also decides security questions, weighed ones and diff size limits included, and records them
+below. Only business questions are asked. On a security question Claude first gets the view of ChatGPT (through Codex, read-only) and
+records both views.
+
 ## Open
 
 ### Phase 5 external prerequisites — 2026-12-22
@@ -43,6 +47,72 @@ instead of making a key.
 
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
+
+### P5-101, scope of the snapshot signer rule — 2026-12-31 — small
+
+- **Q1:** the position helper is exported from the package root; the export-list test may name it.
+- **Q2:** `buildSnapshotUpdate` takes the verified admission as an argument. Once the epoch advances, neither the view nor the payload
+  names the admitting inviter, so the old signature could not apply the signer rule of `docs/spaces.md`. Codex recommended the same.
+
+### P5-33 Q1, a withdrawal that is itself refused — 2026-12-30 — security, both views
+
+- **Case:** admin A withdraws a refused transition at version 2; admin B rotates first, so the server refuses the withdrawal too. No later
+  version is allowed, and honest readers keep W5.
+- **ChatGPT:** in the ticket it first chose to stop there. Asked about the server side, it rejects a late accept: the server cannot tell a
+  withdrawal from an ordinary version 2, so data under a key a removed member holds could pass. Clearing W5 from stubs hides
+  withholding. It proposes later signed withdrawal versions, one per newly applied epoch.
+- **Claude:** leaned to the late accept. Withdrawn: an honest device that redoes an ordinary record in the same race would leak it too.
+- **Decided:** later withdrawal versions, spec P5-102, code P5-103. Until then the client stops at version 2 with W12 (P5-33).
+
+### P5-98 (EC-365), two users with one device id — 2026-12-30 — security, both views
+
+- **ChatGPT:** derive the id from server, user and device key, checked by every client. A key alone does not bind the owner; trying several
+  certificates leaves chains and floors ambiguous; uniqueness on the server is a promise clients cannot check.
+- **Claude:** first leaned to trying the certificate whose key verifies; agrees that floors, chains and tie-breaks use the bare id.
+- **Decided: derive it.** No users exist, so it costs only code and fixtures. The frozen vectors stay valid because the check is at admission.
+
+### P5-95, the guard after a refused winner — 2026-12-30 — security, both views, decision kept
+
+- **ChatGPT:** never lower the guard; show the older copy as provisional until someone writes a version above the guard.
+- **Claude:** a client that never saw the refused version 2 writes an honest version 2. With a guard that stays, clients that saw the
+  refused one reject it for ever, so honest clients differ and an edit is lost. The lowered guard is the highest copy still valid, so
+  a replay below it is still refused, and the refused copy stays refused.
+- **Decided: keep the lowered guard.** Accepted from ChatGPT: a client that kept version 1 can show more than a fresh one that only gets
+  a stub. Revisit if: a refused copy can become valid again.
+
+### P5-29 — 2026-12-30 — small, decided by the orchestrator alone
+
+- **Diff size limit → raised from 400 to 1050.** `queue.ts` is one unit of 399 lines, reviewed with its 512 lines of tests; a split would
+  leave half a queue that cannot be tested.
+
+### P5-95 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **The winning copy is refused later (its device was revoked, or it borrowed a keyring id) → the guard moves back to the highest
+  copy still accepted,** instead of leaving the record empty. A fresh client already ends there, so all clients agree and no data
+  is lost. Only a signed revocation or keyring change can cause it; every other lowering stays forbidden. Revisit if: a server
+  alone can make a client refuse a copy it had accepted.
+
+### P5-28 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Where accepted device certificates are kept → a storage port that the client session supplies,** saved before use and verified again
+  when read. The database adapter comes with P5-58. Revisit if: they must commit together with the records.
+
+### P1b-39 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **History of a revoked device after a key rotation → a history-only certificate** under the new master key that contains the revocation,
+  so a server cannot withhold one without the other. New label; code is a later crypto ticket. Revisit if: directory answers get too large.
+- **Several revocations of one device → the strictest cutoff wins;** a cutoff is never raised. Revisit if: users often revoke by mistake.
+- **A revocation the user disputes → never re-signed; the device enrols again** with a new key. New contacts do not see its old history
+  until the user confirms a cutoff. Revisit if: the lost history matters to users.
+- **A revocation only a second device holds → that device links again and the user confirms it.** Rotate again if a certificate without
+  the limit was already published.
+
+### P5-55 — 2026-12-29 — small, decided by the orchestrator alone
+
+- **Both SAS confirmations → each user confirms on their own device,** as crypto-spec § SAS and QR says: a match proves both keys, no
+  extra round. Revisit if: users need to see that the other side cancelled.
+- **A contact deleted and added again (EC-304) → P5-55 keeps the current, stricter rule;** P5-92 fixes it. Until then sharing with that
+  person stays blocked with W1b.
 
 ### P5-29, devices in the closing checkpoint — 2026-12-30 — answered by the human
 

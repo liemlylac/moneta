@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { base64urlBytes, base64urlBytesMatching } from './encoding.js';
+import { DeviceCert } from './identity.js';
 import { MAX_VERSION } from './record.js';
 
 const UuidV7 = z
@@ -20,7 +21,7 @@ const sharedColumns = {
     .max(2 ** 31 - 1),
   schemaVersion: PositiveSmallInt,
   format: PositiveSmallInt,
-  authorDeviceId: UuidV7,
+  authorDeviceId: DeviceCert.shape.deviceId,
   version: z.number().int().min(1).max(MAX_VERSION),
   devSeq: Sequence,
   prevHash: base64urlBytes(32),

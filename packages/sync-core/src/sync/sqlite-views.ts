@@ -1,7 +1,7 @@
 import { Member } from '@moneta/schema';
 import { z } from 'zod';
 import { DERIVED_DDL, DERIVED_TABLES } from '../local/derived-ddl.js';
-import { ViewEntry, ViewError } from './projection.js';
+import { checkRevision, ViewEntry, ViewError } from './projection.js';
 import type { DerivedStore, SpaceView, ViewUpdate } from './projection.js';
 import type { SqlExecutor, SqlRun, SqlValue } from './sqlite-mirror.js';
 
@@ -113,6 +113,7 @@ export class SqliteDerivedStore implements DerivedStore {
         await this.db.transaction(work);
         this.invalid.delete(spaceId);
       } catch (error) {
+        if (error instanceof ViewError && error.code === 'stale_revision') throw error;
         this.invalid.add(spaceId);
         try {
           await this.db.transaction((run) => {
@@ -150,6 +151,8 @@ export class SqliteDerivedStore implements DerivedStore {
 
   replaceSpace(spaceId: string, view: SpaceView): Promise<void> {
     return this.write(spaceId, (run) => {
+      if (!this.invalid.has(spaceId))
+        checkRevision(metadata(run, spaceId)?.revision, view.revision);
       clear(run, spaceId);
       for (const [id, entry] of view.records) {
         if (id !== entry.recordId) throw new ViewError('key_mismatch');
@@ -163,6 +166,7 @@ export class SqliteDerivedStore implements DerivedStore {
     return this.write(spaceId, (run) => {
       const held = metadata(run, spaceId);
       if (!held || this.invalid.has(spaceId)) throw new ViewError('not_built');
+      checkRevision(held.revision, update.revision);
       for (const id of update.remove) remove(run, spaceId, Id.parse(id));
       for (const entry of update.put) {
         remove(run, spaceId, entry.recordId);
@@ -170,7 +174,6 @@ export class SqliteDerivedStore implements DerivedStore {
       }
       saveMetadata(run, spaceId, {
         ...update,
-        revision: Math.max(held.revision, z.number().int().nonnegative().parse(update.revision)),
         members: update.members ?? held.members,
       });
     });

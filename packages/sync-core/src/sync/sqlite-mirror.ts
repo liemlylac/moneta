@@ -51,9 +51,24 @@ export async function migrateMirror(db: SqlExecutor): Promise<void> {
   await db.transaction((run) => {
     run.exec('CREATE TABLE IF NOT EXISTS mirror_schema (version INTEGER PRIMARY KEY) STRICT');
     const applied = run.all('SELECT version FROM mirror_schema');
-    if (applied.length > 0) return;
-    run.exec(MIRROR_DDL_V1 + QUEUE_DDL + VERSION_DDL);
-    run.all('INSERT INTO mirror_schema VALUES (1)');
+    if (!applied.length) {
+      run.exec(MIRROR_DDL_V1 + QUEUE_DDL + VERSION_DDL);
+      run.all('INSERT INTO mirror_schema VALUES (1)');
+    }
+    if (run.all('SELECT version FROM mirror_schema WHERE version = 1').length) {
+      run.exec('ALTER TABLE signed_evidence ADD COLUMN updated_at INTEGER');
+      run.exec('ALTER TABLE records_deferred ADD COLUMN updated_at INTEGER');
+      run.exec('UPDATE mirror_schema SET version = 2');
+    }
+    if (run.all('SELECT version FROM mirror_schema WHERE version = 2').length) {
+      run.exec(`CREATE TABLE IF NOT EXISTS trust_certificates (
+        device_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, server_name TEXT NOT NULL,
+        dsk_pub BLOB NOT NULL, security_level TEXT NOT NULL, created_at INTEGER NOT NULL,
+        cert_sig BLOB NOT NULL, umk_pub BLOB NOT NULL,
+        row_version INTEGER NOT NULL DEFAULT ${String(ROW_VERSION)}
+      ) STRICT`);
+      run.exec('UPDATE mirror_schema SET version = 3');
+    }
   });
 }
 
@@ -98,7 +113,9 @@ const Winner = z.object({
   ...{ seq: nullableInt, updatedAt: nullableInt, deletedAt: nullableInt, receivedAt: int },
   ...{ dirty: int, state: z.enum(held) },
 });
-const Received = z.object({ seq: int, receivedAt: int });
+const Received = z
+  .object({ seq: int, receivedAt: int, updatedAt: nullableInt })
+  .transform(({ updatedAt, ...base }) => (updatedAt === null ? base : { ...base, updatedAt }));
 const Version = z.object({ recordId: text, version: int, authorDeviceId: text });
 const Rejected = z.object({
   ...{ rejectionId: text, seq: nullableInt, recordId: text.nullable() },
@@ -144,7 +161,7 @@ const TABLES: Table[] = [
         ...(e.kind === 'stub'
           ? { ...Stub.parse(e.stub), ciphertext: null }
           : { ...Envelope.parse(e.record), ciphertextHash: null }),
-        ...{ seq: e.seq, receivedAt: e.receivedAt },
+        ...{ seq: e.seq, receivedAt: e.receivedAt, updatedAt: e.updatedAt ?? null },
       })),
     load: (row, d) => {
       d.evidence.push(
@@ -157,9 +174,9 @@ const TABLES: Table[] = [
   {
     name: 'records_deferred',
     rows: (d) =>
-      d.deferred.map(({ record, seq, receivedAt }) => ({
+      d.deferred.map(({ record, seq, receivedAt, updatedAt }) => ({
         ...Envelope.parse(record),
-        ...{ seq, receivedAt },
+        ...{ seq, receivedAt, updatedAt: updatedAt ?? null },
       })),
     load: (row, d) => d.deferred.push({ record: Envelope.parse(row), ...Received.parse(row) }),
   },
@@ -359,7 +376,7 @@ const checkedServer = async (pin: ServerPin) =>
 const sameBytes = (a: Uint8Array, b: Uint8Array) => String(a) === String(b);
 
 // A row in another form must throw, never be misread or taken as absent.
-const trustRows = (run: SqlRun, sql: string, ...params: SqlValue[]) =>
+export const trustRows = (run: SqlRun, sql: string, ...params: SqlValue[]) =>
   select(run, sql, ...params).map(({ rowVersion, ...row }) => {
     if (rowVersion !== ROW_VERSION) throw new TrustStoreError('invalid');
     return row;
@@ -407,6 +424,7 @@ function writeObligation(run: SqlRun, obligation: Obligation): void {
 
 // "User data" is everything in this database but the server pins, mirror and queue included.
 const USER_TABLES = [
+  'trust_certificates',
   ...TABLES.map((t) => t.name),
   'sync_cursor',
   ...TRUST_TABLES.filter((table) => table !== 'trust_server_pins'),

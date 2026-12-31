@@ -214,6 +214,9 @@ describe('retired', () => {
     expect(after(LAPTOP).done).toEqual([first().id]);
     expect(after(FOREIGN).items).toHaveLength(1);
     expect(after(LAPTOP, [evidence(me, [], [[LAPTOP, 'retired']])]).done).toEqual([]);
+    const snapshots = [evidence(me), evidence(me, [], [[LAPTOP, 'retired']])];
+    expect(after(LAPTOP, snapshots).done).toEqual([]);
+    expect(after(LAPTOP, snapshots.reverse()).done).toEqual([]);
     // Another user's revocation of the same device id changes nothing.
     const theirs = evidence(eve, [], [[LAPTOP, 'retired']]);
     expect(after(LAPTOP, [evidence(me), theirs]).done).toEqual([first().id]);

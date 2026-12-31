@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from 'vitest';
 import type { SpaceData, StoredRecord } from '../src/local/local-store.js';
 import { MemoryLocalStore } from '../src/local/memory-store.js';
+import type { VerifiedCopy } from '../src/sync/copy-judgments.js';
 import * as P from '../src/sync/projection.js';
 
 const id = (n: number) => `01890a5d-ac96-774b-bcce-b302099a000${String(n)}`;
@@ -58,7 +59,11 @@ it('validates entries, keys and members, and writes all or nothing', async () =>
   expect(await views.read(SPACE)).toEqual(empty());
   await views.applyVerified(SPACE, { ...update, members: [{ ...author, role: 'admin' }] });
   (await views.read(SPACE))?.records.clear();
-  await views.applyVerified(SPACE, { ...update, revision: 0, put: [], members: undefined });
+  const later = { ...update, put: [], members: undefined };
+  await expect(views.applyVerified(SPACE, { ...later, revision: 0 })).rejects.toThrow(
+    'stale_revision',
+  );
+  await views.applyVerified(SPACE, later);
   const held = await views.read(SPACE);
   expect([held?.revision, held?.records.size, held?.members.length]).toEqual([1, 1, 1]);
   await views.invalidate(SPACE);
@@ -89,7 +94,9 @@ it('keeps the two marks apart', async () => {
 it('keeps a row only behind its verified winner or a newer one that is not hidden', async () => {
   const views = new P.MemoryDerivedStore();
   const publish = P.createProjector(mirror, views);
-  const run = (...changes: P.VerifiedChange[]) => publish(SPACE, { revision: 9, changes });
+  const revision = async () => (await mirror.read(SPACE)).revision;
+  const run = async (...changes: P.VerifiedChange[]) =>
+    publish(SPACE, { revision: await revision(), changes });
   const size = async () => (await views.read(SPACE))?.records.size;
   const marks = async () => {
     const view = await views.read(SPACE);
@@ -100,14 +107,21 @@ it('keeps a row only behind its verified winner or a newer one that is not hidde
   await run(change(record, tx('a')));
   for (const state of ['newer_format', 'pending_key', 'superseded'] as const) {
     await commit(A, 2, { state });
-    await run();
+    const copy = { ...change(record, tx('a')), seq: 1, updatedAt: 1 } as VerifiedCopy;
+    if (state === 'superseded') await run();
+    else
+      await publish(SPACE, {
+        revision: await revision(),
+        changes: [],
+        judged: new Map([[A, [copy]]]),
+      });
     expect(await size()).toBe(1);
     const [newer, pending] = [state === 'newer_format', state === 'pending_key'];
     expect(await marks()).toEqual([newer ? [A] : [], pending ? [A] : []]);
   }
   const members = [{ ...author, role: 'member' as const }];
-  await publish(SPACE, { revision: 10, changes: [], members });
-  expect(await views.read(SPACE)).toMatchObject({ revision: 10, members });
+  await publish(SPACE, { revision: await revision(), changes: [], members });
+  expect(await views.read(SPACE)).toMatchObject({ revision: await revision(), members });
   await commit(A, 2, { state: 'hidden' });
   await run();
   expect(await size()).toBe(0);

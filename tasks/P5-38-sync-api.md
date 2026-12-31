@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-19, P5-28, P5-29, P5-30, P5-31, P5-36, P5-37, P5-72, P2b-09]
+depends_on: [P5-19, P5-28, P5-93, P5-29, P5-30, P5-31, P5-36, P5-37, P5-72, P2b-09]
 allowed_paths:
   - packages/sync-core/src/engine.ts
   - packages/sync-core/src/conflict.ts

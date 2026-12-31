@@ -253,6 +253,29 @@ it('withholds repair when a wallet admin has already replaced the held version',
   expect(linkRepair({ ...input, held: first, records: [copy(2, alice, OTHER)] })).toBeUndefined();
 });
 
+it('repair ignores older admin stubs and opening-key copies, and needs a real chat', () => {
+  const { input } = setup();
+  const held = copy(3);
+  const params = { ...input, held, records: [copy(4, bob, OTHER)], stubs: [stub(copy(2))] };
+  expect(linkRepair(params)).toMatchObject({ version: 5 });
+  const history = copy(5);
+  if (history.reading.status === 'verified') history.reading.keyClass = 'hk';
+  expect(linkRepair({ ...params, records: [...params.records, history] })).toMatchObject({
+    version: 6,
+  });
+  const ledger = { state: before, kinds: ['transaction' as const], usedAsWalletOrPersonal: false };
+  expect(linkRepair({ ...params, chats: new Map([[CHAT, ledger]]) })).toBeUndefined();
+});
+
+it('refuses a held row from an epoch where its author was no longer an admin', async () => {
+  const { store, run, first } = setup();
+  const late = { ...first, entry: { ...first.entry, epoch: 2 } };
+  await store.replace(WALLET, 0, [late.entry]);
+  const result = await run({ records: [], reverify: () => Promise.resolve(late) });
+  expect(result.removals.chats).toEqual([]);
+  expect(result.warnings).toMatchObject([{ code: 'W3', recordIds: [RECORD] }]);
+});
+
 it.each([null, OTHER])('applies an admin change to %s before a later member winner', async (to) => {
   const { store, run } = setup();
   await run();

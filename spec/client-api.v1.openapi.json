@@ -98,7 +98,7 @@
                                   "type": "integer"
                                 },
                                 "deviceId": {
-                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                                   "type": "string"
                                 },
                                 "dskPub": {
@@ -233,7 +233,7 @@
                 "type": "string"
               },
               "fromDevice": {
-                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                 "type": "string"
               },
               "fromUser": {
@@ -1758,7 +1758,7 @@
                                     "type": "integer"
                                   },
                                   "deviceId": {
-                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                                     "type": "string"
                                   },
                                   "dskPub": {
@@ -1867,7 +1867,7 @@
                             "type": "integer"
                           },
                           "deviceId": {
-                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                             "type": "string"
                           },
                           "dskPub": {
@@ -1979,7 +1979,7 @@
             "name": "deviceId",
             "required": true,
             "schema": {
-              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
               "type": "string"
             }
           }
@@ -2042,7 +2042,7 @@
             "name": "deviceId",
             "required": true,
             "schema": {
-              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
               "type": "string"
             }
           }
@@ -2080,7 +2080,7 @@
                             "type": "array"
                           },
                           "deviceId": {
-                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                             "type": "string"
                           },
                           "reason": {
@@ -2194,7 +2194,7 @@
                                 "type": "integer"
                               },
                               "deviceId": {
-                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                                 "type": "string"
                               },
                               "dskPub": {
@@ -2281,6 +2281,134 @@
                       "required": ["object", "signature"],
                       "type": "object"
                     },
+                    "histories": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "object": {
+                            "additionalProperties": false,
+                            "description": "Further checks, by their error: history certificate and revocation must name the same device",
+                            "properties": {
+                              "cert": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "createdAt": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "deviceId": {
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                    "type": "string"
+                                  },
+                                  "dskPub": {
+                                    "description": "Further checks, by their error: expected canonical base64url of 65 bytes; see the normative documents",
+                                    "type": "string"
+                                  },
+                                  "securityLevel": {
+                                    "enum": [
+                                      "strongbox",
+                                      "secure-enclave",
+                                      "tee",
+                                      "os-keychain",
+                                      "software"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "serverName": {
+                                    "description": "Further checks, by their error: see the normative documents",
+                                    "maxLength": 255,
+                                    "minLength": 1,
+                                    "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
+                                    "type": "string"
+                                  },
+                                  "userId": {
+                                    "pattern": "^u_[a-z2-7]+$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "userId",
+                                  "serverName",
+                                  "deviceId",
+                                  "dskPub",
+                                  "securityLevel",
+                                  "createdAt"
+                                ],
+                                "type": "object"
+                              },
+                              "revocation": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "cutoffs": {
+                                    "description": "Further checks, by their error: duplicate cutoff spaceId",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "devSeq": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        },
+                                        "spaceId": {
+                                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": ["spaceId", "devSeq"],
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "deviceId": {
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "enum": ["retired", "compromised"],
+                                    "type": "string"
+                                  },
+                                  "revokedAt": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "serverName": {
+                                    "description": "Further checks, by their error: see the normative documents",
+                                    "maxLength": 255,
+                                    "minLength": 1,
+                                    "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
+                                    "type": "string"
+                                  },
+                                  "userId": {
+                                    "pattern": "^u_[a-z2-7]+$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "userId",
+                                  "serverName",
+                                  "deviceId",
+                                  "reason",
+                                  "revokedAt",
+                                  "cutoffs"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": ["cert", "revocation"],
+                            "type": "object"
+                          },
+                          "signature": {
+                            "description": "Further checks, by their error: expected canonical base64url of 64 bytes",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["object", "signature"],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "revocations": {
                       "items": {
                         "additionalProperties": false,
@@ -2309,7 +2437,7 @@
                                 "type": "array"
                               },
                               "deviceId": {
-                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                                 "type": "string"
                               },
                               "reason": {
@@ -2923,7 +3051,7 @@
                         "additionalProperties": false,
                         "properties": {
                           "deviceId": {
-                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                             "type": "string"
                           },
                           "userId": {
@@ -3094,7 +3222,7 @@
                             "type": "string"
                           },
                           "fromDeviceId": {
-                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                             "type": "string"
                           },
                           "messageId": {
@@ -3261,7 +3389,7 @@
                             "type": "integer"
                           },
                           "deviceId": {
-                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                             "type": "string"
                           },
                           "dskPub": {
@@ -3547,7 +3675,7 @@
             "name": "deviceId",
             "required": true,
             "schema": {
-              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
               "type": "string"
             }
           }
@@ -3585,7 +3713,7 @@
                             "type": "array"
                           },
                           "deviceId": {
-                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                             "type": "string"
                           },
                           "reason": {
@@ -3693,7 +3821,7 @@
                               "type": "integer"
                             },
                             "deviceId": {
-                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                               "type": "string"
                             },
                             "dskPub": {
@@ -3779,6 +3907,206 @@
                     },
                     "required": ["object", "signature"],
                     "type": "object"
+                  },
+                  "histories": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "object": {
+                          "additionalProperties": false,
+                          "description": "Further checks, by their error: history certificate and revocation must name the same device",
+                          "properties": {
+                            "cert": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "createdAt": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deviceId": {
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                  "type": "string"
+                                },
+                                "dskPub": {
+                                  "description": "Further checks, by their error: expected canonical base64url of 65 bytes; see the normative documents",
+                                  "type": "string"
+                                },
+                                "securityLevel": {
+                                  "enum": [
+                                    "strongbox",
+                                    "secure-enclave",
+                                    "tee",
+                                    "os-keychain",
+                                    "software"
+                                  ],
+                                  "type": "string"
+                                },
+                                "serverName": {
+                                  "description": "Further checks, by their error: see the normative documents",
+                                  "maxLength": 255,
+                                  "minLength": 1,
+                                  "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
+                                  "type": "string"
+                                },
+                                "userId": {
+                                  "pattern": "^u_[a-z2-7]+$",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "userId",
+                                "serverName",
+                                "deviceId",
+                                "dskPub",
+                                "securityLevel",
+                                "createdAt"
+                              ],
+                              "type": "object"
+                            },
+                            "revocation": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "cutoffs": {
+                                  "description": "Further checks, by their error: duplicate cutoff spaceId",
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "devSeq": {
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "spaceId": {
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": ["spaceId", "devSeq"],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "deviceId": {
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "enum": ["retired", "compromised"],
+                                  "type": "string"
+                                },
+                                "revokedAt": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "serverName": {
+                                  "description": "Further checks, by their error: see the normative documents",
+                                  "maxLength": 255,
+                                  "minLength": 1,
+                                  "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
+                                  "type": "string"
+                                },
+                                "userId": {
+                                  "pattern": "^u_[a-z2-7]+$",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "userId",
+                                "serverName",
+                                "deviceId",
+                                "reason",
+                                "revokedAt",
+                                "cutoffs"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": ["cert", "revocation"],
+                          "type": "object"
+                        },
+                        "signature": {
+                          "description": "Further checks, by their error: expected canonical base64url of 64 bytes",
+                          "type": "string"
+                        }
+                      },
+                      "required": ["object", "signature"],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "revocations": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "object": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "cutoffs": {
+                              "description": "Further checks, by their error: duplicate cutoff spaceId",
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "devSeq": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "spaceId": {
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["spaceId", "devSeq"],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "deviceId": {
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                              "type": "string"
+                            },
+                            "reason": {
+                              "enum": ["retired", "compromised"],
+                              "type": "string"
+                            },
+                            "revokedAt": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "serverName": {
+                              "description": "Further checks, by their error: see the normative documents",
+                              "maxLength": 255,
+                              "minLength": 1,
+                              "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
+                              "type": "string"
+                            },
+                            "userId": {
+                              "pattern": "^u_[a-z2-7]+$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "userId",
+                            "serverName",
+                            "deviceId",
+                            "reason",
+                            "revokedAt",
+                            "cutoffs"
+                          ],
+                          "type": "object"
+                        },
+                        "signature": {
+                          "description": "Further checks, by their error: expected canonical base64url of 64 bytes",
+                          "type": "string"
+                        }
+                      },
+                      "required": ["object", "signature"],
+                      "type": "object"
+                    },
+                    "type": "array"
                   },
                   "rotation": {
                     "additionalProperties": false,
@@ -4295,7 +4623,7 @@
                             "additionalProperties": false,
                             "properties": {
                               "authorDeviceId": {
-                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                                 "type": "string"
                               },
                               "ciphertext": {
@@ -4393,7 +4721,7 @@
                             "additionalProperties": false,
                             "properties": {
                               "authorDeviceId": {
-                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                                 "type": "string"
                               },
                               "ciphertextHash": {
@@ -4553,7 +4881,7 @@
                       "additionalProperties": false,
                       "properties": {
                         "authorDeviceId": {
-                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                           "type": "string"
                         },
                         "ciphertext": {
@@ -5525,7 +5853,7 @@
                             "additionalProperties": false,
                             "properties": {
                               "authorDeviceId": {
-                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                                 "type": "string"
                               },
                               "ciphertext": {
@@ -5623,7 +5951,7 @@
                             "additionalProperties": false,
                             "properties": {
                               "authorDeviceId": {
-                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                                 "type": "string"
                               },
                               "ciphertextHash": {
@@ -5779,7 +6107,7 @@
                       "additionalProperties": false,
                       "properties": {
                         "authorDeviceId": {
-                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                           "type": "string"
                         },
                         "ciphertext": {
@@ -6070,7 +6398,7 @@
                                 "type": "integer"
                               },
                               "deviceId": {
-                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                                 "type": "string"
                               },
                               "dskPub": {
@@ -6157,6 +6485,134 @@
                       "required": ["object", "signature"],
                       "type": "object"
                     },
+                    "histories": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "object": {
+                            "additionalProperties": false,
+                            "description": "Further checks, by their error: history certificate and revocation must name the same device",
+                            "properties": {
+                              "cert": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "createdAt": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "deviceId": {
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                    "type": "string"
+                                  },
+                                  "dskPub": {
+                                    "description": "Further checks, by their error: expected canonical base64url of 65 bytes; see the normative documents",
+                                    "type": "string"
+                                  },
+                                  "securityLevel": {
+                                    "enum": [
+                                      "strongbox",
+                                      "secure-enclave",
+                                      "tee",
+                                      "os-keychain",
+                                      "software"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "serverName": {
+                                    "description": "Further checks, by their error: see the normative documents",
+                                    "maxLength": 255,
+                                    "minLength": 1,
+                                    "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
+                                    "type": "string"
+                                  },
+                                  "userId": {
+                                    "pattern": "^u_[a-z2-7]+$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "userId",
+                                  "serverName",
+                                  "deviceId",
+                                  "dskPub",
+                                  "securityLevel",
+                                  "createdAt"
+                                ],
+                                "type": "object"
+                              },
+                              "revocation": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "cutoffs": {
+                                    "description": "Further checks, by their error: duplicate cutoff spaceId",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "devSeq": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        },
+                                        "spaceId": {
+                                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": ["spaceId", "devSeq"],
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "deviceId": {
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "enum": ["retired", "compromised"],
+                                    "type": "string"
+                                  },
+                                  "revokedAt": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "serverName": {
+                                    "description": "Further checks, by their error: see the normative documents",
+                                    "maxLength": 255,
+                                    "minLength": 1,
+                                    "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
+                                    "type": "string"
+                                  },
+                                  "userId": {
+                                    "pattern": "^u_[a-z2-7]+$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "userId",
+                                  "serverName",
+                                  "deviceId",
+                                  "reason",
+                                  "revokedAt",
+                                  "cutoffs"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": ["cert", "revocation"],
+                            "type": "object"
+                          },
+                          "signature": {
+                            "description": "Further checks, by their error: expected canonical base64url of 64 bytes",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["object", "signature"],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "revocations": {
                       "items": {
                         "additionalProperties": false,
@@ -6185,7 +6641,7 @@
                                 "type": "array"
                               },
                               "deviceId": {
-                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                                 "type": "string"
                               },
                               "reason": {
@@ -6407,7 +6863,7 @@
                                 "type": "integer"
                               },
                               "deviceId": {
-                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                                 "type": "string"
                               },
                               "dskPub": {
@@ -6494,6 +6950,134 @@
                       "required": ["object", "signature"],
                       "type": "object"
                     },
+                    "histories": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "object": {
+                            "additionalProperties": false,
+                            "description": "Further checks, by their error: history certificate and revocation must name the same device",
+                            "properties": {
+                              "cert": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "createdAt": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "deviceId": {
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                    "type": "string"
+                                  },
+                                  "dskPub": {
+                                    "description": "Further checks, by their error: expected canonical base64url of 65 bytes; see the normative documents",
+                                    "type": "string"
+                                  },
+                                  "securityLevel": {
+                                    "enum": [
+                                      "strongbox",
+                                      "secure-enclave",
+                                      "tee",
+                                      "os-keychain",
+                                      "software"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "serverName": {
+                                    "description": "Further checks, by their error: see the normative documents",
+                                    "maxLength": 255,
+                                    "minLength": 1,
+                                    "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
+                                    "type": "string"
+                                  },
+                                  "userId": {
+                                    "pattern": "^u_[a-z2-7]+$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "userId",
+                                  "serverName",
+                                  "deviceId",
+                                  "dskPub",
+                                  "securityLevel",
+                                  "createdAt"
+                                ],
+                                "type": "object"
+                              },
+                              "revocation": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "cutoffs": {
+                                    "description": "Further checks, by their error: duplicate cutoff spaceId",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "devSeq": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        },
+                                        "spaceId": {
+                                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": ["spaceId", "devSeq"],
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "deviceId": {
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "enum": ["retired", "compromised"],
+                                    "type": "string"
+                                  },
+                                  "revokedAt": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "serverName": {
+                                    "description": "Further checks, by their error: see the normative documents",
+                                    "maxLength": 255,
+                                    "minLength": 1,
+                                    "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
+                                    "type": "string"
+                                  },
+                                  "userId": {
+                                    "pattern": "^u_[a-z2-7]+$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "userId",
+                                  "serverName",
+                                  "deviceId",
+                                  "reason",
+                                  "revokedAt",
+                                  "cutoffs"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": ["cert", "revocation"],
+                            "type": "object"
+                          },
+                          "signature": {
+                            "description": "Further checks, by their error: expected canonical base64url of 64 bytes",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["object", "signature"],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "revocations": {
                       "items": {
                         "additionalProperties": false,
@@ -6522,7 +7106,7 @@
                                 "type": "array"
                               },
                               "deviceId": {
-                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                                 "type": "string"
                               },
                               "reason": {

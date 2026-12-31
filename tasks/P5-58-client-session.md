@@ -7,7 +7,22 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-49, P5-50, P5-51, P5-53, P5-54, P5-56, P5-57, P5-78, P5-82, P5-84, P5-81, P5-88]
+depends_on:
+  - P5-49
+  - P5-50
+  - P5-51
+  - P5-53
+  - P5-54
+  - P5-56
+  - P5-57
+  - P5-78
+  - P5-82
+  - P5-84
+  - P5-81
+  - P5-88
+  - P5-94
+  - P5-96
+  - P5-100
 allowed_paths:
   - packages/sync-core/src/index.ts
   - packages/sync-core/src/client/client-session.ts
@@ -101,3 +116,11 @@ Finding 3 and finding 4: the session composes obligations, mirroring and W24.
 ### 2026-12-22 — Claude Opus 5.6 — Planner (plan review round 4)
 
 Edge case from the approving review written into the requirement.
+
+### 2026-12-29 — Claude Opus 5.6 — Orchestrator (duties recorded by the reviews of 2026-12-29)
+
+- P5-54, P5-55: `onOther` and `handoff` store the inbox item durably before they resolve; it is acknowledged right after.
+- P5-28: one `pullLoop` per space at a time and pulls of one account in sequence, personal space first; keep the returned chat `before`.
+- P5-96: use the SQLite certificate store.
+- P5-53: setup on an account whose cloud value exists sends `keepPairId`.
+- P1b-47: a check of an activated device or an ephemeral sender uses `verifyLiveDeviceCert`.

@@ -1,12 +1,15 @@
 import * as C from '@moneta/crypto';
-import { KeyringHead, toBase64url, UserRef } from '@moneta/schema';
+import { KeyringHead, UserRef } from '@moneta/schema';
 import { z } from 'zod';
-import { authenticateEntry, type AuthorContext, type AuthorLookup } from '../local/authorship.js';
+import { authenticateEntry, type AuthorLookup } from '../local/authorship.js';
 import { indexLinks } from '../local/chain.js';
+import { signedKey } from '../local/local-store.js';
 import type * as L from '../local/local-store.js';
-import { chooseWinner, compareCopies } from '../local/ordering.js';
+import { compareCopies } from '../local/ordering.js';
 import type { SpaceKind } from '../local/trust-store.js';
 import type { ClientWarning } from '../local/warnings.js';
+import { recordHashOf, settle, verifiedCopies } from './copy-judgments.js';
+import type { Item, Judged, Outcome, Raw, Row, VerifiedCopy } from './copy-judgments.js';
 import { assessHeldSpace } from './integrity.js';
 import { readPayload } from './payload.js';
 import type { decodePage } from './wire-pages.js';
@@ -39,6 +42,7 @@ export type RecordChange =
 export type ApplyResult = {
   replay: FormatHeldReplay;
   incomplete: boolean;
+  judged: ReadonlyMap<string, readonly VerifiedCopy[]>; // highest first, independent of the guard
   changes: RecordChange[]; // of the committed mirror only
   warnings: ClientWarning[];
 };
@@ -81,52 +85,22 @@ const Hints = z
   .object({ seq: seq.nullable().catch(null), recordId: uuid, authorDeviceId: uuid })
   .catch({ seq: null, recordId: null, authorDeviceId: null });
 
-type Source = 'winner' | 'queue' | 'evidence' | 'deferred' | 'new';
-type Raw = {
-  entry: C.RecordEnvelope | C.StubEnvelope;
-  source: Source;
-  seq: number | null;
-  receivedAt: number;
-  updatedAt: number | null;
-  deletedAt: number | null;
-};
-type Item = Raw & { link: C.ChainLink; ctx: AuthorContext; hash: string };
-type Row = Item & { entry: C.RecordEnvelope };
-type Outcome =
-  | { status: 'rejected'; reason: string }
-  | { status: 'deferred' }
-  | { status: L.HeldState; checked: boolean; read?: Verified };
-type Judged = { row: Row; outcome: Outcome; inner?: Verified['inner'] };
 type Kind = NonNullable<Verified['inner']['payload']>['kind'];
 
 const KEYRING_KINDS = new Set(['membership', 'epoch', 'key_share', 'member_list']);
-const COMPLETE = new Set<string>(['verified', 'newer_format']);
 const isRow = (item: Item): item is Row => 'ciphertext' in item.entry;
 const isKeyringKind = (kind: Kind | undefined) => !!kind && KEYRING_KINDS.has(kind);
-const recordHashOf = (record: C.RecordEnvelope) => C.keyringHeadOf(C.chainLinkOf(record)).hash;
 const at = (recordId: string, version: number) => `${recordId}/${String(version)}`;
 const millis = (text: string | null | undefined) => {
   const ms = Date.parse(text ?? '');
   return Number.isNaN(ms) ? null : ms;
 };
 const userOf = ({ userId, serverName }: C.UserRef) => ({ userId, serverName });
-// Names one signed copy. The content hash keeps a tampered copy apart from the genuine one.
-function signedKey(entry: C.RecordEnvelope | C.StubEnvelope): string {
-  const named = `${entry.recordId}/${String(entry.version)}/${toBase64url(entry.signature)}`;
-  try {
-    const link = 'ciphertext' in entry ? C.chainLinkOf(entry) : entry;
-    return `${named}/${C.keyringHeadOf(link).hash}`;
-  } catch (error) {
-    if (error instanceof C.RecordError) return named;
-    throw error;
-  }
-}
-
 type Copy = Pick<Raw, 'entry' | 'seq' | 'receivedAt'>;
 function reject(rejected: Map<string, L.Rejection>, copy: Copy, reason: string) {
   const { entry, receivedAt } = copy;
   const key = signedKey(entry);
-  if (!rejected.has(key))
+  if (rejected.get(key)?.reason !== reason)
     rejected.set(key, { ...Hints.parse({ ...entry, seq: copy.seq }), reason, receivedAt });
 }
 
@@ -150,7 +124,14 @@ function collect(input: ApplyInput, held: L.SpaceData): Raw[] {
   const kept = [
     ...held.evidence.map((e): Raw => {
       const entry = e.kind === 'stub' ? e.stub : e.record;
-      return { ...local, entry, source: 'evidence', seq: e.seq, receivedAt: e.receivedAt };
+      return {
+        ...local,
+        updatedAt: e.updatedAt ?? null,
+        entry,
+        source: 'evidence',
+        seq: e.seq,
+        receivedAt: e.receivedAt,
+      };
     }),
     ...held.deferred.map((d): Raw => ({ ...local, ...d, entry: d.record, source: 'deferred' })),
   ].sort((a, b) => offender(a) - offender(b) || a.receivedAt - b.receivedAt);
@@ -197,8 +178,14 @@ async function authenticate(
   const items = new Map<string, Item>();
   const unjudged: Raw[] = [];
   const revoked = new Set<string>();
+  const lookup = input.entries.length
+    ? input.lookup
+    : {
+        held: (id: string) => input.lookup.held(id),
+        fetch: () => Promise.resolve(undefined),
+      };
   for (const raw of raws) {
-    const result = await authenticateEntry(raw.entry, input.lookup);
+    const result = await authenticateEntry(raw.entry, lookup);
     if (result.status === 'authenticated') {
       const { link, ctx } = result;
       merge(items, { ...raw, link, ctx, hash: C.keyringHeadOf(link).hash });
@@ -314,50 +301,15 @@ function judge(input: ApplyInput, replay: FormatHeldReplay, rows: readonly Row[]
   return { rank, judgeRow };
 }
 
-const stored = (row: Row, state: L.HeldState, held?: L.StoredRecord): L.StoredRecord => ({
-  record: row.entry,
-  seq: row.seq,
-  state,
-  dirty: held?.dirty ?? false,
-  updatedAt: row.updatedAt,
-  deletedAt: row.deletedAt,
-  receivedAt: row.receivedAt,
-});
-
-// Picks the winner of one record; `copies` are its accepted copies, the LWW maximum first.
-function settle(
-  draft: Pick<L.SpaceData, 'winners' | 'versions'>,
-  recordId: string,
-  copies: readonly Judged[],
-) {
-  const complete = copies.find((c) => COMPLETE.has(c.outcome.status));
-  const pick = complete ?? copies[0];
-  if (!pick || !('checked' in pick.outcome)) return undefined;
-  const { row, outcome } = pick;
-  const held = draft.winners.get(recordId);
-  const guard = draft.versions.get(recordId);
-  const { spaceId, version, authorDeviceId } = row.entry;
-  const choice = chooseWinner(row.entry, guard && { spaceId, recordId, ...guard });
-  if (choice === 'older' || choice === 'losing') return undefined;
-  // A purged deletion replayed to us is not brought back.
-  if (choice === 'equal' && !held && outcome.read?.inner.deleted) return undefined;
-  // An unserved copy is not judged, so it is kept here against an equal one.
-  if (choice === 'equal' && held?.seq === null && recordHashOf(held.record) !== row.hash)
-    return undefined;
-  const same = row.source === 'winner' ? held : undefined;
-  draft.winners.set(recordId, stored(row, outcome.status, same));
-  if (complete && outcome.checked && choice === 'wins')
-    draft.versions.set(recordId, { version, authorDeviceId });
-  return pick;
-}
-
 function decide(
   input: ApplyInput,
+  before: L.SpaceData,
   draft: L.SpaceData,
   replay: FormatHeldReplay,
   rows: readonly Row[],
   offenders: ReadonlySet<string>,
   chained: (row: Row) => boolean,
+  revoked: ReadonlySet<string>,
 ) {
   const { rank, judgeRow } = judge(input, replay, rows);
   const records = new Map<string, Judged[]>();
@@ -382,34 +334,46 @@ function decide(
   const ranked = [...rows].sort((a, b) => rank(a) - rank(b));
   const byRow = new Map(ranked.map((row) => [row, judgeOne(row)]));
   const all = rows.map((row) => byRow.get(row) as Judged);
+  const refused = new Set(revoked);
   for (const copy of all) {
     const { row, outcome } = copy;
     const { recordId } = row.entry;
     if (outcome.status === 'rejected') {
       if (row.source === 'winner') draft.winners.delete(recordId);
-      if (row.source !== 'evidence') reject(draft.rejected, row, outcome.reason);
+      refused.add(signedKey(row.entry));
+      const guard = before.versions.get(recordId);
+      if (
+        row.source !== 'evidence' ||
+        (!before.winners.has(recordId) &&
+          guard?.version === row.entry.version &&
+          guard.authorDeviceId === row.entry.authorDeviceId)
+      )
+        reject(draft.rejected, row, outcome.reason);
     } else if (outcome.status !== 'deferred') {
       draft.rejected.delete(signedKey(row.entry));
       records.set(recordId, [...(records.get(recordId) ?? []), copy]);
     }
   }
   const winners = new Map<string, Judged>();
+  const judged = new Map<string, VerifiedCopy[]>();
   for (const [recordId, copies] of records) {
     copies.sort((a, b) => compareCopies(b.row.entry, a.row.entry));
-    const winner = settle(draft, recordId, copies);
+    const verified = verifiedCopies(copies);
+    if (verified.length) judged.set(recordId, verified);
+    const winner = settle(before, draft, recordId, copies, refused);
     if (winner) winners.set(recordId, winner);
   }
-  return { all, winners };
+  return { all, winners, judged };
 }
 
 // Everything that is not a winner stays as deferred (retried) or as evidence (accounting).
 function retain(draft: L.SpaceData, items: readonly Item[], deferred: ReadonlySet<string>) {
   const winners = new Set([...draft.winners.values()].map((w) => recordHashOf(w.record)));
   for (const item of items) {
-    const { seq: served, receivedAt, hash } = item;
+    const { seq: served, receivedAt, hash, updatedAt } = item;
     // A queued copy the server has not served has no seq: the queue itself keeps it.
     if (served === null || (isRow(item) && winners.has(hash))) continue;
-    const base = { seq: served, receivedAt };
+    const base = { seq: served, receivedAt, ...(updatedAt === null ? {} : { updatedAt }) };
     if (!isRow(item))
       draft.evidence.push({ ...base, kind: 'stub', stub: item.entry as C.StubEnvelope });
     else if (deferred.has(hash)) draft.deferred.push({ ...base, record: item.entry });
@@ -418,11 +382,11 @@ function retain(draft: L.SpaceData, items: readonly Item[], deferred: ReadonlySe
 }
 
 function restore(draft: L.SpaceData, unjudged: readonly Raw[], revoked: ReadonlySet<string>) {
-  for (const { entry, source, seq: served, receivedAt } of unjudged) {
+  for (const { entry, source, seq: served, receivedAt, updatedAt } of unjudged) {
     const gone = revoked.has(signedKey(entry));
     const winner = source === 'winner' && draft.winners.get(entry.recordId)?.record === entry;
     if (served === null || winner) continue;
-    const base = { seq: served, receivedAt };
+    const base = { seq: served, receivedAt, ...(updatedAt === null ? {} : { updatedAt }) };
     if (!('ciphertext' in entry)) draft.evidence.push({ ...base, kind: 'stub', stub: entry });
     else if (source === 'deferred' && !gone) draft.deferred.push({ ...base, record: entry });
     else draft.evidence.push({ ...base, kind: 'record', record: entry });
@@ -558,9 +522,13 @@ export async function applyEntries(input: ApplyInput): Promise<ApplyResult> {
   const rows = items.filter(isRow).filter((row) => row.seq !== null);
   // Without a published state nothing is judged: held copies stay, new ones wait.
   const published = replay.status === 'published';
-  const { all, winners } = published
-    ? decide(input, draft, replay, rows, offenders, chained)
-    : { all: [] as Judged[], winners: new Map<string, Judged>() };
+  const { all, winners, judged } = published
+    ? decide(input, before, draft, replay, rows, offenders, chained, revoked)
+    : {
+        judged: new Map<string, VerifiedCopy[]>(),
+        all: [] as Judged[],
+        winners: new Map<string, Judged>(),
+      };
   const deferred = new Set(
     published
       ? all
@@ -598,5 +566,5 @@ export async function applyEntries(input: ApplyInput): Promise<ApplyResult> {
     before.revision,
   );
   const changes = changesOf(before, draft, winners);
-  return { replay, incomplete: assessment.incomplete, changes, warnings };
+  return { replay, incomplete: assessment.incomplete, changes, judged, warnings };
 }

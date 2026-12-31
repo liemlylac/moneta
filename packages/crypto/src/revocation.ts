@@ -1,3 +1,4 @@
+import { signDeviceHistory, deviceHistoryCodec, type SignedHistory } from './device-history.js';
 import { list, lp, text, uint } from './encoding.js';
 import {
   deviceCertCodec,
@@ -89,6 +90,19 @@ export const umkRotationCodec = {
 export type RevokedDevice = { reason: RevocationReason; cutoffs: ReadonlyMap<string, number> };
 export type RevocationIndex = { user: UserRef; devices: ReadonlyMap<string, RevokedDevice> };
 
+type Limits = Map<string, { reason: RevocationReason; cutoffs: Map<string, number> }>;
+function mergeRevocation(devices: Limits, revocation: DeviceRevocation) {
+  const held = devices.get(revocation.deviceId);
+  const incoming = new Map(revocation.cutoffs.map((c) => [c.spaceId, c.devSeq] as const));
+  if (held === undefined) {
+    devices.set(revocation.deviceId, { reason: revocation.reason, cutoffs: incoming });
+    return;
+  }
+  if (revocation.reason === 'compromised') held.reason = 'compromised';
+  for (const [spaceId, devSeq] of held.cutoffs)
+    held.cutoffs.set(spaceId, Math.min(devSeq, incoming.get(spaceId) ?? 0));
+}
+
 // Several revocations of one device merge to the strictest: a held one is never loosened.
 // Callers pass held ∪ directory revocations; the directory-omission check (W2) is a follow-up.
 export function buildRevocationIndex(
@@ -107,15 +121,7 @@ export function buildRevocationIndex(
       rejected.push(entry);
       continue;
     }
-    const held = devices.get(revocation.deviceId);
-    const incoming = new Map(revocation.cutoffs.map((c) => [c.spaceId, c.devSeq] as const));
-    if (held === undefined) {
-      devices.set(revocation.deviceId, { reason: revocation.reason, cutoffs: incoming });
-      continue;
-    }
-    if (revocation.reason === 'compromised') held.reason = 'compromised';
-    for (const [spaceId, devSeq] of held.cutoffs)
-      held.cutoffs.set(spaceId, Math.min(devSeq, incoming.get(spaceId) ?? 0));
+    mergeRevocation(devices, revocation);
   }
   return { index: { user, devices }, rejected };
 }
@@ -143,23 +149,44 @@ export type CompromisedRotation = {
   uekBinding: UekBinding;
   uekBindingSig: Uint8Array;
   deviceCerts: SignedCert[];
+  deviceHistories: SignedHistory[];
+  revocations: SignedRevocation[];
 };
 
 // crypto-spec § Device revocation, compromised steps 1–2. The new recovery key and the new
 // epochs (steps 3–4) are written by the caller with recovery.ts and keyring-writer.ts.
+// The device being revoked gets a history certificate and a revocation only if the caller
+// includes it in confirmed.
 export function rotateCompromised(
   user: Pin,
   oldKeys: UserKeys,
   revokedDeviceId: string,
   remainingDevices: readonly DeviceCert[],
+  // Original verified fields and all user-confirmed evidence, excluding disputed identities.
+  confirmed: readonly { cert: DeviceCert; revocations: readonly DeviceRevocation[] }[] = [],
 ): CompromisedRotation {
-  const deviceIds = remainingDevices.map((c) => c.deviceId);
+  const deviceIds = [...remainingDevices, ...confirmed.map((c) => c.cert)].map((c) => c.deviceId);
   const foreign = remainingDevices.some(
     (c) => !sameUser(c, user) || c.deviceId === revokedDeviceId,
   );
   const duplicate = new Set(deviceIds).size !== deviceIds.length;
   if (!validUser(user) || !UUID.test(revokedDeviceId) || foreign || duplicate)
     throw new RevocationError('malformed');
+  const histories = confirmed.map(({ cert, revocations }) => {
+    const first = revocations[0];
+    if (!first || !sameUser(cert, user)) throw new RevocationError('malformed');
+    const devices: Limits = new Map();
+    let revokedAt = first.revokedAt;
+    for (const revocation of revocations) {
+      if (!deviceHistoryCodec.valid({ cert, revocation })) throw new RevocationError('malformed');
+      mergeRevocation(devices, revocation);
+      revokedAt = Math.min(revokedAt, revocation.revokedAt);
+    }
+    const limits = devices.get(cert.deviceId);
+    if (!limits) throw new RevocationError('malformed');
+    const cutoffs = Array.from(limits.cutoffs, ([spaceId, devSeq]) => ({ spaceId, devSeq }));
+    return { cert, revocation: { ...first, revokedAt, reason: limits.reason, cutoffs } };
+  });
   const keys = generateUserKeys();
   const ref = { userId: user.userId, serverName: user.serverName };
   const [newUmkPub, newUekPub] = [keys.umk.publicKey, keys.uek.publicKey];
@@ -177,6 +204,11 @@ export function rotateCompromised(
     },
     uekBinding,
     uekBindingSig: signObject(uekBindingCodec, uekBinding, keys.umk.secretKey),
+    deviceHistories: histories.map((h) => signDeviceHistory(h, keys.umk.secretKey)),
+    revocations: histories.map(({ revocation }) => ({
+      revocation,
+      signature: signObject(deviceRevocationCodec, revocation, keys.umk.secretKey),
+    })),
     deviceCerts: remainingDevices.map((cert) => ({
       cert,
       certSig: signObject(deviceCertCodec, cert, keys.umk.secretKey),

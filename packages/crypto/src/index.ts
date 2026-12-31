@@ -3,6 +3,8 @@ import { KEY_LENGTH } from './aead.js';
 
 export * from './device-keystore.js';
 export * from './identity.js';
+export { deriveDeviceId, deviceIdMatches } from './device-id.js';
+export * from './device-history.js';
 export * from './server-key.js';
 export * from './records.js';
 export { epochMemberHints } from './epoch-hints.js';

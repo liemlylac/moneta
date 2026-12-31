@@ -203,6 +203,8 @@ async function requireOwnPin(store: TrustStore, ownUser: UserRef): Promise<Pin> 
   return pin;
 }
 
+const evidenceId = (copy: RecordEnvelope) => `${copy.spaceId}/${copy.recordId}`;
+
 // `verified`: cross-signed by the own UMK. `recorded`: named by the winners of contact records.
 async function readEvidence(
   evidence: readonly RecordEnvelope[],
@@ -211,15 +213,15 @@ async function readEvidence(
   user: UserRef,
 ): Promise<{ verified: Set<string>; recorded: Uint8Array[] }> {
   const verified = new Set<string>();
-  const contacts = new Map<string, { copy: RecordEnvelope; data: ContactPayload }[]>();
+  const contacts = new Map<string, { copy: RecordEnvelope; data: ContactPayload | null }[]>();
   for (const copy of evidence) {
     const payload = await open(copy);
     if (payload === undefined) continue;
-    const parsed = PersonalPayload.safeParse(payload);
+    const parsed = PersonalPayload.nullable().safeParse(payload);
     if (!parsed.success) throw new TrustStoreError('invalid');
     const { data } = parsed;
-    if (data.kind === 'contact') {
-      const id = `${copy.spaceId}/${copy.recordId}`;
+    if (data === null || data.kind === 'contact') {
+      const id = evidenceId(copy);
       const [best, ...ties] = contacts.get(id) ?? [];
       const order = best ? compareCopies(copy, best.copy) : 1;
       if (order > 0) contacts.set(id, [{ copy, data }]);
@@ -231,8 +233,10 @@ async function readEvidence(
         verified.add(hex(object.umkPub));
     }
   }
-  const winners = [...contacts.values()].flat().filter((w) => sameUser(w.data, user));
-  return { verified, recorded: winners.map((w) => bytes(w.data.umkPub)) };
+  const recorded = [...contacts.values()]
+    .flat()
+    .flatMap(({ data }) => (data && sameUser(data, user) ? [bytes(data.umkPub)] : []));
+  return { verified, recorded };
 }
 
 // The verified keys nearest to the pin, walking back through held rotations.
@@ -570,10 +574,13 @@ export async function ingestPersonal(
   store: TrustStore,
   ownUser: UserRef,
   records: readonly PersonalRecord[],
+  // Required to recognize contacts from earlier batches. Without it those deletions fail closed.
+  openEvidence?: OpenEvidence,
 ): Promise<{ rejected: Rejection[] }> {
   const rejected: Rejection[] = [];
   const reject: Reject = (kind, index, reason) => rejected.push({ kind, index, reason });
   const ownPin = await requireOwnPin(store, ownUser);
+  const contacts = new Set<string>();
   const parsed = records.flatMap(({ copy, payload }, index) => {
     if (!TrustKind.safeParse(payload).success) return [];
     const result = PersonalPayload.safeParse(payload);
@@ -589,10 +596,29 @@ export async function ingestPersonal(
     else if (sameUser(subject.data, ownUser)) reject('contact', index, 'own_user');
     else {
       await store.addEvidence(copy);
+      contacts.add(evidenceId(copy));
       const pin = { userId, serverName, umkPub: bytes(umkPub) };
       if ((await store.pin('contact', pin)) === 'changed') reject('contact', index, 'pin_conflict');
     }
   }
+  // Verified inner records have a null payload exactly when deleted. Resolve the whole
+  // batch first so a deletion can precede its contact, even on replay.
+  const deletions = records.filter(({ payload }) => payload === null);
+  if (openEvidence && deletions.length) {
+    const wanted = new Set(deletions.map(({ copy }) => evidenceId(copy)));
+    for (const held of (await store.signed()).evidence) {
+      const id = evidenceId(held);
+      if (
+        wanted.has(id) &&
+        !contacts.has(id) &&
+        ContactPayload.safeParse(await openEvidence(held)).success
+      )
+        contacts.add(id);
+    }
+  }
+  for (const { copy } of deletions)
+    if (contacts.has(evidenceId(copy))) await store.addEvidence(copy);
+
   // Rotations before revocations, as for a directory answer.
   for (const { index, data } of parsed) {
     if (data.kind !== 'umk_rotation') continue;
