@@ -2,7 +2,7 @@
 id: P5-101
 title: Apply the fixed place and the signer rule to opening snapshots
 phase: 5
-status: review
+status: in-progress
 size: S
 risk: high
 tier: A
