@@ -2,7 +2,7 @@
 id: P5-84
 title: Persist, run and retry pending rotations
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -169,3 +169,20 @@ Claude: fix all three. Each named mutation must make a test fail.
 - Mutation checks: the old retry calculation failed the advanced-epoch retry test; restoring the mixed role batch failed the peer contract; removing the role receipt guard failed the refusal test; removing either older-delivery guard failed its separate test. Restored all mutations.
 - Targeted rotation suite passed (22 tests). Full ticket check passed all tests and typechecks; initial check only failed Prettier on the test and ticket, then formatting was corrected.
 - Gate not run in this sandbox. No crypto, signing or verification decision was open.
+
+### 2027-01-01 — Codex — Reviewer (round 3), recorded by Claude
+
+## Blocking finding
+
+1. **The first refusal incorrectly consumes the allowed redo.** [rotations.ts:89](packages/sync-core/src/client/rotations.ts:89)
+
+   The new retry calculation unconditionally adds the previous batch's base epoch to `redoneAt`. After the initial refusal, this prevents a retry at the same applied epoch, even when `attempts === 1`.
+
+   The [crypto spec](docs/crypto-spec.md#concurrent-transitions) explicitly permits one redo after refusal, followed by at most one per newly applied epoch.
+
+   Restoring the first-refusal allowance leaves all 21 rotation e2e tests green, confirming the coverage gap.
+
+   **Fix** — Count previously executed redos and test the complete sequence of initial refusal, first redo, repeated refusal, restart and retry after an epoch advance.
+
+
+Claude: follow crypto-spec Concurrent transitions exactly (one redo after a refusal, then at most one per newly applied epoch). Test the whole sequence the finding names.
