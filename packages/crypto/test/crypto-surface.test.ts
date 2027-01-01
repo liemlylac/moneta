@@ -55,7 +55,7 @@ const SURFACE: [object, string][] = [
     deviceLink,
     'DeviceLinkError acceptLinkQr completeLinkOffer createLinkOffer decodeLinkQr encodeLinkQr',
   ],
-  [dpop, 'createDpopProof jwkThumbprint'],
+  [dpop, 'createDpopProof jwkThumbprint verifyDpopProof'],
   [sso, 'SsoNonceError ssoNonceString'],
   [
     escrow,
@@ -66,7 +66,7 @@ const SURFACE: [object, string][] = [
   [kdf, ''],
 ];
 const OPAQUE =
-  'canonicalEmail clientFinishLogin clientFinishRegistration clientStartLogin clientStartRegistration';
+  'OpaqueError canonicalEmail clientFinishLogin clientFinishRegistration clientStartLogin clientStartRegistration createServerSetup serverFinishLogin serverRegistrationResponse serverStartLogin validateServerSetup';
 
 const exported: Record<string, unknown> = root;
 const USER = { userId: 'u_alice', serverName: 'a.example' };
