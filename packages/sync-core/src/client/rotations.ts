@@ -86,7 +86,7 @@ export function createRotations(p: Ports) {
       if (!held || held.done) break;
       const previous = queue.find((q) => q.record.recordId === held.batchId);
       if (previous) {
-        const redoneAt = held.attempts > 1 ? [...previous.redoneAt, epoch] : previous.redoneAt;
+        const redoneAt = [...previous.redoneAt, previous.record.epoch - 1];
         if (!C.redoAllowed({ appliedEpoch: epoch, redoneAt })) break;
       }
       const removingUsers = item.action === 'remove' ? [UserRef.parse(item.subjectUser)] : [];

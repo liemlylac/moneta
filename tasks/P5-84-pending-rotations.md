@@ -2,7 +2,7 @@
 id: P5-84
 title: Persist, run and retry pending rotations
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -159,5 +159,13 @@ Claude (decided): for finding 1, stage, push and receipt the standalone role rec
 
    **Fix:** Exercise each blocking condition independently and verify that signing resumes only after delivery completes.
 
-
 Claude: fix all three. Each named mutation must make a test fail.
+
+### 2027-01-01 — Codex — Executor (fix review round 2)
+
+- Retry eligibility now uses the applied epoch of the previous batch (`record.epoch - 1`), so a refusal is blocked at that epoch and can retry after the applied head advances.
+- The e2e peer enforces one epoch per transition batch. Role-record refusal now proves no transition is enqueued until that record receives a row receipt.
+- Added independent older-delivery cases for drain backoff and a missing receipt; both verify delivery resumes in chain order.
+- Mutation checks: the old retry calculation failed the advanced-epoch retry test; restoring the mixed role batch failed the peer contract; removing the role receipt guard failed the refusal test; removing either older-delivery guard failed its separate test. Restored all mutations.
+- Targeted rotation suite passed (22 tests). Full ticket check passed all tests and typechecks; initial check only failed Prettier on the test and ticket, then formatting was corrected.
+- Gate not run in this sandbox. No crypto, signing or verification decision was open.

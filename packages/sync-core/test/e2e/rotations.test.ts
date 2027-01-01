@@ -7,7 +7,7 @@ import { decodePage } from '../../src/sync/wire-pages.js';
 import { enqueueSigned } from '../../src/sync/queue.js';
 import { createRotations } from '../../src/client/rotations.js';
 import { MemoryTrustStore } from '../../src/local/trust-store.js';
-import { fromBase64url } from '@moneta/schema';
+import { fromBase64url, toBase64url } from '@moneta/schema';
 
 const id = (n: number) => `01890a5d-ac96-774b-bcce-b302499b000${String(n)}`;
 async function person(name: string, n: number) {
@@ -59,13 +59,30 @@ async function setup(trigger: string) {
   };
   let seq = 0;
   const entries: C.Held[] = [];
-  async function pull(records: C.RecordEnvelope[]) {
+  async function pull(records: C.RecordEnvelope[], refused: C.RecordEnvelope[] = []) {
+    const stubs = refused.map((record) => {
+      const stub = C.stubOf(record);
+      const row = {
+        ...stub,
+        prevHash: toBase64url(stub.prevHash),
+        nonce: toBase64url(stub.nonce),
+        signature: toBase64url(stub.signature),
+        ciphertextHash: toBase64url(stub.ciphertextHash),
+        seq: ++seq,
+        supersededAt: '2026-12-01T00:00:00.000Z',
+      };
+      entries.push({ stub, seq, author: record.authorDeviceId === deviceId ? self : b.user });
+      return row;
+    });
     const rows = records.map((record) => {
       const { deleted: _d, ...sent } = encodePushRecord(record, false);
       entries.push({ record, seq: ++seq, ctx: record.authorDeviceId === deviceId ? a.ctx : b.ctx });
       return { ...sent, seq, updatedAt: '2026-12-01T00:00:00.000Z', deletedAt: null };
     });
-    const page = decodePage({ records: rows, nextSeq: seq, hasMore: false }, spaceId);
+    const page = decodePage(
+      { records: [...stubs, ...rows], nextSeq: seq, hasMore: false },
+      spaceId,
+    );
     return (await applyEntries({ ...session, entries: page.entries, cursor: seq })).replay;
   }
   let replay = await pull([...g.records, ...invite.records]);
@@ -89,9 +106,36 @@ async function setup(trigger: string) {
     devices.set(id(4), { reason: trigger, cutoffs: new Map() });
   const delivered: number[] = [];
   const flags = {
-    ...{ blocked: false, revoked: false, race: false, mismatch: false, backoff: false, pause: '' },
+    ...{
+      blocked: false,
+      revoked: false,
+      race: false,
+      mismatch: false,
+      backoff: false,
+      unreceipted: false,
+      refuseRole: false,
+      pause: '',
+    },
     rotated: trigger === 'umk_rotation',
   };
+  async function applyCompetingEpoch(refused?: C.RecordEnvelope) {
+    const rival = await C.buildTransition(
+      b.w,
+      {
+        ...view,
+        ...{
+          parent: C.chainLinkOf(invite.records.at(-1) as C.RecordEnvelope),
+          counters,
+          state: invite.state,
+          ek: invite.ek,
+        },
+        seen: { [deviceId]: invite.counters.devSeq },
+      },
+      {},
+    );
+    replay = await pull(rival.records, refused ? [refused] : []);
+    return replay;
+  }
   const ports: Parameters<typeof createRotations>[0] = {
     trust,
     reachable: () => true,
@@ -146,13 +190,32 @@ async function setup(trigger: string) {
       const pending = queue.filter(
         (q) => !entries.some((e) => 'record' in e && e.record.recordId === q.record.recordId),
       );
+      const transitionBatches = new Map<string, typeof pending>();
+      for (const queued of pending) {
+        if (queued.batchId) {
+          const batch = transitionBatches.get(queued.batchId) ?? [];
+          batch.push(queued);
+          transitionBatches.set(queued.batchId, batch);
+        }
+      }
+      for (const [batchId, batch] of transitionBatches) {
+        const transition = batch.find((q) => q.record.recordId === batchId);
+        if (!transition || batch.some((q) => q.record.epoch !== transition.record.epoch))
+          throw new Error('invalid_batch_epoch');
+      }
       await store.transact(spaceId, (d) => {
         for (const [i, q] of d.queue.entries())
-          q.receipt ??= {
-            outcome: 'row',
-            seq: invite.counters.devSeq + i + 1,
-            reason: null,
-          };
+          if (!flags.unreceipted || q.record.recordId !== pending[0]?.record.recordId)
+            q.receipt ??= {
+              outcome:
+                flags.refuseRole &&
+                q.record.epoch === 1 &&
+                pending.some((p) => p.record.recordId === q.record.recordId)
+                  ? 'refused_stub'
+                  : 'row',
+              seq: invite.counters.devSeq + i + 1,
+              reason: null,
+            };
       });
       if (flags.race && pending.length) {
         flags.race = false;
@@ -168,15 +231,20 @@ async function setup(trigger: string) {
         );
         replay = await pull(rival.records);
       }
-      if (flags.pause !== 'push' && pending.length) {
-        delivered.push(...pending.map((q) => q.record.devSeq));
-        replay = await pull(pending.map((q) => q.record));
+      const pendingIds = new Set(pending.map((q) => q.record.recordId));
+      const receipted = (await store.read(spaceId)).queue.filter(
+        (q) =>
+          pendingIds.has(q.record.recordId) && q.receipt && q.receipt.outcome !== 'refused_stub',
+      );
+      if (flags.pause !== 'push' && receipted.length) {
+        delivered.push(...receipted.map((q) => q.record.devSeq));
+        replay = await pull(receipted.map((q) => q.record));
       }
       return !flags.backoff;
     },
   };
   return {
-    ...{ ports, flags, session, trust, store, a, b, fresh, invite, delivered },
+    ...{ ports, flags, session, trust, store, a, b, fresh, invite, delivered, applyCompetingEpoch },
     history: () => replay.history,
   };
 }
@@ -270,6 +338,42 @@ it('redoes a lost race on the newly applied head', async () => {
     { done: true, attempts: 2, batchId: history().get(3)?.record.recordId },
   ]);
 });
+it('retries a refused transition only after a newly applied epoch, including after restart', async () => {
+  const { ports, flags, trust, history, store, a, applyCompetingEpoch } =
+    await setup('compromised');
+  const sign = vi.spyOn(a.w.store, 'sign');
+  flags.pause = 'push';
+  await createRotations(ports).runObligations(spaceId);
+  const [first] = await trust.obligations();
+  const firstBatch = (await store.read(spaceId)).queue.find(
+    (q) => q.record.recordId === first?.batchId,
+  );
+  expect(firstBatch).toBeDefined();
+  await store.transact(spaceId, (d) => {
+    const refused = d.queue.find((q) => q.record.recordId === first?.batchId);
+    if (refused) refused.receipt = { outcome: 'refused_stub', seq: 3, reason: null };
+  });
+  await trust.updateObligation(first!.id, () => ({ attempts: 2 }));
+  const signedBeforeSameEpochRetry = sign.mock.calls.length;
+  await createRotations(ports).runObligations(spaceId);
+  expect(sign).toHaveBeenCalledTimes(signedBeforeSameEpochRetry);
+  expect(history().size).toBe(2);
+
+  const rivalReplay = await applyCompetingEpoch(firstBatch!.record);
+  expect(rivalReplay.history.size).toBe(3);
+  expect([...rivalReplay.history.values()].at(-1)?.state.epoch).toBe(2);
+  expect(firstBatch?.record.epoch).toBe(2);
+  flags.pause = '';
+  let retriedEpoch: number | undefined;
+  ports.beforeEnqueue = async (_item, batch) => {
+    retriedEpoch = batch.records.at(-1)?.epoch;
+    throw new Error('retry-built');
+  };
+  await expect(createRotations(ports).runObligations(spaceId)).rejects.toThrow('retry-built');
+  expect(retriedEpoch).toBe(3);
+  expect(history().size).toBe(3);
+  expect(await trust.obligations()).toMatchObject([{ done: false, attempts: 2 }]);
+});
 it('shows an own leave to ask another admin without signing', async () => {
   const { ports, store } = await setup('ask');
   const runner = createRotations(ports);
@@ -310,15 +414,45 @@ it('drains older queued records before constructing a rotation', async () => {
   const { ports, flags, a, session, store, delivered } = await setup('periodic');
   await enqueueSigned(session, { payload: { kind: 'message', body: 'older', sentAt: 10 } });
   const older = (await store.read(spaceId)).queue[0]!.record;
+  await store.transact(spaceId, (d) => {
+    d.queue[0]!.receipt = { outcome: 'row', seq: 3, reason: null };
+  });
   const sign = vi.spyOn(a.w.store, 'sign');
   flags.backoff = true;
   await createRotations(ports).runObligations(spaceId);
   expect(sign).not.toHaveBeenCalled();
-  expect((await store.read(spaceId)).queue[0]?.receipt).toBeNull();
+  expect((await store.read(spaceId)).queue[0]?.receipt?.outcome).toBe('row');
   flags.backoff = false;
   await createRotations(ports).runObligations(spaceId);
   expect(delivered).toEqual([older.devSeq, older.devSeq + 1]);
   expect(sign).toHaveBeenCalled();
+});
+it('waits for an older record receipt before signing, then resumes in chain order', async () => {
+  const { ports, flags, a, session, store, delivered } = await setup('periodic');
+  await enqueueSigned(session, { payload: { kind: 'message', body: 'older', sentAt: 10 } });
+  const older = (await store.read(spaceId)).queue[0]!.record;
+  const sign = vi.spyOn(a.w.store, 'sign');
+  flags.unreceipted = true;
+  await createRotations(ports).runObligations(spaceId);
+  expect(sign).not.toHaveBeenCalled();
+  expect((await store.read(spaceId)).queue[0]?.receipt).toBeNull();
+  expect((await store.read(spaceId)).queue).toHaveLength(1);
+
+  flags.unreceipted = false;
+  await createRotations(ports).runObligations(spaceId);
+  expect(delivered).toEqual([older.devSeq, older.devSeq + 1]);
+  expect(sign).toHaveBeenCalled();
+  expect((await store.read(spaceId)).queue).toHaveLength(2);
+});
+it('does not enqueue a role transition when the standalone role record is refused', async () => {
+  const { ports, flags, trust, store } = await setup('role');
+  flags.refuseRole = true;
+  await createRotations(ports).runObligations(spaceId);
+  expect(await trust.obligations()).toMatchObject([{ done: false, batchId: expect.any(String) }]);
+  const queued = (await store.read(spaceId)).queue;
+  expect(queued).toHaveLength(1);
+  expect(queued[0]?.batchId).toBe(queued[0]?.record.recordId);
+  expect(queued[0]?.receipt?.outcome).toBe('refused_stub');
 });
 it('rejects stale signed binding keys before signing', async () => {
   const { ports, flags, a, store } = await setup('umk_rotation');
