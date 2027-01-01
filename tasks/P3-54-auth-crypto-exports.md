@@ -2,7 +2,7 @@
 id: P3-54
 title: Expose server OPAQUE and DPoP verification through crypto
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
