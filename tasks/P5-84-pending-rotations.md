@@ -2,7 +2,7 @@
 id: P5-84
 title: Persist, run and retry pending rotations
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -126,5 +126,13 @@ max_diff_lines 450 -> 600 (tests are more than half of the diff). Sent to review
 
    **Fix** — Exercise backoff, an existing unreceipted record and eventual delivery in chain order.
 
-
 Claude (decided): for finding 1, stage, push and receipt the standalone role record before the transition, as the finding says. max_diff_lines 600 -> 900 for the tests.
+
+### 2027-01-01 — Codex — Executor (fix review round 1)
+
+- Split role changes into a standalone role record delivery and a separately enqueued epoch transition; require the role record receipt before enqueueing the transition.
+- Serialize runners by local store and space across `createRotations` instances. Keep the per-runner promise cache as well.
+- Added cases for separate runners, repeated refusal after restart at the same applied epoch, stale recipient binding keys, and an older queued record held by backoff then delivered before the transition. The existing lost-race case covers retry after a newly applied epoch.
+- Mutation checks: removing the UEK equality guard fails the stale-binding test; removing the redo guard fails the repeated-refusal test. Restored both mutations.
+- Final ticket check passed: 1,194 sync-core tests; CLI 33, mobile 7, web 28 passed. Two web socket tests were skipped by the sandbox.
+- Gate checkbox remains for the committer; no open crypto, signing or verification decision was needed.

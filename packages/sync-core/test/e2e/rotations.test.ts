@@ -87,8 +87,9 @@ async function setup(trigger: string) {
   const devices = new Map<string, C.RevokedDevice>();
   if (trigger === 'retired' || trigger === 'compromised')
     devices.set(id(4), { reason: trigger, cutoffs: new Map() });
+  const delivered: number[] = [];
   const flags = {
-    ...{ blocked: false, revoked: false, race: false, pause: '' },
+    ...{ blocked: false, revoked: false, race: false, mismatch: false, backoff: false, pause: '' },
     rotated: trigger === 'umk_rotation',
   };
   const ports: Parameters<typeof createRotations>[0] = {
@@ -122,7 +123,10 @@ async function setup(trigger: string) {
         ...(trigger === 'w4' ? { skippedTip: { recordId: id(7), epoch: 1, parent: null } } : {}),
         recipients: [
           { binding: a.recipient, recipient: a.recipient },
-          { binding, recipient: flags.blocked ? undefined : binding },
+          {
+            binding: flags.mismatch && flags.rotated ? b.recipient : binding,
+            recipient: flags.blocked ? undefined : binding,
+          },
         ],
         evidence: [
           { ...self, revocations: a.ctx.revocation, trustedRotations: [] },
@@ -136,6 +140,7 @@ async function setup(trigger: string) {
     },
     drain: async () => {
       const { queue } = await store.read(spaceId);
+      if (flags.backoff) return false;
       if (flags.pause === 'persist' || (queue.length && flags.pause === 'enqueue'))
         throw new Error('kill');
       const pending = queue.filter(
@@ -143,7 +148,11 @@ async function setup(trigger: string) {
       );
       await store.transact(spaceId, (d) => {
         for (const [i, q] of d.queue.entries())
-          q.receipt ??= { outcome: 'row', seq: invite.counters.devSeq + i + 1, reason: null };
+          q.receipt ??= {
+            outcome: 'row',
+            seq: invite.counters.devSeq + i + 1,
+            reason: null,
+          };
       });
       if (flags.race && pending.length) {
         flags.race = false;
@@ -159,13 +168,15 @@ async function setup(trigger: string) {
         );
         replay = await pull(rival.records);
       }
-      if (flags.pause !== 'push' && pending.length)
+      if (flags.pause !== 'push' && pending.length) {
+        delivered.push(...pending.map((q) => q.record.devSeq));
         replay = await pull(pending.map((q) => q.record));
-      return true;
+      }
+      return !flags.backoff;
     },
   };
   return {
-    ...{ ports, flags, session, trust, store, a, b, fresh, invite },
+    ...{ ports, flags, session, trust, store, a, b, fresh, invite, delivered },
     history: () => replay.history,
   };
 }
@@ -181,7 +192,13 @@ it.each(['leave', 'periodic', 'role', 'retired', 'compromised', 'umk_rotation', 
       expect(bundle).toBeUndefined();
       await enqueueSigned(session, { close: true });
     }
-    if (trigger === 'role') expect(bundle?.role).toBe('admin');
+    if (trigger === 'role') {
+      expect(bundle?.role).toBe('admin');
+      const queued = (await session.store.read(spaceId)).queue;
+      const role = queued.find((q) => q.record.recordId !== tip.record.recordId);
+      expect(role?.record.epoch).toBe(1);
+      expect(role?.receipt?.outcome).toBe('row');
+    }
     if (trigger === 'umk_rotation') {
       const open = (secret: Uint8Array) =>
         C.openKey(
@@ -258,5 +275,56 @@ it('shows an own leave to ask another admin without signing', async () => {
   const runner = createRotations(ports);
   expect(await runner.askAdmin(spaceId)).toMatchObject([{ actor: 'ask_admin', action: 'remove' }]);
   await runner.prepareWrite(spaceId);
+  expect((await store.read(spaceId)).queue).toEqual([]);
+});
+
+it('serializes separate runners sharing one store', async () => {
+  const { ports, history, store, invite } = await setup('periodic');
+  await Promise.all([
+    createRotations(ports).prepareWrite(spaceId),
+    createRotations(ports).prepareWrite(spaceId),
+  ]);
+  expect(history().size).toBe(3);
+  expect((await store.read(spaceId)).queue.map((q) => q.record.devSeq)).toEqual([
+    invite.counters.devSeq + 1,
+  ]);
+});
+it('blocks another refusal retry at the same applied epoch after restart', async () => {
+  const { ports, flags, history, store, trust, a } = await setup('periodic');
+  const sign = vi.spyOn(a.w.store, 'sign');
+  flags.pause = 'push';
+  await createRotations(ports).runObligations(spaceId);
+  const [obligation] = await trust.obligations();
+  const [queued] = (await store.read(spaceId)).queue;
+  await store.transact(spaceId, (d) => {
+    d.queue[0]!.receipt = { outcome: 'refused_stub', seq: 3, reason: null };
+  });
+  await trust.updateObligation(obligation!.id, () => ({ attempts: 2 }));
+  const signedBeforeRestart = sign.mock.calls.length;
+  await createRotations(ports).runObligations(spaceId);
+  expect(sign).toHaveBeenCalledTimes(signedBeforeRestart);
+  expect(history().size).toBe(2);
+  expect((await store.read(spaceId)).queue[0]?.record.recordId).toBe(queued!.record.recordId);
+});
+it('drains older queued records before constructing a rotation', async () => {
+  const { ports, flags, a, session, store, delivered } = await setup('periodic');
+  await enqueueSigned(session, { payload: { kind: 'message', body: 'older', sentAt: 10 } });
+  const older = (await store.read(spaceId)).queue[0]!.record;
+  const sign = vi.spyOn(a.w.store, 'sign');
+  flags.backoff = true;
+  await createRotations(ports).runObligations(spaceId);
+  expect(sign).not.toHaveBeenCalled();
+  expect((await store.read(spaceId)).queue[0]?.receipt).toBeNull();
+  flags.backoff = false;
+  await createRotations(ports).runObligations(spaceId);
+  expect(delivered).toEqual([older.devSeq, older.devSeq + 1]);
+  expect(sign).toHaveBeenCalled();
+});
+it('rejects stale signed binding keys before signing', async () => {
+  const { ports, flags, a, store } = await setup('umk_rotation');
+  const sign = vi.spyOn(a.w.store, 'sign');
+  flags.mismatch = true;
+  await createRotations(ports).runObligations(spaceId);
+  expect(sign).not.toHaveBeenCalled();
   expect((await store.read(spaceId)).queue).toEqual([]);
 });

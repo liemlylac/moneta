@@ -12,6 +12,7 @@ import { enqueueSigned } from '../sync/queue.js';
 import { decideWrite, type FormatHeldReplay } from '../sync/write-permission.js';
 
 type Session = Parameters<typeof enqueueSigned>[0];
+const locks = new WeakMap<object, Map<string, Promise<ObligationItem[]>>>();
 type Snapshot = Pick<
   ObligationView,
   'leaves' | 'roleChanges' | 'appliedAt' | 'periodicMs' | 'skippedTip'
@@ -85,8 +86,7 @@ export function createRotations(p: Ports) {
       if (!held || held.done) break;
       const previous = queue.find((q) => q.record.recordId === held.batchId);
       if (previous) {
-        const redoneAt =
-          held.attempts > 1 ? [...previous.redoneAt, previous.record.epoch - 1] : previous.redoneAt;
+        const redoneAt = held.attempts > 1 ? [...previous.redoneAt, epoch] : previous.redoneAt;
         if (!C.redoAllowed({ appliedEpoch: epoch, redoneAt })) break;
       }
       const removingUsers = item.action === 'remove' ? [UserRef.parse(item.subjectUser)] : [];
@@ -118,32 +118,58 @@ export function createRotations(p: Ports) {
           UserRef.parse(item.subjectUser),
           Role.parse(item.role),
         );
-        batch = {
-          records: [...role.records, ...transition.records],
-          counters: transition.counters,
-        };
+        batch = { records: transition.records, counters: transition.counters };
+        const batchId = KeyringHead.shape.recordId.parse(batch.records.at(-1)?.recordId);
+        await p.beforeEnqueue(structuredClone(item), structuredClone(batch));
+        await p.trust.updateObligation(item.id, (o) => ({
+          batchId,
+          attempts: previous ? o.attempts + 1 : Math.max(1, o.attempts),
+        }));
+        await enqueueSigned(session, { batch: role, removingUsers });
+        if (!(await p.drain(spaceId))) break;
+        const queuedRole = (await store.read(spaceId)).queue.find(
+          (q) => q.record.recordId === role.records.at(-1)?.recordId,
+        );
+        if (!queuedRole?.receipt || queuedRole.receipt.outcome !== 'row') break;
       } else {
         const { records, counters } = await C.buildTransition(writer, view, {
           removes: removingUsers,
         });
         batch = { records, counters };
       }
-      const batchId = KeyringHead.shape.recordId.parse(batch.records.at(-1)?.recordId);
-      await p.beforeEnqueue(structuredClone(item), structuredClone(batch));
-      await p.trust.updateObligation(item.id, (o) => ({
-        batchId,
-        attempts: previous ? o.attempts + 1 : Math.max(1, o.attempts),
-      }));
+      if (item.action !== 'role') {
+        const batchId = KeyringHead.shape.recordId.parse(batch.records.at(-1)?.recordId);
+        await p.beforeEnqueue(structuredClone(item), structuredClone(batch));
+        await p.trust.updateObligation(item.id, (o) => ({
+          batchId,
+          attempts: previous ? o.attempts + 1 : Math.max(1, o.attempts),
+        }));
+      }
       await enqueueSigned(session, { batch, removingUsers });
     }
     return current.items;
   }
-  function runObligations(spaceId: string) {
+  async function runObligations(spaceId: string) {
+    KeyringHead.shape.recordId.parse(spaceId);
     const running = active.get(spaceId);
     if (running) return running;
-    const task = run(spaceId).finally(() => active.delete(spaceId));
-    active.set(spaceId, task);
-    return task;
+    const store = (await p.snapshot(spaceId)).session.store;
+    const bySpace = locks.get(store) ?? new Map<string, Promise<ObligationItem[]>>();
+    locks.set(store, bySpace);
+    const prior = bySpace.get(spaceId) ?? Promise.resolve();
+    const settled = prior
+      .catch(() => {})
+      .then(async () => {
+        try {
+          return await run(spaceId);
+        } finally {
+          active.delete(spaceId);
+          if (bySpace.get(spaceId) === settled) bySpace.delete(spaceId);
+        }
+      });
+    bySpace.set(spaceId, settled);
+    active.set(spaceId, settled);
+    return settled;
   }
   return {
     runObligations,
