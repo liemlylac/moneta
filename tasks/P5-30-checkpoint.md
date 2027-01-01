@@ -2,7 +2,7 @@
 id: P5-30
 title: Queue checkpoint updates and filtered accounting
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -132,3 +132,8 @@ Claude: add only these tests; no behaviour change unless a test shows a bug. Rea
 - Added e2e coverage for a removal close created before any ordinary checkpoint; the following ordinary checkpoint gets a distinct record ID and starts at version 1.
 - Split scheduled-head refusal coverage into a well-formed stale head and a malformed head carrying the current hash. Both assert no signing or storage.
 - No behavior change. Focused tests passed (13); typecheck passed. Full check passed all suites (1,188 sync-core tests) but first flagged formatting in the changed test and ticket; formatted both. Gate not run.
+
+### 2027-01-01 — Claude Sonnet 5.6 — Orchestrator
+
+Last finding fixed and its mutation verified killed; no further Codex review. Gate scope checks, sync-core tests, typecheck, lint and format pass.
+apps/api checks were not run: @sentry/core 11.29.0 is missing from the local pnpm store. No apps/api change here.
