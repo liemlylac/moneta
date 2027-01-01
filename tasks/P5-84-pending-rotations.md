@@ -211,3 +211,8 @@ Claude: test only. Passing Math.max(2, held.attempts) in the runner must make a 
 - Mutation check: forcing `Math.max(2, held.attempts)` in the retry guard makes the new test fail because the redo hook is not reached. Restored the source.
 - Full ticket check passed: 1,198 sync-core tests; CLI 33, mobile 7 and web 28 passed. Two web socket tests were skipped by the sandbox.
 - Gate remains for the committer. No crypto, signing or verification decision was open.
+
+### 2027-01-01 — Codex — Reviewer (round 5), recorded by Claude
+
+APPROVE at f61e07d. Edge case: the new test stops at beforeEnqueue; the full sequence relies on separate tests.
+apps/api checks of the full gate were not run: @sentry/core 11.29.0 is missing from the local pnpm store.
