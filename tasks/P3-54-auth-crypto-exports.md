@@ -14,7 +14,7 @@ allowed_paths:
   - packages/crypto/src/opaque.ts
   - packages/crypto/test/server-auth-surface.test.ts
   - packages/crypto/test/crypto-surface.test.ts
-allow_protected: 
+allow_protected:
   - packages/crypto/test/crypto-surface.test.ts
 verify:
   - test -s packages/crypto/test/server-auth-surface.test.ts
