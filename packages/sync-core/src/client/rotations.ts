@@ -34,6 +34,16 @@ type Ports = {
   beforeEnqueue(item: ObligationItem, batch: C.Built): Promise<void>;
 };
 
+export function rotationRedoAllowed(
+  attempts: number,
+  appliedEpoch: number,
+  batchEpoch: number,
+  redoneAt: readonly number[],
+) {
+  const history = attempts > 1 ? [...redoneAt, batchEpoch - 1] : redoneAt;
+  return C.redoAllowed({ appliedEpoch, redoneAt: history });
+}
+
 export function createRotations(p: Ports) {
   const active = new Map<string, Promise<ObligationItem[]>>();
   async function refresh(spaceId: string) {
@@ -86,8 +96,8 @@ export function createRotations(p: Ports) {
       if (!held || held.done) break;
       const previous = queue.find((q) => q.record.recordId === held.batchId);
       if (previous) {
-        const redoneAt = [...previous.redoneAt, previous.record.epoch - 1];
-        if (!C.redoAllowed({ appliedEpoch: epoch, redoneAt })) break;
+        if (!rotationRedoAllowed(held.attempts, epoch, previous.record.epoch, previous.redoneAt))
+          break;
       }
       const removingUsers = item.action === 'remove' ? [UserRef.parse(item.subjectUser)] : [];
       if (!decideWrite({ ...session, entries, replay, epoch, removingUsers }).allowed) break;

@@ -2,7 +2,7 @@
 id: P5-84
 title: Persist, run and retry pending rotations
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -184,5 +184,11 @@ Claude: fix all three. Each named mutation must make a test fail.
 
    **Fix** — Count previously executed redos and test the complete sequence of initial refusal, first redo, repeated refusal, restart and retry after an epoch advance.
 
-
 Claude: follow crypto-spec Concurrent transitions exactly (one redo after a refusal, then at most one per newly applied epoch). Test the whole sequence the finding names.
+
+### 2027-01-01 — Codex — Executor (fix review round 3)
+
+- Changed retry accounting so the initial refusal gets one redo; later refusals are limited to one per newly applied epoch.
+- Added direct regression coverage for the initial redo, repeated refusal, and eligibility after each epoch advance. The existing e2e case covers persisted refusal state across runner restart and retry after a competing epoch. Removing the initial-redo allowance fails the new test.
+- Targeted rotation tests passed (23); full ticket check passed (1,198 sync-core tests; CLI 33, mobile 7, web 28 passed; two web socket tests skipped). Typecheck passed.
+- Gate remains for the committer. No open crypto, signing or verification decision.

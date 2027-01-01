@@ -1,6 +1,14 @@
 import { expect, it, vi } from 'vitest';
-import { createRotations } from '../src/client/rotations.js';
+import { createRotations, rotationRedoAllowed } from '../src/client/rotations.js';
 import { MemoryTrustStore } from '../src/local/trust-store.js';
+
+it('allows one redo after refusal and one more per newly applied epoch', () => {
+  expect(rotationRedoAllowed(1, 1, 2, [])).toBe(true);
+  expect(rotationRedoAllowed(2, 1, 2, [])).toBe(false);
+  expect(rotationRedoAllowed(2, 2, 2, [])).toBe(true);
+  expect(rotationRedoAllowed(3, 2, 3, [])).toBe(false);
+  expect(rotationRedoAllowed(3, 3, 3, [])).toBe(true);
+});
 
 it('validates space ids even offline and defers work until online', async () => {
   const snapshot = vi.fn(async () => {
