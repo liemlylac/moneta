@@ -1,11 +1,17 @@
 import * as C from '@moneta/crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { migrateMirror, SqliteLocalStore } from '../../src/sync/sqlite-mirror.js';
+import { openNodeSqlite } from '../support/node-sqlite.js';
+import * as permission from '../../src/sync/write-permission.js';
 import { expect, it, vi } from 'vitest';
 import { MemoryLocalStore } from '../../src/local/memory-store.js';
 import { applyEntries } from '../../src/sync/apply-records.js';
 const id = (n: number) => `01890a5d-ac96-774b-bcce-b302499b000${String(n)}`;
-async function person(name: string, n: number) {
+async function person(name: string, n: number, keys = C.generateUserKeys()) {
   const user = { userId: `u_${name}`, serverName: 'a.example' };
-  const { uek, umk } = C.generateUserKeys();
+  const { uek, umk } = keys;
   const store = new C.MemoryKeyStore();
   const deviceId = id(n);
   const dskPub = C.publicKeyFromJwk(await store.generateSigningKey());
@@ -399,8 +405,19 @@ it('does not make a later withdrawal from a pulled stub without a refused receip
     ...snapshot,
     entries: [...snapshot.entries, pulledStub],
   }));
-  await pushPending(o);
-  const versions = (await read()).queue
+  const saved = await read();
+  const restarted = new MemoryLocalStore();
+  await restarted.transact(spaceId, (draft) => Object.assign(draft, saved));
+  await pushPending({
+    ...o,
+    store: restarted,
+    pull: async () => ({
+      ...snapshot,
+      entries: [...snapshot.entries, pulledStub],
+      revision: (await restarted.read(spaceId)).revision,
+    }),
+  });
+  const versions = (await restarted.read(spaceId)).queue
     .filter((copy) => copy.record.recordId === withdrawal.record.recordId)
     .map((copy) => [copy.record.version, copy.receipt?.outcome]);
   expect(versions).toEqual([
@@ -876,4 +893,292 @@ it('resumes an ordinary redo once at a verified new epoch and preserves its budg
       (copy) => copy.batchId && copy.batchId !== batchId,
     ),
   ).toBe(true);
+});
+
+it.each([
+  'race',
+  'same epoch',
+  'missing receipt',
+  'pulled stub',
+  'stranded',
+  'row receipt',
+  'active device',
+  'write permission',
+  'transactional permission',
+  'latest copy',
+] as const)('withdrawal retry through a restarted durable queue: %s', async (scenario) => {
+  const a = await person('alice', 1);
+  const b = await person('bob', 2);
+  const fresh = await person('alice', 3, { uek: a.uek, umk: a.umk });
+  const start = { devSeq: 0, prevHash: C.GENESIS_PREV_HASH };
+  const g = await C.buildGenesis(a.w, { spaceId, counters: start, seen: {} }, a.recipient);
+  const recipients = [a.recipient, b.recipient];
+  const view = (t: C.BuiltTransition, counters = t.counters) => ({
+    spaceId,
+    counters,
+    state: t.state,
+    ek: t.ek,
+    seen: {},
+    parent: C.chainLinkOf(t.records.at(-1) as C.RecordEnvelope),
+    recipients,
+  });
+  const joined = await C.buildTransition(a.w, view(g), {
+    adds: [{ ...b.user, role: 'admin', history: 'all' }],
+  });
+  const entries: (C.HeldRow | (C.HeldStub & { stub: ReturnType<typeof C.stubOf> }))[] = [];
+  const publish = (record: C.RecordEnvelope, refused: boolean) => {
+    const seq = entries.length + 1;
+    const ctx = record.authorDeviceId === a.w.deviceId ? a.ctx : b.ctx;
+    entries.push(
+      refused ? { seq, stub: C.stubOf(record), author: ctx.author } : { seq, record, ctx },
+    );
+    return {
+      recordId: record.recordId,
+      outcome: refused ? 'refused_stub' : 'row',
+      seq,
+      ...(refused ? { reason: 'conflict' } : {}),
+    };
+  };
+  for (const record of [...g.records, ...joined.records]) publish(record, false);
+  const lookup = {
+    held: async (deviceId: string) => (deviceId === a.w.deviceId ? a.ctx : b.ctx),
+    fetch: async (deviceId: string) => (deviceId === a.w.deviceId ? a.ctx : b.ctx),
+  };
+  const session = (reader: typeof a, store: MemoryLocalStore | SqliteLocalStore) => ({
+    store,
+    spaceId,
+    lookup,
+    deviceId: reader.w.deviceId,
+    signer: reader.w.store,
+    self: reader.user,
+    ownDevices: new Set([reader.w.deviceId]),
+    uekSecret: reader.uek.secretKey,
+    now: 10,
+    fullResync: true,
+    spaceKind: 'ledger' as const,
+    isRevoked: () => false,
+    knownKeys: new Map(reader.user.userId === b.user.userId ? [[0, { ek: g.ek, hk: g.hk }]] : []),
+  });
+  let epoch = joined.state.epoch;
+  const push = async (_space: string, copies: readonly QueuedCopy[]) => ({
+    response: {
+      results: copies.map(({ record }) =>
+        publish(
+          record,
+          record.epoch !== epoch + (copies[0]?.batchId ? 1 : 0) ||
+            (scenario === 'same epoch' && record.version === 2),
+        ),
+      ),
+    },
+  });
+  const options = (s: ReturnType<typeof session>) => {
+    const pull = async () => {
+      const applied = await applyEntries({
+        ...s,
+        entries: entries.map((e) =>
+          'stub' in e
+            ? { kind: 'stub' as const, stub: e.stub, hints: { seq: e.seq, supersededAt: '' } }
+            : {
+                kind: 'row' as const,
+                record: e.record,
+                hints: { seq: e.seq, updatedAt: '', deletedAt: null },
+              },
+        ),
+      });
+      return {
+        ...applied,
+        entries: [...entries],
+        revision: (await s.store.read(spaceId)).revision,
+        closingDue: false,
+      };
+    };
+    return { ...s, clock: () => 10, baseMs: 10, capMs: 100, push, pull };
+  };
+  const dir = mkdtempSync(join(tmpdir(), 'moneta-withdrawal-'));
+  const path = join(dir, 'mirror.db');
+  let handle = openNodeSqlite(path);
+  try {
+    await migrateMirror(handle);
+    let alice = options(session(a, new SqliteLocalStore(handle)));
+    const bob = options(session(b, new MemoryLocalStore()));
+    expect((await alice.pull()).replay.history.size).toBe(2);
+    expect((await bob.pull()).replay.history.size).toBe(2);
+    await alice.store.transact(spaceId, (d) => d.counters.set(a.w.deviceId, joined.counters));
+    await bob.store.transact(spaceId, (d) => d.counters.set(b.w.deviceId, start));
+    const raced = await C.buildTransition(a.w, view(joined), {});
+    await enqueueSigned(alice, { batch: raced });
+    const target = raced.records[0]!.recordId;
+    const rotate = async (parent: C.BuiltTransition, counters: C.Counters) => {
+      const rotation = await C.buildTransition(
+        b.w,
+        { ...view(parent, counters), seen: { [a.w.deviceId]: joined.counters.devSeq } },
+        {},
+      );
+      await enqueueSigned(bob, { batch: rotation });
+      await pushPending(bob);
+      epoch = rotation.state.epoch;
+      expect((await bob.pull()).replay.history.size).toBe(epoch + 1);
+      return rotation;
+    };
+    const first = await rotate(joined, start);
+    await pushPending(alice);
+    const copies = async () =>
+      (await alice.store.read(spaceId)).queue.filter((q) => q.record.recordId === target);
+    expect((await copies()).map((q) => [q.record.version, q.receipt?.outcome])).toEqual([
+      [1, 'refused_stub'],
+      [2, undefined],
+    ]);
+
+    const second = scenario === 'same epoch' ? first : await rotate(first, first.counters);
+    // Persist the refusal before the repair pull, simulating termination at that boundary.
+    await pushPending({
+      ...alice,
+      pull: async () => {
+        const snapshot = await alice.pull();
+        expect(snapshot.replay.history.has(second.state.epoch)).toBe(true);
+        expect(snapshot.warnings.some((w) => w.code === 'W5')).toBe(true);
+        return { ...snapshot, closingDue: true };
+      },
+    });
+    expect((await copies()).map((q) => [q.record.version, q.receipt?.outcome])).toEqual([
+      [1, 'refused_stub'],
+      [2, 'refused_stub'],
+    ]);
+    if (
+      scenario === 'missing receipt' ||
+      scenario === 'pulled stub' ||
+      scenario === 'stranded' ||
+      scenario === 'row receipt' ||
+      scenario === 'latest copy'
+    ) {
+      let laterCopy: C.RecordEnvelope | undefined;
+      if (scenario === 'latest copy') {
+        const q = (await alice.store.read(spaceId)).queue.find(
+          (q) => q.record.recordId === target && q.record.version === 2,
+        );
+        if (!q) throw Error();
+        const link = C.chainLinkOf(q.record);
+        laterCopy = await C.encryptRecord(
+          {
+            ...link,
+            version: 3,
+            epoch: second.state.epoch,
+            devSeq: link.devSeq + 1,
+            prevHash: C.recordHash(link, q.record.nonce, link.ciphertextHash),
+          },
+          {
+            payload,
+            deleted: false,
+            seen: { [a.w.deviceId]: link.devSeq },
+            keyringHead: C.keyringHeadOf(C.chainLinkOf(second.records.at(-1) as C.RecordEnvelope)),
+          },
+          second.ek,
+          a.w.store,
+        );
+      }
+      await alice.store.transact(spaceId, (d) => {
+        const q = d.queue.find((q) => q.record.recordId === target && q.record.version === 2)!;
+        if (scenario === 'missing receipt') {
+          q.receipt = null;
+          q.notBefore = 100;
+        } else if (scenario === 'pulled stub') {
+          d.queue = d.queue.filter((q) => q.record.recordId !== target);
+        } else if (scenario === 'row receipt') {
+          q.receipt = { outcome: 'row', seq: q.receipt!.seq, reason: null };
+        } else if (scenario === 'latest copy') {
+          if (!laterCopy) throw Error();
+          d.queue.push({
+            record: laterCopy,
+            deleted: false,
+            batchId: null,
+            queuedAt: 1,
+            attempts: 0,
+            notBefore: 0,
+            redoneAt: [],
+            receipt: { outcome: 'row', seq: 999, reason: null },
+          });
+          d.counters.set(a.w.deviceId, {
+            devSeq: laterCopy.devSeq,
+            prevHash: C.recordHash(
+              C.chainLinkOf(laterCopy),
+              laterCopy.nonce,
+              C.chainLinkOf(laterCopy).ciphertextHash,
+            ),
+          });
+        } else {
+          q.redoneAt = [first.state.epoch];
+        }
+      });
+    }
+    handle.close();
+    handle = openNodeSqlite(path);
+    alice = options(session(a, new SqliteLocalStore(handle)));
+    const sign = vi.spyOn(alice.signer, 'sign');
+    const guard = vi.spyOn(permission, 'decideWrite');
+    const allowed = { allowed: true, blocks: [], badges: [] };
+    const blocked = {
+      allowed: false,
+      blocks: [{ code: 'W23' as const, deviceIds: [], recordIds: [target] }],
+      badges: [],
+    };
+    if (scenario === 'write permission') guard.mockReturnValue(blocked);
+    if (scenario === 'transactional permission')
+      guard.mockReturnValueOnce(allowed).mockReturnValueOnce(allowed).mockReturnValue(blocked);
+    if (scenario === 'active device') guard.mockReturnValue(allowed);
+    const warnings = await pushPending(
+      scenario === 'active device'
+        ? {
+            ...alice,
+            pull: async () => {
+              const snapshot = await alice.pull();
+              return {
+                ...snapshot,
+                entries: snapshot.entries.filter(
+                  (e) => ('stub' in e ? e.stub : e.record).authorDeviceId !== a.w.deviceId,
+                ),
+              };
+            },
+          }
+        : alice,
+    ).finally(() => {
+      guard.mockRestore();
+    });
+    if (
+      scenario === 'active device' ||
+      scenario === 'write permission' ||
+      scenario === 'transactional permission' ||
+      scenario === 'row receipt'
+    ) {
+      expect((await copies()).map((q) => q.record.version)).toEqual([1, 2]);
+      if (scenario === 'transactional permission') expect(sign).toHaveBeenCalled();
+      else expect(sign).not.toHaveBeenCalled();
+      return;
+    }
+    if (scenario === 'latest copy') {
+      expect((await copies()).map((q) => q.record.version)).toEqual([1, 2, 3]);
+      expect(sign).not.toHaveBeenCalled();
+      return;
+    }
+    if (scenario === 'same epoch' || scenario === 'missing receipt' || scenario === 'pulled stub') {
+      expect((await copies()).map((q) => q.record.version)).toEqual(
+        scenario === 'pulled stub' ? [] : [1, 2],
+      );
+      if (scenario !== 'pulled stub')
+        expect(warnings).toContainEqual({ code: 'W12', spaceId, recordId: target });
+      return;
+    }
+    await pushPending(alice);
+    expect((await copies()).at(-1)).toMatchObject({
+      record: { version: 3, epoch: second.state.epoch },
+      receipt: { outcome: 'row' },
+    });
+    for (const reader of [alice, bob, options(session(fresh, new MemoryLocalStore()))]) {
+      const result = await reader.pull();
+      expect(result.replay.history.get(epoch)?.state).toEqual(second.state);
+      expect(result.warnings.filter((w) => w.code === 'W5')).toEqual([]);
+    }
+  } finally {
+    handle.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

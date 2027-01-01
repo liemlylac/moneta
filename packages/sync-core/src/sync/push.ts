@@ -475,6 +475,7 @@ export async function pushPending(o: Options) {
   if (
     queue.some((q) => {
       const tail = latest.get(q.record.recordId);
+      if (tail === q && q.deleted && q.record.version >= 2 && refused(q)) return true;
       if (q.batchId)
         return (
           refused(q) && q.batchId === q.record.recordId && (tail === q || !tail?.redoneAt.length)

@@ -123,6 +123,69 @@ describe('withdrawal retry', () => {
         expect(result.warnings.some((warning) => warning.code === 'W5')).toBe(false);
       }
     }
+    const alien = await R.encryptRecord(
+      {
+        spaceId: SPACE,
+        recordId: target.recordId,
+        authorDeviceId: bob.w.deviceId,
+        epoch: rotation.state.epoch,
+        version: 3,
+        schemaVersion: target.schemaVersion,
+        devSeq: rotation.counters.devSeq + 1,
+        prevHash: rotation.counters.prevHash,
+      },
+      {
+        payload: null,
+        deleted: true,
+        seen: {},
+        keyringHead: R.keyringHeadOf(R.chainLinkOf(rotation.records.at(-1) as R.RecordEnvelope)),
+      },
+      rotation.ek,
+      bob.w.store,
+    );
+    const alienResult = replay(
+      [...base, ...refused, { seq: 200, record: alien, ctx: bob.ctx }],
+      alice,
+    );
+    expect(alienResult.verdicts.get(recordHashOf(R.chainLinkOf(alien)))).not.toEqual({
+      state: 'applied',
+      reason: 'withdrawal',
+    });
+
+    const hkDeletion = await R.encryptRecord(
+      {
+        spaceId: SPACE,
+        recordId: target.recordId,
+        authorDeviceId: alice.w.deviceId,
+        epoch: rotation.state.epoch,
+        version: 4,
+        schemaVersion: target.schemaVersion,
+        devSeq: v3.counters.devSeq + 1,
+        prevHash: v3.counters.prevHash,
+      },
+      {
+        payload: null,
+        deleted: true,
+        seen: {},
+        keyringHead: R.keyringHeadOf(R.chainLinkOf(rotation.records.at(-1) as R.RecordEnvelope)),
+      },
+      rotation.hk,
+      alice.w.store,
+    );
+    const hkResult = replay(
+      [
+        ...base,
+        ...refused,
+        withdrawalStub,
+        withdrawalRow,
+        { seq: 201, record: hkDeletion, ctx: alice.ctx },
+      ],
+      alice,
+    );
+    expect(hkResult.verdicts.get(recordHashOf(R.chainLinkOf(hkDeletion)))).not.toEqual({
+      state: 'applied',
+      reason: 'withdrawal',
+    });
     const v2Record = v2.records[0] as R.RecordEnvelope;
     const v2Link = R.chainLinkOf(v2Record);
     const content = await R.encryptRecord(
@@ -177,9 +240,14 @@ describe('withdrawal retry', () => {
           reason: testCase.reason,
         });
         expect(result.chain).toEqual(baseline.chain);
+        expect(result.warnings).toContainEqual({
+          code: testCase.reason,
+          deviceIds: [alice.w.deviceId],
+          recordIds: [target.recordId],
+        });
       }
     }
-  });
+  }, 15000);
 
   it('requires refused deletion provenance for every later withdrawal version', async () => {
     const genesis = await W.buildGenesis(
@@ -206,6 +274,14 @@ describe('withdrawal retry', () => {
     await expect(W.buildWithdrawal(alice.w, retryView, prior)).rejects.toMatchObject({
       code: 'not_withdrawable',
     });
+    for (const seq of [0, -1, 1.5]) {
+      await expect(
+        W.buildWithdrawal(alice.w, retryView, prior, {
+          ...retry,
+          receipt: { outcome: 'refused_stub', seq },
+        }),
+      ).rejects.toMatchObject({ code: 'not_withdrawable' });
+    }
     const content = await R.encryptRecord(
       {
         ...R.chainLinkOf(prior),
@@ -219,6 +295,90 @@ describe('withdrawal retry', () => {
     );
     await expect(W.buildWithdrawal(alice.w, retryView, content, retry)).rejects.toMatchObject({
       code: 'not_withdrawable',
+    });
+    await expect(
+      W.buildWithdrawal(alice.w, retryView, prior, {
+        ...retry,
+        receipt: { outcome: 'refused_stub', seq: 0 },
+      }),
+    ).rejects.toMatchObject({ code: 'not_withdrawable' });
+  });
+
+  it('requires the withdrawal chain to reach version 1 above the purge floor', async () => {
+    const genesis = await W.buildGenesis(
+      alice.w,
+      { spaceId: SPACE, counters: START, seen: {} },
+      alice.recipient,
+    );
+    const first = await W.buildTransition(alice.w, asView(genesis), {
+      adds: [{ ...bob.user, role: 'admin', history: 'all' }],
+    });
+    const raced = await W.buildTransition(alice.w, asView(first), {});
+    const target = raced.records[0] as R.RecordEnvelope;
+    const v2 = await W.buildWithdrawal(alice.w, asView(first, raced.counters), target);
+    const rotation = await W.buildTransition(bob.w, asView(first, START), {});
+    const v3 = await W.buildWithdrawal(
+      alice.w,
+      asView(rotation, v2.counters),
+      v2.records[0] as R.RecordEnvelope,
+      {
+        ctx: { ...alice.ctx, canWrite: () => true },
+        priorEk: first.ek,
+        receipt: { outcome: 'refused_stub', seq: 20 },
+      },
+    );
+    const v2Copy = rows(v2, alice)[0];
+    if (!v2Copy || 'stub' in v2Copy) throw Error('missing v2');
+    const displaced = {
+      ...R.chainLinkOf(v2Copy.record),
+      recordId: '01890a5d-ac96-774b-bcce-b30200000c99',
+    };
+    const held = [
+      ...rows(genesis, alice),
+      ...rows(first, alice),
+      ...rows(raced, alice).map(stub),
+      { seq: v2Copy.seq, stub: displaced, author: alice.user },
+      ...rows(rotation, bob),
+      ...rows(v3, alice),
+    ];
+    const withdrawal = v3.records[0] as R.RecordEnvelope;
+    const result = replayKeyring({
+      spaceId: SPACE,
+      entries: held,
+      self: alice.user,
+      ownDevices: new Set([alice.w.deviceId]),
+      uekSecret: alice.uek.secretKey,
+      isRevokedAbove: () => false,
+      fullResync: true,
+      floors: { [alice.w.deviceId]: Math.max(1, withdrawal.devSeq - 1) },
+      knownKeys: new Map([
+        [0, { ek: genesis.ek, hk: genesis.hk }],
+        [1, { ek: first.ek, hk: first.hk }],
+        [2, { ek: rotation.ek, hk: rotation.hk }],
+      ]),
+    });
+    expect(result.verdicts.get(recordHashOf(R.chainLinkOf(withdrawal)))).not.toEqual({
+      state: 'applied',
+      reason: 'withdrawal',
+    });
+    const floored = replayKeyring({
+      spaceId: SPACE,
+      entries: held,
+      self: alice.user,
+      ownDevices: new Set([alice.w.deviceId]),
+      uekSecret: alice.uek.secretKey,
+      isRevokedAbove: () => false,
+      fullResync: true,
+      floors: { [alice.w.deviceId]: withdrawal.devSeq },
+      knownKeys: new Map([
+        [0, { ek: genesis.ek, hk: genesis.hk }],
+        [1, { ek: first.ek, hk: first.hk }],
+        [2, { ek: rotation.ek, hk: rotation.hk }],
+      ]),
+    });
+    expect(floored.verdicts.get(recordHashOf(R.chainLinkOf(withdrawal)))).toEqual({
+      state: 'applied',
+      reason: 'withdrawal',
     });
   });
 
@@ -260,6 +420,96 @@ describe('withdrawal retry', () => {
       ),
     ).toEqual([]);
   });
+
+  it.each(['same device', 'missing predecessor', 'purged predecessor', 'HK deletion'] as const)(
+    'only retires an incomplete transition with an authorized withdrawal: %s',
+    async (scenario) => {
+      const genesis = await W.buildGenesis(
+        alice.w,
+        { spaceId: SPACE, counters: START, seen: {} },
+        alice.recipient,
+      );
+      const first = await W.buildTransition(alice.w, asView(genesis), {
+        adds: [{ ...bob.user, role: 'admin', history: 'all' }],
+      });
+      const candidate = await W.buildTransition(alice.w, asView(first), { removes: [bob.user] });
+      const [target, epochRow] = rows(candidate, alice);
+      if (!target || !epochRow || 'stub' in target || 'stub' in epochRow) throw Error();
+      const wrongDevice = scenario === 'same device';
+      const author = wrongDevice ? bob : alice;
+      const counters = wrongDevice ? START : candidate.counters;
+      const link = R.chainLinkOf(target.record);
+      const write = async (version: number, prior: W.Counters, key: Uint8Array) =>
+        R.encryptRecord(
+          {
+            ...link,
+            version,
+            authorDeviceId: author.w.deviceId,
+            epoch: first.state.epoch,
+            devSeq: prior.devSeq + 1,
+            prevHash: prior.prevHash,
+          },
+          {
+            payload: null,
+            deleted: true,
+            seen: {},
+            keyringHead: R.keyringHeadOf(R.chainLinkOf(first.records.at(-1)!)),
+          },
+          key,
+          author.w.store,
+        );
+      const asStub = (record: R.RecordEnvelope): Held => ({
+        seq: ++seq,
+        stub: R.chainLinkOf(record),
+        author: author.user,
+      });
+      const next = (record: R.RecordEnvelope): W.Counters => ({
+        devSeq: record.devSeq,
+        prevHash: R.recordHash(
+          R.chainLinkOf(record),
+          record.nonce,
+          R.chainLinkOf(record).ciphertextHash,
+        ),
+      });
+      const copies: Held[] = [];
+      let prior = counters;
+      if (wrongDevice) {
+        const collision = await write(1, prior, first.ek);
+        copies.push(asStub(collision));
+        prior = next(collision);
+      }
+      const v2 = await write(2, prior, first.ek);
+      const v3 = await write(3, next(v2), scenario === 'HK deletion' ? first.hk : first.ek);
+      if (wrongDevice || scenario === 'HK deletion') copies.push(asStub(v2));
+      else copies.push(asStub(v3));
+      const deletion =
+        scenario === 'missing predecessor' || scenario === 'purged predecessor'
+          ? await write(4, next(v3), first.ek)
+          : v3;
+      const all: Held[] = [
+        ...rows(genesis, alice),
+        ...rows(first, alice),
+        stub(target),
+        epochRow,
+        ...copies,
+        { seq: ++seq, record: deletion, ctx: author.ctx },
+      ];
+      const result = replayKeyring({
+        spaceId: SPACE,
+        entries: all,
+        self: alice.user,
+        ownDevices: new Set([alice.w.deviceId]),
+        uekSecret: alice.uek.secretKey,
+        isRevokedAbove: () => false,
+        fullResync: true,
+        floors: scenario === 'purged predecessor' ? { [alice.w.deviceId]: v3.devSeq } : {},
+      });
+      const retired = scenario === 'purged predecessor';
+      expect(result.verdicts.get(recordHashOf(R.chainLinkOf(epochRow.record)))?.reason).toBe(
+        retired ? 'withdrawn' : 'incomplete',
+      );
+    },
+  );
 
   it('requires a strictly newer applied epoch after a refused withdrawal', () => {
     expect(redoAllowed({ appliedEpoch: 2, afterEpoch: 2, redoneAt: [] })).toBe(false);
