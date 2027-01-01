@@ -153,3 +153,18 @@ Add focused v3 and v4 regression coverage for these conditions.
 - [integrity.ts:190] — An unopened higher row can shift W5 attribution from the original stub's author to another device when record IDs collide.
 - [integrity.ts:180] — The changed default also affects ordinary records and maintenance callers that supply entries without decrypted inner data.
 - [keyring-replay.ts:486] — An unopened higher version over a held keyring row receives W10 instead of its ordinary decryption verdict.
+
+### 2027-01-02 — Claude Sonnet 5.6 — Orchestrator
+
+Decision on the writer provenance question raised by the Codex fix run (Claude and `gpt-6.2-sol` agree): `buildWithdrawal` takes
+an optional `retry` argument, **mandatory when the input version is above 1**; version 1 calls stay unchanged.
+
+- `retry` holds the verify context without keys, the EK of the prior copy's epoch, and the receipt
+  (`outcome: 'refused_stub'`, `seq`, `hash`, `signature`). The input is then the full prior envelope.
+- The builder verifies before signing: `verifyRecord` succeeds under that EK only, the content is a deletion with no payload, the
+  receipt matches the envelope's record hash and signature, same device and space, strictly newer applied epoch, version + 1.
+- `push.ts` keeps: provenance from the refused transition batch, the latest queued copy and its persisted receipt, the historical
+  EK, `allowed(recordId)` and the transactional recheck, scheduling and W12.
+- The reader does not depend on receipts and accepts only EK-authenticated deletions.
+
+Now fix all six findings of the review above.
