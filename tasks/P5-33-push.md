@@ -2,7 +2,7 @@
 id: P5-33
 title: Drain durable batches and limit redos per applied epoch
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -114,3 +114,63 @@ No implementation or tests changed. No executable checks or gate run.
 - `python3 .agents/skills/moneta-ticket/scripts/check.py tasks/P5-33-push.md` passed: 1,183 sync-core tests plus scope, lint, format,
   typecheck and verify. Two web tests require sockets and were excluded by the checker. The ticket gate was not run.
 - No crypto, signing, or verification rule remains open. Commit left to the human.
+
+### 2027-01-01 — Codex — Reviewer (round 1), recorded by Claude
+
+VERDICT: CHANGES REQUESTED
+
+**Ticket** P5-33  
+**Reviewed SHA** `75d80ca`  
+**Review round** 1
+
+## Blocking findings
+
+1. **High — W22 withdrawal replaces a verified winner.**  
+   [push.ts:257](packages/sync-core/src/sync/push.ts#L257), [push.ts:297](packages/sync-core/src/sync/push.ts#L297)
+
+   When the server reports a refusal but subsequently serves the original transition as a verified row, the code emits W22 and then replaces the mirror winner with the withdrawal, marking it verified and advancing the version guard.
+
+   The withdrawal rule requires preserving the original row's candidacy. Queue the signed withdrawal while preserving the verified winner and its guard. Test the resulting mirror after another pull.
+
+2. **High — Redo version selection includes unverified versions.**  
+   [push.ts:396](packages/sync-core/src/sync/push.ts#L396)
+
+   The version calculation includes authenticated links without establishing their version-chain validity. A malicious member can supply a signed, inflated version that causes an invalid successor to be sealed or aborts repair.
+
+   Calculate the successor from verified version evidence and the refused copy's version. Add a hostile-version regression test.
+
+3. **High — Stale-epoch and terminal-withdrawal acceptance coverage is incomplete.**  
+   [e2e/push.test.ts:113](packages/sync-core/test/e2e/push.test.ts#L113), [e2e/push.test.ts:150](packages/sync-core/test/e2e/push.test.ts#L150)
+
+   Both tests remain at epoch 0. Removing the terminal-withdrawal guard survives the suite.
+
+   Test an actual verified epoch advancement and storage reload. Assert that ordinary redos resume once per new epoch, while a refused version-2 withdrawal never produces version 3.
+
+4. **High — Confidentiality and integrity test gaps.**  
+   [push.ts:371](packages/sync-core/src/sync/push.ts#L371), [push.ts:393](packages/sync-core/src/sync/push.ts#L393)
+
+   Mutations forcing EK encryption, suppressing W18, suppressing W22 and dropping closing-checkpoint `seen` preservation all survived.
+
+   Add fixtures that exercise each condition and verify the resulting warnings, encryption key class, signed checkpoint contents and retained queue copies.
+
+5. **High — Recovery atomicity and stale-snapshot guards are untested.**  
+   [push.ts:67](packages/sync-core/src/sync/push.ts#L67), [push.ts:160](packages/sync-core/src/sync/push.ts#L160)
+
+   Allowing partial transition recovery and removing the snapshot revision check both survive. These regressions could acknowledge incomplete batches or authorize new writes using outdated membership evidence.
+
+   Add partial-pull recovery and concurrent membership-change tests.
+
+## Edge cases
+
+- [push.ts:132](packages/sync-core/src/sync/push.ts#L132) — `unknown_format` is retried unchanged, but the generic retry accounting produces W12. Clarify the intended warning behavior.
+- [push.ts:182](packages/sync-core/src/sync/push.ts#L182) — One rejected historical queue copy prevents repair of every other copy. W12 remains visible, but unrelated repairs can stall.
+- [push.ts:393](packages/sync-core/src/sync/push.ts#L393) — Closing-checkpoint redo restores the previous removed-device sequence without considering higher evidence subsequently held.
+
+## Decisions needed
+
+The E2E pull fixture omits the refused transition stubs. A real refused stub above the applied epoch can trigger W5b and block withdrawal under writer rule 5. Clarify the intended recovery for that case before introducing any permission exception.
+
+The existing decision making refused version-2 withdrawals terminal remains in force.
+
+
+Claude: fix findings 1-5. For the W5b decision, add no permission exception; record it as an open edge case.
