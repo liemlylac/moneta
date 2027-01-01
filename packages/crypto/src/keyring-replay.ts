@@ -199,18 +199,36 @@ class Replayer {
       row.link.authorDeviceId !== versionOne.link.authorDeviceId
     )
       return false;
-    if (row.link.version > 2) {
-      const previous = this.entries.some(
-        (entry) =>
-          entry.link.recordId === row.link.recordId &&
-          entry.link.version === row.link.version - 1 &&
-          entry.link.authorDeviceId === row.link.authorDeviceId,
+    const floor = this.input.floors?.[row.link.authorDeviceId] ?? 0;
+    const copies = this.entries.filter(
+      (entry) =>
+        entry.link.recordId === row.link.recordId &&
+        entry.link.authorDeviceId === row.link.authorDeviceId,
+    );
+    const validVersion = (version: number, visiting = new Set<number>()): boolean => {
+      if (version === 1) return copies.some((entry) => entry.link.version === 1);
+      if (visiting.has(version)) return false;
+      const previous = copies.filter((entry) => entry.link.version === version - 1);
+      if (previous.length === 0)
+        return copies
+          .filter((entry) => entry.link.version === version)
+          .every((entry) => entry.link.devSeq <= floor);
+      const next = new Set(visiting).add(version);
+      return previous.every(
+        (entry) => entry.link.devSeq <= floor || validVersion(version - 1, next),
       );
-      if (!previous && row.link.devSeq > (this.input.floors?.[row.link.authorDeviceId] ?? 0))
-        return false;
-    }
-    const opened = this.open(row, keyList(this.keys.get(row.link.epoch)));
-    return typeof opened !== 'string' && opened.inner.deleted;
+    };
+    if (row.link.version > 2 && !validVersion(row.link.version)) return false;
+    const at = this.chain.find((epoch) => epoch.state.epoch === row.link.epoch);
+    if (
+      !at?.state.members.has(K.memberKey(row.author)) ||
+      this.input.isRevokedAbove(row.link.authorDeviceId, row.link.devSeq)
+    )
+      return false;
+    const ek = this.keys.get(row.link.epoch)?.ek;
+    if (!ek) return false;
+    const opened = this.open(row, [ek]);
+    return typeof opened !== 'string' && opened.inner.deleted && opened.inner.payload === null;
   }
 
   private withdrawn(stub: Entry): boolean {

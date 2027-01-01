@@ -54,8 +54,8 @@ A withdrawal refused in a race is written again after the next applied epoch, an
 
 ## Acceptance criteria
 
-- [x] End to end: B rotates before A's withdrawal arrives; A withdraws again at version 3; A, B and a fresh reader show no W5
-- [x] No second withdrawal without a new epoch, without a receipt, or from a pulled stub alone, also after a restart
+- [ ] End to end: B rotates before A's withdrawal arrives; A withdraws again at version 3; A, B and a fresh reader show no W5
+- [ ] No second withdrawal without a new epoch, without a receipt, or from a pulled stub alone, also after a restart
 - [x] A version 3 with content is W10; one over a version 1 row changes nothing and shows W22; both arrival orders end the same
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-103-withdrawal-retry.md` passes
 
@@ -168,3 +168,23 @@ an optional `retry` argument, **mandatory when the input version is above 1**; v
 - The reader does not depend on receipts and accepts only EK-authenticated deletions.
 
 Now fix all six findings of the review above.
+
+### 2027-01-02 — Codex — Fix round
+
+- Retry writes now require a persisted `refused_stub` receipt, the exact queued prior envelope, EK-only verification as a deletion, matching device/user, and a strictly newer applied epoch. The existing `allowed(recordId)` guard is applied before sealing and is rechecked transactionally.
+- Added writer tests for missing receipt, same-epoch retry, and content-bearing prior copies across an epoch advance; existing tests cover v3, W10, W22, and reader order.
+- The complete race through push receipt, verified pull, restart, and integrity assessment for A, B, and a fresh reader is still not exercised as one end-to-end flow; acceptance items 1 and 2 remain unchecked pending that coverage.
+
+### 2027-01-02 — Claude Sonnet 5.6 — Reviewer
+
+Review entry for the next run. The code fixes stay; what is still missing is tests (finding 6 and the five surviving mutations).
+
+1. End to end in `packages/sync-core/test/e2e/push.test.ts`: admin B rotates before A's withdrawal arrives; through the real
+   durable queue, refusal receipt, verified pull and a restart, A withdraws again at version 3; A, B and a fresh reader show no W5.
+2. No second withdrawal without a new epoch, without a receipt (with the applied epoch advanced), or from a pulled stub alone,
+   also after a restart.
+3. A version 3 with content is W10; one over a version 1 row changes nothing and shows W22; both arrival orders end the same.
+4. One test per guard that fails without it: same device, predecessor chain and purge floor, receipt match, active device, latest
+   copy, HK-encrypted deletion, write permission, stranded-original repair.
+
+Tick the acceptance boxes only when their tests exist.

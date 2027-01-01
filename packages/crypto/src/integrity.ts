@@ -189,11 +189,16 @@ export function stubsOnTop(
       .at(-1);
     const winner = top?.valid.sort(lww)[0];
     if (!top || !winner) return [];
-    const lowerUnopenedStub = versions
+    const lowerUnopened = versions
       .filter(([version]) => version < top.version)
-      .some(([, copies]) => [...copies.values()].some((copy) => copy.valid && !copy.row));
-    if (winner.row && (!keepUnopenedHigher || !lowerUnopenedStub || winner.opened)) return [];
-    const { authorDeviceId, devSeqs } = winner;
+      .flatMap(([, copies]) => [...copies.values()])
+      .filter((copy) => copy.valid && !copy.row);
+    const attributedStub =
+      lowerUnopened.find((copy) => copy.authorDeviceId === winner.authorDeviceId) ??
+      lowerUnopened[0];
+    if (winner.row && (!keepUnopenedHigher || !attributedStub || winner.opened)) return [];
+    const attribution = winner.row && attributedStub ? attributedStub : winner;
+    const { authorDeviceId, devSeqs } = attribution;
     return [{ recordId, version: top.version, authorDeviceId, devSeq: Math.min(...devSeqs) }];
   });
 }

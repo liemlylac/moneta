@@ -43,6 +43,12 @@ export type BuiltTransition = Built & {
   state: K.KeyringState;
 };
 
+export type WithdrawalRetry = {
+  ctx: Omit<R.VerifyRecordContext, 'keys'>;
+  priorEk: Uint8Array;
+  receipt: { outcome: 'refused_stub'; seq: number };
+};
+
 type Planned = { header: R.RecordHeader; payload: unknown; key: Uint8Array; deleted?: boolean };
 
 const NONE: K.Covered = { roleChanges: [], keyShares: [] };
@@ -192,13 +198,39 @@ export async function buildLeave(writer: Writer, view: StandaloneView): Promise<
 export async function buildWithdrawal(
   writer: Writer,
   view: Pick<KeyringView, 'spaceId' | 'counters' | 'seen' | 'parent' | 'ek'>,
-  record: R.RecordHeader,
+  record: R.RecordEnvelope,
+  retry?: WithdrawalRetry,
 ): Promise<Built> {
   const ours = record.authorDeviceId === writer.deviceId && record.spaceId === view.spaceId;
   if (!Number.isSafeInteger(record.version) || record.version < 1 || !ours)
     throw new KeyringWriteError('not_withdrawable');
-  if (record.version > 1 && view.parent.epoch <= record.epoch)
-    throw new KeyringWriteError('not_withdrawable');
+  if (record.version === 1) {
+    if (retry !== undefined) throw new KeyringWriteError('not_withdrawable');
+  } else {
+    if (
+      !retry ||
+      !Number.isSafeInteger(retry.receipt.seq) ||
+      retry.receipt.seq < 1 ||
+      view.parent.epoch <= record.epoch ||
+      record.version === R.MAX_VERSION
+    )
+      throw new KeyringWriteError('not_withdrawable');
+    try {
+      const opened = R.verifyRecord(record, { ...retry.ctx, keys: [retry.priorEk] });
+      if (
+        opened.status !== 'verified' ||
+        !opened.inner.deleted ||
+        opened.inner.payload !== null ||
+        retry.ctx.author.userId !== writer.user.userId ||
+        retry.ctx.author.serverName !== writer.user.serverName
+      )
+        throw new KeyringWriteError('not_withdrawable');
+    } catch (e) {
+      if (e instanceof KeyringWriteError) throw e;
+      if (e instanceof R.RecordError) throw new KeyringWriteError('not_withdrawable');
+      throw e;
+    }
+  }
   const [fresh] = headers(writer, view, view.parent.epoch, 1) as [R.RecordHeader];
   const { recordId, schemaVersion } = record;
   const header = { ...fresh, recordId, schemaVersion, version: record.version + 1 };

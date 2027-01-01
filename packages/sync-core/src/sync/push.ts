@@ -292,12 +292,23 @@ async function repair(o: Options, s: Snapshot, warnings: ClientWarning[]) {
       transitionVersionOne &&
       refused(q)
     ) {
-      if (
-        !C.redoAllowed({ appliedEpoch: epoch, redoneAt, afterEpoch: record.epoch }) ||
-        !active.has(deviceId)
-      )
-        continue;
-      const built = await C.buildWithdrawal(writer, view(), record);
+      if (!C.redoAllowed({ appliedEpoch: epoch, redoneAt, afterEpoch: record.epoch })) continue;
+      if (!active.has(deviceId) || !allowed(recordId)) continue;
+      const prior = authenticated.get(key(q));
+      const priorEk =
+        replay.history.get(record.epoch)?.bundle?.ek ?? o.knownKeys?.get(record.epoch)?.ek;
+      if (prior?.status !== 'authenticated' || !priorEk || q.receipt?.seq == null) continue;
+      const atPrior = replay.history.get(record.epoch);
+      const retry = {
+        ctx: {
+          ...prior.ctx,
+          canWrite: (author: C.UserRef) =>
+            atPrior?.state.members.has(C.memberKey(author)) === true && !o.isRevoked(deviceId),
+        },
+        priorEk,
+        receipt: { outcome: 'refused_stub' as const, seq: q.receipt.seq },
+      };
+      const built = await C.buildWithdrawal(writer, view(), record, retry);
       for (const next of built.records) append(next, true, [], null, true);
       continue;
     }
@@ -331,7 +342,7 @@ async function repair(o: Options, s: Snapshot, warnings: ClientWarning[]) {
       const withdrawal = d.queue.find(
         (c) =>
           c.record.recordId === recordId &&
-          c.record.version === 2 &&
+          c.record.version >= 2 &&
           c.record.authorDeviceId === deviceId,
       );
       if (

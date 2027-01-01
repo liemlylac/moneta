@@ -82,6 +82,11 @@ describe('withdrawal retry', () => {
       alice.w,
       { ...asView(rotation), counters: v2.counters },
       v2.records[0] as R.RecordEnvelope,
+      {
+        ctx: { ...alice.ctx, canWrite: () => true },
+        priorEk: first.ek,
+        receipt: { outcome: 'refused_stub', seq: 20 },
+      },
     );
     expect(v3.records[0]).toMatchObject({ recordId: target.recordId, version: 3 });
 
@@ -176,7 +181,7 @@ describe('withdrawal retry', () => {
     }
   });
 
-  it('refuses a content carrying later version and an immediate retry in the same epoch', async () => {
+  it('requires refused deletion provenance for every later withdrawal version', async () => {
     const genesis = await W.buildGenesis(
       alice.w,
       { spaceId: SPACE, counters: START, seen: {} },
@@ -187,13 +192,34 @@ describe('withdrawal retry', () => {
     });
     const target = first.records[0] as R.RecordEnvelope;
     const withdrawal = await W.buildWithdrawal(alice.w, asView(first), target);
+    const rotation = await W.buildTransition(alice.w, asView(first, withdrawal.counters), {});
+    const prior = withdrawal.records[0] as R.RecordEnvelope;
+    const retryView = { ...asView(rotation), counters: withdrawal.counters };
+    const retry = {
+      ctx: { ...alice.ctx, canWrite: () => true },
+      priorEk: first.ek,
+      receipt: { outcome: 'refused_stub' as const, seq: 3 },
+    };
     await expect(
-      W.buildWithdrawal(
-        alice.w,
-        asView(first, withdrawal.counters),
-        withdrawal.records[0] as R.RecordEnvelope,
-      ),
+      W.buildWithdrawal(alice.w, asView(first, withdrawal.counters), prior, retry),
     ).rejects.toMatchObject({ code: 'not_withdrawable' });
+    await expect(W.buildWithdrawal(alice.w, retryView, prior)).rejects.toMatchObject({
+      code: 'not_withdrawable',
+    });
+    const content = await R.encryptRecord(
+      {
+        ...R.chainLinkOf(prior),
+        version: 3,
+        devSeq: withdrawal.counters.devSeq + 1,
+        prevHash: withdrawal.counters.prevHash,
+      },
+      { payload: { kind: 'content' }, deleted: false, seen: {}, keyringHead: null },
+      first.ek,
+      alice.w.store,
+    );
+    await expect(W.buildWithdrawal(alice.w, retryView, content, retry)).rejects.toMatchObject({
+      code: 'not_withdrawable',
+    });
   });
 
   it('keeps an unopened higher version on top of a refused withdrawal stub', async () => {
@@ -210,6 +236,10 @@ describe('withdrawal retry', () => {
     const row = v2.records[0] as R.RecordEnvelope;
     const v3Link = { ...R.chainLinkOf(row), version: 3, devSeq: row.devSeq + 1 };
     const entries = [
+      {
+        link: { ...R.chainLinkOf(target), authorDeviceId: bob.w.deviceId, devSeq: 9 },
+        stub: true,
+      },
       { link: R.chainLinkOf(target), stub: true },
       { link: R.chainLinkOf(row), stub: true },
       { link: v3Link, stub: false },
@@ -219,13 +249,13 @@ describe('withdrawal retry', () => {
         recordId: target.recordId,
         version: 3,
         authorDeviceId: alice.w.deviceId,
-        devSeq: v3Link.devSeq,
+        devSeq: R.chainLinkOf(target).devSeq,
       },
     ]);
     expect(
       stubsOnTop(
         entries.map((entry, index) =>
-          index === 2 ? { ...entry, inner: { seen: {}, keyringHead: null } } : entry,
+          index === 3 ? { ...entry, inner: { seen: {}, keyringHead: null } } : entry,
         ),
       ),
     ).toEqual([]);
