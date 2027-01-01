@@ -2,7 +2,7 @@
 id: P3-54
 title: Expose server OPAQUE and DPoP verification through crypto
 phase: 3
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -20,8 +20,8 @@ verify:
   - pnpm -F @moneta/crypto typecheck
 max_diff_lines: 300
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-54-auth-crypto-exports
 attempts: 0
 ---
 
