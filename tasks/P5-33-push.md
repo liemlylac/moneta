@@ -2,7 +2,7 @@
 id: P5-33
 title: Drain durable batches and limit redos per applied epoch
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -244,3 +244,16 @@ Claude: fix all four; requirement 10 stands (record the crypto-spec line 733 mis
 - Mutation checks: clearing the W22 warning, forcing EK, dropping checkpoint `seen`, and removing the terminal-withdrawal redo guard each failed the matching test. Restored every mutation.
 - Crypto-spec § Keyring withdrawals (line 733) permits a later withdrawal version after a newer epoch, while requirement 10 keeps a refused version-2 withdrawal terminal. Kept the ticket decision with no behavior change; no new crypto, signing, or verification question was introduced.
 - Full check passed except scope's 1,608-line diff exceeded the 1,400 cap and initial formatting. Raised the cap to 1,700 for these four required regressions; formatting fixed. Typecheck and all 1,189 sync-core tests passed; two web socket tests were excluded by the checker. Gate remains for the committer.
+
+### 2027-01-01 — Codex — Reviewer (round 3), recorded by Claude
+
+## Blocking findings
+
+1. **High — Terminal withdrawal regression remains undetected.** [push.ts:344](packages/sync-core/src/sync/push.ts:344)
+
+   Removing the terminal withdrawal guard still leaves all nine E2E tests passing. The new fixture creates and refuses the withdrawal at epoch 2, then reloads at epoch 2. The existing redo budget masks the missing guard.
+
+   Advance the verified epoch after the withdrawal's refusal, then reload and assert that version 3 is never created. Requirement 10 remains insufficiently protected.
+
+
+Claude: test only. Advance the verified epoch AFTER the version-2 withdrawal is refused; removing the guard must fail the test.
