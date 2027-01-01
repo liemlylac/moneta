@@ -111,7 +111,7 @@ async function fixture() {
   return { ...f, o, rotation };
 }
 it('retrieves the applied state before redo and persists the per-epoch budget', async () => {
-  const { o, write, read } = await fixture();
+  const { o, g, a, write, read } = await fixture();
   await write();
   await write();
   const [one, two] = (await read()).queue;
@@ -129,9 +129,139 @@ it('retrieves the applied state before redo and persists the per-epoch budget', 
       prevHash: C.recordHash(link, link.nonce, link.ciphertextHash),
     },
   });
+  expect(
+    C.verifyRecord((await read()).queue[2]?.record as C.RecordEnvelope, {
+      ...a.ctx,
+      keys: [g.hk, g.ek],
+      canWrite: () => true,
+    }),
+  ).toMatchObject({ keyIndex: 1 });
   await pushPending({ ...o });
   await pushPending({ ...o });
   expect((await read()).queue).toHaveLength(4);
+});
+it('ignores a signed high version outside the verified version chain', async () => {
+  const { o, s, g, a, write, read } = await fixture();
+  await write();
+  const original = (await read()).queue[0];
+  if (!original) throw Error();
+  const hostile = await C.encryptRecord(
+    {
+      spaceId,
+      recordId: original.record.recordId,
+      authorDeviceId: s.deviceId,
+      epoch: 0,
+      version: 99,
+      schemaVersion: 1,
+      devSeq: 1,
+      prevHash: new Uint8Array(32),
+    },
+    {
+      payload,
+      deleted: false,
+      seen: {},
+      keyringHead: C.keyringHeadOf(C.chainLinkOf(g.records.at(-1) as C.RecordEnvelope)),
+    },
+    g.ek,
+    s.signer,
+  );
+  o.pull.mockImplementation(async () => {
+    const { replay, judged } = await applyEntries({ ...s, entries: [] });
+    const entries: C.Held[] = [
+      ...g.records.map((record, i) => ({ seq: i + 1, record, ctx: a.ctx })),
+      { seq: g.records.length + 1, record: hostile, ctx: a.ctx },
+    ];
+    return {
+      replay,
+      judged,
+      entries,
+      revision: (await read()).revision,
+      closingDue: false,
+      transition: () => ({ recipients: [a.recipient], change: {} }),
+    };
+  });
+  await pushPending(o);
+  expect((await read()).queue.at(-1)?.record).toMatchObject({
+    recordId: original.record.recordId,
+    version: 2,
+  });
+});
+it('does not repair from a pull snapshot made stale by a concurrent local change', async () => {
+  const { o, s, a, write, read } = await fixture();
+  await write();
+  o.pull.mockImplementation(async () => {
+    const { replay, judged } = await applyEntries({ ...s, entries: [] });
+    const revision = (await read()).revision;
+    await s.store.transact(spaceId, (d) => {
+      d.syncedAt = 11;
+    });
+    return {
+      replay,
+      judged,
+      entries: [],
+      revision,
+      closingDue: false,
+      transition: () => ({ recipients: [a.recipient], change: {} }),
+    };
+  });
+  await pushPending(o);
+  expect((await read()).queue).toHaveLength(1);
+});
+it('keeps the verified winner and version guard when a refused copy is served', async () => {
+  const { o, s, g, a, rotation, read } = await fixture();
+  await enqueueSigned(s, { batch: await rotation() });
+  const original = (await read()).queue.find((q) => q.batchId);
+  if (!original) throw Error();
+  o.pull.mockImplementation(async () => {
+    const entries: C.Held[] = [
+      ...g.records.map((record, i) => ({ seq: i + 1, record, ctx: a.ctx })),
+      { seq: g.records.length + 1, record: original.record, ctx: a.ctx },
+    ];
+    const page = [
+      ...g.records.map((record, i) => ({
+        kind: 'row' as const,
+        record,
+        hints: { seq: i + 1, updatedAt: '', deletedAt: null },
+      })),
+      {
+        kind: 'row' as const,
+        record: original.record,
+        hints: { seq: g.records.length + 1, updatedAt: '', deletedAt: null },
+      },
+    ];
+    const { replay, judged } = await applyEntries({ ...s, entries: page });
+    return {
+      replay,
+      judged,
+      entries,
+      revision: (await read()).revision,
+      closingDue: false,
+      transition: () => ({ recipients: [a.recipient], change: {} }),
+    };
+  });
+  await pushPending(o);
+  const winner = (await read()).winners.get(original.record.recordId);
+  expect(winner?.record).toEqual(original.record);
+  expect((await read()).versions.get(original.record.recordId)).toEqual({
+    version: 1,
+    authorDeviceId: s.deviceId,
+  });
+  await applyEntries({
+    ...s,
+    entries: [
+      ...g.records.map((record, i) => ({
+        kind: 'row' as const,
+        record,
+        hints: { seq: i + 1, updatedAt: '', deletedAt: null },
+      })),
+      {
+        kind: 'row' as const,
+        record: original.record,
+        hints: { seq: g.records.length + 1, updatedAt: '', deletedAt: null },
+      },
+    ],
+  });
+  expect((await read()).winners.get(original.record.recordId)?.record).toEqual(original.record);
 });
 it('delivers the sealed link intact and signs the discard', async () => {
   const { o, write, read, a, g } = await fixture();
@@ -177,6 +307,25 @@ it('withdraws once, replaces the rotation and leaves refused withdrawals termina
   expect(
     queue.some((q) => q.record.devSeq > replacement.record.devSeq && !q.deleted && q.receipt),
   ).toBe(true);
+  const persisted = await read();
+  const reloaded = new MemoryLocalStore();
+  await reloaded.transact(spaceId, (d) => Object.assign(d, persisted));
+  const pull = async () => {
+    const { replay, judged } = await applyEntries({ ...s, store: reloaded, entries: [] });
+    return {
+      replay,
+      judged,
+      entries: [],
+      revision: (await reloaded.read(spaceId)).revision,
+      closingDue: false,
+    };
+  };
+  await pushPending({ ...o, store: reloaded, pull });
+  expect(
+    (await reloaded.read(spaceId)).queue
+      .filter((q) => q.record.recordId === original.record.recordId)
+      .map((q) => q.record.version),
+  ).toEqual([1, 2]);
 });
 it('honors revocation for signing while still draining sealed links', async () => {
   const { o, write, read } = await fixture();

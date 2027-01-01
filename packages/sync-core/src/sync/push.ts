@@ -234,6 +234,7 @@ async function repair(o: Options, s: Snapshot, warnings: ClientWarning[]) {
     deleted: boolean,
     redoneAt: number[],
     batchId: string | null = null,
+    preserveWinner = false,
   ) => {
     const { recordId, version, authorDeviceId } = record;
     const old = d.winners.get(recordId);
@@ -254,16 +255,18 @@ async function repair(o: Options, s: Snapshot, warnings: ClientWarning[]) {
       redoneAt,
       receipt: null,
     });
-    d.winners.set(recordId, {
-      record,
-      dirty: true,
-      state: 'verified',
-      seq: null,
-      receivedAt: now,
-      updatedAt: null,
-      deletedAt: null,
-    });
-    d.versions.set(recordId, { version, authorDeviceId });
+    if (!preserveWinner) {
+      d.winners.set(recordId, {
+        record,
+        dirty: true,
+        state: 'verified',
+        seq: null,
+        receivedAt: now,
+        updatedAt: null,
+        deletedAt: null,
+      });
+      d.versions.set(recordId, { version, authorDeviceId });
+    }
     const link = C.chainLinkOf(record);
     counters = {
       devSeq: record.devSeq,
@@ -302,7 +305,7 @@ async function repair(o: Options, s: Snapshot, warnings: ClientWarning[]) {
             recordIds: [c.record.recordId],
           });
         const built = await C.buildWithdrawal(writer, view(), c.record);
-        for (const r of built.records) append(r, true, []);
+        for (const r of built.records) append(r, true, [], null, true);
       }
       // A withdrawal never needs its own redo budget. Its history marks the replacement batch committed with it.
       const withdrawal = d.queue.find(
@@ -358,9 +361,9 @@ async function repair(o: Options, s: Snapshot, warnings: ClientWarning[]) {
     const losing =
       at && head.hash === C.keyringHeadOf(at.record).hash ? undefined : s.losing?.(head);
     if (!losing && (!at || head.hash !== C.keyringHeadOf(at.record).hash)) continue;
-    const versions = links.filter((h) => h.link.recordId === recordId);
     const origins = new Map(
-      versions
+      links
+        .filter((h) => h.link.recordId === recordId)
         .filter((h) => h.link.version === 1)
         .map((h) => [C.keyringHeadOf(h.link).hash, h.link.epoch]),
     );
@@ -391,14 +394,12 @@ async function repair(o: Options, s: Snapshot, warnings: ClientWarning[]) {
       );
       payload = { kind: 'checkpoint', floors };
       for (const [id, n] of Object.entries(read.inner.seen))
-        if (!active.has(id) && !at?.state.members.has(owners.get(id) ?? '')) current.seen[id] = n;
+        if (!active.has(id) && !at?.state.members.has(owners.get(id) ?? ''))
+          current.seen[id] = Math.max(current.seen[id] ?? 0, n);
     }
-    const version =
-      1 +
-      versions.reduce(
-        (n, h) => Math.max(n, h.link.version),
-        d.versions.get(recordId)?.version ?? record.version,
-      );
+    // The refusal is an authenticated signed copy, but its served/authenticated links do not
+    // establish a valid version chain. Only the verified local guard and this refused version count.
+    const version = Math.max(d.versions.get(recordId)?.version ?? 0, record.version) + 1;
     const encryptionKey = bundle[target.keyClass];
     if (!encryptionKey) continue;
     const next = await C.encryptRecord(

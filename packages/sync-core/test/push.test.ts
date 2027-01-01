@@ -2,6 +2,7 @@ import { MemoryKeyStore } from '@moneta/crypto';
 import { expect, expectTypeOf, it, vi } from 'vitest';
 import { RequestError } from '../src/client/request.js';
 import { MemoryLocalStore } from '../src/local/memory-store.js';
+import type { ApplyResult } from '../src/sync/apply-records.js';
 import type { QueuedCopy } from '../src/local/local-store.js';
 import type { ClientWarning } from '../src/local/warnings.js';
 import { pushPending } from '../src/sync/push.js';
@@ -135,6 +136,20 @@ it('keeps unknown format and mixed outcomes atomic across restarts', async () =>
     [id(3), id(4)],
     [id(3), id(4)],
   ]);
+});
+it('does not recover only part of a transition from a partial pull', async () => {
+  const copies = [queued(3), queued(4)].map((q) => ({ ...q, batchId: id(4) }));
+  const { o, read } = await setup(...copies);
+  const first = copies[0];
+  if (!first) throw Error();
+  o.push.mockResolvedValueOnce({ response: { results: [] } });
+  await pushPending({
+    ...o,
+    judged: new Map([
+      [id(3), [{ record: first.record, seq: 21 }]],
+    ]) as unknown as ApplyResult['judged'],
+  });
+  expect((await read()).map((q) => q.receipt)).toEqual([null, null]);
 });
 it('retains refusals with no receipt and stops on authorization failure', async () => {
   const { o, read } = await setup(queued(3));

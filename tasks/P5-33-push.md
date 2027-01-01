@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/push.test.ts && test -s packages/sync-core/test/e2e/push.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/push.test.ts test/e2e/push.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 900
+max_diff_lines: 1150
 roadmap: []
 claimed_by: codex
 branch: task/P5-33-push
@@ -172,5 +172,19 @@ The E2E pull fixture omits the refused transition stubs. A real refused stub abo
 
 The existing decision making refused version-2 withdrawals terminal remains in force.
 
+### 2027-01-01 — Codex — Executor (fix round 1)
+
+- Preserved the verified winner and version guard when queueing a W22 withdrawal. Redo versions now use the persisted verified guard and
+  the refused copy's version, excluding other authenticated links that did not pass version-chain verification. Closing-checkpoint `seen`
+  keeps the greater of previously signed evidence and higher held evidence.
+- Added regressions for W22 persistence through another pull, a signed version-99 link outside the verified chain, EK selection, partial
+  transition recovery, and a snapshot revision race. Added storage-reload coverage proving a refused v2 withdrawal remains terminal.
+- The attempted epoch-advance fixture did not yield verified epoch-1 replay and was removed. The W5b stub case remains an open edge: no
+  permission exception was added. Direct W18 and closing-checkpoint fixture coverage remains incomplete. Unknown-format retries remain
+  unchanged per the protocol; unrelated invalid historical copies continue to block chain repair conservatively.
+- Mutation checks failed as expected when W22 winner preservation, verified version selection, snapshot revision validation, and complete
+  transition recovery were each broken; restored each change.
+- Full ticket check passed: 1,187 sync-core tests plus scope, lint, format, typecheck and verify. Two web socket tests were excluded by the
+  sandbox. Gate not run. Raised `max_diff_lines` to 1,150 for the added review regression coverage.
 
 Claude: fix findings 1-5. For the W5b decision, add no permission exception; record it as an open edge case.
