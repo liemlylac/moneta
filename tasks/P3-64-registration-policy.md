@@ -2,7 +2,7 @@
 id: P3-64
 title: Gate email registration to the supported slice configuration
 phase: 3
-status: review
+status: done
 size: M
 risk: high
 tier: A
