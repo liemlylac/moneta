@@ -2,7 +2,7 @@
 id: P5-33
 title: Drain durable batches and limit redos per applied epoch
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -203,3 +203,38 @@ Still missing from the round 1 review: a direct W18 test (finding 4) and a verif
 - Full ticket check passed: 1,189 sync-core tests plus scope, lint, formatting, typecheck and verify. Two web tests need sockets and were
   excluded by the checker. Standalone gate not run. W5b remains an edge case; no permission exception was added.
 - Raised `max_diff_lines` to 1,400 for the required verified-epoch and W18 regression coverage. Commit left to the human.
+
+### 2027-01-01 — Codex — Reviewer (round 2), recorded by Claude
+
+## Blocking findings
+
+Four meaningful regressions still survive mutation testing.
+
+1. **High — Terminal withdrawal coverage remains incomplete.**  
+   [push.ts:344](packages/sync-core/src/sync/push.ts:344)
+
+   Removing the terminal withdrawal guard survives. The reload test remains at epoch 0, leaving requirement 10 unprotected after an epoch advance.
+
+   Exercise a refused version-2 withdrawal after a verified epoch advance and reload. Assert that no version 3 is created and later queued copies can proceed.
+
+2. **High — HK encryption is untested.**  
+   [push.ts:403](packages/sync-core/src/sync/push.ts:403)
+
+   Forcing EK encryption survives. A regression could expose pre-join financial history, violating invariant 14.
+
+   Test a successful HK-required redo and verify its actual encryption key.
+
+3. **High — W22 warning suppression survives.**  
+   [push.ts:300](packages/sync-core/src/sync/push.ts:300)
+
+   The winner preservation test does not assert W22. Suppressing the warning hides contradictory server behavior and misses an explicit acceptance criterion.
+
+4. **High — Closing-checkpoint evidence preservation remains untested.**  
+   [push.ts:396](packages/sync-core/src/sync/push.ts:396)
+
+   Removing preservation of removed devices from `seen` survives. This could hide withheld writes and violates requirement 9.
+
+   Verify the signed checkpoint retains those devices and their highest held sequences.
+
+
+Claude: fix all four; requirement 10 stands (record the crypto-spec line 733 mismatch as an edge case, no behaviour change). Each named mutation must make a test fail.
