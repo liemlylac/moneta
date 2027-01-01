@@ -54,6 +54,15 @@ came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-2
 - **Q2:** `buildSnapshotUpdate` takes the verified admission as an argument. Once the epoch advances, neither the view nor the payload
   names the admitting inviter, so the old signature could not apply the signer rule of `docs/spaces.md`. Codex recommended the same.
 
+### P5-35 contract questions — 2027-01-02 — security, both views
+
+- **ChatGPT:** option A for all three, with limits: a stub alone is evidence of a copy, never a balance-changing winner; repair
+  takes verified admission, id, version, cut and config; a from-join inviter computes only from a confirmed own view.
+- **Claude:** agrees. Deriving a second winner inside balances could disagree with the views; giving inviters more sealed
+  balances would disclose more history. The cost: a from-join member's balance can stay unconfirmed until a full-history admin
+  acts.
+- **Decided:** A for all three. Spec `P5-104`, code `P5-105` to `P5-109`, then `P5-35`.
+
 ### P5-33 Q1, a withdrawal that is itself refused — 2026-12-30 — security, both views
 
 - **Case:** admin A withdraws a refused transition at version 2; admin B rotates first, so the server refuses the withdrawal too. No later

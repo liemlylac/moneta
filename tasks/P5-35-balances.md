@@ -7,7 +7,7 @@ size: M
 risk: high
 tier: A
 human_review: required
-depends_on: [P5-08, P5-26, P5-29, P5-34, P5-97, P5-101, P1b-40]
+depends_on: [P5-08, P5-26, P5-29, P5-34, P5-97, P5-101, P1b-40, P5-106, P5-108, P5-109]
 allowed_paths:
   - packages/sync-core/src/sync/balances.ts
   - packages/sync-core/test/balances.test.ts
@@ -42,8 +42,8 @@ Derive wallet balances and history updates.
 
 1. Implement walletView from verified records using the approved admission cut, acceptOpeningSnapshot and balanceOf.
 2. For full history count transactions once.
-3. For from-join include only eligible snapshot, visible transactions and adjustments.
-4. Use buildEdit and editKeyClass for edits and deletions with an atomic hidden-version plus adjustment intent.
+3. For from-join include only the eligible snapshot and visible transactions; one authoritative winner per record id.
+4. Compare the full-history total with a snapshot at the same cut and flag a mismatch; close EC-317 and EC-324.
 5. Enforce caps and signed config, missing HK is a failure.
 6. Keep exports internal to sync-core until the integration ticket publishes them through src/index.ts.
 7. Validate external and decrypted inputs with Zod where they enter this scope. Use only @moneta/crypto for cryptography. Keep payloads, keys and ciphertext out of logs.
@@ -67,32 +67,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 ## Open questions
 
-1. **Verified hidden winners and stubs.** `spaces.md` § Snapshot selection and cutoff requires LWW
-   over rows and stubs with verified write rights, and removes an older readable copy when a hidden
-   copy wins. `crypto-spec.md` § Records rule 2 expressly checks a standalone stub without checking
-   membership; rule 3 says accepted and refused stubs cannot be distinguished. `apply-records.ts`
-   passes only rows to `decide`, `settle` prefers a complete readable copy over a higher hidden
-   copy, and `ApplyResult.judged` exposes only readable verified copies. The evidence store does not
-   carry the missing judgments. (A, recommended) settle the distinction and expose verified copy
-   eligibility and key class from the apply path in a dependency ticket; keep unresolved top stubs
-   unconfirmed via W5. (B) let balances derive a separate winner from raw evidence; this needs an
-   explicit rule authorizing which stubs and hidden copies may displace a verified row, and risks
-   disagreement with the derived view. Which contract should balance derivation use?
-2. **Repair after a deleted or refused opening snapshot.** The same spec requires the eligible
-   admin to restore the same id at the next version, even when version 1 was refused or purged;
-   a deletion has no cut. `buildSnapshotUpdate` requires a `LiveSnapshot` payload, uses that payload
-   for the admission, monotone cut and fallback config, and cannot take a deleted winner without
-   inventing a payload. (A, recommended) extend the crypto writer contract to accept the verified
-   admission and verified deleted/refused target independently, with explicit rules for absent
-   previous cut/config. (B) authorize a separately specified repair builder with equivalent signer,
-   admission, recipient and size checks. Which signing path is approved?
-3. **From-join inviter's later writes.** The spec requires a confirmed own view for every write by
-   such an inviter. `buildSnapshotUpdate` allows an inviter but has no own-view input and uses the
-   target's payload for fallback config; sealed balances are addressed to the target and full-history
-   members. (A, recommended) specify the computation from the inviter's confirmed view for later
-   versions, including hidden changes the inviter cannot open, and enforce the precondition in the
-   writer contract. (B) restrict later writes to full-history admins except a separately specified
-   inviter repair path. Which data and signing rule should apply?
+_None. Answered in `tasks/QUESTIONS.md` § P5-35 contract questions; blocked until `P5-106`, `P5-108` and `P5-109` are done._
 
 ## Log
 
@@ -112,3 +87,7 @@ Contract check blocked before implementation. The current crypto snapshot primit
 copy judgments do not expose all the verification/signing inputs required by the approved spec.
 See Open questions for the three decisions and proposed dependency changes. No source or tests
 changed, no acceptance boxes ticked, and no gate run. No commit.
+
+### 2027-01-02 — Claude Sonnet 5.6 — Orchestrator
+
+All three questions decided (option A with limits). Dependency tickets `P5-104` to `P5-109`.
