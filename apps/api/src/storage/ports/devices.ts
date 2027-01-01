@@ -22,7 +22,24 @@ export type FamilyId = string;
 // jkt is the thumbprint of the DPoP key. A family without a device is provisional and ends at endsAt.
 export type NewFamily = { jkt: Uint8Array } & (
   { deviceId: DeviceId; endsAt?: never } | { deviceId?: never; endsAt: number }
-);
+) & {
+    lifetime?: { issuedAt: number; idleLifetimeMs?: number; absoluteEndsAt?: number };
+    credentialVersion?: number;
+  };
+
+export type SessionFamily = {
+  familyId: FamilyId;
+  jkt: Uint8Array;
+  deviceId?: DeviceId;
+  provisionalEndsAt?: number;
+  absoluteEndsAt?: number;
+  idleEndsAt?: number;
+  issuedAt?: number;
+  lastActivityAt?: number;
+  revoked: boolean;
+  device?: Device;
+  live: boolean;
+};
 
 export type RotateAttempt = {
   jkt: Uint8Array;
@@ -65,6 +82,7 @@ export interface Devices {
   isRevoked(userId: UserId, deviceId: DeviceId): Promise<boolean>;
   // not_found for a withdrawn device's jkt, or a device family with another jkt than the device's.
   createFamily(userId: UserId, family: NewFamily, tokenHash: Uint8Array): Promise<FamilyId>;
+  getFamily(userId: UserId, familyId: FamilyId, at: number): Promise<SessionFamily | undefined>;
   revokeFamily(userId: UserId, familyId: FamilyId): Promise<void>;
   // Revokes every family of the user but `except`.
   revokeFamilies(userId: UserId, except?: FamilyId): Promise<void>;

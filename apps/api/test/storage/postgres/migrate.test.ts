@@ -38,13 +38,13 @@ describe('runMigrations', () => {
     expect(await runMigrations(config(database), true)).toBe(true);
     expect(await tables(database)).toEqual(Object.keys(shardKeys).sort());
     expect(await runMigrations(config(database), true)).toBe(true);
-    expect(await applied(database)).toBe(1);
+    expect(await applied(database)).toBe(2);
   });
 
   it('applies one set when two instances start at once', async () => {
     const runners = [1, 2].map(() => runMigrations(config(database), true));
     expect(await Promise.all(runners)).toEqual([true, true]);
-    expect(await applied(database)).toBe(1);
+    expect(await applied(database)).toBe(2);
   });
 
   it.each([
