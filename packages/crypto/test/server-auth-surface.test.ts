@@ -114,4 +114,22 @@ describe('server auth package surface', () => {
       reason: 'key_mismatch',
     });
   });
+
+  it('keeps the default window and honours configured windows wider than the defaults', async () => {
+    const store = new crypto.MemoryKeyStore();
+    await store.generateSigningKey();
+    const proof = await crypto.createDpopProof(store, claims, now);
+    const issued = Math.floor(now.getTime() / 1000);
+    const okAt = (time: number, options: Partial<crypto.DpopExpectations> = {}) =>
+      crypto.verifyDpopProof(proof, { ...claims, now: new Date(time * 1000), ...options }).ok;
+    expect(okAt(issued + 300)).toBe(true);
+    expect(okAt(issued + 301)).toBe(false);
+    expect(okAt(issued - 60)).toBe(true);
+    expect(okAt(issued - 61)).toBe(false);
+    const wide = { maxAgeSeconds: 900, maxFutureSkewSeconds: 600 };
+    expect(okAt(issued + 900, wide)).toBe(true);
+    expect(okAt(issued + 901, wide)).toBe(false);
+    expect(okAt(issued - 600, wide)).toBe(true);
+    expect(okAt(issued - 601, wide)).toBe(false);
+  });
 });

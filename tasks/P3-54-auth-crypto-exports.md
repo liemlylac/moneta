@@ -86,3 +86,7 @@ Created from the v2 design, protocol registry and current Phase 3a/3b implementa
 The required exports contradict the exact export lists in `test/crypto-surface.test.ts`. Added that file to `allowed_paths` and
 `allow_protected`, and only added the new names to its two lists. The repo-wide test step still fails for `apps/api`
 (`@sentry/core` is not in the pnpm store), so the tests of the other packages are run without it.
+
+### 2027-01-01 — Claude Sonnet 5.6 — Executor
+
+Review of fa32933: added tests for both default DPoP boundaries and for configured windows wider than the defaults.
