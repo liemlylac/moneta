@@ -2,7 +2,7 @@
 id: P5-84
 title: Persist, run and retry pending rotations
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -136,3 +136,28 @@ Claude (decided): for finding 1, stage, push and receipt the standalone role rec
 - Mutation checks: removing the UEK equality guard fails the stale-binding test; removing the redo guard fails the repeated-refusal test. Restored both mutations.
 - Final ticket check passed: 1,194 sync-core tests; CLI 33, mobile 7, web 28 passed. Two web socket tests were skipped by the sandbox.
 - Gate checkbox remains for the committer; no open crypto, signing or verification decision was needed.
+
+### 2027-01-01 — Codex — Reviewer (round 2), recorded by Claude
+
+## Blocking findings
+
+1. **Retrying after a newly applied epoch is broken.** [rotations.ts:89](packages/sync-core/src/client/rotations.ts:89)
+
+   Once `attempts > 1`, the runner inserts the currently applied epoch into `redoneAt`. Consequently, `redoAllowed` always returns false, even after another epoch is applied.
+
+   **Fix:** Derive the retry epoch from the previous attempt. Test repeated refusals, restart, and successful retry after a subsequent epoch is applied.
+
+2. **The role batching regression remains undetected.** [rotations.test.ts:195](packages/sync-core/test/e2e/rotations.test.ts:195)
+
+   The implementation now separates the role record from the transition, but restoring the original mixed-epoch batch still passes the role e2e test. Removing the role receipt guard also passes.
+
+   **Fix:** Enforce the server's batch contract in the test peer and exercise role-record refusal before transition enqueue.
+
+3. **Older-delivery guard coverage remains incomplete.** [rotations.test.ts:309](packages/sync-core/test/e2e/rotations.test.ts:309)
+
+   Removing either the drain-backoff guard or the missing-receipt guard independently leaves all rotation e2e tests green.
+
+   **Fix:** Exercise each blocking condition independently and verify that signing resumes only after delivery completes.
+
+
+Claude: fix all three. Each named mutation must make a test fail.
