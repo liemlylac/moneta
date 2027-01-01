@@ -2,7 +2,7 @@
 id: P3-59
 title: Persist authoritative session family lifetimes and state
 phase: 3
-status: review
+status: done
 size: L
 risk: high
 tier: A
