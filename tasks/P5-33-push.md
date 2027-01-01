@@ -188,3 +188,7 @@ The existing decision making refused version-2 withdrawals terminal remains in f
   sandbox. Gate not run. Raised `max_diff_lines` to 1,150 for the added review regression coverage.
 
 Claude: fix findings 1-5. For the W5b decision, add no permission exception; record it as an open edge case.
+
+### 2027-01-01 — Claude Sonnet 5.6 — Orchestrator
+
+Still missing from the round 1 review: a direct W18 test (finding 4) and a verified epoch-advance test with storage reload showing ordinary redos resume once per new epoch (finding 3). Add them, then set status: review.
