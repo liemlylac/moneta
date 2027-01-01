@@ -209,20 +209,54 @@ it('filters members independently of revocation and follows a close on rotation'
   expect(await store.read(spaceId)).toEqual(data);
 });
 
-it('rejects a malformed scheduled head without signing or storing', async () => {
-  const { s } = await sharedSpace();
-  const before = await s.store.read(s.spaceId);
-  const sign = s.signer.sign.bind(s.signer);
-  let signed = false;
-  s.signer.sign = async (...args) => {
-    signed = true;
-    return sign(...args);
-  };
-  await expect(
-    enqueueSigned(s, { schedule: { recordId: 'bad', version: 0, hash: 'bad' } }),
-  ).rejects.toThrow();
-  expect(signed).toBe(false);
-  expect(await s.store.read(s.spaceId)).toEqual(before);
+it.each(['stale', 'malformed with current hash'])(
+  'rejects a %s scheduled head without signing or storing',
+  async (variant) => {
+    const { s } = await sharedSpace();
+    const before = await s.store.read(s.spaceId);
+    const applied = before.appliedHeads.values().next().value;
+    if (!applied) throw Error();
+    const schedule =
+      variant === 'stale'
+        ? { ...applied, hash: `${applied.hash[0] === 'A' ? 'B' : 'A'}${applied.hash.slice(1)}` }
+        : { recordId: 'bad', version: 0, hash: applied.hash };
+    const sign = s.signer.sign.bind(s.signer);
+    let signed = false;
+    s.signer.sign = async (...args) => {
+      signed = true;
+      return sign(...args);
+    };
+    await expect(enqueueSigned(s, { schedule })).rejects.toThrow();
+    expect(signed).toBe(false);
+    expect(await s.store.read(s.spaceId)).toEqual(before);
+  },
+);
+
+it('creates an ordinary checkpoint after a closing checkpoint without an ordinary parent', async () => {
+  const { alice, carol, s, view, parent, invite, pull, wire, store } = await sharedSpace();
+  const { deviceId } = s;
+  const current = (await store.read(s.spaceId)).counters.get(deviceId) as C.Counters;
+  const removal = await C.buildTransition(
+    alice.w,
+    { ...view, parent, counters: current, state: invite.state, ek: invite.ek },
+    { removes: [carol.user] },
+  );
+  const { replay } = await pull(wire(removal.records));
+  await store.transact(s.spaceId, (d) => d.counters.set(deviceId, removal.counters));
+  await expect(checkpoint(s, replay, 'keyring')).rejects.toMatchObject({
+    code: 'closing_required',
+  });
+  const [closing] = await enqueueSigned(s, { close: true });
+  if (!closing) throw Error();
+  expect(closing.inner.payload).toMatchObject({ kind: 'checkpoint' });
+  const ordinary = await checkpoint(s, replay, 'keyring');
+  if (!ordinary) throw Error();
+  expect(ordinary.record.recordId).not.toBe(closing.record.recordId);
+  expect(ordinary.record.version).toBe(1);
+  expect((await store.read(s.spaceId)).queue.map(({ record }) => record.recordId)).toEqual([
+    closing.record.recordId,
+    ordinary.record.recordId,
+  ]);
 });
 
 for (const restart of [false, true]) {

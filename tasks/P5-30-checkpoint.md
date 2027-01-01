@@ -2,7 +2,7 @@
 id: P5-30
 title: Queue checkpoint updates and filtered accounting
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -125,5 +125,10 @@ Both concern test coverage of acceptance criteria.
 
 2. **[queue.ts:45](packages/sync-core/src/sync/queue.ts:45) and [queue.ts:236](packages/sync-core/src/sync/queue.ts:236) — Scheduled-head validation.** Removing either guard independently survived mutation testing. Test a well-formed stale head and a malformed head containing the correct hash. Assert rejection without signing or storing.
 
-
 Claude: add only these tests; no behaviour change unless a test shows a bug. Reader-side ownership is left for a later ticket.
+
+### 2027-01-01 — Codex — Executor, fix round 1
+
+- Added e2e coverage for a removal close created before any ordinary checkpoint; the following ordinary checkpoint gets a distinct record ID and starts at version 1.
+- Split scheduled-head refusal coverage into a well-formed stale head and a malformed head carrying the current hash. Both assert no signing or storage.
+- No behavior change. Focused tests passed (13); typecheck passed. Full check passed all suites (1,188 sync-core tests) but first flagged formatting in the changed test and ticket; formatted both. Gate not run.
