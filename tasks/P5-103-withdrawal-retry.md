@@ -188,3 +188,25 @@ Review entry for the next run. The code fixes stay; what is still missing is tes
    copy, HK-encrypted deletion, write permission, stranded-original repair.
 
 Tick the acceptance boxes only when their tests exist.
+
+### 2027-01-02 — Claude Sonnet 5.6 — Orchestrator
+
+Correction to the decision above: the protocol's receipt is `recordId`, `outcome` and `seq` (`sync-protocol.md` § Push); it has no
+hash or signature, so the builder cannot check those. "Exact receipt" means the one persisted on the queued prior copy, which
+`push.ts` associates. The builder checks `outcome` and `seq` as the code does now. No crypto rule is open.
+
+Next run: tests only, the review entry below (items 1 to 4). Change code only if a test shows a bug.
+
+### 2027-01-02 — Claude Sonnet 5.6 — Reviewer
+
+Missing tests, unchanged:
+
+1. End to end in `packages/sync-core/test/e2e/push.test.ts`: admin B rotates before A's withdrawal arrives; through the real
+   durable queue, refusal receipt, verified pull and a restart, A withdraws again at version 3; A, B and a fresh reader show no W5.
+2. No second withdrawal without a new epoch, without a receipt (with the applied epoch advanced), or from a pulled stub alone,
+   also after a restart.
+3. A version 3 with content is W10; one over a version 1 row changes nothing and shows W22; both arrival orders end the same.
+4. One test per guard that fails without it: same device, predecessor chain and purge floor, receipt match, active device, latest
+   copy, HK-encrypted deletion, write permission, stranded-original repair.
+
+Tick the acceptance boxes only when their tests exist.
