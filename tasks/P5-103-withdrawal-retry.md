@@ -2,7 +2,7 @@
 id: P5-103
 title: Write and judge later versions of a refused withdrawal
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -85,3 +85,71 @@ Code of P5-102.
 - Crypto suite: 735 passed. Sync-core suite: 1,226 passed. Scoped crypto and sync-core typechecks, ESLint and Prettier passed. Frozen vectors unchanged.
 - Full checker and gate reached ticket tests and verify successfully, but failed workspace API typecheck, lint and tests because API dependencies are absent (`pg`, NestJS, `unplugin-swc`, and related packages). Gate left unchecked for that reason.
 - Existing test changed: `packages/sync-core/test/e2e/push.test.ts` (only the old terminal-v2 expectation and retry coverage).
+
+### 2027-01-02 — Codex gpt-6.2-sol — Reviewer
+
+#### Blocking findings
+
+1. **High — Withdrawal retries bypass mandatory write permissions.**  
+   [push.ts:295]
+
+   The new retry branch signs without calling `allowed(recordId)`. A client blocked by W5b, W16, W19, W20, W21 or W23 can still seal a withdrawal, violating writer rule 5.
+
+   **Fix:** Apply the existing write-permission guard and include it in the transactional recheck.
+
+2. **High — A refused withdrawal can become permanently stranded.**  
+   [push.ts:465]
+
+   When the replacement transition succeeds, the original withdrawal may retain a nonempty `redoneAt` history. The pull trigger then ignores its refusal. Subsequent applied epochs never reach the new retry branch.
+
+   **Fix:** Independently trigger repair for the latest refused withdrawal, including after restart.
+
+3. **High — The reader accepts withdrawals encrypted under HK.**  
+   [keyring-replay.ts:212]
+
+   `isWithdrawal` tries both EK and HK. An HK-encrypted deletion can retire a transition stub despite the spec requiring EK. The subsequent payload verification cannot undo replay's earlier transition decision.
+
+   **Fix:** Require successful opening under EK and verify write authority at the withdrawal's epoch.
+
+4. **High — A predecessor's existence is insufficient chain verification.**  
+   [keyring-replay.ts:203]
+
+   A version 4 withdrawal can pass when version 3 exists but version 2 is missing above the purge floor. The shared predicate can retire a candidate using an invalid version chain.
+
+   **Fix:** Require a valid version chain through the predecessor, respecting verified purge floors.
+
+5. **High — The writer accepts arbitrary higher-version headers.**  
+   [keyring-writer.ts:195]
+
+   An ordinary version 2 content record from the same device and an older epoch satisfies the new checks. The writer cannot establish that its input represents a refused withdrawal.
+
+   **Fix:** Require validated withdrawal provenance at the builder boundary. Cover rejected content-bearing inputs across an epoch advance.
+
+6. **High — End-to-end acceptance criteria remain unverified.**  
+   [withdrawal-retry.test.ts:90] · [push.test.ts:283]
+
+   The crypto fixture constructs v3 directly and checks replay warnings, while the push fixture uses a mocked refusal server and manually persists an applied head. Neither exercises the complete competing-admin race through push, receipt, pull, restart and integrity assessment for all three readers.
+
+   The receipt-removal mutation also survives. The missing-receipt test never advances the applied epoch.
+
+   **Fix:** Exercise the full flow through the durable queue and verified pull pipeline, asserting no W5 for A, B and a fresh reader.
+
+#### Mutation coverage
+
+Eleven independent mutations were run and restored. Five survived the targeted tests.
+
+| Surviving mutation                                 | Severity |
+| -------------------------------------------------- | -------- |
+| Remove same-device check from withdrawal predicate | Blocking |
+| Remove predecessor/floor check                     | Blocking |
+| Remove refused-receipt check                       | Blocking |
+| Remove active-device check                         | Blocking |
+| Remove latest-copy check                           | Blocking |
+
+Add focused v3 and v4 regression coverage for these conditions.
+
+#### Edge cases
+
+- [integrity.ts:190] — An unopened higher row can shift W5 attribution from the original stub's author to another device when record IDs collide.
+- [integrity.ts:180] — The changed default also affects ordinary records and maintenance callers that supply entries without decrypted inner data.
+- [keyring-replay.ts:486] — An unopened higher version over a held keyring row receives W10 instead of its ordinary decryption verdict.
