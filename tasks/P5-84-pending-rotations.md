@@ -2,7 +2,7 @@
 id: P5-84
 title: Persist, run and retry pending rotations
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -192,3 +192,16 @@ Claude: follow crypto-spec Concurrent transitions exactly (one redo after a refu
 - Added direct regression coverage for the initial redo, repeated refusal, and eligibility after each epoch advance. The existing e2e case covers persisted refusal state across runner restart and retry after a competing epoch. Removing the initial-redo allowance fails the new test.
 - Targeted rotation tests passed (23); full ticket check passed (1,198 sync-core tests; CLI 33, mobile 7, web 28 passed; two web socket tests skipped). Typecheck passed.
 - Gate remains for the committer. No open crypto, signing or verification decision.
+
+### 2027-01-01 — Codex — Reviewer (round 4), recorded by Claude
+
+### Blocking finding
+
+1. **First-refusal retry remains insufficiently covered.** [rotations.ts:99](packages/sync-core/src/client/rotations.ts:99)
+
+   The round-three implementation fixes the retry calculation. However, forcing the runner to pass `Math.max(2, held.attempts)` suppresses the first permitted redo, and all 23 rotation tests still pass.
+
+   **Fix** — Exercise the complete refusal, redo, repeated refusal, restart and epoch-advance sequence through `runObligations`, without manually advancing the attempt counter.
+
+
+Claude: test only. Passing Math.max(2, held.attempts) in the runner must make a test fail.
