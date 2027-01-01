@@ -1,0 +1,262 @@
+import * as C from '@moneta/crypto';
+import { encodePushRecord } from '@moneta/protocol';
+import { expect, it, vi } from 'vitest';
+import { MemoryLocalStore } from '../../src/local/memory-store.js';
+import { applyEntries } from '../../src/sync/apply-records.js';
+import { decodePage } from '../../src/sync/wire-pages.js';
+import { enqueueSigned } from '../../src/sync/queue.js';
+import { createRotations } from '../../src/client/rotations.js';
+import { MemoryTrustStore } from '../../src/local/trust-store.js';
+import { fromBase64url } from '@moneta/schema';
+
+const id = (n: number) => `01890a5d-ac96-774b-bcce-b302499b000${String(n)}`;
+async function person(name: string, n: number) {
+  const user = { userId: `u_${name}`, serverName: 'a.example' };
+  const { uek, umk } = C.generateUserKeys();
+  const store = new C.MemoryKeyStore();
+  const deviceId = id(n);
+  const dskPub = C.publicKeyFromJwk(await store.generateSigningKey());
+  const cert = { ...user, deviceId, dskPub, securityLevel: 'software' as const, createdAt: 1 };
+  const binding = { ...user, uekPub: uek.publicKey };
+  const uekBindingSig = C.signObject(C.uekBindingCodec, binding, umk.secretKey);
+  const recipient = { ...binding, uekBindingSig, umkPub: umk.publicKey, trust: 'pinned' as const };
+  const ctx = {
+    cert,
+    certSig: C.signObject(C.deviceCertCodec, cert, umk.secretKey),
+    revocation: { user, devices: new Map() },
+    author: { ...user, umkPub: umk.publicKey, trust: 'pinned' as const },
+  };
+  return { user, umk, uek, ctx, recipient, w: { store, deviceId, user } };
+}
+
+const spaceId = id(0);
+async function setup(trigger: string) {
+  const a = await person('alice', 1),
+    b = await person('bob', 2),
+    fresh = await person('bob', 3);
+  const { deviceId, store: signer, user: self } = a.w;
+  const counters = { devSeq: 0, prevHash: C.GENESIS_PREV_HASH };
+  const g = await C.buildGenesis(a.w, { spaceId, counters, seen: {} }, a.recipient);
+  const view = {
+    ...{ spaceId, seen: {}, recipients: [a.recipient, b.recipient] },
+    ...{ counters: g.counters, state: g.state, ek: g.ek },
+    parent: C.chainLinkOf(g.records.at(-1) as C.RecordEnvelope),
+  };
+  const invite = await C.buildTransition(a.w, view, {
+    adds: [{ ...b.user, role: trigger === 'role' ? 'member' : 'admin', history: 'all' }],
+  });
+  const store = new MemoryLocalStore(),
+    trust = new MemoryTrustStore();
+  const lookup = {
+    held: async () => undefined,
+    fetch: async (d: string) => (d === deviceId ? a.ctx : b.ctx),
+  };
+  const session = {
+    ...{ store, lookup, self, spaceId, deviceId, signer, spaceKind: 'chat' as const },
+    ownDevices: new Set([deviceId]),
+    ...{ uekSecret: a.uek.secretKey, fullResync: true, now: 10 },
+    isRevoked: () => false,
+  };
+  let seq = 0;
+  const entries: C.Held[] = [];
+  async function pull(records: C.RecordEnvelope[]) {
+    const rows = records.map((record) => {
+      const { deleted: _d, ...sent } = encodePushRecord(record, false);
+      entries.push({ record, seq: ++seq, ctx: record.authorDeviceId === deviceId ? a.ctx : b.ctx });
+      return { ...sent, seq, updatedAt: '2026-12-01T00:00:00.000Z', deletedAt: null };
+    });
+    const page = decodePage({ records: rows, nextSeq: seq, hasMore: false }, spaceId);
+    return (await applyEntries({ ...session, entries: page.entries, cursor: seq })).replay;
+  }
+  let replay = await pull([...g.records, ...invite.records]);
+  await store.transact(spaceId, (d) => {
+    d.counters.set(deviceId, invite.counters);
+  });
+  const event = { ...b.user, recordId: id(6), epoch: 1 };
+  const rotation = {
+    ...b.user,
+    oldUmkPub: b.umk.publicKey,
+    newUmkPub: fresh.umk.publicKey,
+    newUekPub: fresh.uek.publicKey,
+  };
+  const signed = {
+    rotation,
+    oldSig: C.signObject(C.umkRotationCodec, rotation, b.umk.secretKey),
+    newSig: C.signObject(C.umkRotationCodec, rotation, fresh.umk.secretKey),
+  };
+  const devices = new Map<string, C.RevokedDevice>();
+  if (trigger === 'retired' || trigger === 'compromised')
+    devices.set(id(4), { reason: trigger, cutoffs: new Map() });
+  const flags = {
+    ...{ blocked: false, revoked: false, race: false, pause: '' },
+    rotated: trigger === 'umk_rotation',
+  };
+  const ports: Parameters<typeof createRotations>[0] = {
+    trust,
+    reachable: () => true,
+    beforeEnqueue: async () => {},
+    snapshot: async () => {
+      const binding = flags.rotated ? fresh.recipient : b.recipient;
+      return {
+        session: { ...session, isRevoked: () => flags.revoked },
+        replay,
+        entries,
+        seen: entries.some((e) => 'record' in e && e.record.authorDeviceId === b.w.deviceId)
+          ? { [b.w.deviceId]: 1 }
+          : {},
+        covered: { roleChanges: [], keyShares: [] },
+        appliedAt: replay.history.size === 2 ? 0 : 10,
+        periodicMs: trigger === 'periodic' ? 1 : 100,
+        leaves: trigger === 'ask' ? [{ ...event, ...self }] : trigger === 'leave' ? [event] : [],
+        roleChanges:
+          trigger === 'role'
+            ? [
+                {
+                  ...event,
+                  authorDeviceId: deviceId,
+                  role: 'admin',
+                  verdict: { state: 'superseded', reason: 'not_covered' },
+                },
+              ]
+            : [],
+        ...(trigger === 'w4' ? { skippedTip: { recordId: id(7), epoch: 1, parent: null } } : {}),
+        recipients: [
+          { binding: a.recipient, recipient: a.recipient },
+          { binding, recipient: flags.blocked ? undefined : binding },
+        ],
+        evidence: [
+          { ...self, revocations: a.ctx.revocation, trustedRotations: [] },
+          {
+            ...b.user,
+            revocations: { user: b.user, devices },
+            trustedRotations: flags.rotated ? [signed] : [],
+          },
+        ],
+      };
+    },
+    drain: async () => {
+      const { queue } = await store.read(spaceId);
+      if (flags.pause === 'persist' || (queue.length && flags.pause === 'enqueue'))
+        throw new Error('kill');
+      const pending = queue.filter(
+        (q) => !entries.some((e) => 'record' in e && e.record.recordId === q.record.recordId),
+      );
+      await store.transact(spaceId, (d) => {
+        for (const [i, q] of d.queue.entries())
+          q.receipt ??= { outcome: 'row', seq: invite.counters.devSeq + i + 1, reason: null };
+      });
+      if (flags.race && pending.length) {
+        flags.race = false;
+        const parent = C.chainLinkOf(invite.records.at(-1) as C.RecordEnvelope);
+        const rival = await C.buildTransition(
+          b.w,
+          {
+            ...view,
+            ...{ parent, counters, state: invite.state, ek: invite.ek },
+            seen: { [deviceId]: invite.counters.devSeq },
+          },
+          {},
+        );
+        replay = await pull(rival.records);
+      }
+      if (flags.pause !== 'push' && pending.length)
+        replay = await pull(pending.map((q) => q.record));
+      return true;
+    },
+  };
+  return {
+    ...{ ports, flags, session, trust, store, a, b, fresh, invite },
+    history: () => replay.history,
+  };
+}
+it.each(['leave', 'periodic', 'role', 'retired', 'compromised', 'umk_rotation', 'w4'])(
+  'rotates for %s',
+  async (trigger) => {
+    const { ports, session, trust, a, b, fresh, invite, history } = await setup(trigger);
+    await createRotations(ports).prepareWrite(spaceId);
+    expect(await trust.obligations()).toMatchObject([{ trigger, done: true, attempts: 1 }]);
+    const tip = history().get(2) as C.AppliedEpoch;
+    const bundle = tip.payload.sealed.find((r) => r.userId === b.user.userId);
+    if (trigger === 'leave') {
+      expect(bundle).toBeUndefined();
+      await enqueueSigned(session, { close: true });
+    }
+    if (trigger === 'role') expect(bundle?.role).toBe('admin');
+    if (trigger === 'umk_rotation') {
+      const open = (secret: Uint8Array) =>
+        C.openKey(
+          secret,
+          C.spaceKeyInfo({ ...b.user, spaceId, epoch: 2 }),
+          fromBase64url(bundle!.enc) as Uint8Array,
+          fromBase64url(bundle!.ct) as Uint8Array,
+        );
+      expect(() => open(b.uek.secretKey)).toThrow();
+      expect(open(fresh.uek.secretKey)).toHaveLength(65);
+    }
+    const [change] = await enqueueSigned(session, {
+      payload: { kind: 'message', body: 'test', sentAt: 10 },
+    });
+    const verify = (key: Uint8Array) =>
+      C.verifyRecord(change!.record, { ...a.ctx, keys: [key], canWrite: () => true });
+    expect(verify(tip.bundle!.ek).status).toBe('verified');
+    expect(() => verify(invite.ek)).toThrow();
+  },
+);
+it.each(['persist', 'enqueue', 'push'])('restarts after %s', async (pause) => {
+  const { ports, flags, trust, history, store, invite } = await setup('periodic');
+  flags.pause = pause;
+  const run = createRotations(ports).prepareWrite(spaceId);
+  await expect(run).rejects.toThrow(pause === 'push' ? 'rotation_pending' : 'kill');
+  expect(await trust.obligations()).toMatchObject([{ done: false }]);
+  flags.pause = '';
+  const runner = createRotations(ports);
+  await Promise.all([runner.prepareWrite(spaceId), runner.prepareWrite(spaceId)]);
+  expect(history().size).toBe(3);
+  expect((await store.read(spaceId)).queue.map((q) => q.record.devSeq)).toEqual([
+    invite.counters.devSeq + 1,
+  ]);
+});
+it('rotates again for evidence learned during delivery', async () => {
+  const { ports, flags, history } = await setup('periodic');
+  flags.pause = 'push';
+  await createRotations(ports).runObligations(spaceId);
+  flags.rotated = true;
+  flags.pause = '';
+  await createRotations(ports).prepareWrite(spaceId);
+  expect(history().size).toBe(4);
+});
+it('checks permissions and recipients before signing, hook before enqueue', async () => {
+  const { ports, flags, a, store, trust } = await setup('role');
+  const sign = vi.spyOn(a.w.store, 'sign');
+  flags.blocked = true;
+  const runner = createRotations(ports);
+  await expect(runner.prepareWrite(spaceId)).rejects.toThrow('rotation_pending');
+  flags.blocked = false;
+  flags.revoked = true;
+  await expect(runner.prepareWrite(spaceId)).rejects.toThrow('rotation_pending');
+  expect(sign).not.toHaveBeenCalled();
+  flags.revoked = false;
+  ports.beforeEnqueue = async () => {
+    throw new Error('hook');
+  };
+  await expect(runner.prepareWrite(spaceId)).rejects.toThrow('hook');
+  expect((await store.read(spaceId)).queue).toEqual([]);
+  expect(await trust.obligations()).toMatchObject([{ batchId: null, done: false }]);
+});
+
+it('redoes a lost race on the newly applied head', async () => {
+  const { ports, flags, trust, history } = await setup('compromised');
+  flags.race = true;
+  await createRotations(ports).prepareWrite(spaceId);
+  expect(history().get(2)?.record.authorDeviceId).toBe(id(2));
+  expect(await trust.obligations()).toMatchObject([
+    { done: true, attempts: 2, batchId: history().get(3)?.record.recordId },
+  ]);
+});
+it('shows an own leave to ask another admin without signing', async () => {
+  const { ports, store } = await setup('ask');
+  const runner = createRotations(ports);
+  expect(await runner.askAdmin(spaceId)).toMatchObject([{ actor: 'ask_admin', action: 'remove' }]);
+  await runner.prepareWrite(spaceId);
+  expect((await store.read(spaceId)).queue).toEqual([]);
+});
