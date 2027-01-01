@@ -2,7 +2,7 @@
 id: P5-84
 title: Persist, run and retry pending rotations
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A

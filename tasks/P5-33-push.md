@@ -2,7 +2,7 @@
 id: P5-33
 title: Drain durable batches and limit redos per applied epoch
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
