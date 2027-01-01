@@ -124,6 +124,7 @@ class Replayer {
     this.onTop = stubsOnTop(
       this.entries.map((e) => ({ link: e.link, stub: !e.row })),
       input.floors,
+      false,
     );
   }
 
@@ -190,14 +191,31 @@ class Replayer {
     return { rows, stubs, gap };
   }
 
+  private isWithdrawal(row: Row, versionOne: Entry): boolean {
+    if (
+      versionOne.link.version !== 1 ||
+      row.link.recordId !== versionOne.link.recordId ||
+      row.link.version < 2 ||
+      row.link.authorDeviceId !== versionOne.link.authorDeviceId
+    )
+      return false;
+    if (row.link.version > 2) {
+      const previous = this.entries.some(
+        (entry) =>
+          entry.link.recordId === row.link.recordId &&
+          entry.link.version === row.link.version - 1 &&
+          entry.link.authorDeviceId === row.link.authorDeviceId,
+      );
+      if (!previous && row.link.devSeq > (this.input.floors?.[row.link.authorDeviceId] ?? 0))
+        return false;
+    }
+    const opened = this.open(row, keyList(this.keys.get(row.link.epoch)));
+    return typeof opened !== 'string' && opened.inner.deleted;
+  }
+
   private withdrawn(stub: Entry): boolean {
-    return this.rows.some((row) => {
-      const { recordId, version, authorDeviceId } = row.link;
-      if (recordId !== stub.link.recordId || version !== 2) return false;
-      if (authorDeviceId !== stub.link.authorDeviceId || stub.link.version !== 1) return false;
-      const o = this.open(row, keyList(this.keys.get(row.link.epoch)));
-      return typeof o !== 'string' && o.inner.deleted;
-    });
+    if (stub.link.version !== 1) return false;
+    return this.rows.some((row) => this.isWithdrawal(row, stub));
   }
 
   decide(c: Er, stateAtE: K.KeyringState, parent: R.ChainLink | null, at: At): Decision {
@@ -458,9 +476,8 @@ class Replayer {
       })
     )
       return false;
-    const o = this.open(row, keyList(this.keys.get(row.link.epoch)));
     const sameDevice = keyringV1.every((e) => e.link.authorDeviceId === row.link.authorDeviceId);
-    const valid = row.link.version === 2 && sameDevice && typeof o !== 'string' && o.inner.deleted;
+    const valid = sameDevice && keyringV1.some((entry) => this.isWithdrawal(row, entry));
     const overRow = keyringV1.some((e) => e.row);
     if (valid && overRow) {
       this.mark(row, 'skipped', 'W22');

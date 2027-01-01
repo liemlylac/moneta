@@ -195,10 +195,13 @@ export async function buildWithdrawal(
   record: R.RecordHeader,
 ): Promise<Built> {
   const ours = record.authorDeviceId === writer.deviceId && record.spaceId === view.spaceId;
-  if (record.version !== 1 || !ours) throw new KeyringWriteError('not_withdrawable');
+  if (!Number.isSafeInteger(record.version) || record.version < 1 || !ours)
+    throw new KeyringWriteError('not_withdrawable');
+  if (record.version > 1 && view.parent.epoch <= record.epoch)
+    throw new KeyringWriteError('not_withdrawable');
   const [fresh] = headers(writer, view, view.parent.epoch, 1) as [R.RecordHeader];
   const { recordId, schemaVersion } = record;
-  const header = { ...fresh, recordId, schemaVersion, version: 2 };
+  const header = { ...fresh, recordId, schemaVersion, version: record.version + 1 };
   return encryptChain(writer, view, R.keyringHeadOf(view.parent), [
     { header, payload: null, key: view.ek, deleted: true },
   ]);

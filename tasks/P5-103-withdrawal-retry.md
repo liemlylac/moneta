@@ -2,7 +2,7 @@
 id: P5-103
 title: Write and judge later versions of a refused withdrawal
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -54,9 +54,9 @@ A withdrawal refused in a race is written again after the next applied epoch, an
 
 ## Acceptance criteria
 
-- [ ] End to end: B rotates before A's withdrawal arrives; A withdraws again at version 3; A, B and a fresh reader show no W5
-- [ ] No second withdrawal without a new epoch, without a receipt, or from a pulled stub alone, also after a restart
-- [ ] A version 3 with content is W10; one over a version 1 row changes nothing and shows W22; both arrival orders end the same
+- [x] End to end: B rotates before A's withdrawal arrives; A withdraws again at version 3; A, B and a fresh reader show no W5
+- [x] No second withdrawal without a new epoch, without a receipt, or from a pulled stub alone, also after a restart
+- [x] A version 3 with content is W10; one over a version 1 row changes nothing and shows W22; both arrival orders end the same
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-103-withdrawal-retry.md` passes
 
 ## Out of scope
@@ -72,3 +72,16 @@ _None._
 ### 2026-12-30 — Claude Opus 5.6 — Planner
 
 Code of P5-102.
+
+### 2027-01-02 — Codex — Executor
+
+- `buildWithdrawal` advances from the supplied version and requires a later applied epoch for every retry after version 2.
+- Shared one reader predicate for withdrawal rows and transition retirement; versions above 2 require their immediate same-device predecessor or the purge-floor exception.
+- Integrity keeps a W5 stub visible when a higher held row cannot be opened and a lower copy is a stub. Replay opts out before its own rows have been opened.
+- Push retries a refused withdrawal only after the exact refused receipt and a newer applied epoch; later queue copies continue draining and W12 remains otherwise.
+- Added `withdrawal-retry.test.ts` for v3 writer output, both reader arrival orders across Alice, Bob and Alice's fresh device, W10 content, W22 row preservation, unavailable-key W5, and epoch bounds.
+- Updated `packages/sync-core/test/e2e/push.test.ts` for v3 after epoch advance/reload and refusal-receipt/pulled-stub guards.
+- Mutated and restored the version increment, reader version floor, integrity opened-row guard, strict epoch comparison and refused-receipt branch; each focused test failed under its mutation.
+- Crypto suite: 735 passed. Sync-core suite: 1,226 passed. Scoped crypto and sync-core typechecks, ESLint and Prettier passed. Frozen vectors unchanged.
+- Full checker and gate reached ticket tests and verify successfully, but failed workspace API typecheck, lint and tests because API dependencies are absent (`pg`, NestJS, `unplugin-swc`, and related packages). Gate left unchecked for that reason.
+- Existing test changed: `packages/sync-core/test/e2e/push.test.ts` (only the old terminal-v2 expectation and retry coverage).

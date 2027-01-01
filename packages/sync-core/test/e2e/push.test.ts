@@ -283,7 +283,7 @@ it('delivers the sealed link intact and signs the discard', async () => {
     inner: { payload: null, deleted: true },
   });
 });
-it('withdraws once, replaces the rotation and leaves refused withdrawals terminal after epoch advance and reload', async () => {
+it('writes v3 after a newer applied epoch and resumes after reload', async () => {
   const { o, s, g, a, rotation, read, write } = await fixture();
   const batch = await rotation();
   await enqueueSigned(s, { batch });
@@ -349,6 +349,11 @@ it('withdraws once, replaces the rotation and leaves refused withdrawals termina
   });
   expect(advanceResult.replay.status).toBe('published');
   expect([...advanceResult.replay.history.keys()]).toContain(advanced.state.epoch);
+  const appliedTip = advanceResult.replay.history.get(advanced.state.epoch);
+  if (!appliedTip) throw Error();
+  await reloaded.transact(spaceId, (draft) => {
+    draft.appliedHeads.set(advanced.state.epoch, C.keyringHeadOf(appliedTip.record));
+  });
   const pull = async () => {
     const { replay, judged } = await applyEntries({
       ...s,
@@ -368,8 +373,40 @@ it('withdraws once, replaces the rotation and leaves refused withdrawals termina
     (await reloaded.read(spaceId)).queue
       .filter((q) => q.record.recordId === original.record.recordId)
       .map((q) => q.record.version),
-  ).toEqual([1, 2]);
-  expect((await reloaded.read(spaceId)).queue.some((q) => q.record.version === 3)).toBe(false);
+  ).toEqual([1, 2, 3]);
+});
+it('does not make a later withdrawal from a pulled stub without a refused receipt', async () => {
+  const { o, s, rotation, read } = await fixture();
+  await enqueueSigned(s, { batch: await rotation() });
+  await pushPending(o);
+  const withdrawal = (await read()).queue.find((copy) => copy.record.version === 2);
+  if (!withdrawal) throw Error();
+  await s.store.transact(spaceId, (draft) => {
+    const queued = draft.queue.find(
+      (copy) => copy.record.recordId === withdrawal.record.recordId && copy.record.version === 2,
+    );
+    if (!queued) throw Error();
+    queued.receipt = null;
+    queued.notBefore = 100;
+  });
+  const snapshot = await o.pull();
+  const pulledStub: C.Held = {
+    seq: 100,
+    stub: C.chainLinkOf(withdrawal.record),
+    author: s.self,
+  };
+  o.pull.mockImplementation(async () => ({
+    ...snapshot,
+    entries: [...snapshot.entries, pulledStub],
+  }));
+  await pushPending(o);
+  const versions = (await read()).queue
+    .filter((copy) => copy.record.recordId === withdrawal.record.recordId)
+    .map((copy) => [copy.record.version, copy.receipt?.outcome]);
+  expect(versions).toEqual([
+    [1, 'refused_stub'],
+    [2, undefined],
+  ]);
 });
 it('honors revocation for signing while still draining sealed links', async () => {
   const { o, write, read } = await fixture();
