@@ -707,3 +707,5 @@ P0-01 and P0-02 merged into `main`. P1b-02 waits for a different-vendor review a
 - **Decided (Claude; `gpt-6.2-sol` agrees):** `buildWithdrawal` requires, above version 1, the full prior envelope verified under
   its epoch's EK as a deletion plus the matching `refused_stub` receipt. Provenance, write permission and scheduling stay in
   `push.ts`. Relying on the caller alone was rejected: a direct caller could then sign a higher version over any record.
+- **Correction, same day:** the receipt carries only `recordId`, `outcome` and `seq`, so the builder checks no hash or signature;
+  `push.ts` binds the receipt to the queued copy.
