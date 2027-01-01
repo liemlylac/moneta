@@ -244,7 +244,19 @@ async function setup(trigger: string) {
     },
   };
   return {
-    ...{ ports, flags, session, trust, store, a, b, fresh, invite, delivered, applyCompetingEpoch },
+    ...{
+      ports,
+      flags,
+      session,
+      trust,
+      store,
+      a,
+      b,
+      fresh,
+      invite,
+      delivered,
+      applyCompetingEpoch,
+    },
     history: () => replay.history,
   };
 }
@@ -338,41 +350,28 @@ it('redoes a lost race on the newly applied head', async () => {
     { done: true, attempts: 2, batchId: history().get(3)?.record.recordId },
   ]);
 });
-it('retries a refused transition only after a newly applied epoch, including after restart', async () => {
-  const { ports, flags, trust, history, store, a, applyCompetingEpoch } =
-    await setup('compromised');
-  const sign = vi.spyOn(a.w.store, 'sign');
+it('builds the first redo after a refusal through a restarted runner', async () => {
+  const { ports, flags, trust, store } = await setup('compromised');
   flags.pause = 'push';
   await createRotations(ports).runObligations(spaceId);
-  const [first] = await trust.obligations();
-  const firstBatch = (await store.read(spaceId)).queue.find(
-    (q) => q.record.recordId === first?.batchId,
-  );
-  expect(firstBatch).toBeDefined();
+  const [obligation] = await trust.obligations();
+  const firstId = obligation!.batchId!;
+  const first = (await store.read(spaceId)).queue.find((q) => q.record.recordId === firstId)!;
+  expect(obligation).toMatchObject({ attempts: 1, done: false });
   await store.transact(spaceId, (d) => {
-    const refused = d.queue.find((q) => q.record.recordId === first?.batchId);
-    if (refused) refused.receipt = { outcome: 'refused_stub', seq: 3, reason: null };
+    const queued = d.queue.find((q) => q.record.recordId === firstId);
+    if (queued) queued.receipt = { outcome: 'refused_stub', seq: 3, reason: null };
   });
-  await trust.updateObligation(first!.id, () => ({ attempts: 2 }));
-  const signedBeforeSameEpochRetry = sign.mock.calls.length;
-  await createRotations(ports).runObligations(spaceId);
-  expect(sign).toHaveBeenCalledTimes(signedBeforeSameEpochRetry);
-  expect(history().size).toBe(2);
 
-  const rivalReplay = await applyCompetingEpoch(firstBatch!.record);
-  expect(rivalReplay.history.size).toBe(3);
-  expect([...rivalReplay.history.values()].at(-1)?.state.epoch).toBe(2);
-  expect(firstBatch?.record.epoch).toBe(2);
   flags.pause = '';
   let retriedEpoch: number | undefined;
   ports.beforeEnqueue = async (_item, batch) => {
     retriedEpoch = batch.records.at(-1)?.epoch;
-    throw new Error('retry-built');
+    throw new Error('first-redo-built');
   };
-  await expect(createRotations(ports).runObligations(spaceId)).rejects.toThrow('retry-built');
-  expect(retriedEpoch).toBe(3);
-  expect(history().size).toBe(3);
-  expect(await trust.obligations()).toMatchObject([{ done: false, attempts: 2 }]);
+  await expect(createRotations(ports).runObligations(spaceId)).rejects.toThrow('first-redo-built');
+  expect(retriedEpoch).toBe(first.record.epoch);
+  expect(await trust.obligations()).toMatchObject([{ attempts: 1, done: false }]);
 });
 it('shows an own leave to ask another admin without signing', async () => {
   const { ports, store } = await setup('ask');

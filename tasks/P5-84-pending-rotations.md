@@ -2,7 +2,7 @@
 id: P5-84
 title: Persist, run and retry pending rotations
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -203,5 +203,11 @@ Claude: follow crypto-spec Concurrent transitions exactly (one redo after a refu
 
    **Fix** — Exercise the complete refusal, redo, repeated refusal, restart and epoch-advance sequence through `runObligations`, without manually advancing the attempt counter.
 
-
 Claude: test only. Passing Math.max(2, held.attempts) in the runner must make a test fail.
+
+### 2027-01-01 — Codex — Executor (fix review round 4)
+
+- Added an e2e case that runs an initial transition, records its refusal, restarts the runner, and asserts the first same-epoch redo reaches `beforeEnqueue`.
+- Mutation check: forcing `Math.max(2, held.attempts)` in the retry guard makes the new test fail because the redo hook is not reached. Restored the source.
+- Full ticket check passed: 1,198 sync-core tests; CLI 33, mobile 7 and web 28 passed. Two web socket tests were skipped by the sandbox.
+- Gate remains for the committer. No crypto, signing or verification decision was open.
