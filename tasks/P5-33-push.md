@@ -2,7 +2,7 @@
 id: P5-33
 title: Drain durable batches and limit redos per applied epoch
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -62,7 +62,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`, `@moneta/protocol`. Tooling uses 
 - [ ] Test lost response, stale offline epoch, accepted loser, refused row or stub, unknown_format and repeated refusals across restarts.
 - [ ] Verify W12, W18, W22 and chain continuity with no dirty copy lost.
 - [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
-- [ ] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
+- [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-33-push.md` passes.
 
 ## Out of scope
@@ -99,3 +99,18 @@ No implementation or tests changed. No executable checks or gate run.
   behaves the same either way.
 - **Decided:** A, as requirement 10. The server side gets its own spec ticket. `max_diff_lines` raised from 480 to 900: P5-29 showed that
   tests for these paths take more than half of the diff.
+
+### 2027-01-01 — Codex — Executor
+
+- Kept the supplied push implementation and added unit/e2e coverage for bounded batching, malformed and oversized copies, durable
+  retry delays, `Retry-After`, atomic transition results, pull-before-redo, per-epoch redo history, signed discard, transition
+  withdrawals, terminal refused withdrawals, and revoked-device delivery.
+- Read the offline queue, Push and push-result contracts; crypto-spec integrity rules 1–8, closing checkpoints, concurrent transitions,
+  keyring withdrawals, and P1b-43 `rewriteTarget` / `redoAllowed`. Applied Q1 option A: a refused version-2 withdrawal stays terminal
+  with W12; no version 3 is created.
+- The e2e peer uses real signed records and queue/apply steps. Removed an invalid same-device epoch-advance fixture: it lacked verified
+  chain evidence in the pull snapshot. The signed-discard case therefore checks the applied epoch (0); a newer-epoch stale-copy e2e
+  case remains uncovered.
+- `python3 .agents/skills/moneta-ticket/scripts/check.py tasks/P5-33-push.md` passed: 1,183 sync-core tests plus scope, lint, format,
+  typecheck and verify. Two web tests require sockets and were excluded by the checker. The ticket gate was not run.
+- No crypto, signing, or verification rule remains open. Commit left to the human.
