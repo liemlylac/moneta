@@ -262,3 +262,8 @@ Claude: test only. Advance the verified epoch AFTER the version-2 withdrawal is 
 - Updated the terminal-withdrawal E2E flow to apply a real signed epoch transition after the v2 refusal, reload the queue, and confirm no v3 is produced. The fixture also verifies the pulled replay contains the new epoch.
 - Mutation check: removing the batch-record redo guard caused the test to produce v3 and fail; restored the guard.
 - Full ticket check passed: scope, eslint, prettier, typechecks, verify and 1,189 sync-core tests. Two web socket tests were excluded by the sandbox. Gate remains for the committer.
+
+### 2027-01-01 — Codex — Reviewer (round 4), recorded by Claude
+
+APPROVE at 0d5979b. Edge cases: W5b after a refused stub; crypto-spec line 733 vs requirement 10; unknown_format feeds W12; one bad historical copy can stall other repairs.
+apps/api checks of the full gate were not run: @sentry/core 11.29.0 is missing from the local pnpm store.
