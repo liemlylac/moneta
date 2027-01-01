@@ -2,7 +2,7 @@
 id: P5-103
 title: Write and judge later versions of a refused withdrawal
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -28,8 +28,8 @@ verify:
   - pnpm typecheck
 max_diff_lines: 600
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-103-withdrawal-retry
 attempts: 0
 ---
 
