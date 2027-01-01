@@ -2,7 +2,7 @@
 id: P5-30
 title: Queue checkpoint updates and filtered accounting
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -114,3 +114,16 @@ Schedule, day boundary, parent choice and the split with the closing checkpoint 
 - Added e2e coverage for checkpoint, transaction and deletion takeovers, with and without restart, plus malformed scheduled-head refusal. Existing tests cover member filtering independently of revocation, rotation/close ordering, day boundary, writer blocks and restart.
 - Security reading: a takeover can induce one new checkpoint, at most one per call; repeating takeovers can induce repeated writes. Prefer a reader refusal for stronger amplification control, but that changes protocol acceptance and is outside this ticket; no reader rule was changed.
 - Mutation check: removing the own-author filter made both takeover checkpoint cases fail; restored it. Focused tests and typecheck passed. Full skill check passed (1,186 sync-core tests); two web tests require sockets and were skipped by the sandbox-aware checker. No standalone gate or commit.
+
+### 2027-01-01 — Codex — Reviewer, recorded by Claude
+
+### Blocking findings
+
+Both concern test coverage of acceptance criteria.
+
+1. **[queue.ts:204](packages/sync-core/src/sync/queue.ts:204) — Closing checkpoint exclusion.** Removing the immutable-record filter survived mutation testing. When a closing checkpoint exists without an ordinary checkpoint, this regression would suppress the required ordinary checkpoint and eventually produce `stale_parent`. Add a test covering this sequence.
+
+2. **[queue.ts:45](packages/sync-core/src/sync/queue.ts:45) and [queue.ts:236](packages/sync-core/src/sync/queue.ts:236) — Scheduled-head validation.** Removing either guard independently survived mutation testing. Test a well-formed stale head and a malformed head containing the correct hash. Assert rejection without signing or storing.
+
+
+Claude: add only these tests; no behaviour change unless a test shows a bug. Reader-side ownership is left for a later ticket.
