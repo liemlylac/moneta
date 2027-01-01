@@ -2,7 +2,7 @@
 id: P3-59
 title: Persist authoritative session family lifetimes and state
 phase: 3
-status: in-progress
+status: review
 size: L
 risk: high
 tier: A
@@ -60,8 +60,8 @@ Persist authoritative session family lifetimes and state. This is part of ROADMA
 
 - [ ] Shared unit/adapter contract covers both adapters, exact expiry boundaries, promotion without extending absolute deadline, revoked/deactivated/deleted state, wrong user and concurrent rotate.
 - [ ] Integration tests create, read, promote and rotate real storage families and reopen Postgres to verify persisted lifetime.
-- [ ] Unit tests cover every new export and its failure paths.
-- [ ] Existing tests are unchanged except the two migration-count assertions explicitly authorized above; immutable vectors are unchanged.
+- [x] Unit tests cover every new export and its failure paths.
+- [x] Existing tests are unchanged except the two migration-count assertions explicitly authorized above; immutable vectors are unchanged.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P3-59-session-family-state.md` passes.
 
 ## Out of scope
@@ -77,3 +77,15 @@ _None._
 ### 2026-12-31 — Codex — Planner
 
 Created from the v2 design, protocol registry and current Phase 3a/3b implementation.
+
+### 2027-01-02 — Codex — Executor
+
+- Added persisted family issue/activity times, certified absolute expiry and idle deadline; promotion and successful device activity clear only the provisional deadline or refresh the idle deadline, while preserving absolute expiry. Family reads omit token hashes and include current device status/certificate. Legacy DB families are revoked by the forward migration because their authoritative lifetime cannot be reconstructed.
+- Kept existing `createFamily` call shapes valid; optional lifetime and credential-version inputs are checked under the user partition lock.
+- Added shared memory/Postgres contract and Postgres reopen coverage. Unit contract (7 tests), typecheck and lint pass. Four mutation checks confirmed expiry, credential-version and idle-activity guards are exercised.
+- Postgres family and migration tests could not connect: no server listens on `127.0.0.1:55432` (`ECONNREFUSED` after socket access). Gate was run three times; it passes scope, typecheck, lint and format, but fails on unavailable Postgres and sandbox-blocked localhost listener tests. Acceptance items 1, 2 and gate remain unchecked pending a runnable Postgres/test environment.
+
+### 2027-01-02 — Claude Sonnet 5.6 — Orchestrator
+
+Ran the Postgres tests against the compose database. Two fixes: explicit parameter types in `storage/postgres/devices.ts`
+(error 42P08), and the new conformance test compares certificate bytes, not the view type. Gate passes.

@@ -3,7 +3,14 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { AlreadyExistsError, ConflictError, NotFoundError } from '../errors.js';
 import { deviceId, type DeviceId, type UserId } from '../keys.js';
-import type { Device, Devices, FamilyId, NewDevice, RegisterResult } from '../ports/devices.js';
+import type {
+  Device,
+  Devices,
+  FamilyId,
+  NewDevice,
+  RegisterResult,
+  SessionFamily,
+} from '../ports/devices.js';
 import type { OutboxWriter } from '../ports/outbox.js';
 import { assertInteger, query, type Queryable } from './client.js';
 import { createOutboxWriter } from './outbox.js';
@@ -30,6 +37,11 @@ type FamilyRow = {
   jkt: Buffer;
   device_id: string | null;
   ends_at: Date | null;
+  issued_at?: Date | null;
+  last_activity_at?: Date | null;
+  absolute_ends_at?: Date | null;
+  idle_lifetime_ms?: string | number | null;
+  idle_ends_at?: Date | null;
   token_hash: Buffer;
   revoked: boolean;
   other_device: boolean | null;
@@ -89,7 +101,8 @@ async function findFamily(
   if (!isUuid(familyId)) return undefined;
   return firstRow<FamilyRow>(
     run,
-    `select jkt, device_id, ends_at, token_hash, revoked, device_id <> $3::uuid as other_device
+    `select jkt, device_id, ends_at, issued_at, last_activity_at, absolute_ends_at,
+       idle_lifetime_ms, idle_ends_at, token_hash, revoked, device_id <> $3::uuid as other_device
      from refresh_tokens where user_id = $1 and family_id = $2`,
     [userId, familyId, forDevice ?? null],
   );
@@ -110,7 +123,17 @@ export async function registerLocked(
   const { deviceId: id, publicKey, certificate, jkt } = device;
   if (session) {
     const family = await findFamily(run, userId, session.familyId, id);
-    const ended = !family || family.revoked || isExpired(family, session.at);
+    const ended =
+      !family ||
+      family.revoked ||
+      isExpired(family, session.at) ||
+      (family.issued_at && session.at < family.issued_at.getTime()) ||
+      (family.absolute_ends_at !== undefined &&
+        family.absolute_ends_at !== null &&
+        session.at >= family.absolute_ends_at.getTime()) ||
+      (family.idle_ends_at !== undefined &&
+        family.idle_ends_at !== null &&
+        session.at >= family.idle_ends_at.getTime());
     if (ended || family.other_device || !family.jkt.equals(jkt)) throw new NotFoundError();
   }
   await assertKeys();
@@ -141,9 +164,12 @@ export async function registerLocked(
   }
   if (session) {
     await run(
-      `update refresh_tokens set device_id = $3, ends_at = null
+      `update refresh_tokens set device_id = $3, ends_at = null,
+         last_activity_at = case when issued_at is null then last_activity_at else $4::timestamptz end,
+         idle_ends_at = case when idle_lifetime_ms is null then idle_ends_at
+           else $4::timestamptz + (idle_lifetime_ms * interval '1 millisecond') end
        where user_id = $1 and family_id = $2`,
-      [userId, session.familyId, id],
+      [userId, session.familyId, id, new Date(session.at)],
     );
   }
   return { status: 'registered' };
@@ -239,11 +265,29 @@ export function createDevices(
       );
       return Boolean(rowCount);
     },
-    async createFamily(userId, { jkt, deviceId: id, endsAt }, tokenHash) {
+    async createFamily(
+      userId,
+      { jkt, deviceId: id, endsAt, lifetime, credentialVersion },
+      tokenHash,
+    ) {
       const key = Buffer.from(jkt);
       const hash = Buffer.from(tokenHash);
       if (id === undefined) assertInteger('endsAt', endsAt, 0);
-      return inLiveUser(pool, userId, async ({ run }) => {
+      if (lifetime) {
+        assertInteger('issuedAt', lifetime.issuedAt, 0);
+        if (lifetime.idleLifetimeMs !== undefined)
+          assertInteger('idleLifetimeMs', lifetime.idleLifetimeMs, 1);
+        if (lifetime.absoluteEndsAt !== undefined)
+          assertInteger('absoluteEndsAt', lifetime.absoluteEndsAt, 0);
+        if (lifetime.absoluteEndsAt !== undefined && lifetime.absoluteEndsAt <= lifetime.issuedAt)
+          throw new RangeError('absoluteEndsAt must follow issuedAt');
+        if (endsAt !== undefined && endsAt <= lifetime.issuedAt)
+          throw new RangeError('endsAt must follow issuedAt');
+      }
+      return inUser(pool, userId, async ({ run }, user) => {
+        if (!user || user.deletedAt) throw new NotFoundError();
+        if (credentialVersion !== undefined && user.version !== credentialVersion)
+          throw new ConflictError();
         if (id === undefined) {
           const withdrawn = await run(
             `select 1 from devices where user_id = $1 and jkt = $2
@@ -262,11 +306,62 @@ export function createDevices(
         const familyId = uuidv7();
         const end = id === undefined ? new Date(endsAt) : null;
         await run(
-          `insert into refresh_tokens (user_id, family_id, jkt, device_id, ends_at, token_hash)
-           values ($1, $2, $3, $4, $5, $6)`,
-          [userId, familyId, key, id ?? null, end, hash],
+          `insert into refresh_tokens (user_id, family_id, jkt, device_id, ends_at, token_hash,
+             issued_at, last_activity_at, absolute_ends_at, idle_lifetime_ms, idle_ends_at)
+           values ($1, $2, $3, $4::uuid, $5::timestamptz, $6, $7::timestamptz, $7::timestamptz,
+             case when $4::uuid is null then $5::timestamptz else $8::timestamptz end, $9::bigint,
+             case when $9::bigint is null then null else $7::timestamptz + ($9::bigint * interval '1 millisecond') end)`,
+          [
+            userId,
+            familyId,
+            key,
+            id ?? null,
+            end,
+            hash,
+            lifetime ? new Date(lifetime.issuedAt) : null,
+            lifetime?.absoluteEndsAt === undefined ? null : new Date(lifetime.absoluteEndsAt),
+            lifetime?.idleLifetimeMs ?? null,
+          ],
         );
         return familyId;
+      });
+    },
+    async getFamily(userId, familyId, at): Promise<SessionFamily | undefined> {
+      assertInteger('at', at, 0);
+      return transaction(pool, async ({ run }) => {
+        await run('set transaction isolation level repeatable read, read only');
+        const family = await findFamily(run, userId, familyId);
+        if (!family) return undefined;
+        const id = family.device_id ? deviceId(family.device_id) : undefined;
+        const deviceRow = id ? (await readDevices(run, userId, id))[0] : undefined;
+        const device = deviceRow && toDevice(deviceRow);
+        const absoluteEndsAt = family.absolute_ends_at?.getTime() ?? family.ends_at?.getTime();
+        const idleEndsAt = family.idle_ends_at?.getTime();
+        const user = await firstRow<{ deleted_at: Date | null }>(
+          run,
+          'select deleted_at from users where user_id = $1',
+          [userId],
+        );
+        const live =
+          !family.revoked &&
+          !!user &&
+          !user.deleted_at &&
+          (absoluteEndsAt === undefined || at < absoluteEndsAt) &&
+          (idleEndsAt === undefined || at < idleEndsAt) &&
+          (!id || (deviceRow !== undefined && isActive(deviceRow)));
+        return {
+          familyId,
+          jkt: family.jkt,
+          ...(id && { deviceId: id }),
+          ...(family.ends_at && { provisionalEndsAt: family.ends_at.getTime() }),
+          ...(absoluteEndsAt !== undefined && { absoluteEndsAt }),
+          ...(idleEndsAt !== undefined && { idleEndsAt }),
+          ...(family.issued_at && { issuedAt: family.issued_at.getTime() }),
+          ...(family.last_activity_at && { lastActivityAt: family.last_activity_at.getTime() }),
+          revoked: family.revoked,
+          ...(device && { device }),
+          live,
+        };
       });
     },
     async revokeFamily(userId, familyId) {
@@ -298,7 +393,15 @@ export function createDevices(
       return inUser(pool, userId, async ({ run }, user) => {
         const family = await findFamily(run, userId, familyId);
         if (!user || !family || !family.jkt.equals(key)) throw new NotFoundError();
-        if (family.revoked || isExpired(family, at) || user.deletedAt) return 'revoked';
+        if (
+          family.revoked ||
+          isExpired(family, at) ||
+          user.deletedAt ||
+          (family.issued_at && at < family.issued_at.getTime()) ||
+          (family.absolute_ends_at && at >= family.absolute_ends_at.getTime()) ||
+          (family.idle_ends_at && at >= family.idle_ends_at.getTime())
+        )
+          return 'revoked';
         const change = (column: 'revoked' | 'token_hash', value: unknown) =>
           run(`update refresh_tokens set ${column} = $3 where user_id = $1 and family_id = $2`, [
             userId,
@@ -311,7 +414,13 @@ export function createDevices(
         }
         // An unchanged hash would keep the presented token valid.
         if (presented.equals(next)) throw new RangeError('newHash must differ');
-        await change('token_hash', next);
+        await run(
+          `update refresh_tokens set token_hash = $3, last_activity_at = $4::timestamptz,
+             idle_ends_at = case when idle_lifetime_ms is null then null
+               else $4::timestamptz + (idle_lifetime_ms * interval '1 millisecond') end
+           where user_id = $1 and family_id = $2`,
+          [userId, familyId, next, new Date(at)],
+        );
         return 'rotated';
       });
     },
@@ -320,12 +429,30 @@ export function createDevices(
       await inUser(pool, userId, async ({ run }, user) => {
         const family = await findFamily(run, userId, familyId);
         if (!user || !family) throw new NotFoundError();
-        if (!family.device_id || family.revoked || user.deletedAt) return;
+        if (
+          !family.device_id ||
+          family.revoked ||
+          user.deletedAt ||
+          (family.issued_at && at < family.issued_at.getTime()) ||
+          (family.absolute_ends_at && at >= family.absolute_ends_at.getTime()) ||
+          (family.idle_ends_at && at >= family.idle_ends_at.getTime())
+        )
+          return;
         await run(
           `update devices set last_active_at = greatest(last_active_at, $3)
            where user_id = $1 and device_id = $2`,
           [userId, family.device_id, new Date(at)],
         );
+        if (family.issued_at) {
+          await run(
+            `update refresh_tokens set
+               last_activity_at = greatest(last_activity_at, $3::timestamptz),
+               idle_ends_at = case when idle_lifetime_ms is null then idle_ends_at
+                 else greatest(coalesce(last_activity_at, $3::timestamptz), $3::timestamptz) + (idle_lifetime_ms * interval '1 millisecond') end
+             where user_id = $1 and family_id = $2`,
+            [userId, familyId, new Date(at)],
+          );
+        }
       });
     },
   };
