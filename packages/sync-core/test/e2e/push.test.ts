@@ -239,7 +239,13 @@ it('keeps the verified winner and version guard when a refused copy is served', 
       transition: () => ({ recipients: [a.recipient], change: {} }),
     };
   });
-  await pushPending(o);
+  const warnings = await pushPending(o);
+  expect(warnings).toContainEqual({
+    code: 'W22',
+    spaceId,
+    deviceIds: [s.deviceId],
+    recordIds: [original.record.recordId],
+  });
   const winner = (await read()).winners.get(original.record.recordId);
   expect(winner?.record).toEqual(original.record);
   expect((await read()).versions.get(original.record.recordId)).toEqual({
@@ -439,6 +445,32 @@ it('warns W18 when verified from-join history has no HK for a refused repair', a
     d.versions.set(record.recordId, { version: 1, authorDeviceId: deviceId });
     d.queue.push(queued);
   });
+  const baseline = await clean.read(spaceId);
+  const withHk = new MemoryLocalStore();
+  await withHk.transact(spaceId, (d) => Object.assign(d, baseline));
+  await pushPending({
+    ...o,
+    store: withHk,
+    deviceId,
+    signer,
+    ownDevices: new Set([s.deviceId, deviceId]),
+    lookup,
+    pull: async () => ({
+      ...applied,
+      entries,
+      revision: (await withHk.read(spaceId)).revision,
+      closingDue: false,
+    }),
+  });
+  const hkRedo = (await withHk.read(spaceId)).queue.at(-1)?.record;
+  if (!hkRedo) throw Error();
+  expect(
+    C.verifyRecord(hkRedo, {
+      ...second,
+      keys: [tip[1].bundle?.hk as Uint8Array, tip[1].bundle?.ek as Uint8Array],
+      canWrite: () => true,
+    }),
+  ).toMatchObject({ keyIndex: 0 });
   const warnings = await pushPending({
     ...o,
     store: clean,
@@ -550,13 +582,38 @@ it('resumes an ordinary redo once at a verified new epoch and preserves its budg
   const applied = await applyEntries({ ...s, store: clean, lookup, entries: page });
   expect(applied.replay.status).toBe('published');
   expect([...applied.replay.history.keys()]).toEqual([0, 1, 2]);
-  await clean.transact(spaceId, (d) => {
-    d.counters.set(deviceId, {
-      devSeq: 1,
+  const removedDevice = id(8);
+  const checkpoint = await C.encryptRecord(
+    {
+      spaceId,
+      recordId: id(9),
+      authorDeviceId: deviceId,
+      epoch: 0,
+      version: 1,
+      schemaVersion: 1,
+      devSeq: 2,
       prevHash: C.recordHash(
         C.chainLinkOf(record),
         record.nonce,
         C.chainLinkOf(record).ciphertextHash,
+      ),
+    },
+    {
+      payload: { kind: 'checkpoint', floors: {} },
+      deleted: false,
+      seen: { [removedDevice]: 12 },
+      keyringHead: C.keyringHeadOf(C.chainLinkOf(g.records.at(-1) as C.RecordEnvelope)),
+    },
+    g.ek,
+    signer,
+  );
+  await clean.transact(spaceId, (d) => {
+    d.counters.set(deviceId, {
+      devSeq: 2,
+      prevHash: C.recordHash(
+        C.chainLinkOf(checkpoint),
+        checkpoint.nonce,
+        C.chainLinkOf(checkpoint).ciphertextHash,
       ),
     });
     d.winners.set(queued.record.recordId, {
@@ -573,6 +630,16 @@ it('resumes an ordinary redo once at a verified new epoch and preserves its budg
       ...queued,
       redoneAt: [0],
       receipt: { outcome: 'refused_stub', seq: queued.record.devSeq, reason: 'conflict' },
+    });
+    d.queue.push({
+      record: checkpoint,
+      deleted: false,
+      batchId: null,
+      queuedAt: 1,
+      attempts: 0,
+      notBefore: 0,
+      redoneAt: [],
+      receipt: { outcome: 'refused_stub', seq: checkpoint.devSeq, reason: 'conflict' },
     });
   });
   const session = {
@@ -594,13 +661,27 @@ it('resumes an ordinary redo once at a verified new epoch and preserves its budg
     }),
   };
   await pushPending(redoOptions);
-  const repaired = (await clean.read(spaceId)).queue.at(-1);
+  const repaired = (await clean.read(spaceId)).queue.find(
+    (copy) => copy.record.recordId === queued.record.recordId && copy.record.version === 2,
+  );
   expect(repaired?.record).toMatchObject({
     recordId: queued.record.recordId,
     epoch: 2,
     version: 2,
   });
   expect(repaired?.redoneAt).toEqual([0, 2]);
+  const checkpointRedo = (await clean.read(spaceId)).queue.find(
+    (copy) => copy.record.recordId === checkpoint.recordId && copy.record.version === 2,
+  )?.record;
+  if (!checkpointRedo) throw Error();
+  const openedCheckpoint = C.verifyRecord(checkpointRedo, {
+    ...second,
+    keys: [g.hk, g.ek, joined.ek, rotated.ek],
+    canWrite: () => true,
+  });
+  expect(openedCheckpoint).toMatchObject({ inner: { payload: { kind: 'checkpoint' } } });
+  if (openedCheckpoint.status !== 'verified') throw Error();
+  expect(openedCheckpoint.inner.seen[removedDevice]).toBe(12);
   const saved = await clean.read(spaceId);
   const reloaded = new MemoryLocalStore();
   await reloaded.transact(spaceId, (d) => Object.assign(d, saved));
@@ -619,5 +700,105 @@ it('resumes an ordinary redo once at a verified new epoch and preserves its budg
       closingDue: false,
     }),
   });
-  expect((await reloaded.read(spaceId)).queue.at(-1)?.record.version).toBe(2);
+  expect(
+    (await reloaded.read(spaceId)).queue.find(
+      (copy) => copy.record.recordId === queued.record.recordId && copy.record.version === 2,
+    )?.record.version,
+  ).toBe(2);
+
+  const counters = (await reloaded.read(spaceId)).counters.get(deviceId);
+  const epochTwo = [...applied.replay.history.values()].at(-1);
+  if (!counters || !epochTwo?.bundle) throw Error();
+  const transition = await C.buildTransition(
+    { deviceId, user: a.user, store: signer },
+    {
+      spaceId,
+      counters,
+      seen: {},
+      state: epochTwo.state,
+      ek: epochTwo.bundle.ek,
+      parent: epochTwo.record,
+      recipients: [a.recipient, b.recipient],
+    },
+    {},
+  );
+  const batchId = transition.records[0]?.recordId;
+  if (!batchId) throw Error();
+  await reloaded.transact(spaceId, (d) => {
+    d.counters.set(deviceId, transition.counters);
+    d.queue.push(
+      ...transition.records.map((record) => ({
+        record,
+        deleted: false,
+        batchId,
+        queuedAt: 1,
+        attempts: 0,
+        notBefore: 0,
+        redoneAt: [],
+        receipt: {
+          outcome: 'refused_stub' as const,
+          seq: record.devSeq,
+          reason: 'conflict' as const,
+        },
+      })),
+    );
+  });
+  const atEpochTwo = {
+    ...redoOptions,
+    store: reloaded,
+    pull: async () => ({
+      ...applied,
+      entries,
+      revision: (await reloaded.read(spaceId)).revision,
+      closingDue: false,
+      transition: () => ({ recipients: [a.recipient, b.recipient], change: {} }),
+    }),
+  };
+  await pushPending(atEpochTwo);
+  const withdrawal = (await reloaded.read(spaceId)).queue.find(
+    (copy) => copy.record.recordId === batchId && copy.record.version === 2,
+  );
+  if (!withdrawal) throw Error();
+  await reloaded.transact(spaceId, (d) => {
+    const copy = d.queue.find(
+      (candidate) => candidate.record.recordId === batchId && candidate.record.version === 2,
+    );
+    if (!copy) throw Error();
+    copy.receipt = { outcome: 'refused_stub', seq: copy.record.devSeq, reason: 'conflict' };
+  });
+  const withdrawalState = await reloaded.read(spaceId);
+  const afterWithdrawalReload = new MemoryLocalStore();
+  await afterWithdrawalReload.transact(spaceId, (d) => Object.assign(d, withdrawalState));
+  const savedBatchIds = new Set(
+    withdrawalState.queue.flatMap((copy) => (copy.batchId ? [copy.batchId] : [])),
+  );
+  const refusedWarnings = await pushPending({
+    ...atEpochTwo,
+    store: afterWithdrawalReload,
+    pull: async () => ({
+      ...applied,
+      entries,
+      revision: (await afterWithdrawalReload.read(spaceId)).revision,
+      closingDue: false,
+      transition: () => ({ recipients: [a.recipient, b.recipient], change: {} }),
+    }),
+  });
+  const terminal = (await afterWithdrawalReload.read(spaceId)).queue.filter(
+    (copy) => copy.record.recordId === batchId,
+  );
+  expect(refusedWarnings).toContainEqual({ code: 'W12', spaceId, recordId: batchId });
+  expect(terminal.map((copy) => [copy.record.version, copy.receipt?.outcome])).toEqual([
+    [1, 'refused_stub'],
+    [2, 'refused_stub'],
+  ]);
+  expect(
+    (await afterWithdrawalReload.read(spaceId)).queue
+      .flatMap((copy) => (copy.batchId ? [copy.batchId] : []))
+      .every((id) => savedBatchIds.has(id)),
+  ).toBe(true);
+  expect(
+    (await afterWithdrawalReload.read(spaceId)).queue.some(
+      (copy) => copy.batchId && copy.batchId !== batchId,
+    ),
+  ).toBe(true);
 });
