@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Devices } from '../../../src/storage/ports/devices.js';
 import type { Users } from '../../../src/storage/ports/users.js';
 import { deviceId, userId } from '../../../src/storage/keys.js';
-import { ConflictError } from '../../../src/storage/errors.js';
+import { ConflictError, NotFoundError } from '../../../src/storage/errors.js';
 import { account, bytes } from './users.js';
 
 const alice = userId('u_' + 'a'.repeat(26));
@@ -194,6 +194,15 @@ export function sessionFamilySuite(factory: () => Fixture | Promise<Fixture>): v
         live: true,
       });
       expect((await fixture.devices.getFamily(alice, id, 20_000))?.absoluteEndsAt).toBeUndefined();
+    });
+
+    it('refuses promotion exactly at the idle deadline while other deadlines remain', async () => {
+      await createUser();
+      const key = bytes(2);
+      const id = await provisional(key);
+      await expect(
+        fixture.devices.register(alice, device(key), 5, { familyId: id, at: 15_000 }),
+      ).rejects.toThrow(NotFoundError);
     });
 
     it('refuses stale credential versions and keeps deletion and revocation authoritative', async () => {
