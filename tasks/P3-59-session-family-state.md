@@ -2,7 +2,7 @@
 id: P3-59
 title: Persist authoritative session family lifetimes and state
 phase: 3
-status: todo
+status: in-progress
 size: L
 risk: high
 tier: A
@@ -33,8 +33,8 @@ verify:
   - pnpm -F @moneta/api typecheck
 max_diff_lines: 800
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P3-59-session-family-state
 attempts: 0
 ---
 
