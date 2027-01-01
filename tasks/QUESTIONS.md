@@ -48,6 +48,22 @@ instead of making a key.
 Decisions the orchestrator made with `docs/ai-workflow.md` § Autonomous decisions because no answer
 came. Each names its ticket Log entry. Overrule any of them in chat (e.g. "P1b-27 OQ2: B").
 
+### P5-101, scope of the snapshot signer rule — 2026-12-31 — small
+
+- **Q1:** the position helper is exported from the package root; the export-list test may name it.
+- **Q2:** `buildSnapshotUpdate` takes the verified admission as an argument. Once the epoch advances, neither the view nor the payload
+  names the admitting inviter, so the old signature could not apply the signer rule of `docs/spaces.md`. Codex recommended the same.
+
+### P5-33 Q1, a withdrawal that is itself refused — 2026-12-30 — security, both views
+
+- **Case:** admin A withdraws a refused transition at version 2; admin B rotates first, so the server refuses the withdrawal too. No later
+  version is allowed, and honest readers keep W5.
+- **ChatGPT:** in the ticket it first chose to stop there. Asked about the server side, it rejects a late accept: the server cannot tell a
+  withdrawal from an ordinary version 2, so data under a key a removed member holds could pass. Clearing W5 from stubs hides
+  withholding. It proposes later signed withdrawal versions, one per newly applied epoch.
+- **Claude:** leaned to the late accept. Withdrawn: an honest device that redoes an ordinary record in the same race would leak it too.
+- **Decided:** later withdrawal versions, spec P5-102, code P5-103. Until then the client stops at version 2 with W12 (P5-33).
+
 ### P5-98 (EC-365), two users with one device id — 2026-12-30 — security, both views
 
 - **ChatGPT:** derive the id from server, user and device key, checked by every client. A key alone does not bind the owner; trying several

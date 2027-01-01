@@ -163,6 +163,7 @@ describe('outbound section', () => {
       federation: off,
       sso: off,
       captcha: off,
+      error_reporting: off,
       proxy: null,
       blocked_ip_ranges: [...outbound.BUILTIN_BLOCKED_IP_RANGES],
     });

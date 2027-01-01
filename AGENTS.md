@@ -174,6 +174,8 @@ When you finish a ROADMAP item, tick its checkbox in the same commit.
 
 ## Task workflow
 
+Before handing out tickets, read [`docs/ai-workflow.md`](docs/ai-workflow.md) § Orchestrator rules (from the human).
+
 Work is split into tickets under `tasks/` — one file per ticket holding its state, scope and
 hand-off log. The full process (roles, capability tiers, routing, what to do when a model is out of
 quota, the session protocol) is in [`docs/ai-workflow.md`](docs/ai-workflow.md). In short:

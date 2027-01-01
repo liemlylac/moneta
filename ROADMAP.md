@@ -117,7 +117,7 @@ escrow password stretching. `vectors-v2.json` freezes all of them. Done in P1b-0
       discovery endpoint, server key; stateless (D20); role-based bootstrap with one NestJS module
       group per role (D21), run and tested in `all` mode only; outbound HTTP client with per-purpose
       allow-lists (`outbound.*`), IP-range checks at connect time, no redirects
-- [ ] 3b Storage ports + `in-memory` adapter + conformance suite (D23); `postgres` adapter with
+- [x] 3b Storage ports + `in-memory` adapter + conformance suite (D23); `postgres` adapter with
       schema + migrations (random `user_id`, `server_name`, `spaces`, `user_spaces`, `outbox`,
       envelope v2) following the D20 shard rules; CI runs the suite against plain Postgres
 - [ ] 3c Email + OPAQUE register/login, devices, DPoP-bound access/refresh tokens, nonce + replay
@@ -231,6 +231,8 @@ The data model, keys and sync for chat exist since Phases 1b–5 (spaces); this 
 - [ ] Budgets + a local notification when a limit is exceeded
 - [ ] Reports and charts (SQL over `tx`)
 - [ ] Recurring transactions
+- [ ] Debt book: money lent and borrowed per person, with repayments (from the UI design;
+      human, 2026-12-31). Data model not designed yet
 - [ ] Receipt images, lazily loaded
 - [ ] CSV / bank statement import, deduplicated on the client
 

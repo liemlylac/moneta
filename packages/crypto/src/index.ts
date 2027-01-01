@@ -3,6 +3,7 @@ import { KEY_LENGTH } from './aead.js';
 
 export * from './device-keystore.js';
 export * from './identity.js';
+export { deriveDeviceId, deviceIdMatches } from './device-id.js';
 export * from './device-history.js';
 export * from './server-key.js';
 export * from './records.js';
@@ -47,6 +48,7 @@ export type { WriteBadge, WriteBlock, WriteBlockCode, WriteInput } from './write
 export { acceptOpeningSnapshot, balanceOf, buildEdit, buildOpeningSnapshot } from './history.js';
 export { buildSnapshotUpdate, openBalances, purgeHint, walletView } from './history.js';
 export { snapshotContents, snapshotCut, snapshotOutdated } from './history.js';
+export { fromJoinPosition } from './history.js';
 export { buildUpgrade, editKeyClass, HistoryError, openKeyShare } from './history.js';
 export type { Admission, Budget, Category, Edit, HeldSeq, HistoryErrorCode } from './history.js';
 export type { HistoryView, LiveSnapshot, Money, OpeningSnapshotPayload } from './history.js';

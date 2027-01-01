@@ -80,8 +80,8 @@ sync.
    duplicate with different content. Lower than held → dropped silently (an old copy, not an
    attack). Same `(author_device_id, dev_seq)` with a different hash, or a `prev_hash` that is not the
    `record_hash` of that device's held `dev_seq − 1` → `invalid` (`equivocation`),
-   which also flags the author device. `format` plays no part in ordering. For colliding ids see
-   the [withdrawal rule](crypto-spec.md#keyring-and-epochs).
+   which also flags the author device. `format` plays no part in ordering. For colliding ids and withdrawal warnings
+   (W5, W10, W12, W22) see the [withdrawal rule](crypto-spec.md#keyring-withdrawals).
 5. **Decrypt** with `EK_epoch`, then `HK_epoch`. A `format` newer than the client supports →
    `newer_format`, not decrypted ([crypto-spec § Record format](crypto-spec.md#record-format)). A
    record no applied key opens, at an epoch where the client holds a transition it did not apply,

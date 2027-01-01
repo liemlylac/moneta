@@ -1,0 +1,20 @@
+[
+  {
+    "serverName": "a",
+    "userId": "u_a",
+    "dskPub": "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+    "deviceId": "4ba2a437-8c01-8e0f-b545-d912e7f4edaf"
+  },
+  {
+    "serverName": "xn--bcher-kva.example:65535",
+    "userId": "u_abc27",
+    "dskPub": "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+    "deviceId": "34928b59-3632-8404-b560-9a9dbfaf62ad"
+  },
+  {
+    "serverName": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:65535",
+    "userId": "u_7",
+    "dskPub": "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+    "deviceId": "7796560b-7440-85bb-9b90-25b892da1e04"
+  }
+]
