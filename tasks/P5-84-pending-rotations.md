@@ -2,7 +2,7 @@
 id: P5-84
 title: Persist, run and retry pending rotations
 phase: 5
-status: review
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -17,7 +17,7 @@ verify:
   - test -s packages/sync-core/test/rotations.test.ts && test -s packages/sync-core/test/e2e/rotations.test.ts
   - pnpm -F @moneta/sync-core exec vitest run test/rotations.test.ts test/e2e/rotations.test.ts --passWithNoTests=false
   - pnpm -F @moneta/sync-core typecheck
-max_diff_lines: 600
+max_diff_lines: 900
 roadmap: []
 claimed_by: codex
 branch: task/P5-84-pending-rotations
@@ -91,3 +91,40 @@ Follows the P5-83 decisions on `batchId` and on uncovered role changes.
 ### 2027-01-01 — Claude Sonnet 5.6 — Orchestrator
 
 max_diff_lines 450 -> 600 (tests are more than half of the diff). Sent to review.
+
+### 2027-01-01 — Codex — Reviewer (round 1), recorded by Claude
+
+## Blocking findings
+
+1. **Role changes produce a batch the server rejects.** [rotations.ts:122](packages/sync-core/src/client/rotations.ts:122)
+
+   The standalone role record belongs to epoch `e`, while the transition belongs to `e+1`. Both receive the same batch ID. The server requires every record in a transition batch to match its transition epoch. The e2e test bypasses this restriction.
+
+   **Fix** — Stage and receipt the standalone role record before pushing the transition. Test against a peer enforcing the server's batch contract.
+
+2. **Concurrent runner instances can overwrite the unresolved batch identity.** [rotations.ts:37](packages/sync-core/src/client/rotations.ts:37), [rotations.ts:133](packages/sync-core/src/client/rotations.ts:133)
+
+   Two instances sharing the same store can build competing batches and overwrite the obligation's `batchId` before enqueue validation rejects one. A successfully applied rotation can consequently fail to satisfy its obligation.
+
+   **Fix** — Serialize execution across instances sharing the store and test concurrent runners.
+
+3. **The retry-limit acceptance criterion lacks effective coverage.** [rotations.ts:90](packages/sync-core/src/client/rotations.ts:90)
+
+   Removing `redoAllowed` passes every rotation test. The lost-race test exercises one successful retry but never repeated refusal at the same applied epoch.
+
+   **Fix** — Test repeated refusals, restart persistence and retry after a newly applied epoch.
+
+4. **The recipient-key substitution guard lacks security regression coverage.** [rotations.ts:103](packages/sync-core/src/client/rotations.ts:103)
+
+   Removing the UEK equality check passes every rotation test. This would permit a stale, previously valid binding to receive a new key after a UMK rotation.
+
+   **Fix** — Supply mismatched current directory and old signed binding keys. Assert that nothing is signed or enqueued.
+
+5. **Unresolved delivery guards lack acceptance coverage.** [rotations.ts:65](packages/sync-core/src/client/rotations.ts:65), [rotations.ts:77](packages/sync-core/src/client/rotations.ts:77)
+
+   Both the drain-backoff and unreceipted-record guard mutations survive. The tests do not establish that older unacknowledged records prevent construction of another batch.
+
+   **Fix** — Exercise backoff, an existing unreceipted record and eventual delivery in chain order.
+
+
+Claude (decided): for finding 1, stage, push and receipt the standalone role record before the transition, as the finding says. max_diff_lines 600 -> 900 for the tests.
