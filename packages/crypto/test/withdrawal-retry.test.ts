@@ -304,6 +304,66 @@ describe('withdrawal retry', () => {
     ).rejects.toMatchObject({ code: 'not_withdrawable' });
   });
 
+  it('does not let another device withdraw a refused version one keyring row', async () => {
+    const genesis = await W.buildGenesis(
+      alice.w,
+      { spaceId: SPACE, counters: START, seen: {} },
+      alice.recipient,
+    );
+    const first = await W.buildTransition(alice.w, asView(genesis), {
+      adds: [{ ...bob.user, role: 'admin', history: 'all' }],
+    });
+    const raced = await W.buildTransition(alice.w, asView(first), { removes: [bob.user] });
+    const target = raced.records[0] as R.RecordEnvelope;
+    const alien = await R.encryptRecord(
+      {
+        spaceId: SPACE,
+        recordId: target.recordId,
+        authorDeviceId: bob.w.deviceId,
+        epoch: first.state.epoch,
+        version: 2,
+        schemaVersion: target.schemaVersion,
+        devSeq: 1,
+        prevHash: R.GENESIS_PREV_HASH,
+      },
+      {
+        payload: null,
+        deleted: true,
+        seen: {},
+        keyringHead: R.keyringHeadOf(R.chainLinkOf(first.records.at(-1) as R.RecordEnvelope)),
+      },
+      first.ek,
+      bob.w.store,
+    );
+    const result = replayKeyring({
+      spaceId: SPACE,
+      entries: [
+        ...rows(genesis, alice),
+        ...rows(first, alice),
+        ...raced.records.map((record, index): Held =>
+          index === 0
+            ? { seq: 20, stub: R.stubOf(record), author: alice.user }
+            : { seq: 21, record, ctx: alice.ctx },
+        ),
+        { seq: 100, record: alien, ctx: bob.ctx },
+      ],
+      self: alice.user,
+      ownDevices: new Set([alice.w.deviceId]),
+      uekSecret: alice.uek.secretKey,
+      isRevokedAbove: () => false,
+      fullResync: true,
+      knownKeys: new Map([
+        [0, { ek: genesis.ek, hk: genesis.hk }],
+        [1, { ek: first.ek, hk: first.hk }],
+      ]),
+    });
+    expect(result.warnings).toContainEqual(expect.objectContaining({ code: 'W5' }));
+    expect(result.verdicts.get(recordHashOf(R.chainLinkOf(alien)))).not.toEqual({
+      state: 'applied',
+      reason: 'withdrawal',
+    });
+  });
+
   it('requires the withdrawal chain to reach version 1 above the purge floor', async () => {
     const genesis = await W.buildGenesis(
       alice.w,
