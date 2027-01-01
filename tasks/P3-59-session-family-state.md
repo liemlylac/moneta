@@ -2,7 +2,7 @@
 id: P3-59
 title: Persist authoritative session family lifetimes and state
 phase: 3
-status: in-progress
+status: review
 size: L
 risk: high
 tier: A
@@ -131,3 +131,10 @@ Ran the Postgres tests against the compose database. Two fixes: explicit paramet
 - `getFamily` reports a family as live before its issuance time, although rotation and promotion reject that timestamp.
 - The Postgres reopen test describes promotion but creates an already-certified family. Persistence across actual promotion remains untested.
 - Postgres rotation records activity for families created without lifetime parameters, while memory leaves that timestamp absent.
+
+### 2027-01-02 — Codex gpt-6.2-sol — Executor (review fixes)
+
+- Kept provisional expiry separate from the optional certified absolute deadline in both adapters. Family reads check issuance, provisional, absolute and idle bounds independently; legacy callers lose only the provisional deadline on promotion.
+- Made promotion, rotation and activity timestamps monotonic so out-of-order successful operations cannot shorten idle lifetime. Postgres reopen coverage now performs an actual provisional-to-certified promotion before rotating.
+- Added regressions for exact provisional, absolute and idle boundaries, absolute expiry with idle time remaining, independent deadlines, legacy caller behavior, pre-issuance reads and out-of-order activity. Mutation checks removing promotion absolute expiry, rotation absolute expiry and monotonic activity each failed the targeted test; restored all guards.
+- `scripts/moneta-ticket/scripts/check.py` passes: 1,097 runnable tests, lint, format and typecheck. Postgres family and migration commands remain unrun because the checker marks socket tests as outside the sandbox; gate not run.

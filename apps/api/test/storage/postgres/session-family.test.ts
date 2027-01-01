@@ -72,16 +72,27 @@ describe('postgres persisted session family', () => {
       user.userId,
       {
         jkt: key,
-        deviceId: phone,
+        endsAt: 30_000,
         lifetime: { issuedAt: 1_000, absoluteEndsAt: 50_000, idleLifetimeMs: 5_000 },
       },
       bytes(34),
+    );
+    await handle.storage.devices.register(
+      user.userId,
+      {
+        deviceId: phone,
+        publicKey: bytes(32, 65),
+        certificate: bytes(33, 200),
+        jkt: key,
+      },
+      5,
+      { familyId, at: 2_000 },
     );
     await handle.storage.devices.rotate(user.userId, familyId, {
       jkt: key,
       presentedHash: bytes(34),
       newHash: bytes(35),
-      at: 2_000,
+      at: 3_000,
     });
     await pool.end();
     const config = testStorage(database);
@@ -89,11 +100,11 @@ describe('postgres persisted session family', () => {
     const reopened = createDevices(pool, (db: Queryable): OutboxWriter =>
       createOutboxWriter(db, true),
     );
-    expect(await reopened.getFamily(user.userId, familyId, 2_001)).toMatchObject({
+    expect(await reopened.getFamily(user.userId, familyId, 3_001)).toMatchObject({
       issuedAt: 1_000,
       absoluteEndsAt: 50_000,
-      idleEndsAt: 7_000,
-      lastActivityAt: 2_000,
+      idleEndsAt: 8_000,
+      lastActivityAt: 3_000,
       live: true,
     });
   });

@@ -28,7 +28,11 @@ export function sessionFamilySuite(factory: () => Fixture | Promise<Fixture>): v
     const provisional = (key = bytes(2)) =>
       fixture.devices.createFamily(
         alice,
-        { jkt: key, endsAt: 20_000, lifetime: { issuedAt: 10_000, idleLifetimeMs: 5_000 } },
+        {
+          jkt: key,
+          endsAt: 20_000,
+          lifetime: { issuedAt: 10_000, idleLifetimeMs: 5_000, absoluteEndsAt: 20_000 },
+        },
         bytes(3),
       );
 
@@ -45,6 +49,7 @@ export function sessionFamilySuite(factory: () => Fixture | Promise<Fixture>): v
         live: true,
       });
       expect(family && 'tokenHash' in family).toBe(false);
+      expect((await fixture.devices.getFamily(alice, id, 9_999))?.live).toBe(false);
       expect((await fixture.devices.getFamily(alice, id, 15_000))?.live).toBe(false);
       await expect(fixture.devices.getFamily(alice, id, -1)).rejects.toThrow(RangeError);
       const absoluteOnly = await fixture.devices.createFamily(
@@ -74,6 +79,121 @@ export function sessionFamilySuite(factory: () => Fixture | Promise<Fixture>): v
       expect(Buffer.from(promoted?.device?.certificate ?? [])).toEqual(Buffer.from(bytes(12, 200)));
       expect(promoted?.provisionalEndsAt).toBeUndefined();
       expect((await fixture.devices.getFamily(alice, id, 20_000))?.live).toBe(false);
+    });
+
+    it('keeps provisional and certified absolute deadlines independent', async () => {
+      await createUser();
+      const shortProvisionalKey = bytes(27);
+      const shortProvisional = await fixture.devices.createFamily(
+        alice,
+        {
+          jkt: shortProvisionalKey,
+          endsAt: 11_000,
+          lifetime: { issuedAt: 10_000, absoluteEndsAt: 20_000 },
+        },
+        bytes(28),
+      );
+      const provisionalView = await fixture.devices.getFamily(alice, shortProvisional, 10_999);
+      expect(provisionalView).toMatchObject({
+        provisionalEndsAt: 11_000,
+        absoluteEndsAt: 20_000,
+        live: true,
+      });
+      expect((await fixture.devices.getFamily(alice, shortProvisional, 11_000))?.live).toBe(false);
+      await expect(
+        fixture.devices.register(alice, device(shortProvisionalKey), 5, {
+          familyId: shortProvisional,
+          at: 11_000,
+        }),
+      ).rejects.toThrow();
+
+      const longProvisionalKey = bytes(29);
+      const longProvisional = await fixture.devices.createFamily(
+        alice,
+        {
+          jkt: longProvisionalKey,
+          endsAt: 30_000,
+          lifetime: { issuedAt: 10_000, absoluteEndsAt: 12_000 },
+        },
+        bytes(30),
+      );
+      await fixture.devices.register(alice, device(longProvisionalKey), 5, {
+        familyId: longProvisional,
+        at: 11_000,
+      });
+      expect((await fixture.devices.getFamily(alice, longProvisional, 11_999))?.live).toBe(true);
+      expect((await fixture.devices.getFamily(alice, longProvisional, 12_000))?.live).toBe(false);
+
+      const expiresAtPromotionKey = bytes(41);
+      const expiresAtPromotion = await fixture.devices.createFamily(
+        alice,
+        {
+          jkt: expiresAtPromotionKey,
+          endsAt: 30_000,
+          lifetime: { issuedAt: 10_000, absoluteEndsAt: 12_000 },
+        },
+        bytes(42),
+      );
+      const expiresAtPromotionDevice = {
+        ...device(expiresAtPromotionKey),
+        deviceId: deviceId('00000000-0000-7000-8000-000000000042'),
+        publicKey: bytes(47, 65),
+      };
+      await expect(
+        fixture.devices.register(alice, expiresAtPromotionDevice, 5, {
+          familyId: expiresAtPromotion,
+          at: 12_000,
+        }),
+      ).rejects.toThrow();
+    });
+
+    it('does not move activity or idle expiry backwards for out-of-order successful operations', async () => {
+      await createUser();
+      const key = bytes(36);
+      const idDevice = deviceId('00000000-0000-7000-8000-000000000036');
+      await fixture.devices.register(
+        alice,
+        { ...device(key), deviceId: idDevice, publicKey: bytes(37, 65) },
+        5,
+      );
+      const id = await fixture.devices.createFamily(
+        alice,
+        { jkt: key, deviceId: idDevice, lifetime: { issuedAt: 100, idleLifetimeMs: 1_000 } },
+        bytes(38),
+      );
+      await fixture.devices.rotate(alice, id, {
+        jkt: key,
+        presentedHash: bytes(38),
+        newHash: bytes(39),
+        at: 700,
+      });
+      await fixture.devices.rotate(alice, id, {
+        jkt: key,
+        presentedHash: bytes(39),
+        newHash: bytes(40),
+        at: 600,
+      });
+      expect(await fixture.devices.getFamily(alice, id, 701)).toMatchObject({
+        lastActivityAt: 700,
+        idleEndsAt: 1_700,
+      });
+    });
+
+    it('keeps legacy callers provisional until promotion without retaining their deadline', async () => {
+      await createUser();
+      const key = bytes(48);
+      const id = await fixture.devices.createFamily(alice, { jkt: key, endsAt: 11_000 }, bytes(49));
+      const legacyDevice = {
+        ...device(key),
+        deviceId: deviceId('00000000-0000-7000-8000-000000000048'),
+        publicKey: bytes(50, 65),
+      };
+      await fixture.devices.register(alice, legacyDevice, 5, { familyId: id, at: 10_500 });
+      expect(await fixture.devices.getFamily(alice, id, 20_000)).toMatchObject({
+        deviceId: legacyDevice.deviceId,
+        live: true,
+      });
+      expect((await fixture.devices.getFamily(alice, id, 20_000))?.absoluteEndsAt).toBeUndefined();
     });
 
     it('refuses stale credential versions and keeps deletion and revocation authoritative', async () => {
@@ -208,6 +328,34 @@ export function sessionFamilySuite(factory: () => Fixture | Promise<Fixture>): v
           presentedHash: bytes(19),
           newHash: bytes(20),
           at: 1_100,
+        }),
+      ).toBe('revoked');
+    });
+
+    it('refuses rotation exactly at the absolute deadline while idle time remains', async () => {
+      await createUser();
+      const key = bytes(43);
+      const idDevice = deviceId('00000000-0000-7000-8000-000000000043');
+      await fixture.devices.register(
+        alice,
+        { ...device(key), deviceId: idDevice, publicKey: bytes(44, 65) },
+        5,
+      );
+      const id = await fixture.devices.createFamily(
+        alice,
+        {
+          jkt: key,
+          deviceId: idDevice,
+          lifetime: { issuedAt: 100, absoluteEndsAt: 1_000, idleLifetimeMs: 5_000 },
+        },
+        bytes(45),
+      );
+      expect(
+        await fixture.devices.rotate(alice, id, {
+          jkt: key,
+          presentedHash: bytes(45),
+          newHash: bytes(46),
+          at: 1_000,
         }),
       ).toBe('revoked');
     });

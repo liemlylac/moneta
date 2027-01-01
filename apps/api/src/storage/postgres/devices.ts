@@ -165,9 +165,11 @@ export async function registerLocked(
   if (session) {
     await run(
       `update refresh_tokens set device_id = $3, ends_at = null,
-         last_activity_at = case when issued_at is null then last_activity_at else $4::timestamptz end,
+         last_activity_at = case when issued_at is null then last_activity_at
+           else greatest(last_activity_at, $4::timestamptz) end,
          idle_ends_at = case when idle_lifetime_ms is null then idle_ends_at
-           else $4::timestamptz + (idle_lifetime_ms * interval '1 millisecond') end
+           else greatest(idle_ends_at,
+             $4::timestamptz + (idle_lifetime_ms * interval '1 millisecond')) end
        where user_id = $1 and family_id = $2`,
       [userId, session.familyId, id, new Date(session.at)],
     );
@@ -309,7 +311,7 @@ export function createDevices(
           `insert into refresh_tokens (user_id, family_id, jkt, device_id, ends_at, token_hash,
              issued_at, last_activity_at, absolute_ends_at, idle_lifetime_ms, idle_ends_at)
            values ($1, $2, $3, $4::uuid, $5::timestamptz, $6, $7::timestamptz, $7::timestamptz,
-             case when $4::uuid is null then $5::timestamptz else $8::timestamptz end, $9::bigint,
+             $8::timestamptz, $9::bigint,
              case when $9::bigint is null then null else $7::timestamptz + ($9::bigint * interval '1 millisecond') end)`,
           [
             userId,
@@ -335,7 +337,7 @@ export function createDevices(
         const id = family.device_id ? deviceId(family.device_id) : undefined;
         const deviceRow = id ? (await readDevices(run, userId, id))[0] : undefined;
         const device = deviceRow && toDevice(deviceRow);
-        const absoluteEndsAt = family.absolute_ends_at?.getTime() ?? family.ends_at?.getTime();
+        const absoluteEndsAt = family.absolute_ends_at?.getTime();
         const idleEndsAt = family.idle_ends_at?.getTime();
         const user = await firstRow<{ deleted_at: Date | null }>(
           run,
@@ -346,6 +348,8 @@ export function createDevices(
           !family.revoked &&
           !!user &&
           !user.deleted_at &&
+          (!family.issued_at || at >= family.issued_at.getTime()) &&
+          (family.ends_at === null || at < family.ends_at.getTime()) &&
           (absoluteEndsAt === undefined || at < absoluteEndsAt) &&
           (idleEndsAt === undefined || at < idleEndsAt) &&
           (!id || (deviceRow !== undefined && isActive(deviceRow)));
@@ -415,9 +419,12 @@ export function createDevices(
         // An unchanged hash would keep the presented token valid.
         if (presented.equals(next)) throw new RangeError('newHash must differ');
         await run(
-          `update refresh_tokens set token_hash = $3, last_activity_at = $4::timestamptz,
+          `update refresh_tokens set token_hash = $3,
+             last_activity_at = case when issued_at is null then last_activity_at
+               else greatest(last_activity_at, $4::timestamptz) end,
              idle_ends_at = case when idle_lifetime_ms is null then null
-               else $4::timestamptz + (idle_lifetime_ms * interval '1 millisecond') end
+               else greatest(idle_ends_at,
+                 $4::timestamptz + (idle_lifetime_ms * interval '1 millisecond')) end
            where user_id = $1 and family_id = $2`,
           [userId, familyId, next, new Date(at)],
         );

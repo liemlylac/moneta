@@ -68,9 +68,11 @@ export function registerInPartition(
   if (family && session) {
     family.deviceId = deviceId;
     delete family.endsAt;
-    if (family.issuedAt !== undefined) family.lastActivityAt = session.at;
-    if (family.idleLifetimeMs !== undefined) {
-      family.idleEndsAt = session.at + family.idleLifetimeMs;
+    if (family.issuedAt !== undefined && session.at > (family.lastActivityAt ?? 0)) {
+      family.lastActivityAt = session.at;
+      if (family.idleLifetimeMs !== undefined) {
+        family.idleEndsAt = session.at + family.idleLifetimeMs;
+      }
     }
   }
   return { status: 'registered' };
@@ -211,11 +213,9 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
           ...(lifetime && {
             issuedAt: lifetime.issuedAt,
             lastActivityAt: lifetime.issuedAt,
-            ...(deviceId === undefined && { absoluteEndsAt: endsAt }),
-            ...(deviceId !== undefined &&
-              lifetime.absoluteEndsAt !== undefined && {
-                absoluteEndsAt: lifetime.absoluteEndsAt,
-              }),
+            ...(lifetime.absoluteEndsAt !== undefined && {
+              absoluteEndsAt: lifetime.absoluteEndsAt,
+            }),
             ...(lifetime.idleLifetimeMs !== undefined && {
               idleLifetimeMs: lifetime.idleLifetimeMs,
               idleEndsAt: lifetime.issuedAt + lifetime.idleLifetimeMs,
@@ -233,10 +233,12 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
       const family = partition?.families.get(familyId);
       if (!partition || !family) return undefined;
       const device = family.deviceId ? partition.devices.get(family.deviceId) : undefined;
-      const absoluteEndsAt = family.absoluteEndsAt ?? family.endsAt;
+      const absoluteEndsAt = family.absoluteEndsAt;
       const live =
         !family.revoked &&
         partition.user.deletedAt === undefined &&
+        (family.issuedAt === undefined || at >= family.issuedAt) &&
+        (family.endsAt === undefined || at < family.endsAt) &&
         (absoluteEndsAt === undefined || at < absoluteEndsAt) &&
         (family.idleEndsAt === undefined || at < family.idleEndsAt) &&
         (!family.deviceId || (!!device && isActive(device)));
@@ -291,8 +293,10 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
         // An unchanged hash would keep the presented token valid.
         if (presented.equals(next)) throw new RangeError('newHash must differ');
         family.tokenHash = next;
-        if (family.issuedAt !== undefined) family.lastActivityAt = at;
-        if (family.idleLifetimeMs !== undefined) family.idleEndsAt = at + family.idleLifetimeMs;
+        if (family.issuedAt !== undefined && at > (family.lastActivityAt ?? 0)) {
+          family.lastActivityAt = at;
+          if (family.idleLifetimeMs !== undefined) family.idleEndsAt = at + family.idleLifetimeMs;
+        }
         return 'rotated';
       });
     },
