@@ -61,6 +61,7 @@ export async function createDpopProof(
 export interface DpopExpectations extends DpopClaims {
   now?: Date;
   maxAgeSeconds?: number;
+  maxFutureSkewSeconds?: number;
   jkt?: Uint8Array;
 }
 
@@ -78,7 +79,7 @@ export type DpopFailure =
 export type DpopResult =
   { ok: true; jkt: Uint8Array; jti: string; iat: number } | { ok: false; reason: DpopFailure };
 
-const FUTURE_SKEW_SECONDS = 60;
+const DEFAULT_FUTURE_SKEW_SECONDS = 60;
 
 function parseJson(part: string): Record<string, unknown> | undefined {
   const bytes = fromBase64url(part);
@@ -145,7 +146,10 @@ export function verifyDpopProof(proof: string, expected: DpopExpectations): Dpop
   if (htm !== expected.htm) return fail('htm_mismatch');
   if (htu !== normaliseHtu(expected.htu)) return fail('htu_mismatch');
   const now = Math.floor((expected.now ?? new Date()).getTime() / 1000);
-  if (iat < now - (expected.maxAgeSeconds ?? 300) || iat > now + FUTURE_SKEW_SECONDS)
+  if (
+    iat < now - (expected.maxAgeSeconds ?? 300) ||
+    iat > now + (expected.maxFutureSkewSeconds ?? DEFAULT_FUTURE_SKEW_SECONDS)
+  )
     return fail('stale');
   if (expected.nonce !== undefined && nonce !== expected.nonce) return fail('nonce_mismatch');
   if (expected.accessToken !== undefined && ath !== base64url(sha256(text(expected.accessToken)))) {

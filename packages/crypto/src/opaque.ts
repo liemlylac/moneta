@@ -76,6 +76,12 @@ export function createServerSetup(): Promise<string> {
   return run('server setup', (opaque) => opaque.server.createSetup());
 }
 
+export function validateServerSetup(setup: string): Promise<void> {
+  return run('server setup validation', (opaque) => {
+    opaque.server.getPublicKey(setup);
+  });
+}
+
 export function clientStartRegistration(password: string): Promise<OpaqueStep> {
   return run('client registration start', (opaque) => {
     const r = opaque.client.startRegistration({ password: normalise(password) });

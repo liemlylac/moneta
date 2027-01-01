@@ -72,8 +72,8 @@ export { acceptLinkQr, completeLinkOffer, createLinkOffer } from './device-link.
 export { decodeLinkQr, DeviceLinkError, encodeLinkQr } from './device-link.js';
 export type { LinkChannel, LinkDirection, LinkOffer, LinkQr } from './device-link.js';
 
-export { createDpopProof, jwkThumbprint } from './dpop.js';
-export type { DpopClaims } from './dpop.js';
+export { createDpopProof, jwkThumbprint, verifyDpopProof } from './dpop.js';
+export type { DpopClaims, DpopExpectations, DpopFailure, DpopResult } from './dpop.js';
 
 export { SsoNonceError, ssoNonceString } from './sso-nonce.js';
 
@@ -81,7 +81,17 @@ export { checkEscrowPassword, createEscrow, escrowRecordKey } from './escrow.js'
 export { EscrowError, openSealedPepper, restoreEscrow } from './escrow.js';
 export type { Escrow, EscrowRecord } from './escrow.js';
 
-export { canonicalEmail, clientFinishLogin, clientFinishRegistration } from './opaque.js';
+export {
+  canonicalEmail,
+  clientFinishLogin,
+  clientFinishRegistration,
+  createServerSetup,
+  OpaqueError,
+  serverFinishLogin,
+  serverRegistrationResponse,
+  serverStartLogin,
+  validateServerSetup,
+} from './opaque.js';
 export { clientStartLogin, clientStartRegistration } from './opaque.js';
 export type { ClientFinish, OpaqueIdentity, OpaquePurpose, OpaqueStep } from './opaque.js';
 
