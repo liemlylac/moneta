@@ -2,7 +2,7 @@
 id: P3-59
 title: Persist authoritative session family lifetimes and state
 phase: 3
-status: review
+status: in-progress
 size: L
 risk: high
 tier: A
@@ -31,7 +31,7 @@ verify:
   - pnpm -F @moneta/api exec vitest run --config vitest.pg.config.ts test/storage/postgres/session-family.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api exec vitest run --config vitest.pg.config.ts test/storage/postgres/migrate.test.ts --passWithNoTests=false
   - pnpm -F @moneta/api typecheck
-max_diff_lines: 800
+max_diff_lines: 1000
 roadmap: []
 claimed_by: codex
 branch: task/P3-59-session-family-state
@@ -89,3 +89,45 @@ Created from the v2 design, protocol registry and current Phase 3a/3b implementa
 
 Ran the Postgres tests against the compose database. Two fixes: explicit parameter types in `storage/postgres/devices.ts`
 (error 42P08), and the new conformance test compares certificate bytes, not the view type. Gate passes.
+
+### 2027-01-02 — Codex gpt-6.2-sol — Reviewer (4344a8a)
+
+#### Blocking findings
+
+1. **Independent session deadlines are lost.**  
+   [memory/devices.ts:214], [postgres/devices.ts:312]
+
+   Both adapters substitute the provisional deadline for the certified absolute deadline, ignoring `lifetime.absoluteEndsAt`.
+
+   A session configured for seven days expires after one hour even following successful certification. Conversely, a configured absolute limit shorter than one hour is ignored.
+
+   **Fix:** Persist both deadlines independently and enforce each applicable deadline before promotion.
+
+2. **Postgres breaks existing caller compatibility.**  
+   [postgres/devices.ts:312]
+
+   Postgres persists an absolute deadline for provisional families created without `lifetime`. Memory does not. Following promotion, the Postgres family expires at its former provisional deadline.
+
+   This contradicts the existing conformance assertions at [devices.ts:463].
+
+   **Fix:** Preserve the existing port behavior when lifetime parameters are omitted.
+
+3. **Security-relevant expiry mutations survive.**  
+   [session-family.ts:55], [session-family.ts:155]
+
+   The tests fail to detect removal of:
+
+   - Promotion's idle expiry check.
+   - Promotion's absolute expiry check.
+   - Rotation's absolute expiry check.
+
+   The rotation test reaches absolute expiry with the idle deadline already expired, masking the missing guard.
+
+   **Fix:** Exercise each deadline independently, including promotion before and exactly at expiry.
+
+#### Edge cases
+
+- Rotation and repeated certification can move `lastActivityAt` backwards when requests execute out of timestamp order, shortening the idle deadline.
+- `getFamily` reports a family as live before its issuance time, although rotation and promotion reject that timestamp.
+- The Postgres reopen test describes promotion but creates an already-certified family. Persistence across actual promotion remains untested.
+- Postgres rotation records activity for families created without lifetime parameters, while memory leaves that timestamp absent.
