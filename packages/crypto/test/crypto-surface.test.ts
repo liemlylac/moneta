@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as root from '../src/index.js';
 import * as aead from '../src/aead.js';
+import * as deviceId from '../src/device-id.js';
 import * as deviceLink from '../src/device-link.js';
 import * as dpop from '../src/dpop.js';
 import * as encoding from '../src/encoding.js';
@@ -25,6 +26,7 @@ vi.mock('@serenity-kit/opaque', (original) => {
 
 // The exact share of each module at the package root: a missing or an extra name fails.
 const SURFACE: [object, string][] = [
+  [deviceId, 'deriveDeviceId deviceIdMatches'],
   [
     integrity,
     'assessSpace checkpointDue completeFloors inflatedVersions purgeFloors seenFor stubsOnTop',
@@ -39,7 +41,7 @@ const SURFACE: [object, string][] = [
   [rules, 'redoAllowed rewriteTarget writeBadges writeBlocks'],
   [
     history,
-    'HistoryError acceptOpeningSnapshot balanceOf buildEdit buildOpeningSnapshot buildSnapshotUpdate buildUpgrade editKeyClass openBalances openKeyShare purgeHint snapshotContents snapshotCut snapshotOutdated walletView',
+    'HistoryError acceptOpeningSnapshot balanceOf buildEdit buildOpeningSnapshot buildSnapshotUpdate buildUpgrade editKeyClass fromJoinPosition openBalances openKeyShare purgeHint snapshotContents snapshotCut snapshotOutdated walletView',
   ],
   [
     revocation,

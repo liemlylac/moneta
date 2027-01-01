@@ -158,12 +158,9 @@ POST /_moneta/client/v1/messages/{spaceId}/batch    (chat)
   follows [Signed offline retries](#signed-offline-retries) until it has a receipt for the copy,
   then writes the refused copy's next version (crypto-spec rule 8), under the newest epoch it applied
   and subject to writer rule 5: an ordinary record is redone under the same `record_id` at the next version (or deleted, signed), once after the
-  refusal, then at most once per newly applied epoch, else it holds W12; each record of a refused
-  transition is withdrawn by a signed `version` 2 deletion
-  ([crypto-spec § Keyring and epochs](crypto-spec.md#keyring-and-epochs)), which the server
-  accepts as an ordinary record. Until then readers see the stub on top (the LWW winner at its
-  record's highest held version, crypto-spec rule 3) and show W5 naming the author's device; a
-  reader that holds a withdrawn record as a row changes nothing and shows W22.
+  refusal, then at most once per newly applied epoch, else it holds W12. For each record of a refused
+  transition and any refused withdrawal, follow
+  [Keyring withdrawals](crypto-spec.md#keyring-withdrawals).
 - With a refused stub the server writes a `push_refusals` row
   ([crypto-spec § Envelope](crypto-spec.md#envelope--exactly-this-much-is-visible-to-the-server)). A
   retry of a copy that has such a row answers `refused_stub` with its stored `reason`. A retry of a
@@ -419,8 +416,9 @@ records and atomic batch boundary.
    [crypto-spec § Concurrent transitions](crypto-spec.md#concurrent-transitions). The new copy gets a
    fresh nonce and the next unused `dev_seq`, with `prev_hash` equal to the last sealed link's hash,
    which may be a later queued copy. Redo once after refusal, then at most once per newly applied
-   epoch; otherwise hold W12. Refused transitions use version-2 withdrawals of their original records
-   and, if still valid and authorized, a new transition, as specified in [§ Push](#push). If a redo
+   epoch; otherwise hold W12. For refused transitions follow
+   [Keyring withdrawals](crypto-spec.md#keyring-withdrawals)
+   and, if still valid and authorized, write a new transition, as specified in [§ Push](#push). If a redo
    cannot yet be sealed, retain the refusal and intent visibly.
 5. **Stale local winner.** When pull serves a losing copy, keep the verified local winner and the
    rollback guard. If the local winner is an unacknowledged sealed copy of this device, retry it

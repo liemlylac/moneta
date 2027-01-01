@@ -44,7 +44,7 @@ export class UnknownPurposeError extends Error {
   }
 }
 
-const PURPOSES = ['pusher', 'federation', 'sso', 'captcha'] as const;
+const PURPOSES = ['pusher', 'federation', 'sso', 'captcha', 'error_reporting'] as const;
 
 export class OutboundPolicy {
   private readonly lists: Map<string, ReturnType<typeof compileAllowList>>;

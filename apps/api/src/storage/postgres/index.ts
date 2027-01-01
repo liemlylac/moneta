@@ -16,6 +16,7 @@ import { clientConfig, runMigrations } from './migrate.js';
 import { createOutbox } from './outbox.js';
 import { createRecords } from './records.js';
 import { createServerMeta } from './server-meta.js';
+import { createSpaces } from './spaces.js';
 import { createUserSpaces } from './user-spaces.js';
 import { createUsers } from './users.js';
 
@@ -38,15 +39,6 @@ async function assertSchema(pool: pg.Pool): Promise<void> {
   }
   if (Number(applied) !== expected) throw new UnavailableError(OUTDATED);
 }
-
-// P3-38b replaces this.
-const missingPort = () =>
-  new Proxy(
-    {},
-    {
-      get: () => () => Promise.reject(new UnavailableError('storage port not implemented')),
-    },
-  ) as never;
 
 export async function createPostgresStorage(
   { postgres, migrations }: StorageConfig,
@@ -75,7 +67,7 @@ export async function createPostgresStorage(
     lookups: createLookups(pool),
     outbox: createOutbox(pool),
     records: createRecords(pool),
-    spaces: missingPort(),
+    spaces: createSpaces(pool),
     users: createUsers(pool),
     devices: createDevices(pool),
     keys: createKeys(pool),

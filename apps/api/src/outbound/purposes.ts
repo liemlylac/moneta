@@ -1,3 +1,4 @@
+import { dsnFromString, getEnvelopeEndpointWithUrlEncodedAuth } from '@sentry/core';
 import type { MonetaConfig } from '../config/schema.js';
 import type { OutboundConfig } from '../config/sections/outbound.js';
 import { canonicalHost } from '../config/sections/server.js';
@@ -14,8 +15,19 @@ function endpointHost(endpoint: string): string {
   return host;
 }
 
+export function errorReportingEndpoint(dsn: string | null): URL | null {
+  if (dsn === null) return null;
+  if (!/^https:\/\/\w+(?::\w+)?@[\w.-]+(?::\d+)?\/\d+$/i.test(dsn)) {
+    throw new RangeError('Invalid error reporting DSN');
+  }
+  const parsed = dsnFromString(dsn);
+  if (!parsed) throw new RangeError('Invalid error reporting DSN');
+  return new URL(getEnvelopeEndpointWithUrlEncodedAuth(parsed));
+}
+
 export function withDerivedHosts(
-  config: Pick<MonetaConfig, 'outbound' | 'sso' | 'registration'>,
+  config: Pick<MonetaConfig, 'outbound' | 'sso' | 'registration'> &
+    Partial<Pick<MonetaConfig, 'observability'>>,
 ): OutboundConfig {
   const { outbound, sso, registration } = config;
   const ssoHosts = new Set(outbound.sso.allow);
@@ -39,8 +51,13 @@ export function withDerivedHosts(
     captchaHosts.add(endpointHost(captcha.verify_url ?? CAPTCHA_VERIFY_URLS[captcha.provider]));
   }
 
+  const errorHosts = new Set(outbound.error_reporting.allow);
+  const endpoint = errorReportingEndpoint(config.observability?.error_reporting.dsn ?? null);
+  if (endpoint) errorHosts.add(endpointHost(endpoint.href));
+
   return {
     ...outbound,
+    error_reporting: { ...outbound.error_reporting, allow: [...errorHosts] },
     sso: { ...outbound.sso, allow: [...ssoHosts] },
     captcha: { ...outbound.captcha, allow: [...captchaHosts] },
   };

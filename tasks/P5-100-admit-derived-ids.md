@@ -16,6 +16,7 @@ allowed_paths:
   - packages/sync-core/src/sync/apply-records.ts
   - packages/sync-core/src/sync/obligations.ts
   - packages/sync-core/src/local/certificate-store.ts
+  - packages/sync-core/src/presentation/screen-model.ts
   - packages/sync-core/test/
   - apps/cli/src/dispatch.ts
   - apps/cli/test/
@@ -51,6 +52,9 @@ A client never creates, stores or uses a certificate whose device id does not ma
 3. The cross-user conflict filter of P5-94 in `remote-sync.ts` stays as a second line; say in a comment why it can no longer trigger.
 4. Existing tests change only in how fixtures get their device id. No assertion is dropped or weakened. Put the shared helper in
    `packages/sync-core/test/support/`.
+
+5. `presentation/screen-model.ts` checks device ids (`revokeDevice`, `devices`) with `DeviceCert.shape.deviceId`, not `z.uuidv7()`: with
+   v8 ids nobody could revoke a device from the UI. The same holds for `apps/cli/src/dispatch.ts`.
 
 ## Acceptance criteria
 
