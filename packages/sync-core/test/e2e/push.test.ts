@@ -19,7 +19,7 @@ async function person(name: string, n: number) {
     revocation: { user, devices: new Map() },
     author: { ...user, umkPub: umk.publicKey, trust: 'pinned' as const },
   };
-  return { user, uek, ctx, recipient, w: { store, deviceId, user } };
+  return { user, uek, umk, ctx, recipient, w: { store, deviceId, user } };
 }
 import { enqueueSigned } from '../../src/sync/queue.js';
 const spaceId = id(0);
@@ -334,4 +334,290 @@ it('honors revocation for signing while still draining sealed links', async () =
   await pushPending({ ...o, isRevoked: () => true });
   expect(sign).not.toHaveBeenCalled();
   expect((await read()).queue[0]?.receipt?.outcome).toBe('refused_stub');
+});
+
+it('warns W18 when verified from-join history has no HK for a refused repair', async () => {
+  const { o, s, g, a } = await fixture();
+  const deviceId = id(3);
+  const signer = new C.MemoryKeyStore();
+  const dskPub = C.publicKeyFromJwk(await signer.generateSigningKey());
+  const cert = { ...a.user, deviceId, dskPub, securityLevel: 'software' as const, createdAt: 1 };
+  const second = {
+    ...a.ctx,
+    cert,
+    certSig: C.signObject(C.deviceCertCodec, cert, a.umk.secretKey),
+  };
+  const record = await C.encryptRecord(
+    {
+      spaceId,
+      recordId: id(4),
+      authorDeviceId: deviceId,
+      epoch: 0,
+      version: 1,
+      schemaVersion: 1,
+      devSeq: 1,
+      prevHash: C.GENESIS_PREV_HASH,
+    },
+    {
+      payload,
+      deleted: false,
+      seen: {},
+      keyringHead: C.keyringHeadOf(C.chainLinkOf(g.records.at(-1) as C.RecordEnvelope)),
+    },
+    g.ek,
+    signer,
+  );
+  const queued: QueuedCopy = {
+    record,
+    deleted: false,
+    batchId: null,
+    queuedAt: 1,
+    attempts: 0,
+    notBefore: 0,
+    redoneAt: [],
+    receipt: { outcome: 'refused_stub', seq: 1, reason: 'conflict' },
+  };
+  const b = await person('bob', 2);
+  const view = (t: C.BuiltTransition) => ({
+    spaceId,
+    counters: t.counters,
+    seen: {},
+    state: t.state,
+    ek: t.ek,
+    parent: C.chainLinkOf(t.records.at(-1) as C.RecordEnvelope),
+    recipients: [a.recipient, b.recipient],
+  });
+  const joined = await C.buildTransition(a.w, view(g), {
+    adds: [{ ...b.user, role: 'member', history: 'from-join' }],
+  });
+  const rotated = await C.buildTransition(a.w, view(joined), {});
+  const keyringRecords = [...g.records, ...joined.records, ...rotated.records];
+  const entries: C.Held[] = keyringRecords.map((entry, i) => ({
+    seq: i + 1,
+    record: entry,
+    ctx: a.ctx,
+  }));
+  const lookup = {
+    held: async (id: string) => (id === deviceId ? second : id === b.w.deviceId ? b.ctx : a.ctx),
+    fetch: async (id: string) => (id === deviceId ? second : id === b.w.deviceId ? b.ctx : a.ctx),
+  };
+  const clean = new MemoryLocalStore();
+  const applied = await applyEntries({
+    ...s,
+    store: clean,
+    lookup,
+    ownDevices: new Set([s.deviceId, deviceId]),
+    entries: keyringRecords.map((entry, i) => ({
+      kind: 'row' as const,
+      record: entry,
+      hints: { seq: i + 1, updatedAt: '', deletedAt: null },
+    })),
+  });
+  expect(applied.replay.status).toBe('published');
+  const history = new Map(applied.replay.history);
+  const tip = [...history.entries()].at(-1);
+  if (!tip) throw Error();
+  history.set(tip[0], { ...tip[1], bundle: { ek: tip[1].bundle?.ek ?? rotated.ek } });
+  await clean.transact(spaceId, (d) => {
+    d.counters.set(deviceId, {
+      devSeq: 1,
+      prevHash: C.recordHash(
+        C.chainLinkOf(record),
+        record.nonce,
+        C.chainLinkOf(record).ciphertextHash,
+      ),
+    });
+    d.winners.set(record.recordId, {
+      record,
+      dirty: true,
+      state: 'verified',
+      seq: null,
+      receivedAt: 1,
+      updatedAt: null,
+      deletedAt: null,
+    });
+    d.versions.set(record.recordId, { version: 1, authorDeviceId: deviceId });
+    d.queue.push(queued);
+  });
+  const warnings = await pushPending({
+    ...o,
+    store: clean,
+    deviceId,
+    signer,
+    ownDevices: new Set([s.deviceId, deviceId]),
+    lookup,
+    pull: async () => ({
+      ...applied,
+      replay: { ...applied.replay, history },
+      entries,
+      revision: (await clean.read(spaceId)).revision,
+      closingDue: false,
+    }),
+  });
+  expect(warnings).toContainEqual({ code: 'W18', spaceId, recordId: record.recordId });
+  expect((await clean.read(spaceId)).queue).toHaveLength(1);
+});
+it('resumes an ordinary redo once at a verified new epoch and preserves its budget after reload', async () => {
+  const { o, s, g, a } = await fixture();
+  const deviceId = id(3);
+  const signer = new C.MemoryKeyStore();
+  const dskPub = C.publicKeyFromJwk(await signer.generateSigningKey());
+  const cert = {
+    ...a.user,
+    deviceId,
+    dskPub,
+    securityLevel: 'software' as const,
+    createdAt: 1,
+  };
+  const second = {
+    ...a.ctx,
+    cert,
+    certSig: C.signObject(C.deviceCertCodec, cert, a.umk.secretKey),
+  };
+  const record = await C.encryptRecord(
+    {
+      spaceId,
+      recordId: id(4),
+      authorDeviceId: deviceId,
+      epoch: 0,
+      version: 1,
+      schemaVersion: 1,
+      devSeq: 1,
+      prevHash: C.GENESIS_PREV_HASH,
+    },
+    {
+      payload,
+      deleted: false,
+      seen: {},
+      keyringHead: C.keyringHeadOf(C.chainLinkOf(g.records.at(-1) as C.RecordEnvelope)),
+    },
+    g.ek,
+    signer,
+  );
+  const queued: QueuedCopy = {
+    record,
+    deleted: false,
+    batchId: null,
+    queuedAt: 1,
+    attempts: 0,
+    notBefore: 0,
+    redoneAt: [0],
+    receipt: { outcome: 'refused_stub', seq: 1, reason: 'conflict' },
+  };
+  const b = await person('bob', 2);
+  const joined = await C.buildTransition(
+    a.w,
+    {
+      spaceId,
+      counters: g.counters,
+      seen: {},
+      state: g.state,
+      ek: g.ek,
+      parent: C.chainLinkOf(g.records.at(-1) as C.RecordEnvelope),
+      recipients: [a.recipient, b.recipient],
+    },
+    { adds: [{ ...b.user, role: 'admin', history: 'all' }] },
+  );
+  const rotated = await C.buildTransition(
+    b.w,
+    {
+      spaceId,
+      counters: { devSeq: 0, prevHash: C.GENESIS_PREV_HASH },
+      seen: {},
+      state: joined.state,
+      ek: joined.ek,
+      parent: C.chainLinkOf(joined.records.at(-1) as C.RecordEnvelope),
+      recipients: [a.recipient, b.recipient],
+    },
+    {},
+  );
+  const keyringRecords = [...g.records, ...joined.records, ...rotated.records];
+  const entries = keyringRecords.map((record, i) => ({
+    seq: i + 1,
+    record,
+    ctx: i < g.records.length + joined.records.length ? a.ctx : b.ctx,
+  }));
+  const lookup = {
+    held: async (id: string) => (id === b.w.deviceId ? b.ctx : id === deviceId ? second : a.ctx),
+    fetch: async (id: string) => (id === b.w.deviceId ? b.ctx : id === deviceId ? second : a.ctx),
+  };
+  const clean = new MemoryLocalStore();
+  const page = entries.map((entry) => ({
+    kind: 'row' as const,
+    record: entry.record,
+    hints: { seq: entry.seq, updatedAt: '', deletedAt: null },
+  }));
+  const applied = await applyEntries({ ...s, store: clean, lookup, entries: page });
+  expect(applied.replay.status).toBe('published');
+  expect([...applied.replay.history.keys()]).toEqual([0, 1, 2]);
+  await clean.transact(spaceId, (d) => {
+    d.counters.set(deviceId, {
+      devSeq: 1,
+      prevHash: C.recordHash(
+        C.chainLinkOf(record),
+        record.nonce,
+        C.chainLinkOf(record).ciphertextHash,
+      ),
+    });
+    d.winners.set(queued.record.recordId, {
+      record,
+      dirty: true,
+      state: 'verified',
+      seq: null,
+      receivedAt: 1,
+      updatedAt: null,
+      deletedAt: null,
+    });
+    d.versions.set(queued.record.recordId, { version: 1, authorDeviceId: deviceId });
+    d.queue.push({
+      ...queued,
+      redoneAt: [0],
+      receipt: { outcome: 'refused_stub', seq: queued.record.devSeq, reason: 'conflict' },
+    });
+  });
+  const session = {
+    ...s,
+    store: clean,
+    deviceId,
+    signer,
+    ownDevices: new Set([s.deviceId, deviceId]),
+  };
+  const redoOptions = {
+    ...o,
+    ...session,
+    lookup,
+    pull: async () => ({
+      ...applied,
+      entries,
+      revision: (await clean.read(spaceId)).revision,
+      closingDue: false,
+    }),
+  };
+  await pushPending(redoOptions);
+  const repaired = (await clean.read(spaceId)).queue.at(-1);
+  expect(repaired?.record).toMatchObject({
+    recordId: queued.record.recordId,
+    epoch: 2,
+    version: 2,
+  });
+  expect(repaired?.redoneAt).toEqual([0, 2]);
+  const saved = await clean.read(spaceId);
+  const reloaded = new MemoryLocalStore();
+  await reloaded.transact(spaceId, (d) => Object.assign(d, saved));
+  await reloaded.transact(spaceId, (d) => {
+    const tail = d.queue.at(-1);
+    if (!tail) throw Error();
+    tail.receipt = { outcome: 'refused_stub', seq: tail.record.devSeq, reason: 'conflict' };
+  });
+  await pushPending({
+    ...redoOptions,
+    store: reloaded,
+    pull: async () => ({
+      ...applied,
+      entries,
+      revision: (await reloaded.read(spaceId)).revision,
+      closingDue: false,
+    }),
+  });
+  expect((await reloaded.read(spaceId)).queue.at(-1)?.record.version).toBe(2);
 });
