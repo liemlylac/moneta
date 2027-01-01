@@ -108,7 +108,7 @@ describe('withdrawal retry', () => {
       });
     const v3Hash = recordHashOf(R.chainLinkOf(withdrawalRow.record));
     const orders = [all, [...all].reverse()].map((ordered) =>
-      ordered.map((entry, index) => ({ ...entry, seq: index + 1 }) as Held),
+      ordered.map((entry, index) => ({ ...entry, seq: index + 1 })),
     );
     for (const order of orders) {
       for (const reader of [alice, bob, freshAlice]) {
@@ -159,7 +159,7 @@ describe('withdrawal retry', () => {
     for (const testCase of cases) {
       const baseline = replay(testCase.entries.slice(0, -1), alice);
       const orders = [testCase.entries, [...testCase.entries].reverse()].map((ordered) =>
-        ordered.map((entry, index) => ({ ...entry, seq: index + 1 }) as Held),
+        ordered.map((entry, index) => ({ ...entry, seq: index + 1 })),
       );
       for (const order of orders) {
         const result = replay(order, alice);
