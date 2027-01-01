@@ -27,7 +27,7 @@ async function person(name: string, n: number) {
 
 import { enqueueSigned } from '../../src/sync/queue.js';
 import { checkpoint } from '../../src/sync/checkpoint.js';
-it('filters members independently of revocation and follows a close on rotation', async () => {
+async function sharedSpace() {
   const [alice, carol] = await Promise.all([person('alice', 1), person('carol', 2)]);
   const bob = await person('bob', 3);
   const spaceId = id(0);
@@ -91,6 +91,50 @@ it('filters members independently of revocation and follows a close on rotation'
     isRevoked: (id: string) => revoked && id === carol.w.deviceId,
   };
   await store.transact(spaceId, (d) => d.counters.set(deviceId, invite.counters));
+  return {
+    spend,
+    nextSeq: () => ++seq,
+    alice,
+    bob,
+    carol,
+    s,
+    store,
+    first,
+    invite,
+    header,
+    own,
+    inner,
+    parent,
+    view,
+    wire,
+    pull,
+    setRevoked(value: boolean) {
+      revoked = value;
+    },
+  };
+}
+
+it('filters members independently of revocation and follows a close on rotation', async () => {
+  const fixture = await sharedSpace();
+  const {
+    alice,
+    bob,
+    carol,
+    s,
+    store,
+    first,
+    invite,
+    header,
+    own,
+    inner,
+    parent,
+    view,
+    wire,
+    pull,
+  } = fixture;
+  const { spaceId, deviceId } = s;
+  const { spend } = fixture;
+  const { nextSeq } = fixture;
   const link = C.chainLinkOf(spend);
   const top = await C.encryptRecord(
     {
@@ -115,7 +159,7 @@ it('filters members independently of revocation and follows a close on rotation'
     entries: [top, gap].map((record) => ({
       kind: 'stub',
       stub: C.stubOf(record),
-      hints: { seq: ++seq, supersededAt: '2026-12-01T00:00:00.000Z' },
+      hints: { seq: nextSeq(), supersededAt: '2026-12-01T00:00:00.000Z' },
     })),
   });
   const initial = await checkpoint(s, first.replay, 'open');
@@ -128,13 +172,13 @@ it('filters members independently of revocation and follows a close on rotation'
     kind: 'checkpoint',
     floors: { [deviceId]: aliceSeq, [carolId]: 1 },
   });
-  revoked = true;
+  fixture.setRevoked(true);
   s.now += 86_400_000;
   const next = await checkpoint(s, first.replay, 'timer');
   if (!next) throw Error();
   expect(next.inner.seen).toEqual({ [deviceId]: aliceSeq + 1, [bobId]: 3 });
   expect(next.inner.payload).toEqual({ kind: 'checkpoint', floors: { [deviceId]: aliceSeq + 1 } });
-  revoked = false;
+  fixture.setRevoked(false);
   const current = (await store.read(spaceId)).counters.get(deviceId) as C.Counters;
   const remove = await C.buildTransition(
     alice.w,
@@ -164,3 +208,77 @@ it('filters members independently of revocation and follows a close on rotation'
   expect(await checkpoint(s, replay, 'keyring')).toBeUndefined();
   expect(await store.read(spaceId)).toEqual(data);
 });
+
+it('rejects a malformed scheduled head without signing or storing', async () => {
+  const { s } = await sharedSpace();
+  const before = await s.store.read(s.spaceId);
+  const sign = s.signer.sign.bind(s.signer);
+  let signed = false;
+  s.signer.sign = async (...args) => {
+    signed = true;
+    return sign(...args);
+  };
+  await expect(
+    enqueueSigned(s, { schedule: { recordId: 'bad', version: 0, hash: 'bad' } }),
+  ).rejects.toThrow();
+  expect(signed).toBe(false);
+  expect(await s.store.read(s.spaceId)).toEqual(before);
+});
+
+for (const restart of [false, true]) {
+  it.each(['checkpoint', 'transaction', 'deletion'])(
+    `replaces a checkpoint taken over by %s once (restart=${String(restart)})`,
+    async (kind) => {
+      const { bob, s, first, header, own, inner, invite, pull, wire } = await sharedSpace();
+      const original = await checkpoint(s, first.replay, 'open');
+      if (!original) throw Error();
+      const { recordId } = original.record;
+      const payload =
+        kind === 'checkpoint'
+          ? { kind: 'checkpoint' as const, floors: {} }
+          : kind === 'transaction'
+            ? inner.payload
+            : null;
+      const takeover = await C.encryptRecord(
+        { ...header, ...own, recordId, authorDeviceId: bob.w.deviceId, version: 2 },
+        { ...inner, payload, deleted: !payload },
+        invite.ek,
+        bob.w.store,
+      );
+      const applied = await pull(wire(restart ? [original.record, takeover] : [takeover]));
+      const snapshot = await s.store.read(s.spaceId);
+      expect(snapshot.winners.get(recordId)?.record).toEqual(takeover);
+      let replay = applied.replay;
+      if (restart) {
+        s.store = new MemoryLocalStore();
+        await s.store.transact(s.spaceId, (d) => Object.assign(d, snapshot));
+        replay = (
+          await applyEntries({
+            ...s,
+            entries: [...snapshot.winners.values()]
+              .filter((winner) => winner.seq !== null)
+              .map((winner) => ({
+                kind: 'row' as const,
+                record: winner.record,
+                hints: { seq: winner.seq as number, updatedAt: '', deletedAt: null },
+              })),
+          })
+        ).replay;
+      }
+      expect(await checkpoint(s, replay, 'receipt')).toBeUndefined();
+      const replacement = await checkpoint(s, replay, 'open');
+      if (!replacement) throw Error();
+      expect(replacement.record.recordId).not.toBe(recordId);
+      expect(replacement.record.version).toBe(1);
+      expect(await checkpoint(s, replay, 'timer')).toBeUndefined();
+      s.now += 86_400_000;
+      expect((await checkpoint(s, replay, 'timer'))?.record).toMatchObject({
+        recordId: replacement.record.recordId,
+        version: 2,
+      });
+      const after = await s.store.read(s.spaceId);
+      expect(after.queue).toHaveLength(3);
+      expect(after.winners.get(recordId)?.record).toEqual(takeover);
+    },
+  );
+}

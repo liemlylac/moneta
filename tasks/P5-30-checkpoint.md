@@ -2,7 +2,7 @@
 id: P5-30
 title: Queue checkpoint updates and filtered accounting
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -59,7 +59,7 @@ Use `@moneta/crypto`, `@moneta/schema`, `zod`. Tooling uses `typescript`, `vites
 
 - [x] Test day boundary, membership churn, revocation, a gap and top stub, rotation within a day and restart.
 - [x] Decrypt the queued copy and verify floors and head match accepted evidence.
-- [ ] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
+- [x] Unit-test every new or changed exported function, guard and schema, including failure paths. Use type assertions for type-only contracts.
 - [x] Add a new end-to-end test in the allowed e2e path using the real preceding steps and an injected peer at the external boundary.
 - [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-30-checkpoint.md` passes.
 
@@ -107,3 +107,10 @@ Schedule, day boundary, parent choice and the split with the closing checkpoint 
 2. A returned `stale_parent` that is not "nothing due" must not be hidden. Return `undefined` only when nothing is due.
 
 `queue.ts` added to `allowed_paths`, `max_diff_lines` raised to 750 for this.
+
+### 2027-01-01 — Codex — Executor
+
+- Moved ordinary checkpoint scheduling into the queue lock. Only this device's verified winning checkpoint can be the update parent; a takeover leaves that record untouched and starts one replacement record. Scheduled calls validate the applied head, and only a not-due checkpoint returns no change; `stale_parent` errors propagate.
+- Added e2e coverage for checkpoint, transaction and deletion takeovers, with and without restart, plus malformed scheduled-head refusal. Existing tests cover member filtering independently of revocation, rotation/close ordering, day boundary, writer blocks and restart.
+- Security reading: a takeover can induce one new checkpoint, at most one per call; repeating takeovers can induce repeated writes. Prefer a reader refusal for stronger amplification control, but that changes protocol acceptance and is outside this ticket; no reader rule was changed.
+- Mutation check: removing the own-author filter made both takeover checkpoint cases fail; restored it. Focused tests and typecheck passed. Full skill check passed (1,186 sync-core tests); two web tests require sockets and were skipped by the sandbox-aware checker. No standalone gate or commit.

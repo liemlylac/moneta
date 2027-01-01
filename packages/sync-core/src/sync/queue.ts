@@ -24,7 +24,10 @@ const Intent = z.strictObject({
   payload: S.RecordPayload.nullable(),
 });
 type Intent =
-  z.input<typeof Intent> | { close: true } | { batch: C.Built; removingUsers?: C.UserRef[] };
+  | z.input<typeof Intent>
+  | { schedule: C.KeyringHead }
+  | { close: true }
+  | { batch: C.Built; removingUsers?: C.UserRef[] };
 const locks = new WeakMap<LocalStore, Map<string, Promise<void>>>();
 const fail = (code: string): never => {
   throw new LocalStoreError(code);
@@ -39,6 +42,7 @@ export async function enqueueSigned(session: Session, intent: Intent) {
   const writes = locks.get(store) ?? new Map<string, Promise<void>>();
   locks.set(store, writes);
   const copy = structuredClone(intent);
+  if ('schedule' in copy) z.strictObject({ schedule: S.KeyringHead }).parse(copy);
   if ('close' in copy) z.strictObject({ close: z.literal(true) }).parse(copy);
   if ('batch' in copy) {
     const bytes = z.instanceof(Uint8Array);
@@ -150,7 +154,7 @@ async function inspect(s: Session, data: SpaceData) {
   return { entries, replay, links, owners, tip, opened, keys: tip.bundle, isRevoked };
 }
 
-function checkpoint(view: Awaited<ReturnType<typeof inspect>>, s: Session) {
+function checkpoint(view: Awaited<ReturnType<typeof inspect>>, s: Session, data: SpaceData) {
   const { tip, owners, links, replay, opened } = view;
   const active = (id: string) => tip.state.members.has(owners.get(id) ?? '') && !view.isRevoked(id);
   const seen = C.seenFor(links, (id) => !active(id));
@@ -192,8 +196,13 @@ function checkpoint(view: Awaited<ReturnType<typeof inspect>>, s: Session) {
     if ((remover && !own.some(({ link }) => immutable.has(link.recordId))) || higher)
       return { seen: { ...seen, ...extra }, floors, closing: true, immutable };
   }
-  const ordinary = checkpoints.some(
-    ({ link }) => link.authorDeviceId === s.deviceId && !immutable.has(link.recordId),
+  // Evidence and unpushed losers still count for floors, never for parent selection.
+  const ordinary = [...data.winners.values()].find(
+    ({ record, state }) =>
+      state === 'verified' &&
+      record.authorDeviceId === s.deviceId &&
+      !immutable.has(record.recordId) &&
+      opened.get(head(record).hash)?.payload?.kind === 'checkpoint',
   );
   return { seen, floors, closing: false, immutable, ordinary };
 }
@@ -219,10 +228,19 @@ async function enqueue(s: Session, intent: Intent) {
     )
   )
     return fail('new_device_required');
-  const { seen, floors, closing, immutable, ordinary } = checkpoint(view, s);
+  const { seen, floors, closing, immutable, ordinary } = checkpoint(view, s, data);
   if (counter.devSeq) seen[deviceId] = counter.devSeq;
   const batch = 'batch' in intent ? intent.batch : undefined;
-  const request = 'payload' in intent ? Intent.parse(intent) : undefined;
+  let request = 'payload' in intent ? Intent.parse(intent) : undefined;
+  if ('schedule' in intent) {
+    if (intent.schedule.hash !== keyringHead.hash) return fail('unapplied');
+    if (ordinary && !C.checkpointDue(ordinary.receivedAt, now, ordinary.record.epoch !== epoch))
+      return [];
+    request = {
+      parent: ordinary && head(ordinary.record),
+      payload: { kind: 'checkpoint', floors },
+    };
+  }
   const parent = request?.parent;
   const current = parent ? data.winners.get(parent.recordId) : undefined;
   const previous = current && opened.get(head(current.record).hash)?.payload;
