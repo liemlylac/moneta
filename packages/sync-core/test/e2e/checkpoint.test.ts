@@ -214,7 +214,7 @@ it.each(['stale', 'malformed with current hash'])(
   async (variant) => {
     const { s } = await sharedSpace();
     const before = await s.store.read(s.spaceId);
-    const applied = before.appliedHeads.values().next().value;
+    const applied = before.appliedHeads.get(Math.max(...before.appliedHeads.keys()));
     if (!applied) throw Error();
     const schedule =
       variant === 'stale'
@@ -226,7 +226,9 @@ it.each(['stale', 'malformed with current hash'])(
       signed = true;
       return sign(...args);
     };
-    await expect(enqueueSigned(s, { schedule })).rejects.toThrow();
+    await expect(enqueueSigned(s, { schedule })).rejects.toMatchObject(
+      variant === 'stale' ? {} : { name: 'ZodError' },
+    );
     expect(signed).toBe(false);
     expect(await s.store.read(s.spaceId)).toEqual(before);
   },
