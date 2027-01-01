@@ -23,3 +23,6 @@ from 3 tickets on.
 | 2026-12-31 | P5-101 | gpt-6-luna    | medium  | 4.6M   | no                | code right, acceptance tests missing: 1 fix round                 |
 | 2026-12-31 | P3-41  | gpt-6.2-sol   | low     | 20k    | no                | fix round; stopped at once, 4 tries                               |
 | 2026-12-31 | P3-41  | gpt-6-luna    | medium  | 1.2M   | no                | fix round; Claude asked for one more (swallowed error, test gaps) |
+| 2027-01-01 | P5-30  | gpt-6-luna    | medium  | -      | no                | takeover fix ok; test gaps, last one closed by Claude             |
+| 2027-01-01 | P5-33  | gpt-6-luna    | medium  | -      | no                | 4 review rounds: 2 real bugs, many untested guards                |
+| 2027-01-01 | P5-84  | gpt-6-luna    | medium  | -      | no                | 5 review rounds: 3 real bugs, untested guards                     |
