@@ -283,8 +283,8 @@ it('delivers the sealed link intact and signs the discard', async () => {
     inner: { payload: null, deleted: true },
   });
 });
-it('withdraws once, replaces the rotation and leaves refused withdrawals terminal', async () => {
-  const { o, s, rotation, read, write } = await fixture();
+it('withdraws once, replaces the rotation and leaves refused withdrawals terminal after epoch advance and reload', async () => {
+  const { o, s, g, a, rotation, read, write } = await fixture();
   const batch = await rotation();
   await enqueueSigned(s, { batch });
   await pushPending(o);
@@ -313,15 +313,52 @@ it('withdraws once, replaces the rotation and leaves refused withdrawals termina
   expect(
     queue.some((q) => q.record.devSeq > replacement.record.devSeq && !q.deleted && q.receipt),
   ).toBe(true);
+  const advanced = await C.buildTransition(
+    a.w,
+    {
+      spaceId,
+      counters: g.counters,
+      seen: {},
+      state: g.state,
+      ek: g.ek,
+      parent: C.chainLinkOf(g.records.at(-1) as C.RecordEnvelope),
+      recipients: [a.recipient],
+    },
+    {},
+  );
+  const entries: C.Held[] = [
+    ...g.records.map((record, i) => ({ seq: i + 1, record, ctx: a.ctx })),
+    ...advanced.records.map((record, i) => ({ seq: g.records.length + i + 1, record, ctx: a.ctx })),
+  ];
+  const pageEntries = entries.map((entry) => {
+    if ('stub' in entry) throw Error();
+    return {
+      kind: 'row' as const,
+      record: entry.record,
+      hints: { seq: entry.seq, updatedAt: '', deletedAt: null },
+    };
+  });
   const persisted = await read();
   const reloaded = new MemoryLocalStore();
   await reloaded.transact(spaceId, (d) => Object.assign(d, persisted));
+  const snapshotStore = new MemoryLocalStore();
+  const advanceResult = await applyEntries({
+    ...s,
+    store: snapshotStore,
+    entries: pageEntries,
+  });
+  expect(advanceResult.replay.status).toBe('published');
+  expect([...advanceResult.replay.history.keys()]).toContain(advanced.state.epoch);
   const pull = async () => {
-    const { replay, judged } = await applyEntries({ ...s, store: reloaded, entries: [] });
+    const { replay, judged } = await applyEntries({
+      ...s,
+      store: snapshotStore,
+      entries: pageEntries,
+    });
     return {
       replay,
       judged,
-      entries: [],
+      entries,
       revision: (await reloaded.read(spaceId)).revision,
       closingDue: false,
     };
@@ -332,6 +369,7 @@ it('withdraws once, replaces the rotation and leaves refused withdrawals termina
       .filter((q) => q.record.recordId === original.record.recordId)
       .map((q) => q.record.version),
   ).toEqual([1, 2]);
+  expect((await reloaded.read(spaceId)).queue.some((q) => q.record.version === 3)).toBe(false);
 });
 it('honors revocation for signing while still draining sealed links', async () => {
   const { o, write, read } = await fixture();

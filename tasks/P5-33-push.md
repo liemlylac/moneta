@@ -2,7 +2,7 @@
 id: P5-33
 title: Drain durable batches and limit redos per applied epoch
 phase: 5
-status: in-progress
+status: review
 size: M
 risk: high
 tier: A
@@ -255,5 +255,10 @@ Claude: fix all four; requirement 10 stands (record the crypto-spec line 733 mis
 
    Advance the verified epoch after the withdrawal's refusal, then reload and assert that version 3 is never created. Requirement 10 remains insufficiently protected.
 
-
 Claude: test only. Advance the verified epoch AFTER the version-2 withdrawal is refused; removing the guard must fail the test.
+
+### 2027-01-01 — Codex — Executor (fix round 4)
+
+- Updated the terminal-withdrawal E2E flow to apply a real signed epoch transition after the v2 refusal, reload the queue, and confirm no v3 is produced. The fixture also verifies the pulled replay contains the new epoch.
+- Mutation check: removing the batch-record redo guard caused the test to produce v3 and fail; restored the guard.
+- Full ticket check passed: scope, eslint, prettier, typechecks, verify and 1,189 sync-core tests. Two web socket tests were excluded by the sandbox. Gate remains for the committer.
