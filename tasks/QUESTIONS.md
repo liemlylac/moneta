@@ -701,3 +701,9 @@ HPKE composed from `@noble/*`, checked against the RFC 9180 vectors.
 ### Q11 — 2026-12-14: OK
 
 P0-01 and P0-02 merged into `main`. P1b-02 waits for a different-vendor review and the human's OK.
+
+## 2027-01-02 — P5-103: what the writer checks before a later withdrawal
+
+- **Decided (Claude; `gpt-6.2-sol` agrees):** `buildWithdrawal` requires, above version 1, the full prior envelope verified under
+  its epoch's EK as a deletion plus the matching `refused_stub` receipt. Provenance, write permission and scheduling stay in
+  `push.ts`. Relying on the caller alone was rejected: a direct caller could then sign a higher version over any record.
