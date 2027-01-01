@@ -77,6 +77,7 @@ export const outboundSchema = z
     federation: purpose,
     sso: purpose,
     captcha: purpose,
+    error_reporting: purpose,
     proxy: proxy.nullable().default(null),
     blocked_ip_ranges: z
       .array(cidr())

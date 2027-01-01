@@ -5,7 +5,7 @@ import type { CounterLabels, MetricsRegistry } from '../metrics/counters.js';
 import { createTransport, OutboundRefusedError, type Resolver } from './agent.js';
 import { OutboundPolicy } from './allowlist.js';
 import { HostBackoff } from './backoff.js';
-import { withDerivedHosts } from './purposes.js';
+import { errorReportingEndpoint, withDerivedHosts } from './purposes.js';
 
 const requestOptions = z.object({
   method: z
@@ -21,7 +21,7 @@ const requestOptions = z.object({
 });
 
 type Request = z.input<typeof requestOptions> & {
-  purpose: 'pusher' | 'federation' | 'sso' | 'captcha';
+  purpose: 'pusher' | 'federation' | 'sso' | 'captcha' | 'error_reporting';
   url: string;
   expectedPath: string;
 };
@@ -31,13 +31,16 @@ export class OutboundClient {
   private readonly config;
   private readonly policy;
   private readonly backoff;
+  private readonly errorEndpoint;
 
   constructor(
-    config: Pick<MonetaConfig, 'outbound' | 'sso' | 'registration' | 'push'>,
+    config: Pick<MonetaConfig, 'outbound' | 'sso' | 'registration' | 'push'> &
+      Partial<Pick<MonetaConfig, 'observability'>>,
     private readonly metrics: MetricsRegistry,
     private readonly options: { resolver?: Resolver; ca?: string | Buffer } = {},
   ) {
     this.config = withDerivedHosts(config);
+    this.errorEndpoint = errorReportingEndpoint(config.observability?.error_reporting.dsn ?? null);
     this.policy = new OutboundPolicy(this.config);
     this.backoff = new HostBackoff(config.push.retry.backoff, config.push.retry.max_attempts);
   }
@@ -55,7 +58,8 @@ export class OutboundClient {
     try {
       if (!match.ok) throw new OutboundRefusedError(match.reason);
       const url = new URL(rawUrl);
-      if (url.pathname !== expectedPath) throw new OutboundRefusedError('path_not_allowed');
+      const path = purpose === 'error_reporting' ? this.errorEndpoint?.pathname : expectedPath;
+      if (url.pathname !== path) throw new OutboundRefusedError('path_not_allowed');
       const { method, headers, body, max_response_bytes } = requestOptions.parse(input);
       const timeout = Math.min(this.config[purpose].timeout, 2 ** 31 - 1);
       signal = AbortSignal.timeout(timeout);

@@ -12,6 +12,7 @@ export type KeyringWriteErrorCode =
   | 'missing_recipient'
   | 'not_a_member'
   | 'not_withdrawable'
+  | 'from_join_with_remove'
   | 'same_space';
 
 export class KeyringWriteError extends Error {
@@ -141,6 +142,11 @@ function removal(state: K.KeyringState, user: UserRef, code: KeyringWriteErrorCo
 }
 
 export async function buildTransition(writer: Writer, view: KeyringView, change: KeyringChange) {
+  if (
+    (change.adds ?? []).some((add) => add.history === 'from-join') &&
+    (change.removes?.length ?? 0) > 0
+  )
+    throw new KeyringWriteError('from_join_with_remove');
   const from = view.state.epoch + 1; // spaces.md § History visibility: historyFrom = e+1
   const adds = (change.adds ?? []).map((a) =>
     membership('add', a, a.role, a.history === 'from-join' ? from : undefined),

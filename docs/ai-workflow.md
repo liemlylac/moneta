@@ -269,6 +269,34 @@ own `risk: high`, `human_review: required` ticket.
 
 ---
 
+## Orchestrator rules (from the human)
+
+Read before handing out any ticket. A new instruction from the human about how work is handed out is added here in the same
+session, not only to an agent's private memory.
+
+1. **Short sessions** (2026-12-30). One session hands out one batch, reviews and merges what comes back, writes the hand-off, and
+   stops with a ready-to-paste message for a new session. It leaves no background job or timer running.
+2. **Push after merge** (2026-12-30). After a merge into `develop` is checked, run `git push origin develop`; code kept on one
+   machine can be lost. Never force-push. `main` stays with the human.
+3. **Codex models** (2026-12-31), to save quota. Execute with `gpt-6-luna` at medium effort. A heavy ticket goes to
+   `gpt-6.2-sol` at low effort: size L, or `risk: high` touching crypto, auth, sync or the server schema (Claude's reading of
+   "heavy"). If luna's completion rate is low, use sol low for the rest too. Review with `gpt-6.2-sol` at medium effort. Always
+   pass the model and effort explicitly, and record each ticket in `tasks/MODEL-SCORES.md`.
+4. **Independent tickets** (2026-12-29). Hand out together only tickets that do not depend on each other or share files; keep
+   review quick.
+5. **Who decides** (2026-12-30). Claude decides technical and security questions, diff size limits included, and records them in
+   `tasks/QUESTIONS.md`. For a security question it first asks ChatGPT (through Codex, read-only) and records both views. Only
+   business questions go to the human.
+6. **UI work** (2026-12-31) follows the Claude Design
+   [Money App](https://claude.ai/code/artifact/4eabded7-726d-4ce9-bd40-aa1cdde41640); Codex cannot open it, so put what a ticket
+   needs into the ticket. Report finished UI work as screenshots of several screens combined into few images, text still readable;
+   one report may cover 2–3 or more tickets.
+7. **Plain-language reports** (2026-12-31). Report progress in words the human understands: name what the work does ("calculating
+   wallet balances"), not ticket ids; an id may follow the description when needed. Cover every area of the project: how far each
+   got, what is stuck, what comes next.
+
+---
+
 ## Automation (optional)
 
 Everything above works by hand: open any AI tool in the repo and paste the session prompt. To run

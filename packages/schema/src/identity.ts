@@ -6,6 +6,9 @@ import { Username } from './username.js';
 const UuidV7 = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+const DeviceId = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 const Uint = z.number().int().nonnegative();
 const PublicKey = base64urlBytes(32);
 const Signature = base64urlBytes(64);
@@ -18,7 +21,7 @@ const CanonicalServerName = ServerName.refine((name) => {
 const Identity = z.object({ userId: UserId, serverName: CanonicalServerName }).strict();
 
 export const DeviceCert = Identity.extend({
-  deviceId: UuidV7,
+  deviceId: DeviceId,
   dskPub: base64urlBytes(65).refine((value) => fromBase64url(value)?.[0] === 4),
   securityLevel: z.enum(['strongbox', 'secure-enclave', 'tee', 'os-keychain', 'software']),
   createdAt: Uint,
@@ -33,7 +36,7 @@ export const HandleClaim = Identity.extend({
 
 const Cutoff = z.object({ spaceId: UuidV7, devSeq: Uint }).strict();
 export const DeviceRevocation = Identity.extend({
-  deviceId: UuidV7,
+  deviceId: DeviceId,
   reason: z.enum(['retired', 'compromised']),
   revokedAt: Uint,
   cutoffs: z
