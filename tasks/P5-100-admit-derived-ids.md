@@ -2,7 +2,7 @@
 id: P5-100
 title: Create and admit only certificates with a derived device id
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -99,7 +99,7 @@ A client never creates, stores or uses a certificate whose device id does not ma
 - [x] A valid signature over another user's device id is refused, whoever is looked up first, and the honest device still resolves
 - [x] First upload, recovery and device link create ids that another client admits
 - [x] EC-365 is covered by an end-to-end test
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-100-admit-derived-ids.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-100-admit-derived-ids.md` passes
 
 ## Out of scope
 
@@ -134,3 +134,7 @@ verify: 1247 passed. CLI: 33 passed; demo: 103 passed. Gate typecheck and ticket
 Full gate initially rejected directory path syntax and lint; fixed both. Repository test gate
 blocked by sandbox listen EPERM on 127.0.0.1 in web browser-deps tests; gate box left open.
 No commit per human instructions. Frozen vectors unchanged.
+
+### 2027-01-02 — Codex gpt-6.2-sol — Reviewer
+
+APPROVE at `d4a6000`; the certificate-store conflict test gap is closed. Full gate passed.
