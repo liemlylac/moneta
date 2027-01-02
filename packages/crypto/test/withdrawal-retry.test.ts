@@ -302,6 +302,12 @@ describe('withdrawal retry', () => {
         receipt: { outcome: 'refused_stub', seq: 0 },
       }),
     ).rejects.toMatchObject({ code: 'not_withdrawable' });
+    await expect(
+      W.buildWithdrawal(alice.w, retryView, prior, {
+        ...retry,
+        receipt: { outcome: 'row' as 'refused_stub', seq: 3 },
+      }),
+    ).rejects.toMatchObject({ code: 'not_withdrawable' });
   });
 
   it('does not let another device withdraw a refused version one keyring row', async () => {
@@ -481,7 +487,13 @@ describe('withdrawal retry', () => {
     ).toEqual([]);
   });
 
-  it.each(['same device', 'missing predecessor', 'purged predecessor', 'HK deletion'] as const)(
+  it.each([
+    'same device',
+    'missing predecessor',
+    'purged predecessor',
+    'HK deletion',
+    'revoked',
+  ] as const)(
     'only retires an incomplete transition with an authorized withdrawal: %s',
     async (scenario) => {
       const genesis = await W.buildGenesis(
@@ -540,7 +552,8 @@ describe('withdrawal retry', () => {
       }
       const v2 = await write(2, prior, first.ek);
       const v3 = await write(3, next(v2), scenario === 'HK deletion' ? first.hk : first.ek);
-      if (wrongDevice || scenario === 'HK deletion') copies.push(asStub(v2));
+      if (wrongDevice || scenario === 'HK deletion' || scenario === 'revoked')
+        copies.push(asStub(v2));
       else copies.push(asStub(v3));
       const deletion =
         scenario === 'missing predecessor' || scenario === 'purged predecessor'
@@ -560,7 +573,7 @@ describe('withdrawal retry', () => {
         self: alice.user,
         ownDevices: new Set([alice.w.deviceId]),
         uekSecret: alice.uek.secretKey,
-        isRevokedAbove: () => false,
+        isRevokedAbove: (_device, devSeq) => scenario === 'revoked' && devSeq >= v3.devSeq,
         fullResync: true,
         floors: scenario === 'purged predecessor' ? { [alice.w.deviceId]: v3.devSeq } : {},
       });
@@ -570,6 +583,53 @@ describe('withdrawal retry', () => {
       );
     },
   );
+
+  it('does not let a removed member withdraw their refused keyring row', async () => {
+    const genesis = await W.buildGenesis(
+      alice.w,
+      { spaceId: SPACE, counters: START, seen: {} },
+      alice.recipient,
+    );
+    const first = await W.buildTransition(alice.w, asView(genesis), {
+      adds: [{ ...bob.user, role: 'admin', history: 'all' }],
+    });
+    const removal = await W.buildTransition(alice.w, asView(first), { removes: [bob.user] });
+    const raced = await W.buildTransition(bob.w, asView(first, START), {});
+    const target = raced.records[0] as R.RecordEnvelope;
+    const late = await R.encryptRecord(
+      {
+        ...R.chainLinkOf(target),
+        version: 2,
+        epoch: removal.state.epoch,
+        devSeq: raced.counters.devSeq + 1,
+        prevHash: raced.counters.prevHash,
+      },
+      {
+        payload: null,
+        deleted: true,
+        seen: {},
+        keyringHead: R.keyringHeadOf(R.chainLinkOf(removal.records.at(-1) as R.RecordEnvelope)),
+      },
+      removal.ek,
+      bob.w.store,
+    );
+    const result = replayKeyring({
+      spaceId: SPACE,
+      entries: [
+        ...rows(genesis, alice),
+        ...rows(first, alice),
+        ...rows(removal, alice),
+        ...rows(raced, bob).map((entry, index) => (index === 0 ? stub(entry) : entry)),
+        { seq: ++seq, record: late, ctx: bob.ctx },
+      ],
+      self: alice.user,
+      ownDevices: new Set([alice.w.deviceId]),
+      uekSecret: alice.uek.secretKey,
+      isRevokedAbove: () => false,
+      fullResync: true,
+    });
+    expect(result.verdicts.get(recordHashOf(R.chainLinkOf(late)))?.reason).not.toBe('withdrawal');
+  });
 
   it('requires a strictly newer applied epoch after a refused withdrawal', () => {
     expect(redoAllowed({ appliedEpoch: 2, afterEpoch: 2, redoneAt: [] })).toBe(false);

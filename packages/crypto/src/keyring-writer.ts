@@ -209,6 +209,7 @@ export async function buildWithdrawal(
   } else {
     if (
       !retry ||
+      (retry.receipt.outcome as string) !== 'refused_stub' ||
       !Number.isSafeInteger(retry.receipt.seq) ||
       retry.receipt.seq < 1 ||
       view.parent.epoch <= record.epoch ||
