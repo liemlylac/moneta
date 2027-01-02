@@ -2,7 +2,7 @@
 id: P5-103
 title: Write and judge later versions of a refused withdrawal
 phase: 5
-status: review
+status: done
 size: M
 risk: high
 tier: A
@@ -57,7 +57,7 @@ A withdrawal refused in a race is written again after the next applied epoch, an
 - [x] End to end: B rotates before A's withdrawal arrives; A withdraws again at version 3; A, B and a fresh reader show no W5
 - [x] No second withdrawal without a new epoch, without a receipt, or from a pulled stub alone, also after a restart
 - [x] A version 3 with content is W10; one over a version 1 row changes nothing and shows W22; both arrival orders end the same
-- [ ] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-103-withdrawal-retry.md` passes
+- [x] `GATE_BASE=develop scripts/ai/gate.sh tasks/P5-103-withdrawal-retry.md` passes
 
 ## Out of scope
 
@@ -232,3 +232,7 @@ hand the next run to `gpt-6.2-sol`, effort low. Then review again. Not merged.
 - Focused crypto: 9 passed; sync-core push unit/e2e: 25 passed. Full checker: crypto 744, sync-core 1,236; all package typechecks passed and API tests passed except socket-dependent tests. Fixed its scoped ESLint finding and reran ESLint successfully. Frozen vectors unchanged.
 - Existing test files changed: `packages/sync-core/test/e2e/push.test.ts` (new parameterized regression and shared key fixture); `packages/crypto/test/withdrawal-retry.test.ts` (additional assertions and scenarios).
 - Scope checker exceeded the 1,000-line diff budget (1,155 before this log); the requested regression tests have been retained. Full gate remains unchecked. No commit made.
+
+### 2027-01-02 — Codex gpt-6.2-sol — Reviewer
+
+APPROVE at `ffd1e62`; both findings of the review at `9eeface` resolved, guard mutations caught. Full gate passed.
