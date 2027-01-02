@@ -1,3 +1,4 @@
+import { fixtureDevice } from '../support/device-id.js';
 import { MemoryCertificateStore } from '../../src/local/certificate-store.js';
 import * as C from '@moneta/crypto';
 import { encodePushRecord } from '@moneta/protocol';
@@ -11,13 +12,10 @@ import { applyEntries } from '../../src/sync/apply-records.js';
 import type { ClientWarning } from '../../src/local/warnings.js';
 const id = (n: number) => `01890a5d-ac96-774b-bcce-b3024${String(n).padStart(7, '0')}`;
 const spaceId = id(0);
-let next = 100;
 async function person(name: string) {
   const user = { userId: `u_${name}`, serverName: 'a.example' };
   const { uek, umk } = C.generateUserKeys();
-  const store = new C.MemoryKeyStore();
-  const deviceId = id(next++);
-  const dskPub = C.publicKeyFromJwk(await store.generateSigningKey());
+  const { store, deviceId, dskPub } = await fixtureDevice(user);
   const cert = { ...user, deviceId, dskPub, securityLevel: 'software' as const, createdAt: 1 };
   const binding = { ...user, uekPub: uek.publicKey };
   const uekBindingSig = C.signObject(C.uekBindingCodec, binding, umk.secretKey);

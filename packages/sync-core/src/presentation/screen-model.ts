@@ -70,7 +70,10 @@ export const ACTIONS = {
   },
   invite: { walletId: text(id), ...user, history: choice(['from-join', 'all'], 'from-join') },
   removeMember: { walletId: text(id), ...user },
-  revokeDevice: { deviceId: text(id), reason: choice(['retired', 'compromised']) },
+  revokeDevice: {
+    deviceId: text(DeviceCert.shape.deviceId),
+    reason: choice(['retired', 'compromised']),
+  },
 } satisfies Record<string, Record<string, Field>>;
 
 export type ActionName = keyof typeof ACTIONS;
@@ -96,7 +99,10 @@ const requests = list({ ...person, requestId: id });
 const digits = z.array(z.string().regex(/^[0-9]{4}$/)).length(3);
 const wallets = list({ walletId: id, name });
 const members = list({ ...person, role: Role });
-const devices = list({ deviceId: id, securityLevel: DeviceCert.shape.securityLevel });
+const devices = list({
+  deviceId: DeviceCert.shape.deviceId,
+  securityLevel: DeviceCert.shape.securityLevel,
+});
 const data = <S extends z.ZodRawShape>(shape: S) => z.strictObject(shape);
 const NO_CLAWBACK = 'Removing a member does not take back data they already downloaded.';
 export const SCREENS = {

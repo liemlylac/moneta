@@ -1,7 +1,7 @@
 import { keyringHeadOf, memberKey } from '@moneta/crypto';
 import type { AppliedEpoch, SignedRotation, UserRef, Verdict } from '@moneta/crypto';
 import type { RevocationIndex } from '@moneta/crypto';
-import { KeyringHead, Role, UserRef as UserRefSchema } from '@moneta/schema';
+import { DeviceCert, KeyringHead, Role, UserRef as UserRefSchema } from '@moneta/schema';
 import { z } from 'zod';
 import type { Obligation } from '../local/trust-store.js';
 
@@ -14,7 +14,7 @@ const record = { recordId: uuid, epoch };
 const userOf = (u: UserRef): UserRef => ({ userId: u.userId, serverName: u.serverName });
 const Input = z.object({
   spaceId: uuid,
-  deviceId: uuid,
+  deviceId: DeviceCert.shape.deviceId,
   kind: z.enum(['personal', 'ledger', 'chat']),
   self: UserRefSchema,
   appliedAt: time,
@@ -24,7 +24,12 @@ const Input = z.object({
   roleChanges: z.array(
     z.object({
       ...record,
-      ...{ authorDeviceId: uuid, userId: z.string(), serverName: z.string(), role: Role },
+      ...{
+        authorDeviceId: DeviceCert.shape.deviceId,
+        userId: z.string(),
+        serverName: z.string(),
+        role: Role,
+      },
       verdict: z.object({ state: z.string(), reason: z.string().optional() }),
     }),
   ),
@@ -102,7 +107,9 @@ function ownObligation(o: Obligation): boolean {
   const match = new RegExp(`^${o.spaceId}:${o.trigger}:${event}$`).exec(o.id);
   if (!match || o.action !== action) return false;
   const { uuid: recordOrDevice, user } = match.groups ?? {};
-  if (recordOrDevice !== undefined && !uuid.safeParse(recordOrDevice).success) return false;
+  const idSchema =
+    o.trigger === 'retired' || o.trigger === 'compromised' ? DeviceCert.shape.deviceId : uuid;
+  if (recordOrDevice !== undefined && !idSchema.safeParse(recordOrDevice).success) return false;
   if (o.trigger === 'periodic' || o.trigger === 'w4') return o.subjectUser === undefined;
   if (!o.subjectUser) return false;
   return user === undefined || user === idUser(o.subjectUser);

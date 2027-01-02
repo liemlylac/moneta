@@ -50,6 +50,8 @@ describe('schemas', () => {
       expect(Script.safeParse(bad).success).toBe(false);
     expect(Warning.parse(W3)).toEqual(W3);
     expect(Warning.parse({ id: 'W24' })).toEqual({ id: 'W24' });
+    const derived = { id: 'W8', deviceId: '01890000-0000-8000-8000-000000000001' };
+    expect(Warning.parse(derived)).toEqual(derived);
     for (const bad of [{ id: 'W25' }, { ...W3, reason: 'Free text' }, { ...W3, note: 'x' }])
       expect(Warning.safeParse(bad).success).toBe(false);
   });

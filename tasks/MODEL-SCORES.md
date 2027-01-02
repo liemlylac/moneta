@@ -30,3 +30,4 @@ from 3 tickets on.
 | 2027-01-02 | P3-64  | gpt-6-luna    | medium  | -      | yes               |                                                                            |
 | 2027-01-02 | P3-59  | gpt-6-luna    | medium  | -      | no                | pg parameter types, 1 fix round, last test added by Claude                 |
 | 2027-01-02 | P5-103 | gpt-6.2-sol   | low/med | -      | no                | several runs stopped early; tests came at medium; 2 review fixes by Claude |
+| 2027-01-02 | P5-100 | gpt-6.2-sol   | medium  | -      | no                | done in one run; 1 review fix (weakened conflict test) by Claude           |

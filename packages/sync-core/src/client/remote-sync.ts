@@ -61,6 +61,8 @@ export function createRemoteSync(
     const heldCerts = await readCertificates(context.certificates);
     const user = { userId, serverName };
     const result = await mergeDirectory(trust, { ...context, heldCerts }, user, raw);
+    // Derived IDs bind the owner and DSK, so a foreign claim cannot pass admission
+    // without a hash collision. Retain this check as defense in depth.
     const foreign = new Set(
       heldCerts
         .filter(({ cert }) => cert.userId !== userId || cert.serverName !== serverName)

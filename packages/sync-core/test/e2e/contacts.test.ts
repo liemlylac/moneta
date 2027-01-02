@@ -1,3 +1,4 @@
+import { fixtureDevice } from '../support/device-id.js';
 import * as crypto from '@moneta/crypto';
 import { type Directory, type Endpoint, type InboxItem } from '@moneta/protocol';
 import {
@@ -14,12 +15,11 @@ import type { CallInput } from '../../src/client/request.js';
 const { signObject } = crypto;
 const uuid = (i: number) => '01890a5d-ac96-774b-bcce-b302099a805' + String(i);
 const tx = uuid(3);
-async function device(userId: string, deviceId: string) {
+async function device(userId: string) {
   const ownUser = { userId, serverName: 'a.example' };
-  const store = new crypto.MemoryKeyStore(),
-    trust = new MemoryTrustStore(),
+  const { store, deviceId, dskPub } = await fixtureDevice(ownUser);
+  const trust = new MemoryTrustStore(),
     keys = crypto.generateUserKeys();
-  const dskPub = crypto.publicKeyFromJwk(await store.generateSigningKey());
   const cert = { ...ownUser, deviceId, dskPub, securityLevel: store.securityLevel(), createdAt: 1 };
   const sign = keys.umk.secretKey;
   const certSig = signObject(crypto.deviceCertCodec, cert, sign);
@@ -107,8 +107,8 @@ function client(local: Device, peer: Device) {
 }
 const handle = '@Bob:a.example';
 async function peers() {
-  const a = await device('u_alice', uuid(1)),
-    b = await device('u_bob', uuid(2));
+  const a = await device('u_alice'),
+    b = await device('u_bob');
   const alice = client(a, b),
     bob = client(b, a);
   await bob.claim('BOB');
@@ -118,8 +118,8 @@ async function setup() {
   const { a, b, alice, bob } = await peers();
   await alice.request(handle, b.d.userId);
   await bob.accept(a.d.userId);
-  const first = await alice.sas(b.d.userId, uuid(2), tx);
-  const second = await bob.sas(a.d.userId, uuid(1));
+  const first = await alice.sas(b.d.userId, b.signer.cert.deviceId, tx);
+  const second = await bob.sas(a.d.userId, a.signer.cert.deviceId);
   return { a, b, alice, bob, first, second };
 }
 async function pair() {
@@ -209,7 +209,7 @@ it('skips a bad envelope and refuses a superseded comparison', async () => {
   b.messages.unshift({ ...b.messages[0]!, ciphertext: 'AQ', messageId: uuid(9) });
   const match = await second();
   expect(match?.transactionId).toBe(tx);
-  await bob.sas(a.d.userId, uuid(1));
+  await bob.sas(a.d.userId, a.signer.cert.deviceId);
   await expect(match?.confirm(true)).rejects.toThrow('contact_check_failed');
   expect(bob.writes).toHaveLength(1);
 });
@@ -269,7 +269,13 @@ it.each(['commitment', 'epk_b'] as const)(
 it('refuses consent after peer revocation', async () => {
   const { alice, b, shown } = await pair();
   const reason = 'retired' as const;
-  const object = { ...b.ownUser, deviceId: uuid(2), reason, revokedAt: 2, cutoffs: [] };
+  const object = {
+    ...b.ownUser,
+    deviceId: b.signer.cert.deviceId,
+    reason,
+    revokedAt: 2,
+    cutoffs: [],
+  };
   const signature = enc(signObject(crypto.deviceRevocationCodec, object, b.keys.umk.secretKey));
   b.d.revocations.push({ object, signature });
   await expect(shown.confirm(true)).rejects.toThrow('contact_check_failed');
@@ -282,7 +288,7 @@ it('requires a signed rotation, rewrites both winners and verifies the new key',
   const old = alice.records.get(uuid(7))!;
   alice.records.set(uuid(8), old);
   const { publicKey: oldUmkPub, secretKey: oldSecret } = b.keys.umk;
-  Object.assign(b, await device(b.d.userId, uuid(6)));
+  Object.assign(b, await device(b.d.userId));
   const bob = client(b, a);
   await bob.accept(a.d.userId);
   const invite = () => alice.invite(b.d.userId);
@@ -303,8 +309,8 @@ it('requires a signed rotation, rewrites both winners and verifies the new key',
   alice.records.set(uuid(8), old);
   await expect(invite()).rejects.toThrow('contact_check_failed');
   alice.records.set(uuid(8), updated);
-  const first = await alice.sas(b.d.userId, uuid(6), uuid(5));
-  const second = await bob.sas(a.d.userId, uuid(1));
+  const first = await alice.sas(b.d.userId, b.signer.cert.deviceId, uuid(5));
+  const second = await bob.sas(a.d.userId, a.signer.cert.deviceId);
   await second();
   const match = await first();
   expect((await second())?.digits).toEqual(match?.digits);

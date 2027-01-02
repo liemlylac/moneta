@@ -1,3 +1,4 @@
+import { fixtureDevice } from '../support/device-id.js';
 import * as C from '@moneta/crypto';
 import { encodePushRecord } from '@moneta/protocol';
 import { expect, it } from 'vitest';
@@ -9,12 +10,10 @@ import { MemoryTrustStore } from '../../src/local/trust-store.js';
 import { decodePage } from '../../src/sync/wire-pages.js';
 
 const id = (n: number) => `01890a5d-ac96-774b-bcce-b302499b000${String(n)}`;
-async function person(name: string, n: number) {
+async function person(name: string, _n: number) {
   const user = { userId: `u_${name}`, serverName: 'a.example' };
   const { uek, umk } = C.generateUserKeys();
-  const store = new C.MemoryKeyStore();
-  const deviceId = id(n);
-  const dskPub = C.publicKeyFromJwk(await store.generateSigningKey());
+  const { store, deviceId, dskPub } = await fixtureDevice(user);
   const cert = { ...user, deviceId, dskPub, securityLevel: 'software' as const, createdAt: 1 };
   const binding = { ...user, uekPub: uek.publicKey };
   const uekBindingSig = C.signObject(C.uekBindingCodec, binding, umk.secretKey);

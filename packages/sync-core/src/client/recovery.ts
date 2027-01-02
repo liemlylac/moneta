@@ -1,5 +1,7 @@
 import {
   deriveBackupKey,
+  deriveDeviceId,
+  deviceIdMatches,
   deviceCertCodec,
   generateRecoveryKey,
   generateUserKeys,
@@ -17,7 +19,7 @@ import {
   type UserRef,
 } from '@moneta/crypto';
 import { DEVICES_ENDPOINTS, KEYS_ENDPOINTS, OwnPublicKeys, Session } from '@moneta/protocol';
-import { DeviceCert, fromBase64url, SignedDeviceCert, toBase64url, uuidv7 } from '@moneta/schema';
+import { DeviceCert, fromBase64url, SignedDeviceCert, toBase64url } from '@moneta/schema';
 import { z } from 'zod';
 import { createRequestClient, type RequestClientOptions } from './request.js';
 
@@ -87,10 +89,11 @@ export async function createRecoveryClient(options: RecoveryOptions) {
   }
 
   async function certificate(keys: UserKeys) {
+    const dskPub = publicKeyFromJwk(await store.publicKey());
     const object = {
       ...owner,
-      deviceId: uuidv7(),
-      dskPub: publicKeyFromJwk(await store.publicKey()),
+      deviceId: deriveDeviceId(owner, dskPub),
+      dskPub,
       securityLevel: store.securityLevel(),
       createdAt: (options.now ?? Date.now)(),
     };
@@ -198,6 +201,7 @@ export async function createRecoveryClient(options: RecoveryOptions) {
     const cert = SignedDeviceCert.parse(pending.body.certificate);
     const object = { ...cert.object, dskPub: required(fromBase64url(cert.object.dskPub)) };
     if (
+      !deviceIdMatches(object) ||
       object.userId !== owner.userId ||
       object.serverName !== owner.serverName ||
       cert.object.dskPub !== toBase64url(publicKeyFromJwk(await store.publicKey())) ||

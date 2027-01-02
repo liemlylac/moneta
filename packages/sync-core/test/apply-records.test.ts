@@ -1016,3 +1016,24 @@ describe('applyEntries', () => {
     expect((await c.of(v1)).held).toBe(1);
   });
 });
+
+it('retains a UUIDv8 author hint but drops unsupported device UUID versions', async () => {
+  const c = client();
+  const authorDeviceId = C.deriveDeviceId(bob.user, bob.ctx.cert.dskPub);
+  const recordId = id(999);
+  await c.apply([
+    { kind: 'rejected', reason: 'malformed', hints: { seq: 4, recordId, authorDeviceId } },
+  ]);
+  const wrongVersion = `${authorDeviceId.slice(0, 14)}4${authorDeviceId.slice(15)}`;
+  await c.apply([
+    {
+      kind: 'rejected',
+      reason: 'malformed',
+      hints: { seq: 5, recordId, authorDeviceId: wrongVersion },
+    },
+  ]);
+  expect([...(await c.read()).rejected.values()]).toEqual([
+    { seq: 4, recordId, authorDeviceId, reason: 'malformed', receivedAt: 1000 },
+    { seq: 5, recordId, authorDeviceId: null, reason: 'malformed', receivedAt: 1000 },
+  ]);
+});

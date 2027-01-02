@@ -87,3 +87,9 @@ Serialize lockfile updates with other workspace setup tickets, including P2b, P3
 ### 2026-12-22 — Claude — Planner (review round 1)
 
 Finding 3: desktop adapter. Ticket stays blocked for its earlier reason.
+
+### 2027-01-02 — Claude Sonnet 5.6 — Orchestrator
+
+The human confirmed SQLCipher with the key in the OS keychain (not the web store in IndexedDB). For the later IPC work: the
+renderer calls a fixed list of validated commands and never sends SQL; the database key never reaches the renderer; on Linux
+without a keychain service, refuse or warn. Fetching the SQLCipher package still needs the human.

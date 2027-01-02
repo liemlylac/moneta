@@ -324,11 +324,12 @@ export async function createClient(userId: string, server: DemoServer): Promise<
   if (server.directory(userId) !== undefined) throw new DemoError(`${userId} already exists`);
   const keys = v2.generateUserKeys();
   const store = new v2.MemoryKeyStore();
+  const dskPub = v2.publicKeyFromJwk(await store.generateSigningKey());
   const cert: v2.DeviceCert = {
     userId,
     serverName: SERVER_NAME,
-    deviceId: uuidv7(),
-    dskPub: v2.publicKeyFromJwk(await store.generateSigningKey()),
+    deviceId: v2.deriveDeviceId({ userId, serverName: SERVER_NAME }, dskPub),
+    dskPub,
     securityLevel: store.securityLevel(),
     createdAt: Date.now(),
   };
@@ -597,6 +598,7 @@ function verifyRow(
 ): HeldRecord | v2.NewerFormatRecord {
   const device = server.device(envelope.authorDeviceId);
   if (device === undefined) throw new RejectedRow('unknown_device');
+  if (!v2.deviceIdMatches(device.cert)) throw new RejectedRow('bad_device_cert');
   const authorUserId = device.cert.userId;
   const identity = checkIdentity(client, server, authorUserId);
   if (identity.kind === 'unknown_user') throw new RejectedRow('untrusted_author');
@@ -679,11 +681,12 @@ export async function injectUnknownDeviceRecord(
 ): Promise<void> {
   const attacker = v2.generateUserKeys();
   const store = new v2.MemoryKeyStore();
+  const dskPub = v2.publicKeyFromJwk(await store.generateSigningKey());
   const cert: v2.DeviceCert = {
     userId: impersonatedUserId,
     serverName: SERVER_NAME,
-    deviceId: uuidv7(),
-    dskPub: v2.publicKeyFromJwk(await store.generateSigningKey()),
+    deviceId: v2.deriveDeviceId({ userId: impersonatedUserId, serverName: SERVER_NAME }, dskPub),
+    dskPub,
     securityLevel: store.securityLevel(),
     createdAt: Date.now(),
   };

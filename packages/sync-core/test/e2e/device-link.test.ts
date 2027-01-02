@@ -1,3 +1,5 @@
+import { mergeDirectory } from '../../src/sync/directory.js';
+import { MemoryTrustStore } from '../../src/local/trust-store.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as C from '@moneta/crypto';
 import { AUTH_ENDPOINTS, KEYS_ENDPOINTS } from '@moneta/protocol';
@@ -100,6 +102,26 @@ it('links two logged-in software stores through scoped opaque mailboxes', async 
     sending = acceptDeviceLink(sender, qr, async () => true);
   });
   await sending;
+  const owner = { userId, serverName: old.serverName };
+  const trust = new MemoryTrustStore();
+  await trust.pin('own', { ...owner, umkPub: original.keys.umk.publicKey });
+  const admitted = await mergeDirectory(
+    trust,
+    { ownUser: owner, heldCerts: [], openEvidence: async () => undefined },
+    owner,
+    {
+      ...owner,
+      ...published,
+      devices: [original.certificate, result.certificate],
+      rotations: [],
+      revocations: [],
+    },
+  );
+  expect(admitted.rejected).toEqual([]);
+  expect(admitted.certs.map((c) => c.cert.deviceId)).toEqual([
+    original.certificate.object.deviceId,
+    result.certificate.object.deviceId,
+  ]);
   expect(result.certificate.object.dskPub).not.toBe(original.certificate.object.dskPub);
   expect(C.decodeUserSecrets(await fresh.keys.unwrap(fresh.saved[0]!.wrapped))).toEqual(
     original.keys,

@@ -1,11 +1,15 @@
+import { fixtureDevice } from './support/device-id.js';
 import * as C from '@moneta/crypto';
 import { expect, it } from 'vitest';
 import { MemoryCertificateStore, readCertificates } from '../src/local/certificate-store.js';
 
 const umk = C.generateUserKeys().umk;
-const dskPub = C.publicKeyFromJwk(await new C.MemoryKeyStore().generateSigningKey());
-function signed(n: number, userId = 'u_alice') {
-  const deviceId = '01890a5d-ac96-774b-bcce-b3020000000' + String(n);
+const owner = { userId: 'u_alice', serverName: 'a.example' };
+const devices = await Promise.all([1, 2, 3].map(() => fixtureDevice(owner)));
+function signed(n: number, userId = 'u_alice', claim?: string) {
+  const { dskPub } = devices[n - 1]!;
+  const derived = C.deriveDeviceId({ ...owner, userId }, dskPub);
+  const deviceId = claim ?? derived;
   const cert = {
     userId,
     serverName: 'a.example',
@@ -22,8 +26,15 @@ function signed(n: number, userId = 'u_alice') {
 }
 const a = signed(1),
   b = signed(2),
-  conflict = signed(1, 'u_bob');
+  conflict = signed(1, 'u_bob', a.cert.deviceId);
 const invalid = { code: 'invalid' };
+// Same derived id, validly signed, different content.
+const otherCert = { ...a.cert, createdAt: 2 };
+const other = {
+  ...a,
+  cert: otherCert,
+  certSig: C.signObject(C.deviceCertCodec, otherCert, umk.secretKey),
+};
 
 it('isolates snapshots and accepts exact retries across users', async () => {
   const store = new MemoryCertificateStore();
@@ -49,6 +60,7 @@ it('rejects conflicts within a batch and against a concurrent winner without par
 });
 
 it.each([
+  conflict,
   { ...a, certSig: new Uint8Array(64) },
   { ...a, cert: { ...a.cert, createdAt: 2 } },
   { ...a, umkPub: new Uint8Array(32) },
@@ -60,4 +72,13 @@ it.each([
   await expect(
     readCertificates({ read: async () => [b, bad], save: async () => {} }),
   ).rejects.toMatchObject(invalid);
+});
+
+it('rejects a second valid certificate for one id, in a batch and against a winner', async () => {
+  const store = new MemoryCertificateStore();
+  await expect(store.save([a, other])).rejects.toMatchObject(invalid);
+  expect(await store.read()).toEqual([]);
+  const results = await Promise.allSettled([store.save([a]), store.save([b, other])]);
+  expect(results).toMatchObject([{ status: 'fulfilled' }, { status: 'rejected', reason: invalid }]);
+  expect(await store.read()).toEqual([a]);
 });

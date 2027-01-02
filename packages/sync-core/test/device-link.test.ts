@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { InboxItem } from '@moneta/protocol';
 import * as C from '@moneta/crypto';
-import { toBase64url, uuidv7 } from '@moneta/schema';
+import { fromBase64url, toBase64url, uuidv7 } from '@moneta/schema';
 import { expect, it, vi } from 'vitest';
 import { offerDeviceLink, acceptDeviceLink } from '../src/client/device-link.js';
 import type { HttpRequest } from '../src/client/request.js';
@@ -59,7 +59,13 @@ async function fixture() {
   const original = await device(false);
   const dskPub = C.publicKeyFromJwk(await original.keys.publicKey());
   const securityLevel = 'software' as const;
-  const object = { ...owner, deviceId: uuidv7(), securityLevel, createdAt: 1, dskPub };
+  const object = {
+    ...owner,
+    deviceId: C.deriveDeviceId(owner, dskPub),
+    securityLevel,
+    createdAt: 1,
+    dskPub,
+  };
   const certificate = {
     object: { ...object, dskPub: toBase64url(object.dskPub) },
     signature: toBase64url(C.signObject(C.deviceCertCodec, object, keys.umk.secretKey)),
@@ -85,7 +91,7 @@ async function fixture() {
     expect(fresh.saveEnrollment).not.toHaveBeenCalled();
     expect(state.registered).toBe(false);
   }
-  return { old, fresh, refuses, messages, acks, state, controller, other };
+  return { old, fresh, refuses, messages, acks, state, controller, other, keys };
 }
 it('rejects wrong identity, role, canceled scan and reused device key', async () => {
   const { old, fresh, refuses, state } = await fixture();
@@ -175,4 +181,22 @@ it('stops polling on abort and deadline', async () => {
   const stalled = { ...fresh, signal, timeoutMs: 20, wait: () => new Promise<void>(() => {}) };
   await expect(offerDeviceLink(stalled, () => {})).rejects.toMatchObject({ name: 'TimeoutError' });
   expect(state.step).toBe(0);
+});
+
+it('refuses a correctly signed old certificate with an unrelated device ID', async () => {
+  const { old, refuses, state, keys } = await fixture();
+  const object = { ...old.certificate.object, deviceId: uuidv7() };
+  old.certificate = {
+    object,
+    signature: toBase64url(
+      C.signObject(
+        C.deviceCertCodec,
+        { ...object, dskPub: fromBase64url(object.dskPub)! },
+        keys.umk.secretKey,
+      ),
+    ),
+  };
+  await refuses('invalid linking certificate');
+  expect(state.step).toBe(0);
+  expect(state.registered).toBe(false);
 });

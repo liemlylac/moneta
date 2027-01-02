@@ -117,3 +117,14 @@ describe('ScreenModel', () => {
     }
   });
 });
+
+it('lists and revokes devices with UUIDv8 IDs', async () => {
+  const { model, open, calls } = setup();
+  const deviceId = id.replace('-7000-', '-8000-');
+  const devices = [{ deviceId, securityLevel: 'software' }];
+  model.go('devices', { devices });
+  expect(model.view.data).toEqual({ devices });
+  open('revoke', { deviceId, reason: 'retired' });
+  expect(await model.submit('revokeDevice')).toEqual({ status: 'done' });
+  expect(calls).toEqual([['revokeDevice', { deviceId, reason: 'retired' }]]);
+});

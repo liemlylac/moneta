@@ -1,5 +1,5 @@
 import * as C from '@moneta/crypto';
-import { fromBase64url, toBase64url } from '@moneta/schema';
+import { fromBase64url, toBase64url, uuidv7 } from '@moneta/schema';
 import { expect, expectTypeOf, it, vi } from 'vitest';
 import type { Session } from '@moneta/protocol';
 import { createRecoveryClient, type RecoveryOptions } from '../src/client/recovery.js';
@@ -276,4 +276,26 @@ it('allows only one concurrent enrollment to be saved', async () => {
     await first;
   }
   expect(saveEnrollment).toHaveBeenCalledTimes(1);
+});
+
+it('refuses a correctly signed pending enrollment with an unrelated ID before sending', async () => {
+  const { client, options, send, saveEnrollment } = await fixture();
+  await client.restore(words);
+  const pending = saveEnrollment.mock.calls[0]![0];
+  const object = { ...pending.body.certificate.object, deviceId: uuidv7() };
+  const signature = toBase64url(
+    C.signObject(
+      C.deviceCertCodec,
+      { ...object, dskPub: fromBase64url(object.dskPub)! },
+      identity.umk.secretKey,
+    ),
+  );
+  const restarted = await createRecoveryClient(options);
+  send.mockClear();
+  saveEnrollment.mockClear();
+  await expect(
+    restarted.resume({ ...pending, body: { certificate: { object, signature } } }),
+  ).rejects.toThrow('stored certificate mismatch');
+  expect(send).not.toHaveBeenCalled();
+  expect(saveEnrollment).not.toHaveBeenCalled();
 });
