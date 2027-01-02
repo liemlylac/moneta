@@ -1,3 +1,4 @@
+import { fixtureDevice } from './support/device-id.js';
 import * as C from '@moneta/crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MemoryCertificateStore } from '../src/local/certificate-store.js';
@@ -6,12 +7,15 @@ import { migrateMirror, SqliteTrustStore } from '../src/sync/sqlite-mirror.js';
 import { openNodeSqlite } from './support/node-sqlite.js';
 
 const umk = C.generateUserKeys().umk;
-const dskPub = C.publicKeyFromJwk(await new C.MemoryKeyStore().generateSigningKey());
-function signed(n: number, userId = 'u_alice') {
+const owner = { userId: 'u_alice', serverName: 'a.example' };
+const devices = await Promise.all([1, 2, 3].map(() => fixtureDevice(owner)));
+function signed(n: number, userId = 'u_alice', claim?: string) {
+  const { dskPub } = devices[n - 1]!;
+  const derived = C.deriveDeviceId({ ...owner, userId }, dskPub);
   const cert = {
     userId,
     serverName: 'a.example',
-    deviceId: '01890a5d-ac96-774b-bcce-b3020000000' + String(n),
+    deviceId: claim ?? derived,
     dskPub,
     securityLevel: 'software' as const,
     createdAt: 1,
@@ -25,7 +29,7 @@ function signed(n: number, userId = 'u_alice') {
 const a = signed(3),
   b = signed(2),
   c = signed(1, 'u_bob'),
-  conflict = signed(3, 'u_bob');
+  conflict = signed(3, 'u_bob', a.cert.deviceId);
 const invalid = { code: 'invalid' };
 const handles: ReturnType<typeof openNodeSqlite>[] = [];
 afterEach(() => {

@@ -1,6 +1,6 @@
 import * as C from '@moneta/crypto';
 import * as P from '@moneta/protocol';
-import { DeviceCert, SignedDeviceCert, fromBase64url, toBase64url, uuidv7 } from '@moneta/schema';
+import { DeviceCert, SignedDeviceCert, fromBase64url, toBase64url } from '@moneta/schema';
 import { z } from 'zod';
 import { createRecoveryClient, type RecoveryOptions } from './recovery.js';
 function required<T>(value: T | undefined): T {
@@ -191,6 +191,7 @@ export function acceptDeviceLink(
       check();
       const keys = C.decodeUserSecrets(secrets);
       if (
+        !C.deviceIdMatches({ ...cert.object, dskPub: oldPub }) ||
         !C.verifyObject(
           C.deviceCertCodec,
           { ...cert.object, dskPub: oldPub },
@@ -209,7 +210,7 @@ export function acceptDeviceLink(
       const object = DeviceCert.parse({
         serverName,
         userId,
-        deviceId: uuidv7(),
+        deviceId: C.deriveDeviceId({ serverName, userId }, reply),
         securityLevel: 'software',
         createdAt: (old.now ?? Date.now)(),
         dskPub,

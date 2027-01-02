@@ -1,5 +1,5 @@
 import * as C from '@moneta/crypto';
-import { KeyringHead, UserRef } from '@moneta/schema';
+import { DeviceCert, KeyringHead, UserRef } from '@moneta/schema';
 import { z } from 'zod';
 import { authenticateEntry, type AuthorLookup } from '../local/authorship.js';
 import { indexLinks } from '../local/chain.js';
@@ -82,7 +82,11 @@ const Unparsed = z
   .catch({ record: {}, stub: {}, hints: {} });
 const uuid = KeyringHead.shape.recordId.nullable().catch(null);
 const Hints = z
-  .object({ seq: seq.nullable().catch(null), recordId: uuid, authorDeviceId: uuid })
+  .object({
+    seq: seq.nullable().catch(null),
+    recordId: uuid,
+    authorDeviceId: DeviceCert.shape.deviceId.nullable().catch(null),
+  })
   .catch({ seq: null, recordId: null, authorDeviceId: null });
 
 type Kind = NonNullable<Verified['inner']['payload']>['kind'];

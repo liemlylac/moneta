@@ -384,3 +384,34 @@ describe('failure paths', () => {
     expect(() => readWallet(carol, server, spaceId)).toThrow(/no key/);
   });
 });
+
+it('refuses a member record with a valid signature under a mismatched certificate ID', async () => {
+  const cert = { ...alice.cert, deviceId: uuidv7() };
+  const certSig = v2.signObject(v2.deviceCertCodec, cert, alice.keys.umk.secretKey);
+  server.registerDevice({ cert, certSig });
+  const recordId = uuidv7();
+  const envelope = await v2.encryptRecord(
+    {
+      spaceId,
+      recordId,
+      epoch: 1,
+      schemaVersion: 1,
+      authorDeviceId: cert.deviceId,
+      version: 1,
+      devSeq: 1,
+      prevHash: v2.GENESIS_PREV_HASH,
+    },
+    {
+      payload: { kind: 'transaction', amount: 1, currency: 'VND', occurredAt: 1, note: 'forged' },
+      deleted: false,
+      seen: {},
+      keyringHead: null,
+    },
+    alice.wallets.get(spaceId)!.key,
+    alice.store,
+  );
+  server.push(envelope);
+  const view = readWallet(bob, server, spaceId);
+  expect(view.rejections).toMatchObject([{ recordId, code: 'bad_device_cert' }]);
+  expect(view.balances).toEqual({ VND: BALANCE });
+});

@@ -49,7 +49,7 @@ export async function createActor(name: string) {
   const { umk, uek } = C.generateUserKeys();
   const store = new C.MemoryKeyStore();
   const dskPub = C.publicKeyFromJwk(await store.generateSigningKey());
-  const deviceId = uuidv7();
+  const deviceId = C.deriveDeviceId(user, dskPub);
   const cert: C.DeviceCert = { ...user, deviceId, dskPub, securityLevel: 'software', createdAt: 1 };
   const certSig = C.signObject(C.deviceCertCodec, cert, umk.secretKey);
   const uekPub = uek.publicKey;

@@ -2,6 +2,7 @@ import {
   buildRevocationIndex,
   crossSignCodec,
   deviceCertCodec,
+  deviceIdMatches,
   deviceRevocationCodec,
   evaluateUmkRotations,
   uekBindingCodec,
@@ -28,6 +29,7 @@ import {
   DeviceRevocationPayload,
   fromBase64url,
   SignedDeviceCert,
+  SignedDeviceHistory,
   SignedDeviceRevocation,
   SignedUekBinding,
   SignedUmkRotation,
@@ -56,6 +58,7 @@ export type RejectedKind =
   | ('payload' | 'contact' | 'cross_sign');
 export type RejectionReason =
   | ('malformed' | 'wrong_user' | 'bad_signature' | 'no_pin' | 'replaced_key')
+  | 'device_id_mismatch'
   | ('not_current_key' | 'device_conflict' | 'uek_mismatch' | 'pin_conflict' | 'own_user');
 // `index` is the position in the served list or record batch; -1 for a single field.
 export type Rejection = { kind: RejectedKind; index: number; reason: RejectionReason };
@@ -122,6 +125,7 @@ const Answer = z.object({
   umkPub: base64urlBytes(32),
   uekBinding: z.unknown(),
   devices: z.unknown(),
+  histories: z.unknown().optional(),
   revocations: z.unknown(),
   rotations: z.unknown(),
 });
@@ -371,6 +375,10 @@ function mergeCerts(
   const present = new Set<string>();
   let conflicting = false;
   for (const { index, entry } of served) {
+    if (!deviceIdMatches(entry.cert)) {
+      reject('certificate', index, 'device_id_mismatch');
+      continue;
+    }
     const known = certs.get(entry.cert.deviceId);
     const sameBody =
       known && equal(deviceCertCodec.encode(known.cert), deviceCertCodec.encode(entry.cert));
@@ -442,7 +450,7 @@ export async function mergeDirectory(
   const scope = scopeOf(context.ownUser, user);
   const heldCerts = context.heldCerts.filter((c) => sameUser(c.cert, user));
   heldCerts.forEach((c) => {
-    corruptUnless(certVerifies(c, c.umkPub));
+    corruptUnless(deviceIdMatches(c.cert) && certVerifies(c, c.umkPub));
   });
 
   const parsed = Answer.safeParse(served);
@@ -538,6 +546,21 @@ export async function mergeDirectory(
     'certificate',
     reject,
   );
+  // History proofs are not admitted as live certificates.
+  if (answer.histories !== undefined) {
+    const histories = parseEntries(
+      answer.histories,
+      SignedDeviceHistory,
+      (s) => s.object.cert,
+      user,
+      'certificate',
+      reject,
+    );
+    for (const { index, entry } of histories) {
+      const cert = { ...entry.object.cert, dskPub: bytes(entry.object.cert.dskPub) };
+      if (!deviceIdMatches(cert)) reject('certificate', index, 'device_id_mismatch');
+    }
+  }
   const { certs, added, absent, conflicting } = mergeCerts(devices, heldCerts, key, reject);
   const outdated =
     omitsRevocation(index, indexOf(user, now.revocations, answered)) ||

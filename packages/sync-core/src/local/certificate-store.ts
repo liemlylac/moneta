@@ -1,4 +1,4 @@
-import { deviceCertCodec, verifyObject } from '@moneta/crypto';
+import { deviceCertCodec, deviceIdMatches, verifyObject } from '@moneta/crypto';
 import { DeviceCert } from '@moneta/schema';
 import { z } from 'zod';
 import type { AdmittedCert, DirectoryContext } from '../sync/directory.js';
@@ -33,7 +33,7 @@ export function checkCertificates(batch: unknown, staged = new Map<string, Admit
   if (!parsed.success) throw new TrustStoreError('invalid');
   for (const item of parsed.data) {
     const { cert, certSig, umkPub } = item;
-    if (!verifyObject(deviceCertCodec, cert, certSig, umkPub).ok)
+    if (!deviceIdMatches(cert) || !verifyObject(deviceCertCodec, cert, certSig, umkPub).ok)
       throw new TrustStoreError('invalid');
     const held = staged.get(cert.deviceId);
     if (!held) staged.set(cert.deviceId, item);

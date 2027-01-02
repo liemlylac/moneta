@@ -1,3 +1,4 @@
+import { DeviceCert } from '@moneta/schema';
 import { MemoryKeyStore } from '@moneta/crypto';
 import { z } from 'zod';
 
@@ -23,7 +24,7 @@ export const Warning = z.strictObject({
   id: z.string().regex(/^W([1-9]|1[0-9]|2[0-4]|1b|5b)$/),
   spaceId: z.uuidv7().optional(),
   recordId: z.uuidv7().optional(),
-  deviceId: z.uuidv7().optional(),
+  deviceId: DeviceCert.shape.deviceId.optional(),
   seq: z.int().nonnegative().optional(),
   epoch: z.int().nonnegative().optional(),
   count: z.int().nonnegative().optional(),

@@ -22,9 +22,12 @@ let coffee: string;
 let rent: string;
 
 beforeEach(async () => {
-  server = new DemoServer();
-  alice = await createClient('u_alice', server);
-  bob = await createClient('u_bob', server);
+  // Preserve the device ordering the competing-copy fixtures rely on.
+  do {
+    server = new DemoServer();
+    alice = await createClient('u_alice', server);
+    bob = await createClient('u_bob', server);
+  } while (alice.cert.deviceId > bob.cert.deviceId);
   spaceId = createWallet(alice);
   salary = await addTransaction(alice, server, spaceId, 1000, 'VND', 'salary');
   coffee = await addTransaction(alice, server, spaceId, -45, 'VND', 'coffee');

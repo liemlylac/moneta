@@ -1,3 +1,4 @@
+import { fixtureDevice } from '../support/device-id.js';
 import {
   crossSignCodec,
   deviceCertCodec,
@@ -5,8 +6,6 @@ import {
   encryptRecord,
   generateSpaceKey,
   generateUserKeys,
-  MemoryKeyStore,
-  publicKeyFromJwk,
   rotateCompromised,
   signObject,
   uekBindingCodec,
@@ -24,14 +23,20 @@ const id = (n: number) => `01890a5d-ac96-774b-bcce-b302099a000${String(n)}`;
 it('carries a personal-space revocation through a restart and a compromise rotation', async () => {
   const me = { userId: 'u_me', serverName: 'a.example' };
   const bob = { userId: 'u_bob', serverName: 'b.example' };
-  const [spaceId, deviceId, lost] = [id(0), id(1), id(2)];
+  const spaceId = id(0);
   const own = generateUserKeys();
   const bobKeys = generateUserKeys();
-  const keyStore = new MemoryKeyStore();
-  const dskPub = publicKeyFromJwk(await keyStore.generateSigningKey());
+  const { store: keyStore, dskPub, deviceId } = await fixtureDevice(me);
   const device = { securityLevel: 'software' as SecurityLevel, dskPub, createdAt: 1 };
   const cert = { ...me, deviceId, ...device };
-  const bobCerts = [deviceId, lost].map((d) => ({ ...bob, deviceId: d, ...device }));
+  const bobDevices = await Promise.all([fixtureDevice(bob), fixtureDevice(bob)]);
+  const bobCerts = bobDevices.map(({ deviceId, dskPub }) => ({
+    ...bob,
+    ...device,
+    deviceId,
+    dskPub,
+  }));
+  const lost = bobCerts[1]!.deviceId;
   const store = new MemoryTrustStore();
   await store.pin('own', { ...me, umkPub: own.umk.publicKey });
 

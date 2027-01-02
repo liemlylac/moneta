@@ -1,8 +1,11 @@
+import { fixtureDevice } from './support/device-id.js';
 import {
   crossSignCodec,
   deviceCertCodec,
+  deviceHistoryCodec,
   deviceRevocationCodec,
   generateUserKeys,
+  deriveDeviceId,
   signObject,
   uekBindingCodec,
   umkRotationCodec,
@@ -17,11 +20,19 @@ const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64url');
 const uuid = (n: number) => `01890a5d-ac96-774b-bcce-b302099a${String(n).padStart(4, '0')}`;
 const me = { userId: 'u_me', serverName: 'a.example' };
 const bob = { userId: 'u_bob', serverName: 'a.example' };
-const [SPACE, DEVICE, OTHER] = [uuid(900), uuid(1), uuid(2)];
+const SPACE = uuid(900);
+const bobDevices = (await Promise.all([fixtureDevice(bob), fixtureDevice(bob)])).sort((a, b) =>
+  a.deviceId.localeCompare(b.deviceId),
+);
+const ownDevices = await Promise.all([fixtureDevice(me), fixtureDevice(me)]);
+const [DEVICE, OTHER] = bobDevices.map((d) => d.deviceId) as [string, string];
 type User = typeof bob;
 
 const cert = (keys: UserKeys, deviceId = DEVICE, user: User = bob, createdAt = 1) => {
-  const dskPub = new Uint8Array(65).fill(4);
+  const index = deviceId === OTHER ? 1 : 0;
+  const picked = (user === me ? ownDevices : bobDevices)[index];
+  const { dskPub } = picked;
+  deviceId = picked.deviceId;
   const body: DeviceCert = { ...user, deviceId, dskPub, securityLevel: 'software', createdAt };
   const signature = signObject(deviceCertCodec, body, keys.umk.secretKey);
   return { object: { ...body, dskPub: b64(dskPub) }, signature: b64(signature) };
@@ -37,7 +48,13 @@ const revocation = (
   user: User = bob,
 ) => {
   const cutoffs = [{ spaceId: SPACE, devSeq }];
-  const object = { ...user, deviceId: DEVICE, reason, revokedAt: 1, cutoffs };
+  const object = {
+    ...user,
+    deviceId: user === me ? ownDevices[0].deviceId : DEVICE,
+    reason,
+    revokedAt: 1,
+    cutoffs,
+  };
   const signature = signObject(deviceRevocationCodec, object, keys.umk.secretKey);
   return { object, signature: b64(signature) };
 };
@@ -443,7 +460,7 @@ describe('mergeDirectory', () => {
     const devices = [cert(own, DEVICE, me, 7), cert(own, OTHER, me, 8)];
     const served = { devices, revocations: [revocation(own, 1, 'retired', me)] };
     const first = await merge(directory(own, served, me), me);
-    expect(first.warnings).toEqual([{ code: 'W8', deviceId: OTHER, at: 8 }]);
+    expect(first.warnings).toEqual([{ code: 'W8', deviceId: ownDevices[1].deviceId, at: 8 }]);
     expect(first.recipient).toBeDefined();
     expect((await merge(directory(own, served, me), me)).warnings).toEqual([]);
   });
@@ -791,4 +808,44 @@ describe('contact records', () => {
     await store.addEvidence(copyOf(contact(C, me)));
     expect((await merge(directory(own, {}, me), me)).recipient).toBeDefined();
   });
+});
+
+it('rejects a signed mismatched live and history certificate without W8', async () => {
+  const honest = cert(own, DEVICE, me);
+  const dskPub = ownDevices[0].dskPub;
+  const bad = { ...honest.object, deviceId: deriveDeviceId(bob, dskPub), dskPub };
+  const sig = signObject(deviceCertCodec, bad, own.umk.secretKey);
+  const revocation = {
+    ...me,
+    deviceId: bad.deviceId,
+    reason: 'retired' as const,
+    revokedAt: 1,
+    cutoffs: [],
+  };
+  const history = { cert: bad, revocation };
+  const wire = { ...bad, dskPub: b64(dskPub) };
+  const result = await merge(
+    directory(
+      own,
+      {
+        devices: [{ object: wire, signature: b64(sig) }, honest],
+        histories: [
+          {
+            object: { cert: wire, revocation },
+            signature: b64(signObject(deviceHistoryCodec, history, own.umk.secretKey)),
+          },
+        ],
+      },
+      me,
+    ),
+    me,
+  );
+  expect(result.rejected).toEqual([
+    { kind: 'certificate', index: 0, reason: 'device_id_mismatch' },
+    { kind: 'certificate', index: 0, reason: 'device_id_mismatch' },
+  ]);
+  expect(result.certs.map((c) => c.cert.deviceId)).toEqual([honest.object.deviceId]);
+  expect(result.warnings).toEqual([{ code: 'W8', deviceId: honest.object.deviceId, at: 1 }]);
+  heldCerts = [{ cert: bad, certSig: sig, umkPub: own.umk.publicKey }];
+  await expect(merge(directory(own, {}, me), me)).rejects.toMatchObject({ code: 'invalid' });
 });

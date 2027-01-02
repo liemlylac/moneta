@@ -9,7 +9,8 @@ const uuid = (n: number) => `01890a5d-ac96-774b-bcce-b302099a${String(n).padStar
 const user = (name: string): UserRef => ({ userId: `u_${name}`, serverName: 'a.example' });
 const [me, bob, eve] = [user('me'), user('bob'), user('eve')];
 const SPACE = uuid(900);
-const [PHONE, LAPTOP, FOREIGN] = [uuid(1), uuid(2), uuid(3)];
+const deviceId = (n: number) => uuid(n).replace('-774b-', '-874b-');
+const [PHONE, LAPTOP, FOREIGN] = [deviceId(1), deviceId(2), deviceId(3)];
 const DAY = 86_400_000;
 type Role = 'admin' | 'member';
 type Who = [UserRef, Role][];
@@ -524,4 +525,12 @@ it('refuses history of another space', () => {
   const other = applied(0);
   const record = { ...other.record, spaceId: uuid(901) };
   expect(() => derive(view([{ ...other, record }]))).toThrow('obligations: invalid_input');
+});
+
+it('admits UUIDv8 device evidence and refuses other UUID versions for devices', () => {
+  const retired = one(view(), [evidence(bob, [], [[FOREIGN, 'retired']])]);
+  const wrongVersion = keep(retired, {
+    id: retired.id.replace(FOREIGN, FOREIGN.replace('-874b-', '-474b-')),
+  });
+  expect(derive(view(), [], [wrongVersion, keep(retired)]).items).toEqual([retired]);
 });

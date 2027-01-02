@@ -1,3 +1,5 @@
+import { mergeDirectory } from '../../src/sync/directory.js';
+import { MemoryTrustStore } from '../../src/local/trust-store.js';
 import * as C from '@moneta/crypto';
 import { AUTH_ENDPOINTS, DEVICES_ENDPOINTS, KEYS_ENDPOINTS } from '@moneta/protocol';
 import { fromBase64url, toBase64url, uuidv7, type SignedDeviceCert } from '@moneta/schema';
@@ -114,6 +116,22 @@ it('enrolls, logs in on a blank device, restores and refuses a sixth device', as
   const first = await ceremony.confirm(ceremony.indexes.map((i) => ceremony.words.split(' ')[i]));
   const blank = await device();
   const second = await blank.recovery.restore(ceremony.words);
+  const trust = new MemoryTrustStore();
+  await trust.pin('own', { ...owner, umkPub: first.keys.umk.publicKey });
+  const admitted = await mergeDirectory(
+    trust,
+    { ownUser: owner, heldCerts: [], openEvidence: async () => undefined },
+    owner,
+    {
+      ...owner,
+      ...published,
+      devices,
+      rotations: [],
+      revocations: [],
+    },
+  );
+  expect(admitted.rejected).toEqual([]);
+  expect(admitted.certs.map((c) => c.cert.deviceId)).toEqual(devices.map((c) => c.object.deviceId));
   expect(second.keys).toEqual(first.keys);
   expect(second.certificate.object.deviceId).not.toBe(first.certificate.object.deviceId);
   expect(second.certificate.object.dskPub).not.toBe(first.certificate.object.dskPub);

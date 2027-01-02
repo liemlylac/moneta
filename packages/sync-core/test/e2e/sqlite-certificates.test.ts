@@ -1,3 +1,4 @@
+import { fixtureDevice } from '../support/device-id.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,10 +25,11 @@ it('blocks sealing with W2 when a directory omits a device after restart', async
       signature: b64(C.signObject(C.uekBindingCodec, binding, umk.secretKey)),
     },
   };
+  const { deviceId, dskPub } = await fixtureDevice(user);
   const cert = {
     ...user,
-    deviceId: '01890a5d-ac96-774b-bcce-b30200000001',
-    dskPub: C.publicKeyFromJwk(await new C.MemoryKeyStore().generateSigningKey()),
+    deviceId,
+    dskPub,
     securityLevel: 'software' as const,
     createdAt: 1,
   };
