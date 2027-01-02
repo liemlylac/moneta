@@ -40,7 +40,11 @@ export type RewriteTarget =
   | { kind: 'withdraw' }
   | { kind: 'wait'; code: 'W18' }
   | { kind: 'rewrite'; epoch: number; keyClass: 'ek' | 'hk' };
-export type RedoHistory = { appliedEpoch: number; redoneAt: readonly number[] };
+export type RedoHistory = {
+  appliedEpoch: number;
+  redoneAt: readonly number[];
+  afterEpoch?: number;
+};
 
 type Entry = { link: R.ChainLink; author: UserRef; row?: HeldRow };
 type Opened = Entry & { inner: R.RecordInner; epoch?: K.EpochPayload };
@@ -243,8 +247,16 @@ export function rewriteTarget(
 }
 
 // Once after a refusal, then at most once per newly applied epoch; otherwise W12 holds.
-export function redoAllowed({ appliedEpoch, redoneAt }: RedoHistory): boolean {
+export function redoAllowed({ appliedEpoch, redoneAt, afterEpoch }: RedoHistory): boolean {
   const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
-  if (!valid(appliedEpoch) || !redoneAt.every(valid)) throw new K.KeyringError('precondition');
-  return redoneAt.every((e) => e < appliedEpoch);
+  if (
+    !valid(appliedEpoch) ||
+    !redoneAt.every(valid) ||
+    (afterEpoch !== undefined && !valid(afterEpoch))
+  )
+    throw new K.KeyringError('precondition');
+  return (
+    (afterEpoch === undefined || appliedEpoch > afterEpoch) &&
+    redoneAt.every((e) => e < appliedEpoch)
+  );
 }

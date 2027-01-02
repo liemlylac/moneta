@@ -118,23 +118,30 @@ function gaps(deviceId: string, present: Set<number>, highest: number, floor: nu
 }
 
 // One copy per (recordId, version, authorDeviceId); it is a row if any entry of it is not a stub.
-type Copy = { authorDeviceId: string; devSeqs: number[]; row: boolean; valid: boolean };
+type Copy = {
+  authorDeviceId: string;
+  devSeqs: number[];
+  row: boolean;
+  opened: boolean;
+  valid: boolean;
+};
 
 // Rule 3: a copy of version n > 1 is valid if version n − 1 has a valid copy, or if its own
 // dev_seq (every entry of it) is at or below its device's floor.
 function versionChains(entries: readonly HeldEntry[], floors: DevSeqMap) {
   assertCounts(floors);
   const records = new Map<string, Map<number, Map<string, Copy>>>();
-  for (const { link, stub } of entries) {
+  for (const { link, stub, inner } of entries) {
     const { recordId, version, authorDeviceId, devSeq } = link;
     if (!Number.isSafeInteger(version) || version < 1 || version > MAX_VERSION)
       throw new RecordError('malformed');
     const versions = records.get(recordId) ?? new Map<number, Map<string, Copy>>();
     const copies = versions.get(version) ?? new Map<string, Copy>();
-    const fresh: Copy = { authorDeviceId, devSeqs: [], row: false, valid: false };
+    const fresh: Copy = { authorDeviceId, devSeqs: [], row: false, opened: false, valid: false };
     const copy = copies.get(authorDeviceId) ?? fresh;
     copy.devSeqs.push(devSeq);
     copy.row ||= !stub;
+    copy.opened ||= !stub && inner !== undefined;
     records.set(recordId, versions.set(version, copies.set(authorDeviceId, copy)));
   }
   return [...records].map(([recordId, byVersion]) => {
@@ -170,15 +177,28 @@ function lww(a: Copy, b: Copy): number {
 
 // Rule 3: a stub is on top when it is the LWW winner among the valid copies at the highest
 // version its record has a valid copy of.
-export function stubsOnTop(entries: readonly HeldEntry[], floors: DevSeqMap = {}): StubRef[] {
+export function stubsOnTop(
+  entries: readonly HeldEntry[],
+  floors: DevSeqMap = {},
+  keepUnopenedHigher = true,
+): StubRef[] {
   return versionChains(entries, floors).flatMap(({ recordId, versions }) => {
     const top = versions
       .map(([version, copies]) => ({ version, valid: [...copies.values()].filter((c) => c.valid) }))
       .filter((v) => v.valid.length > 0)
       .at(-1);
     const winner = top?.valid.sort(lww)[0];
-    if (!top || !winner || winner.row) return [];
-    const { authorDeviceId, devSeqs } = winner;
+    if (!top || !winner) return [];
+    const lowerUnopened = versions
+      .filter(([version]) => version < top.version)
+      .flatMap(([, copies]) => [...copies.values()])
+      .filter((copy) => copy.valid && !copy.row);
+    const attributedStub =
+      lowerUnopened.find((copy) => copy.authorDeviceId === winner.authorDeviceId) ??
+      lowerUnopened[0];
+    if (winner.row && (!keepUnopenedHigher || !attributedStub || winner.opened)) return [];
+    const attribution = winner.row && attributedStub ? attributedStub : winner;
+    const { authorDeviceId, devSeqs } = attribution;
     return [{ recordId, version: top.version, authorDeviceId, devSeq: Math.min(...devSeqs) }];
   });
 }

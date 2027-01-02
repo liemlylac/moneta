@@ -281,6 +281,37 @@ async function repair(o: Options, s: Snapshot, warnings: ClientWarning[]) {
     const { recordId } = record;
     const discard = o.discard?.has(key(q)) === true;
     const canRedo = C.redoAllowed({ appliedEpoch: epoch, redoneAt });
+    const transitionVersionOne = queue.some(
+      (copy) =>
+        copy.record.recordId === recordId && copy.record.version === 1 && copy.batchId !== null,
+    );
+    if (
+      last.get(recordId) === q &&
+      q.deleted &&
+      record.version >= 2 &&
+      transitionVersionOne &&
+      refused(q)
+    ) {
+      if (!C.redoAllowed({ appliedEpoch: epoch, redoneAt, afterEpoch: record.epoch })) continue;
+      if (!active.has(deviceId) || !allowed(recordId)) continue;
+      const prior = authenticated.get(key(q));
+      const priorEk =
+        replay.history.get(record.epoch)?.bundle?.ek ?? o.knownKeys?.get(record.epoch)?.ek;
+      if (prior?.status !== 'authenticated' || !priorEk || q.receipt?.seq == null) continue;
+      const atPrior = replay.history.get(record.epoch);
+      const retry = {
+        ctx: {
+          ...prior.ctx,
+          canWrite: (author: C.UserRef) =>
+            atPrior?.state.members.has(C.memberKey(author)) === true && !o.isRevoked(deviceId),
+        },
+        priorEk,
+        receipt: { outcome: 'refused_stub' as const, seq: q.receipt.seq },
+      };
+      const built = await C.buildWithdrawal(writer, view(), record, retry);
+      for (const next of built.records) append(next, true, [], null, true);
+      continue;
+    }
     if (q.batchId) {
       if (
         !group.every(refused) ||
@@ -311,7 +342,7 @@ async function repair(o: Options, s: Snapshot, warnings: ClientWarning[]) {
       const withdrawal = d.queue.find(
         (c) =>
           c.record.recordId === recordId &&
-          c.record.version === 2 &&
+          c.record.version >= 2 &&
           c.record.authorDeviceId === deviceId,
       );
       if (
@@ -444,6 +475,7 @@ export async function pushPending(o: Options) {
   if (
     queue.some((q) => {
       const tail = latest.get(q.record.recordId);
+      if (tail === q && q.deleted && q.record.version >= 2 && refused(q)) return true;
       if (q.batchId)
         return (
           refused(q) && q.batchId === q.record.recordId && (tail === q || !tail?.redoneAt.length)
