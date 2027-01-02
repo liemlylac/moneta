@@ -2,7 +2,7 @@
 id: P5-100
 title: Create and admit only certificates with a derived device id
 phase: 5
-status: todo
+status: in-progress
 size: M
 risk: high
 tier: A
@@ -31,8 +31,8 @@ verify:
   - pnpm typecheck
 max_diff_lines: 900
 roadmap: []
-claimed_by:
-branch:
+claimed_by: codex
+branch: task/P5-100-admit-derived-ids
 attempts: 0
 ---
 
