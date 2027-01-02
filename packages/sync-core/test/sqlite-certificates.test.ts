@@ -31,6 +31,13 @@ const a = signed(3),
   c = signed(1, 'u_bob'),
   conflict = signed(3, 'u_bob', a.cert.deviceId);
 const invalid = { code: 'invalid' };
+// Same derived id, validly signed, different content.
+const otherCert = { ...a.cert, createdAt: 2 };
+const other = {
+  ...a,
+  cert: otherCert,
+  certSig: C.signObject(C.deviceCertCodec, otherCert, umk.secretKey),
+};
 const handles: ReturnType<typeof openNodeSqlite>[] = [];
 afterEach(() => {
   for (const handle of handles.splice(0)) handle.close();
@@ -61,6 +68,16 @@ describe.each(['memory', 'sqlite'])('%s certificates', (kind) => {
     await expect(store.save([a, conflict])).rejects.toMatchObject(invalid);
     expect(await store.read()).toEqual([]);
     expect(await Promise.allSettled([store.save([a]), store.save([b, conflict])])).toMatchObject([
+      { status: 'fulfilled' },
+      { status: 'rejected', reason: invalid },
+    ]);
+    expect(await store.read()).toEqual([a]);
+  });
+  it('rejects a second valid certificate for one id, in a batch and across saves', async () => {
+    const store = await create();
+    await expect(store.save([a, other])).rejects.toMatchObject(invalid);
+    expect(await store.read()).toEqual([]);
+    expect(await Promise.allSettled([store.save([a]), store.save([b, other])])).toMatchObject([
       { status: 'fulfilled' },
       { status: 'rejected', reason: invalid },
     ]);

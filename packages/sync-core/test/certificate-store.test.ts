@@ -28,6 +28,13 @@ const a = signed(1),
   b = signed(2),
   conflict = signed(1, 'u_bob', a.cert.deviceId);
 const invalid = { code: 'invalid' };
+// Same derived id, validly signed, different content.
+const otherCert = { ...a.cert, createdAt: 2 };
+const other = {
+  ...a,
+  cert: otherCert,
+  certSig: C.signObject(C.deviceCertCodec, otherCert, umk.secretKey),
+};
 
 it('isolates snapshots and accepts exact retries across users', async () => {
   const store = new MemoryCertificateStore();
@@ -65,4 +72,13 @@ it.each([
   await expect(
     readCertificates({ read: async () => [b, bad], save: async () => {} }),
   ).rejects.toMatchObject(invalid);
+});
+
+it('rejects a second valid certificate for one id, in a batch and against a winner', async () => {
+  const store = new MemoryCertificateStore();
+  await expect(store.save([a, other])).rejects.toMatchObject(invalid);
+  expect(await store.read()).toEqual([]);
+  const results = await Promise.allSettled([store.save([a]), store.save([b, other])]);
+  expect(results).toMatchObject([{ status: 'fulfilled' }, { status: 'rejected', reason: invalid }]);
+  expect(await store.read()).toEqual([a]);
 });
