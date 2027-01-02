@@ -13,7 +13,7 @@ export type Run = <Row extends pg.QueryResultRow = pg.QueryResultRow>(
 
 export type Transaction = { run: Run; client: Queryable };
 
-export type LockedUser = { deletedAt: Date | null };
+export type LockedUser = { deletedAt: Date | null; version: number };
 
 const ATTEMPTS = 3;
 
@@ -78,9 +78,11 @@ export function inUser<T>(
   work: (tx: Transaction, user: LockedUser | undefined) => Promise<T>,
 ): Promise<T> {
   return transaction(pool, async (tx) => {
-    const statement = 'select deleted_at from users where user_id = $1 for update';
-    const row = await firstRow<{ deleted_at: Date | null }>(tx.run, statement, [userId]);
-    return work(tx, row && { deletedAt: row.deleted_at });
+    const statement = 'select deleted_at, version from users where user_id = $1 for update';
+    const row = await firstRow<{ deleted_at: Date | null; version: number }>(tx.run, statement, [
+      userId,
+    ]);
+    return work(tx, row && { deletedAt: row.deleted_at, version: row.version });
   });
 }
 

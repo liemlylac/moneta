@@ -8,6 +8,11 @@ export type Family = {
   jkt: Uint8Array;
   deviceId?: DeviceId;
   endsAt?: number;
+  issuedAt?: number;
+  lastActivityAt?: number;
+  absoluteEndsAt?: number;
+  idleLifetimeMs?: number;
+  idleEndsAt?: number;
   tokenHash: Uint8Array;
   revoked: boolean;
 };

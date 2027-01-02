@@ -36,7 +36,13 @@ export function registerInPartition(
     assertTime(session.at);
     family = families.get(session.familyId);
     const otherDevice = family?.deviceId !== undefined && family.deviceId !== deviceId;
-    const ended = !family || family.revoked || isExpired(family, session.at);
+    const ended =
+      !family ||
+      family.revoked ||
+      isExpired(family, session.at) ||
+      (family.issuedAt !== undefined && session.at < family.issuedAt) ||
+      (family.absoluteEndsAt !== undefined && session.at >= family.absoluteEndsAt) ||
+      (family.idleEndsAt !== undefined && session.at >= family.idleEndsAt);
     if (ended || otherDevice || !same(family?.jkt, device.jkt)) throw new NotFoundError();
   }
   assertKeys();
@@ -59,9 +65,15 @@ export function registerInPartition(
     }
     devices.set(deviceId, device);
   }
-  if (family) {
+  if (family && session) {
     family.deviceId = deviceId;
     delete family.endsAt;
+    if (family.issuedAt !== undefined && session.at > (family.lastActivityAt ?? 0)) {
+      family.lastActivityAt = session.at;
+      if (family.idleLifetimeMs !== undefined) {
+        family.idleEndsAt = session.at + family.idleLifetimeMs;
+      }
+    }
   }
   return { status: 'registered' };
 }
@@ -159,11 +171,31 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
     async isRevoked(userId, deviceId) {
       return partitions.rows.get(userId)?.devices.get(deviceId)?.revokedAt !== undefined;
     },
-    createFamily(userId, { jkt, deviceId, endsAt }, tokenHash) {
+    createFamily(userId, { jkt, deviceId, endsAt, lifetime, credentialVersion }, tokenHash) {
       const key = new Uint8Array(jkt);
       const hash = new Uint8Array(tokenHash);
       return partitions.write(userId, () => {
         const partition = partitions.live(userId);
+        if (credentialVersion !== undefined && partition.user.version !== credentialVersion) {
+          throw new ConflictError();
+        }
+        if (lifetime) {
+          assertTime(lifetime.issuedAt);
+          if (lifetime.idleLifetimeMs !== undefined) assertTime(lifetime.idleLifetimeMs);
+          if (lifetime.absoluteEndsAt !== undefined) assertTime(lifetime.absoluteEndsAt);
+          if (
+            lifetime.absoluteEndsAt !== undefined &&
+            lifetime.absoluteEndsAt <= lifetime.issuedAt
+          ) {
+            throw new RangeError('absoluteEndsAt must follow issuedAt');
+          }
+          if (lifetime.idleLifetimeMs !== undefined && lifetime.idleLifetimeMs < 1) {
+            throw new RangeError('idleLifetimeMs must be positive');
+          }
+          if (endsAt !== undefined && endsAt <= lifetime.issuedAt) {
+            throw new RangeError('endsAt must follow issuedAt');
+          }
+        }
         if (deviceId === undefined) {
           assertTime(endsAt);
           const withdrawn = [...partition.devices.values()].some(
@@ -178,10 +210,50 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
         partition.families.set(familyId, {
           jkt: key,
           ...(deviceId === undefined ? { endsAt } : { deviceId }),
+          ...(lifetime && {
+            issuedAt: lifetime.issuedAt,
+            lastActivityAt: lifetime.issuedAt,
+            ...(lifetime.absoluteEndsAt !== undefined && {
+              absoluteEndsAt: lifetime.absoluteEndsAt,
+            }),
+            ...(lifetime.idleLifetimeMs !== undefined && {
+              idleLifetimeMs: lifetime.idleLifetimeMs,
+              idleEndsAt: lifetime.issuedAt + lifetime.idleLifetimeMs,
+            }),
+          }),
           tokenHash: hash,
           revoked: false,
         });
         return familyId;
+      });
+    },
+    async getFamily(userId, familyId, at) {
+      assertTime(at);
+      const partition = partitions.rows.get(userId);
+      const family = partition?.families.get(familyId);
+      if (!partition || !family) return undefined;
+      const device = family.deviceId ? partition.devices.get(family.deviceId) : undefined;
+      const absoluteEndsAt = family.absoluteEndsAt;
+      const live =
+        !family.revoked &&
+        partition.user.deletedAt === undefined &&
+        (family.issuedAt === undefined || at >= family.issuedAt) &&
+        (family.endsAt === undefined || at < family.endsAt) &&
+        (absoluteEndsAt === undefined || at < absoluteEndsAt) &&
+        (family.idleEndsAt === undefined || at < family.idleEndsAt) &&
+        (!family.deviceId || (!!device && isActive(device)));
+      return structuredClone({
+        familyId,
+        jkt: family.jkt,
+        ...(family.deviceId && { deviceId: family.deviceId }),
+        ...(family.endsAt !== undefined && { provisionalEndsAt: family.endsAt }),
+        ...(absoluteEndsAt !== undefined && { absoluteEndsAt }),
+        ...(family.idleEndsAt !== undefined && { idleEndsAt: family.idleEndsAt }),
+        ...(family.issuedAt !== undefined && { issuedAt: family.issuedAt }),
+        ...(family.lastActivityAt !== undefined && { lastActivityAt: family.lastActivityAt }),
+        revoked: family.revoked,
+        ...(device && { device }),
+        live,
       });
     },
     revokeFamily(userId, familyId) {
@@ -207,7 +279,12 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
         const partition = partitions.rows.get(userId);
         const family = partition?.families.get(familyId);
         if (!partition || !family || !same(family.jkt, key)) throw new NotFoundError();
-        const ended = family.revoked || isExpired(family, at);
+        const ended =
+          family.revoked ||
+          isExpired(family, at) ||
+          (family.issuedAt !== undefined && at < family.issuedAt) ||
+          (family.absoluteEndsAt !== undefined && at >= family.absoluteEndsAt) ||
+          (family.idleEndsAt !== undefined && at >= family.idleEndsAt);
         if (ended || partition.user.deletedAt !== undefined) return 'revoked';
         if (!presented.equals(family.tokenHash)) {
           family.revoked = true;
@@ -216,6 +293,10 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
         // An unchanged hash would keep the presented token valid.
         if (presented.equals(next)) throw new RangeError('newHash must differ');
         family.tokenHash = next;
+        if (family.issuedAt !== undefined && at > (family.lastActivityAt ?? 0)) {
+          family.lastActivityAt = at;
+          if (family.idleLifetimeMs !== undefined) family.idleEndsAt = at + family.idleLifetimeMs;
+        }
         return 'rotated';
       });
     },
@@ -226,8 +307,20 @@ export function createMemoryDevices(partitions: UserPartitions, stageOutbox: Sta
         const family = partition?.families.get(familyId);
         if (!partition || !family) throw new NotFoundError();
         const device = family.deviceId && partition.devices.get(family.deviceId);
-        if (!device || family.revoked || partition.user.deletedAt !== undefined) return;
+        if (
+          !device ||
+          family.revoked ||
+          partition.user.deletedAt !== undefined ||
+          (family.issuedAt !== undefined && at < family.issuedAt) ||
+          (family.absoluteEndsAt !== undefined && at >= family.absoluteEndsAt) ||
+          (family.idleEndsAt !== undefined && at >= family.idleEndsAt)
+        )
+          return;
         device.lastActiveAt = Math.max(device.lastActiveAt ?? 0, at);
+        if (family.issuedAt !== undefined && at > (family.lastActivityAt ?? 0)) {
+          family.lastActivityAt = at;
+          if (family.idleLifetimeMs !== undefined) family.idleEndsAt = at + family.idleLifetimeMs;
+        }
       });
     },
   };

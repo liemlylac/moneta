@@ -28,3 +28,4 @@ from 3 tickets on.
 | 2027-01-01 | P5-84  | gpt-6-luna    | medium  | -      | no                | 5 review rounds: 3 real bugs, untested guards                     |
 | 2027-01-01 | P3-54  | gpt-6-luna    | medium  | -      | no                | old export lists outside its paths; 1 review round for test gaps  |
 | 2027-01-02 | P3-64  | gpt-6-luna    | medium  | -      | yes               |                                                                   |
+| 2027-01-02 | P3-59  | gpt-6-luna    | medium  | -      | no                | pg parameter types, 1 fix round, last test added by Claude        |
